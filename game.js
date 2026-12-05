@@ -91,7 +91,7 @@ const ENEMY = {
   darkLord: { name: '暗影騎士長', hp: 5200, atk: 40, def: 10, speed: 3.2, radius: 1.2, kay: 'Knight', scale: 1.4, tint: ['#1a1030', 0.75, '#a02f6a'], show: ['2H_Sword', 'Knight_Helmet', 'Knight_Cape'], big: true, moves: ['swing', 'charge', 'slam'], summon: 'darkKnight' },
   twinSun:  { name: '雙子護法・日', hp: 2900, atk: 38, def: 8, speed: 2.8, radius: 1.0, kay: 'Mage', scale: 1.3, tint: ['#ffcf8a', 0.45, '#ff7a3d'], show: ['2H_Staff', 'Mage_Hat', 'Mage_Cape'], big: true, kite: true, moves: ['volley', 'nova'], shot: 'fire', summon: 'wisp' },
   twinMoon: { name: '雙子護法・月', hp: 2900, atk: 38, def: 8, speed: 2.8, radius: 1.0, kay: 'Mage', scale: 1.3, tint: ['#8ab0ff', 0.45, '#5a2fa0'], show: ['1H_Wand', 'Spellbook', 'Mage_Hat', 'Mage_Cape'], big: true, kite: true, moves: ['volley', 'nova'], shot: 'star', summon: 'golem' },
-  dragon:   { name: '混沌星龍', hp: 5800, atk: 38, def: 12, speed: 2.6, radius: 2.2, build: 'dragon', scale: 0.72, big: true, moves: ['volley', 'nova', 'charge', 'slam', 'swing'], shot: 'dark', summon: 'wisp' },
+  dragon:   { name: '混沌星龍', hp: 5800, atk: 38, def: 10, speed: 2.6, radius: 2.2, build: 'dragon', scale: 0.72, big: true, moves: ['volley', 'nova', 'charge', 'slam', 'swing'], shot: 'dark', summon: 'wisp' },
 };
 // 每章：三種小怪（a 衝前排、b 遠程或輔助、c 最強）＋中 Boss（第 7、14 關）＋章 Boss（第 20 關）
 const CHAPTER_MON = [null,
@@ -1657,8 +1657,8 @@ function endGame(win, timeout = false) {
   sv.coins += rw.coins; sv.stones += rw.stones; sv.skillPts += rw.sp;
   let drop = null;
   if (win) {
-    drop = P.rollDrop(curStage); sv.bag.push(drop);
-    if (!practice) { sv.stage = Math.min(P.STAGES, curStage + 1); sv.fails = 0; sv.cleared = Math.max(sv.cleared, curStage); if (!TEST) sv.tickets = Math.max(0, sv.tickets - 1); }
+    drop = P.rollDrop(curStage, practice); sv.bag.push(drop);
+    if (!practice) { sv.stage = Math.min(P.STAGES, curStage + 1); sv.fails = 0; sv.cleared = Math.max(sv.cleared, curStage); if (!TEST && !P.isBossStage(curStage)) sv.tickets = Math.max(0, sv.tickets - 1); }
   } else if (!practice) sv.fails = (sv.fails || 0) + 1;
   if (!TEST && !P.save(sv)) banner('⚠️ 存檔失敗（儲存空間不足？）', 3);
   later(win ? 2.2 : 0.6, () => {
@@ -1669,9 +1669,10 @@ function endGame(win, timeout = false) {
       `經驗 +${rw.exp}　遊戲幣 +${rw.coins}　強化石 ×${rw.stones}` + (rw.sp ? `　技能點 +${rw.sp}` : '')];
     if (ups) lines.push(`<b style="color:#f0729f">升級！Lv.${lvBefore} → Lv.${sv.level}（能力點 +${ups * P.STAT_PER_LV}）</b>`);
     if (drop) lines.push(`掉落：<span class="item ${P.RARITY_CLS[drop.rarity]}">${P.RARITY_NAME[drop.rarity]}・${P.itemName(drop, sv.cls)}</span>`);
-    if (!win && !practice) lines.push(`<small>再挑戰同一關會有「祝福 +${Math.min(3, sv.fails) * 10}%」幫你變強</small>`);
+    if (!win && !practice) lines.push(`<small>再挑戰同一關會有「祝福 +${Math.min(5, sv.fails) * 10}%」幫你變強</small>`);
     if (noFailPay) lines.push('<small>（沒過關的安慰獎一天只領一次）</small>');
     if (practice) lines.push('<small>練功：經驗、遊戲幣一半，不會推進主線</small>');
+    if (win && !practice && P.isBossStage(curStage)) lines.push('<b style="color:#f0a020">打倒 Boss！主線券不扣，可以再挑戰下一關</b>');
     if (!TEST && P.battleLeft(sv) <= 0) lines.push(`<b style="color:#f0729f">今天的戰鬥時間用完了，回營地整理裝備吧（營地還有 ${Math.ceil(P.campLeft(sv) / 60)} 分鐘）</b>`);
     $('rbody').innerHTML = lines.join('<br>');
     $('result').classList.remove('hidden');
@@ -1704,6 +1705,7 @@ function renderCamp() {
     <div class="xp"><i style="width:${sv.level >= P.MAX_LV ? 100 : sv.exp / need * 100}%"></i></div>`;
   document.querySelectorAll('#ctabs button').forEach(b => b.classList.toggle('on', b.dataset.t === campTab));
   let h = '';
+  h += `<div class="row"><div class="grow"><b>⚡ 一鍵整理</b><small>自動分配能力點（主屬性 6 成、體力 4 成）、換上背包裡最強的裝備（強化會自動傳承）</small></div><button class="mini alt" data-act="auto">整理</button></div>`;
   if (campTab === 'char') {
     h += `<div class="statgrid"><div>生命<b>${st.hp}</b></div><div>攻擊<b>${st.atk}</b></div><div>防禦<b>${st.def}</b></div>
       <div>爆擊<b>${st.crit.toFixed(1)}%</b></div><div>冷卻縮短<b>${st.cdr.toFixed(1)}%</b></div><div>技能傷害<b>+${st.skill}%</b></div></div>`;
@@ -1741,6 +1743,8 @@ function renderCamp() {
   } else if (campTab === 'shop') {
     const set = P.chapterOf(sv.stage);
     h += `<div class="sec">${P.SET_NAME[set - 1]}系列（第 ${set} 章）— 更高稀有度只能打怪掉落</div>`;
+    const left = P.DAY.stoneLimit - (sv.stoneBuy || 0);
+    h += `<div class="row"><div class="grow"><b>💎 強化石</b><small>強化裝備用（今天還能買 ${left} 顆）</small></div><button class="mini" data-act="stone" ${left > 0 && sv.coins >= P.DAY.stonePrice ? '' : 'disabled'}>🪙 ${P.DAY.stonePrice}</button></div>`;
     P.shopItems(sv.stage).forEach((it, i) => {
       const price = P.itemPrice(it);
       h += itemLine(it, `<button class="mini" data-act="buy" data-k="${i}" ${sv.coins >= price ? '' : 'disabled'}>🪙 ${price}</button>`);
@@ -1749,9 +1753,21 @@ function renderCamp() {
   $('cbody').innerHTML = h;
   const ch = P.chapterOf(sv.stage), boss = P.isBossStage(sv.stage);
   $('cstage').innerHTML = `第 ${ch} 章 · ${P.CHAPTER_NAMES[ch - 1]}<br><span class="big">第 ${sv.stage} 關${boss ? '　👑 Boss' : ''}</span>` +
-    (sv.fails ? `<br><span style="color:#f0729f">祝福 +${Math.min(3, sv.fails) * 10}%（上次沒過）</span>` : '') +
+    (sv.fails ? `<br><span style="color:#f0729f">祝福 +${Math.min(5, sv.fails) * 10}%（上次沒過）</span>` : '') +
     `<br><small>已通關 ${sv.cleared} / ${P.STAGES}</small>`;
   renderDaily();
+}
+// 一鍵整理：配點＋換最強裝備（給懶得逛營地的孩子）
+const itemScore = (it) => { if (!it) return 0; const s = P.itemStats(it, sv.cls); return (s.atk || 0) * 3 + (s.hp || 0) * 0.12 + (s.def || 0) * 2 + (s.crit || 0) * 2 + (s.skill || 0) * 1.5; };
+function autoSort() {
+  const main = sv.cls === 'knight' ? 'str' : 'int'; let n = 0, w = 0;
+  while (sv.statPts > 0) { const tot = sv.stats[main] + sv.stats.vit; sv.stats[main] <= tot * 0.6 ? sv.stats[main]++ : sv.stats.vit++; sv.statPts--; n++; }
+  for (const it of [...sv.bag].sort((a, b) => itemScore(b) - itemScore(a))) {
+    const old = sv.equip[it.slot];
+    const test = { ...it, plus: Math.max(it.plus, P.inheritPlus(old, it)) };
+    if (itemScore(test) > itemScore(old)) { if (test.plus > it.plus) { it.plus = test.plus; old.plus = 0; } sv.bag.splice(sv.bag.indexOf(it), 1); if (old) sv.bag.push(old); sv.equip[it.slot] = it; w++; }
+  }
+  refreshCampPlayer(); toast(n || w ? `整理好了！${n ? `配了 ${n} 點` : ''}${w ? `　換了 ${w} 件裝備` : ''}` : '已經是最好的了');
 }
 const mmss = (t) => `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, '0')}`;
 let practiceStage = 0;
@@ -1774,7 +1790,7 @@ function renderDaily() {     // 營地右下：主線券、今日剩餘時間、
 }
 function campAction(act, k, n) {
   const C = CLASSES[sv.cls];
-  if (!TEST && P.campLeft(sv) <= 0 && act !== 'wear') { toast('今天的營地時間用完了'); return; }
+  if (!TEST && P.campLeft(sv) <= 0 && act !== 'wear' && act !== 'auto') { toast('今天的營地時間用完了'); return; }
   if (act === 'stat') { const m = Math.min(+n, sv.statPts); sv.stats[k] += m; sv.statPts -= m; }
   else if (act === 'resetstat') { sv.statPts += Object.values(sv.stats).reduce((a, b) => a + b, 0); sv.stats = { str: 0, int: 0, vit: 0, agi: 0 }; }
   else if (act === 'class') {
@@ -1792,13 +1808,21 @@ function campAction(act, k, n) {
   }
   else if (act === 'wear') {
     const idx = sv.bag.findIndex(x => x.id === +k), it = sv.bag[idx]; if (idx < 0) return;
-    sv.bag.splice(idx, 1); if (sv.equip[it.slot]) sv.bag.push(sv.equip[it.slot]); sv.equip[it.slot] = it; refreshCampPlayer();
+    const old = sv.equip[it.slot], ip = P.inheritPlus(old, it);
+    if (ip && confirm(`要把舊${P.SLOT_NAME[it.slot]}的強化 +${old.plus} 傳承給新裝備嗎？\n新裝備會變成 +${ip}（舊的變回 +0）`)) { it.plus = ip; old.plus = 0; }
+    sv.bag.splice(idx, 1); if (old) sv.bag.push(old); sv.equip[it.slot] = it; refreshCampPlayer();
   }
   else if (act === 'sell') {
     const idx = sv.bag.findIndex(x => x.id === +k), it = sv.bag[idx]; if (idx < 0) return;
     if (!confirm(`賣掉 ${P.itemName(it, sv.cls)}，得到 🪙${P.sellPrice(it)}？`)) return;
     sv.bag.splice(idx, 1); sv.coins += P.sellPrice(it);
   }
+  else if (act === 'stone') {
+    if ((sv.stoneBuy || 0) >= P.DAY.stoneLimit || sv.coins < P.DAY.stonePrice) return;
+    if (!confirm(`花 🪙${P.DAY.stonePrice} 買 1 顆強化石？`)) return;
+    sv.coins -= P.DAY.stonePrice; sv.stones++; sv.stoneBuy = (sv.stoneBuy || 0) + 1; toast('💎 強化石 +1');
+  }
+  else if (act === 'auto') autoSort();
   else if (act === 'buy') {
     const t = P.shopItems(sv.stage)[+k], price = P.itemPrice(t);
     if (!confirm(`花 🪙${price} 買 ${P.RARITY_NAME[t.rarity]}・${P.itemName(t, sv.cls)}？（會放進背包）`)) return;

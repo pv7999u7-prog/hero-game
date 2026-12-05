@@ -8,13 +8,13 @@ export const chapterOf = (stage) => Math.min(5, Math.ceil(stage / 20));
 export const isBossStage = (stage) => !!BOSS_STAGES[((stage - 1) % 20) + 1];
 
 // ---- 等級 ----
-export const expNeed = (lv) => Math.round(40 + 14 * lv + 0.6 * lv * lv);
+export const expNeed = (lv) => Math.round(50 + 18 * lv + 0.9 * lv * lv);   // 練功＋主線，約期末才到 Lv50
 export function stageReward(stage, win) {
   const boss = isBossStage(stage);
   const exp = Math.round((80 + stage * 6) * (boss ? 1.5 : 1) * (win ? 1 : 0.6));
   const coins = Math.round((50 + stage * 4) * (boss ? 1.5 : 1) * (win ? 1 : 0.5));
   const stones = win ? (boss ? 4 : 1 + (Math.random() < 0.5 ? 1 : 0)) : 1;   // 沒過關只給 1 顆，避免故意輸來刷石頭
-  const sp = win && (boss || stage % 5 === 0) ? 1 : 0;            // 技能點：每 5 關＋每隻 Boss
+  const sp = win && (boss || (stage - 1) % 20 + 1 === 10) ? 1 : 0;   // 技能點：每章 3 隻 Boss＋第 10 關（全學期 20 點，加開局 2 點）
   return { exp, coins, stones, sp };
 }
 
@@ -74,8 +74,8 @@ export const enhanceCost = (it) => ({ stones: 1 + Math.floor(it.plus / 3), coins
 // ---- 掉落 ----
 let uid = 1;
 export function makeItem(slot, set, rarity = 0, plus = 0, starter = false) { const it = { id: ++uid, slot, set, rarity, plus }; if (starter) it.starter = true; return it; }
-export function rollDrop(stage) {
-  const boss = isBossStage(stage), w = boss ? [0, 50, 40, 10] : [55, 33, 10, 2];
+export function rollDrop(stage, practice = false) {
+  const boss = isBossStage(stage) && !practice, w = boss ? [0, 50, 40, 10] : [55, 33, 10, 2];   // 練功一律一般掉率（防刷 Boss）
   let r = Math.random() * 100, rarity = 0; for (; rarity < 3; rarity++) { if ((r -= w[rarity]) < 0) break; }
   const slot = SLOTS[(Math.random() * 4) | 0];
   return makeItem(slot, chapterOf(stage), Math.min(3, rarity));
@@ -100,7 +100,7 @@ export function calcStats(sv) {
     for (const k in s) out[k] = (out[k] || 0) + s[k];
   }
   // 保底祝福：同一關連續失敗，每次 +10%（最多 +30%）
-  const bless = 1 + 0.1 * Math.min(3, sv.fails || 0);
+  const bless = 1 + 0.1 * Math.min(5, sv.fails || 0);
   out.bless = bless;
   out.hp = Math.round(out.hp * bless); out.atk = Math.round(out.atk * bless); out.def = Math.round(out.def * bless);
   return out;
@@ -111,10 +111,18 @@ function refPlayer(stage, cls) {
   let lv = 1, exp = 0;
   for (let s = 1; s < stage; s++) { exp += stageReward(s, true).exp; while (lv < MAX_LV && exp >= expNeed(lv)) { exp -= expNeed(lv); lv++; } }
   const pts = (lv - 1) * STAT_PER_LV, main = Math.round(pts * 0.6), vit = pts - main;
-  const set = chapterOf(stage), eq = {};
-  for (const slot of SLOTS) eq[slot] = { slot, set, rarity: 0, plus: Math.min(3, Math.floor(((stage - 1) % 20) / 5)) };
-  return calcStats({ cls, level: lv, stats: { str: cls === 'knight' ? main : 0, int: cls === 'mage' ? main : 0, vit, agi: 0 }, equip: eq, fails: 0 });
+  const set = chapterOf(stage), rel = (stage - 1) % 20 + 1, eq = {}, eq0 = {};
+  for (const slot of SLOTS) { eq[slot] = { slot, set, rarity: 0, plus: Math.min(3, Math.floor((rel - 1) / 5)) }; eq0[slot] = { slot, set: set - 1, rarity: 0, plus: 3 }; }
+  const base = { cls, level: lv, stats: { str: cls === 'knight' ? main : 0, int: cls === 'mage' ? main : 0, vit, agi: 0 }, fails: 0 };
+  const now = calcStats({ ...base, equip: eq });
+  if (set === 1 || rel > 5) return now;
+  // 換章前 5 關：還穿著上一章 +3 的裝備，慢慢換新 → 怪物強度平滑上升，不會一進新章就暴增
+  const old = calcStats({ ...base, equip: eq0 }), k = (rel - 1) / 5, out = {};
+  for (const key in now) out[key] = old[key] + (now[key] - old[key]) * k;
+  return out;
 }
+// 強化傳承：換上同部位的新裝備時，舊裝備的強化 -1 轉給新裝備
+export const inheritPlus = (oldIt, newIt) => (oldIt && oldIt.plus - 1 > newIt.plus ? oldIt.plus - 1 : 0);
 const REF1 = BASE;   // 怪物原始數值是照「沒裝備的 1 級角色」調的
 export function refSave(stage, cls) {   // 測試用：保底玩家的存檔
   let lv = 1, exp = 0;
@@ -145,9 +153,9 @@ const KEY = 'hero-save-v1';
 export function newSave(cls) {
   return {
     v: 1, cls, level: 1, exp: 0, statPts: 0, stats: { str: 0, int: 0, vit: 0, agi: 0 },
-    skillPts: 0, sl: {}, coins: 100, stones: 3, stage: 1, fails: 0, cleared: 0,
-    day: '', tickets: 0, battleUsed: 0, campUsed: 0, failPaid: false,
-    equip: { weapon: makeItem('weapon', 1, 0, 0, true), armor: makeItem('armor', 1, 0, 0, true), off: makeItem('off', 1, 0, 0, true), acc: null },
+    skillPts: 2, sl: {}, coins: 100, stones: 3, stage: 1, fails: 0, cleared: 0,
+    day: '', tickets: 0, battleUsed: 0, campUsed: 0, failPaid: false, stoneBuy: 0,
+    equip: { weapon: makeItem('weapon', 1, 0, 0, true), armor: makeItem('armor', 1, 0, 0, true), off: makeItem('off', 1, 0, 0, true), acc: makeItem('acc', 1, 0, 0, true) },
     bag: [], log: [],
   };
 }
@@ -163,14 +171,14 @@ export function load() {
 }
 // ---- 每天的時間與主線券 ----
 // 每天：打怪 10 分鐘＋營地（買裝備、強化、配點）5 分鐘，主線券 1 張（最多存 2 張，請假可以補）
-export const DAY = { battle: 600, camp: 300, grace: 120, maxTickets: 2 };
+export const DAY = { battle: 600, camp: 300, grace: 120, maxTickets: 3, stonePrice: 300, stoneLimit: 3 };
 export function today() { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; }
 // 換日：時間重算＋發一張券。日期只往前走（把 iPad 日期調回去不會重置）
 // TODO 接上每日任務 App 後改成「完成複習才發券」
 export function rollDay(sv) {
   const t = today();
   if (t <= (sv.day || '')) return false;
-  sv.day = t; sv.battleUsed = 0; sv.campUsed = 0; sv.failPaid = false;
+  sv.day = t; sv.battleUsed = 0; sv.campUsed = 0; sv.failPaid = false; sv.stoneBuy = 0;
   sv.tickets = Math.min(DAY.maxTickets, (sv.tickets || 0) + 1);
   return true;
 }
