@@ -1,0 +1,99 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>星光勇者 · 怪物圖鑑</title>
+<script type="importmap">{"imports":{"three":"./lib/three.module.min.js","three/addons/":"./lib/"}}</script>
+<style>
+  body{margin:0;background:linear-gradient(#bfe9ff,#ffe6f2);font-family:-apple-system,"PingFang TC","Noto Sans TC",sans-serif;color:#4a3b6b}
+  h1{margin:0;padding:18px 0 4px;text-align:center;font-size:40px;letter-spacing:4px;color:#fff;text-shadow:0 3px 0 #f59ac0,0 6px 14px rgba(0,0,0,.2)}
+  .note{text-align:center;font-size:15px;color:#6a5a8a;margin-bottom:10px}
+  #wrap{position:relative;width:1320px;margin:0 auto 20px}
+  #c{position:absolute;inset:0;pointer-events:none;z-index:2}
+  .row{display:flex;align-items:stretch;gap:8px;margin-bottom:10px}
+  .ch{width:96px;flex:none;border-radius:16px;color:#fff;font-weight:900;font-size:19px;display:flex;align-items:center;justify-content:center;text-align:center;line-height:1.3;padding:6px}
+  .cell{width:196px;height:200px;flex:none;border-radius:16px;background:rgba(255,255,255,.7);position:relative;box-shadow:0 3px 8px rgba(0,0,0,.08)}
+  .cell.mid{background:rgba(255,240,200,.85)}
+  .cell.boss{background:rgba(255,210,225,.9);outline:3px solid #f0729f}
+  .lab{position:absolute;left:0;right:0;bottom:6px;text-align:center;z-index:3}
+  .lab b{display:block;font-size:17px}
+  .lab span{font-size:12px;font-weight:700;padding:1px 8px;border-radius:8px;background:#eee;color:#666}
+  .mid .lab span{background:#ffd76e;color:#7a5200}
+  .boss .lab span{background:#f0729f;color:#fff}
+</style>
+</head>
+<body><div id="shot" style="padding-bottom:4px">
+<h1>星光勇者 · 怪物圖鑑</h1>
+<div class="note">5 章 × 20 關＝100 關｜每章 3 種小怪、2 隻中 Boss、1 隻章 Boss｜第 100 關 最終魔王</div>
+<div id="wrap"><canvas id="c"></canvas><div id="grid"></div></div></div>
+<script type="module">
+import * as THREE from 'three';
+import { GLTFLoader } from 'three/addons/GLTFLoader.js';
+import * as SkeletonUtils from 'three/addons/SkeletonUtils.js';
+import { ROSTER, CHAPTERS, tinted } from './monsters.js';
+
+const CH_COL = ['', '#5cc46a', '#e57ab0', '#e0a050', '#5aa7e0', '#7a5ad0'];
+const grid = document.getElementById('grid');
+const cells = [];
+for (let ch = 1; ch <= 5; ch++) {
+  const row = document.createElement('div'); row.className = 'row';
+  row.innerHTML = `<div class="ch" style="background:${CH_COL[ch]}">${CHAPTERS[ch].replace(/章 /, '章<br>')}</div>`;
+  ROSTER.filter(r => r.ch === ch).forEach(r => {
+    const d = document.createElement('div');
+    d.className = 'cell' + (r.kind.includes('章Boss') || r.kind.includes('最終') ? ' boss' : r.kind.includes('中Boss') ? ' mid' : '');
+    d.innerHTML = `<div class="lab"><b>${r.name}</b><span>${r.kind}</span></div>`;
+    row.appendChild(d); cells.push({ r, d });
+  });
+  grid.appendChild(row);
+}
+
+const wrap = document.getElementById('wrap'), canvas = document.getElementById('c');
+const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true });
+renderer.setPixelRatio(devicePixelRatio);
+renderer.setSize(wrap.clientWidth, wrap.clientHeight);
+renderer.outputColorSpace = THREE.SRGBColorSpace;
+renderer.setScissorTest(true);
+
+const loader = new GLTFLoader(), cache = {};
+const loadKay = n => cache[n] ??= loader.loadAsync(`models/${n}.glb`).then(g => g.scene);
+
+function scene() {
+  const s = new THREE.Scene();
+  s.add(new THREE.HemisphereLight('#ffffff', '#b9a6c8', 2.2));
+  const d = new THREE.DirectionalLight('#ffffff', 2.2); d.position.set(3, 6, 5); s.add(d);
+  return s;
+}
+
+for (const c of cells) {
+  const { r } = c, s = scene(); let obj;
+  if (r.twin) {
+    obj = new THREE.Group();
+    const base = await loadKay('Mage');
+    const a = tinted(base, SkeletonUtils.clone, { color: '#ffd04d', mix: 0.55, emissive: '#a06a00', show: ['2H_Staff', 'Mage_Hat', 'Mage_Cape'] });
+    const b = tinted(base, SkeletonUtils.clone, { color: '#2a2050', mix: 0.65, emissive: '#5a2fa0', show: ['2H_Staff', 'Mage_Hat', 'Mage_Cape'] });
+    a.position.x = -0.75; b.position.x = 0.75; a.rotation.y = 0.35; b.rotation.y = -0.35; obj.add(a, b);
+  } else if (r.kay) {
+    obj = tinted(await loadKay(r.kay), SkeletonUtils.clone, r.tint || {});
+  } else obj = r.make();
+  obj.rotation.y += -0.45;
+  s.add(obj);
+  const box = new THREE.Box3().setFromObject(obj), size = box.getSize(new THREE.Vector3()), ctr = box.getCenter(new THREE.Vector3());
+  const cam = new THREE.PerspectiveCamera(30, 196 / 165, 0.1, 100);
+  const dist = Math.max(size.y, size.x * 165 / 196) * 0.5 / Math.tan(15 * Math.PI / 180) * 1.12 + size.z * 0.5;
+  cam.position.set(ctr.x, ctr.y + dist * 0.28, ctr.z + dist); cam.lookAt(ctr.x, ctr.y - size.y * 0.02, ctr.z);
+  c.s = s; c.cam = cam;
+}
+
+const wr = wrap.getBoundingClientRect();
+renderer.setClearColor(0x000000, 0); renderer.clear();
+for (const c of cells) {
+  const b = c.d.getBoundingClientRect();
+  const x = b.left - wr.left, yTop = b.top - wr.top, h = 165, y = wr.height - yTop - h;
+  renderer.setViewport(x, y + 0, b.width, h); renderer.setScissor(x, y, b.width, h);
+  renderer.render(c.s, c.cam);
+}
+document.body.dataset.ready = '1';
+</script>
+</body>
+</html>
