@@ -62,6 +62,16 @@ export function geminiHead(THREE, key) {
   inner.position.set(ctr.x * s, -ctr.y * s + (window.__vroidY ?? 0.63), ctr.z * s + 0.02); inner.scale.setScalar(s); inner.rotation.y = Math.PI;   // VRM 0.x 臉朝 -Z
   g.add(inner);
   const tp = inner.getObjectByName('hairtop'); if (tp) { inner.remove(tp); tp.position.copy(inner.position); tp.scale.copy(inner.scale); tp.rotation.copy(inner.rotation); g.add(tp); }
+  // 戴頭盔用：只留帽緣以下的頭髮（瀏海、鬢角、後頸），帽緣以上的整個去掉
+  const T = window.__hairCut ?? 0.78, low = new THREE.Group(); low.name = 'hairlow'; low.visible = false; g.add(low);
+  const htop = g.getObjectByName('hairtop'); htop.updateMatrix();
+  htop.children.forEach(hm => {
+    hm.updateMatrix(); const M = htop.matrix.clone().multiply(hm.matrix), a = hm.geometry.attributes.position, src = hm.geometry.index.array, keep = [], v = new THREE.Vector3();
+    const ys = new Float32Array(a.count); for (let i = 0; i < a.count; i++) ys[i] = v.fromBufferAttribute(a, i).applyMatrix4(M).y;
+    for (let i = 0; i < src.length; i += 3) if (Math.max(ys[src[i]], ys[src[i + 1]], ys[src[i + 2]]) < T) keep.push(src[i], src[i + 1], src[i + 2]);
+    if (!keep.length) return;
+    const ng = hm.geometry.clone(); ng.setIndex(keep); const m2 = new THREE.Mesh(ng, hm.material); m2.matrix.copy(M); m2.matrixAutoUpdate = false; low.add(m2);
+  });
   // 脖子：頭往上提，中間補一段膚色脖子
   const neck = new THREE.Mesh(new THREE.CylinderGeometry(0.15, 0.17, 0.5, 16), new THREE.MeshToonMaterial({ color: '#f6d9c8' }));
   neck.position.set(0, 0.05, 0.0); g.add(neck);
