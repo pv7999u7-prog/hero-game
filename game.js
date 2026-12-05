@@ -76,7 +76,7 @@ const ENEMY = {
   scorpion: { name: '沙蠍',       hp: 220, atk: 30, def: 6, speed: 3.0, radius: 0.9, build: 'scorpion', moves: ['charge', 'swing'] },
   skMage:   { name: '骷髏法師',   hp: 5200, atk: 40, def: 6, speed: 2.6, radius: 1.1, kay: 'Skeleton_Mage', scale: 1.35, tint: ['#b98cff', 0.3], big: true, kite: true, moves: ['volley', 'nova', 'nova'], shot: 'dark', summon: 'archer' },
   rockScorpion:{ name: '岩甲蠍王', hp: 5200, atk: 40, def: 12, speed: 3.0, radius: 1.6, build: 'rockScorpion', big: true, moves: ['charge', 'swing', 'slam'], summon: 'scorpion' },
-  hourglassLord:{ name: '砂漏領主', hp: 5350, atk: 40, def: 10, speed: 2.2, radius: 1.6, build: 'hourglassLord', big: true, moves: ['nova', 'volley', 'slam'], shot: 'sand', summon: 'scorpion' },
+  hourglassLord:{ name: '砂漏領主', hp: 5480, atk: 41, def: 10, speed: 2.2, radius: 1.6, build: 'hourglassLord', big: true, moves: ['nova', 'volley', 'slam'], shot: 'sand', summon: 'scorpion' },
   // 第 4 章 雪絨高地
   snowball: { name: '雪球怪', hp: 100, atk: 22, def: 1, speed: 2.8, radius: 0.8, build: 'snowball', moves: ['hop'], burst: '#ffffff' },
   iceSpirit:{ name: '冰靈',   hp: 120, atk: 24, def: 2, speed: 2.4, radius: 0.8, build: 'iceSpirit', moves: ['shot'], shot: 'ice', kite: true, fly: true },
@@ -91,7 +91,7 @@ const ENEMY = {
   darkLord: { name: '暗影騎士長', hp: 5200, atk: 40, def: 10, speed: 3.2, radius: 1.2, kay: 'Knight', scale: 1.4, tint: ['#1a1030', 0.75, '#a02f6a'], show: ['2H_Sword', 'Knight_Helmet', 'Knight_Cape'], big: true, moves: ['swing', 'charge', 'slam'], summon: 'darkKnight' },
   twinSun:  { name: '雙子護法・日', hp: 2900, atk: 38, def: 8, speed: 2.8, radius: 1.0, kay: 'Mage', scale: 1.3, tint: ['#ffcf8a', 0.45, '#ff7a3d'], show: ['2H_Staff', 'Mage_Hat', 'Mage_Cape'], big: true, kite: true, moves: ['volley', 'nova'], shot: 'fire', summon: 'wisp' },
   twinMoon: { name: '雙子護法・月', hp: 2900, atk: 38, def: 8, speed: 2.8, radius: 1.0, kay: 'Mage', scale: 1.3, tint: ['#8ab0ff', 0.45, '#5a2fa0'], show: ['1H_Wand', 'Spellbook', 'Mage_Hat', 'Mage_Cape'], big: true, kite: true, moves: ['volley', 'nova'], shot: 'star', summon: 'golem' },
-  dragon:   { name: '混沌星龍', hp: 8500, atk: 46, def: 10, knightMul: 0.95, speed: 2.6, radius: 2.2, build: 'dragon', scale: 0.72, big: true, moves: ['volley', 'nova', 'charge', 'slam', 'swing'], shot: 'dark', summon: 'wisp' },
+  dragon:   { name: '混沌星龍', hp: 8500, atk: 46, def: 10, knightMul: 0.97, speed: 2.6, radius: 2.2, build: 'dragon', scale: 0.72, big: true, moves: ['volley', 'nova', 'charge', 'slam', 'swing'], shot: 'dark', summon: 'wisp' },
 };
 // 每章：三種小怪（a 衝前排、b 遠程或輔助、c 最強）＋中 Boss（第 7、14 關）＋章 Boss（第 20 關）
 const CHAPTER_MON = [null,
