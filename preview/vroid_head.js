@@ -59,11 +59,11 @@ export function geminiHead(THREE, key) {
     (isHair ? top : g).add(mesh);
   });
   const inner = new THREE.Group(); while (g.children.length) inner.add(g.children[0]);
-  inner.position.set(ctr.x * s, -ctr.y * s + (window.__vroidY ?? 0.7), ctr.z * s + 0.02); inner.scale.setScalar(s); inner.rotation.y = Math.PI;   // VRM 0.x 臉朝 -Z
+  inner.position.set(ctr.x * s, -ctr.y * s + (window.__vroidY ?? 0.63), ctr.z * s + 0.02); inner.scale.setScalar(s); inner.rotation.y = Math.PI;   // VRM 0.x 臉朝 -Z
   g.add(inner);
   const tp = inner.getObjectByName('hairtop'); if (tp) { inner.remove(tp); tp.position.copy(inner.position); tp.scale.copy(inner.scale); tp.rotation.copy(inner.rotation); g.add(tp); }
   // 脖子：頭往上提，中間補一段膚色脖子
   const neck = new THREE.Mesh(new THREE.CylinderGeometry(0.15, 0.17, 0.5, 16), new THREE.MeshToonMaterial({ color: '#f6d9c8' }));
-  neck.position.set(0, 0.1, 0.0); g.add(neck);
+  neck.position.set(0, 0.05, 0.0); g.add(neck);
   return g;
 }
