@@ -146,6 +146,7 @@ export function newSave(cls) {
   return {
     v: 1, cls, level: 1, exp: 0, statPts: 0, stats: { str: 0, int: 0, vit: 0, agi: 0 },
     skillPts: 0, sl: {}, coins: 100, stones: 3, stage: 1, fails: 0, cleared: 0,
+    day: '', tickets: 0, battleUsed: 0, campUsed: 0, failPaid: false,
     equip: { weapon: makeItem('weapon', 1, 0, 0, true), armor: makeItem('armor', 1, 0, 0, true), off: makeItem('off', 1, 0, 0, true), acc: null },
     bag: [], log: [],
   };
@@ -160,6 +161,21 @@ export function load() {
     return sv;
   } catch { return null; }
 }
+// ---- 每天的時間與主線券 ----
+// 每天：打怪 10 分鐘＋營地（買裝備、強化、配點）5 分鐘，主線券 1 張（最多存 2 張，請假可以補）
+export const DAY = { battle: 600, camp: 300, grace: 120, maxTickets: 2 };
+export function today() { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; }
+// 換日：時間重算＋發一張券。日期只往前走（把 iPad 日期調回去不會重置）
+// TODO 接上每日任務 App 後改成「完成複習才發券」
+export function rollDay(sv) {
+  const t = today();
+  if (t <= (sv.day || '')) return false;
+  sv.day = t; sv.battleUsed = 0; sv.campUsed = 0; sv.failPaid = false;
+  sv.tickets = Math.min(DAY.maxTickets, (sv.tickets || 0) + 1);
+  return true;
+}
+export const battleLeft = (sv) => Math.max(0, DAY.battle - (sv.battleUsed || 0));
+export const campLeft = (sv) => Math.max(0, DAY.camp - (sv.campUsed || 0));
 export function save(sv) { try { localStorage.setItem(KEY, JSON.stringify(sv)); return true; } catch { return false; } }
 export function wipe() { localStorage.removeItem(KEY); }
 export function addExp(sv, n) {

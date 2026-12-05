@@ -112,3 +112,16 @@ html,body{margin:0;height:100%;overflow:hidden;background:#9fd8ff;font-family:-a
 #edge{position:fixed;inset:0;pointer-events:none;z-index:6;opacity:0;background:radial-gradient(ellipse at center,transparent 45%,var(--c,#fff1a8) 130%)}
 #edge.go{animation:edgego .5s ease-out}
 @keyframes edgego{0%{opacity:.9}100%{opacity:0}}
+
+/* 每日時間與主線券 */
+#today{position:absolute;left:calc(18px + env(safe-area-inset-left));top:calc(68px + env(safe-area-inset-top));font-weight:800;font-size:15px;color:#fff;text-shadow:0 2px 4px rgba(0,0,0,.5)}
+#today.warn{color:#ffb0c8}
+#daily{display:flex;justify-content:space-between;gap:6px;margin:8px 0;background:rgba(255,255,255,.85);color:#4a3b6b;border-radius:14px;padding:7px 10px;font-weight:700;font-size:14px}
+#daily .warn b{color:#e0335a}
+#b-go:disabled{filter:grayscale(.8);opacity:.75;font-size:18px}
+#train{display:flex;align-items:center;gap:6px;margin-top:8px;background:rgba(255,255,255,.85);border-radius:14px;padding:6px 8px;color:#4a3b6b;font-weight:800}
+#train.hidden{display:none}
+#t-stage{flex:1;font-size:15px}
+#b-train{font-size:16px}
+#camp.locked #cbody button:not([data-act="wear"]){opacity:.35;pointer-events:none}
+#camp.locked #cbody::before{content:"今天的營地時間用完了，明天再來買裝備、強化（換穿裝備還可以）";display:block;background:#ffe3ec;color:#c0305a;border-radius:12px;padding:8px 10px;margin-bottom:8px;font-weight:800}
