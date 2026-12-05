@@ -1,11 +1,11 @@
 // 星光勇者 · 試玩版（第 1 章第 1 關）
 // 角色／骷髏模型：KayKit (Kay Lousberg) CC0；史萊姆、菇菇、場景為程式生成原創造型
 import * as THREE from 'three';
-import { GLTFLoader } from './lib/GLTFLoader.js';
+import { GLTFLoader } from './lib/GLTFLoader.js?v=20261205e';
 import * as SkeletonUtils from './lib/SkeletonUtils.js';
-import * as P from './progress.js?v=20261205d';
-import { buildWorld as buildStageWorld, STAR_TEX } from './world.js?v=20261205d';
-import { BUILD } from './monsters.js?v=20261205d';
+import * as P from './progress.js?v=20261205e';
+import { buildWorld as buildStageWorld, STAR_TEX } from './world.js?v=20261205e';
+import { BUILD } from './monsters.js?v=20261205e';
 
 // ================= 平衡數值（之後 100 關都從這裡調） =================
 const CLASSES = {
@@ -168,6 +168,7 @@ function blobShadow(size) {
 }
 
 // ================= 讀取模型 =================
+self.GLTF_NO_IMAGEBITMAP = true;   // iPhone／iPad Safari 用 ImageBitmap 解碼模型貼圖會卡住 → 改用傳統圖片解碼
 const loader = new GLTFLoader();
 const assets = {};
 async function loadAll() {
@@ -175,8 +176,10 @@ async function loadAll() {
   let done = 0;
   const info = (t) => { const el = $('loadinfo'); if (el) el.textContent = t; };
   info('程式已啟動，下載角色模型 0 / ' + (list.length + 1));
-  const step = () => { done++; $('loadbar').style.width = (done / (list.length + 1) * 100) + '%'; info('下載角色模型 ' + done + ' / ' + (list.length + 1)); };
-  await Promise.all(list.map(n => loader.loadAsync(`models/${n}.glb`).then(g => { assets[n] = g; step(); })));
+  const step = () => { done++; $('loadbar').style.width = (done / (list.length + 1) * 100) + '%'; info(`下載角色模型 ${done} / ${list.length + 1}（已下載 ${mb()} MB / 約 26 MB）`); };
+  const got = {}, mb = () => (Object.values(got).reduce((a, b) => a + b, 0) / 1048576).toFixed(1);
+  const prog = (n) => (e) => { got[n] = e.loaded || 0; info(`下載角色模型 ${done} / ${list.length + 1}（已下載 ${mb()} MB / 約 26 MB）`); };
+  await Promise.all(list.map(n => loader.loadAsync(`models/${n}.glb`, prog(n)).then(g => { assets[n] = g; step(); })));
   assets.blade = await loader.loadAsync('models/Skeleton_Blade.gltf'); step();
 }
 
