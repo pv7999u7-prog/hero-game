@@ -1,0 +1,58 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<title>星光勇者 · 試玩版</title>
+<link rel="stylesheet" href="style.css">
+<script type="importmap">{"imports":{"three":"./lib/three.module.min.js"}}</script>
+</head>
+<body>
+<canvas id="c"></canvas>
+<div id="fx"></div>
+
+<!-- 讀取中 -->
+<div id="loading" class="screen"><div class="logo">星光勇者</div><div class="bar"><i id="loadbar"></i></div><div id="loadtxt">準備冒險中…</div></div>
+
+<!-- 選職業 -->
+<div id="title" class="screen hidden">
+  <div class="logo">星光勇者</div>
+  <div class="sub">第 1 章 · 微光草原 · 第 1 關（試玩版）</div>
+  <div class="cards">
+    <button class="card" data-cls="knight"><div class="ic">⚔️</div><b>劍士</b><span>近戰・高血量<br>格擋反擊、旋風斬</span></button>
+    <button class="card" data-cls="mage"><div class="ic">🔮</div><b>法師</b><span>遠程・高傷害<br>火焰、冰霜、治癒</span></button>
+  </div>
+  <div class="howto">左半邊拖曳移動 ｜ 攻擊・閃避・格擋（按住）・技能<br>紅色圈圈＝怪物要攻擊了，快閃開或格擋！剛好在命中前格擋＝<b>完美格擋</b></div>
+</div>
+
+<!-- HUD -->
+<div id="hud" class="hidden">
+  <div id="ptop">
+    <div id="pname">Lv.1 劍士</div>
+    <div class="hpbar"><i id="php"></i><span id="phptxt"></span></div>
+  </div>
+  <div id="timer">10:00</div>
+  <div id="wave">第 1 波</div>
+  <button id="pausebtn">II</button>
+  <div id="bossbar" class="hidden"><b id="bossname"></b><div class="hpbar boss"><i id="bhp"></i></div></div>
+  <div id="banner"></div>
+  <div id="joy"><div id="knob"></div></div>
+  <div id="btns">
+    <button id="b-atk" class="big">攻擊</button>
+    <button id="b-dodge" class="mid">閃避<i class="cd"></i></button>
+    <button id="b-block" class="mid">格擋</button>
+    <button id="b-s1" class="sk"><span></span><i class="cd"></i></button>
+    <button id="b-s2" class="sk"><span></span><i class="cd"></i></button>
+    <button id="b-s3" class="sk"><span></span><i class="cd"></i></button>
+  </div>
+</div>
+
+<!-- 暫停 / 結果 -->
+<div id="pause" class="screen hidden"><div class="panel"><h2>暫停</h2><button id="resume" class="btn">繼續</button><button id="quit" class="btn ghost">放棄回標題</button></div></div>
+<div id="result" class="screen hidden"><div class="panel"><h2 id="rtitle"></h2><div id="rbody"></div><button id="again" class="btn">再玩一次</button></div></div>
+
+<script type="module" src="game.js"></script>
+</body>
+</html>
