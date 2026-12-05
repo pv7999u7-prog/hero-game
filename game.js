@@ -1,11 +1,11 @@
 // 星光勇者 · 試玩版（第 1 章第 1 關）
 // 角色／骷髏模型：KayKit (Kay Lousberg) CC0；史萊姆、菇菇、場景為程式生成原創造型
 import * as THREE from 'three';
-import { GLTFLoader } from './lib/GLTFLoader.js?v=20261205e';
+import { GLTFLoader } from './lib/GLTFLoader.js?v=20261205f';
 import * as SkeletonUtils from './lib/SkeletonUtils.js';
-import * as P from './progress.js?v=20261205e';
-import { buildWorld as buildStageWorld, STAR_TEX } from './world.js?v=20261205e';
-import { BUILD } from './monsters.js?v=20261205e';
+import * as P from './progress.js?v=20261205f';
+import { buildWorld as buildStageWorld, STAR_TEX } from './world.js?v=20261205f';
+import { BUILD } from './monsters.js?v=20261205f';
 
 // ================= 平衡數值（之後 100 關都從這裡調） =================
 const CLASSES = {
@@ -171,16 +171,40 @@ function blobShadow(size) {
 self.GLTF_NO_IMAGEBITMAP = true;   // iPhone／iPad Safari 用 ImageBitmap 解碼模型貼圖會卡住 → 改用傳統圖片解碼
 const loader = new GLTFLoader();
 const assets = {};
+// 模型按需下載：開場只下載自己的角色（約 4 MB），其他在背景慢慢下載；要用時還沒好才等（手機網路慢也能快點進遊戲）
+const modelP = {}, modelGot = {};
+const MB = () => (Object.values(modelGot).reduce((x, y) => x + y, 0) / 1048576).toFixed(1);
+function loadModel(n) {
+  return modelP[n] || (modelP[n] = loader.loadAsync(`models/${n}.glb`, (e) => { modelGot[n] = e.loaded || 0; window.__bootProg = Date.now(); if (modelUI) modelUI(); })
+    .then(g => (assets[n] = g)).catch(err => { delete modelP[n]; throw err; }));
+}
+let modelUI = null;
+function chapterModels(ch) {
+  const m = CHAPTER_MON[ch], ks = [m.a, m.b, m.c, ...m.mid.flat(), m.boss];
+  ks.slice().forEach(k => ENEMY[k].summon && ks.push(ENEMY[k].summon));
+  return [...new Set(ks.map(k => ENEMY[k].kay).filter(Boolean))];
+}
+// 需要的模型還沒下載好 → 顯示下載畫面等它；失敗回傳 false
+async function ensureModels(names, label = '下載模型中…') {
+  const need = [...new Set(names)].filter(n => !assets[n]);
+  if (!need.length) return true;
+  const L = $('loading'), base = Object.keys(assets).length;
+  L.classList.remove('hidden'); $('loadtxt').textContent = label;
+  modelUI = () => { const done = need.filter(n => assets[n]).length; $('loadbar').style.width = (done / need.length * 100) + '%'; const el = $('loadinfo'); if (el) el.textContent = `${label.replace('…', '')} ${done} / ${need.length}（已下載 ${MB()} MB）`; };
+  modelUI();
+  try { await Promise.all(need.map(n => loadModel(n).then(() => modelUI && modelUI()))); }
+  catch (err) { modelUI = null; (window.__bootFail || ((m) => { $('loadtxt').textContent = m; }))('下載失敗：' + err.message); return false; }
+  modelUI = null; L.classList.add('hidden'); return true;
+}
+// 背景預先下載（一次一個，不搶頻寬）：另一個職業 → 目前章節的怪 → 其他章節
+async function prefetchModels() {
+  const ch = sv ? P.chapterOf(sv.stage) : 1, order = [...(sv ? chapterModels(ch) : []), 'Knight', 'Mage'];
+  for (let c = 1; c <= 5; c++) order.push(...chapterModels(c));
+  for (const n of [...new Set(order)]) { if (assets[n]) continue; try { await loadModel(n); } catch (e) { /* 用到時再試 */ } }
+}
 async function loadAll() {
-  const list = ['Knight', 'Mage', 'Skeleton_Minion', 'Skeleton_Warrior', 'Skeleton_Rogue', 'Skeleton_Mage'];
-  let done = 0;
-  const info = (t) => { const el = $('loadinfo'); if (el) el.textContent = t; };
-  info('程式已啟動，下載角色模型 0 / ' + (list.length + 1));
-  const step = () => { done++; $('loadbar').style.width = (done / (list.length + 1) * 100) + '%'; info(`下載角色模型 ${done} / ${list.length + 1}（已下載 ${mb()} MB / 約 26 MB）`); };
-  const got = {}, mb = () => (Object.values(got).reduce((a, b) => a + b, 0) / 1048576).toFixed(1);
-  const prog = (n) => (e) => { got[n] = e.loaded || 0; info(`下載角色模型 ${done} / ${list.length + 1}（已下載 ${mb()} MB / 約 26 MB）`); };
-  await Promise.all(list.map(n => loader.loadAsync(`models/${n}.glb`, prog(n)).then(g => { assets[n] = g; step(); })));
-  assets.blade = await loader.loadAsync('models/Skeleton_Blade.gltf'); step();
+  assets.blade = await loader.loadAsync('models/Skeleton_Blade.gltf');
+  if (sv) { const ok = await ensureModels([CLASSES[sv.cls].model], '下載角色中…'); if (!ok) throw new Error('角色模型下載失敗'); }
 }
 
 function bladeClone() { const b = assets.blade.scene.clone(); b.traverse(o => (o.userData.shared = true)); return b; }
@@ -1740,7 +1764,12 @@ function startGame(key) {      // 測試入口：沒有存檔就建一個
   startStage();
 }
 let mode = 'main', graceLeft = -1, saveT = 0;   // main 主線／practice 練功
-function startStage(opts = {}) {
+async function startStage(opts = {}) {
+  const st = opts.stage || sv.stage;
+  if (!(await ensureModels([CLASSES[sv.cls].model, ...chapterModels(P.chapterOf(st))], '下載這一章的怪物中…'))) return;
+  startStageNow(opts);
+}
+function startStageNow(opts = {}) {
   if (!TEST) {
     P.rollDay(sv);
     if (P.battleLeft(sv) <= 0) { toast('今天的戰鬥時間用完了'); return; }
@@ -1822,7 +1851,11 @@ const TEST = new URLSearchParams(location.search).has('test');
 
 // ================= 營地（角色／技能／裝備／商店） =================
 let campTab = 'char', campSpin = 0;
-function openCamp() {
+async function openCamp() {
+  if (!(await ensureModels([CLASSES[sv.cls].model], '下載角色中…'))) return;
+  openCampNow();
+}
+function openCampNow() {
   cleanup(); player = null;
   if (!TEST) { P.rollDay(sv); P.save(sv); }
   $('title').classList.add('hidden'); $('result').classList.add('hidden'); $('hud').classList.add('hidden');
@@ -1968,7 +2001,8 @@ function campAction(act, k, n) {
   else if (act === 'class') {
     const to = sv.cls === 'knight' ? 'mage' : 'knight';
     if (!confirm(`確定要換成${CLASSES[to].name}嗎？\n能力點與技能點會全部退回，現在的裝備會以 6 成價格換成金幣。`)) return;
-    const g = P.changeClass(sv, to); refreshCampPlayer(); toast(`變成${CLASSES[to].name}了！（退回 🪙${g}）`);
+    ensureModels([CLASSES[to].model], '下載角色中…').then(ok => { if (!ok) return; const g = P.changeClass(sv, to); refreshCampPlayer(); toast(`變成${CLASSES[to].name}了！（退回 🪙${g}）`); if (!TEST) P.save(sv); renderCamp(); });
+    return;
   }
   else if (act === 'skill') { sv.sl[k] = (sv.sl[k] || 1) + 1; sv.skillPts--; const lv = sv.sl[k]; toast(lv === 5 ? '✨ 技能覺醒！' : lv === 3 ? '技能強化！' : `技能升到 Lv${lv}`); }
   else if (act === 'enh') {
@@ -2146,6 +2180,7 @@ window.__game = { P, setSave: (x) => { sv = x; }, get sv() { return sv; }, openC
 setWorld(sv ? sv.stage : 1, false);
 loop();
 loadAll().then(() => {
-  clearTimeout(window.__bootT);
+  clearTimeout(window.__bootT); window.__bootDone = true;
   showTitle(); $('loading').classList.add('hidden');
+  setTimeout(prefetchModels, 300);
 }).catch(err => { clearTimeout(window.__bootT); console.error(err); (window.__bootFail || ((m) => { $('loadtxt').textContent = m; }))('讀取失敗：' + err.message); });
