@@ -24,16 +24,16 @@ html,body{margin:0;height:100%;overflow:hidden;background:#9fd8ff;font-family:-a
 
 #hud{position:fixed;inset:0;z-index:10;pointer-events:none}
 #hud button{pointer-events:auto}
-#ptop{position:absolute;left:calc(16px + env(safe-area-inset-left));top:calc(14px + env(safe-area-inset-top));width:300px}
+#ptop{position:absolute;left:50%;transform:translateX(-50%);top:calc(10px + env(safe-area-inset-top));width:min(440px,46vw);text-align:center}
 #pname{font-weight:900;font-size:18px;text-shadow:0 2px 3px rgba(0,0,0,.4);margin-bottom:4px}
 .hpbar{position:relative;height:20px;border-radius:12px;background:rgba(40,20,40,.45);border:3px solid #fff;overflow:hidden}
 .hpbar i{display:block;height:100%;width:100%;background:linear-gradient(#7cf08a,#2fbf59);transition:width .15s}
 .hpbar span{position:absolute;inset:0;font-size:12px;font-weight:800;text-align:center;line-height:14px}
 .hpbar.boss i{background:linear-gradient(#ff8fa3,#e0335a)}
-#timer{position:absolute;top:calc(14px + env(safe-area-inset-top));left:50%;transform:translateX(-50%);font-size:26px;font-weight:900;text-shadow:0 2px 4px rgba(0,0,0,.4)}
+#timer{position:absolute;top:calc(10px + env(safe-area-inset-top));left:calc(18px + env(safe-area-inset-left));font-size:26px;font-weight:900;text-shadow:0 2px 4px rgba(0,0,0,.4)}
 #timer.warn{color:#ffd0d0;animation:blink 1s infinite}
 @keyframes blink{50%{opacity:.4}}
-#wave{position:absolute;top:calc(48px + env(safe-area-inset-top));left:50%;transform:translateX(-50%);font-weight:800;text-shadow:0 2px 3px rgba(0,0,0,.4)}
+#wave{position:absolute;top:calc(44px + env(safe-area-inset-top));left:calc(18px + env(safe-area-inset-left));font-weight:800;text-shadow:0 2px 3px rgba(0,0,0,.4)}
 #pausebtn{position:absolute;right:calc(16px + env(safe-area-inset-right));top:calc(14px + env(safe-area-inset-top));width:48px;height:48px;border-radius:50%;border:3px solid #fff;background:rgba(0,0,0,.25);color:#fff;font-weight:900;font-size:18px}
 #bossbar{position:absolute;top:calc(84px + env(safe-area-inset-top));left:50%;transform:translateX(-50%);width:min(520px,60vw);text-align:center}
 #bossbar b{text-shadow:0 2px 3px rgba(0,0,0,.5)}
@@ -64,5 +64,15 @@ html,body{margin:0;height:100%;overflow:hidden;background:#9fd8ff;font-family:-a
 .dmg.hurt{color:#ff6a7a;text-shadow:0 2px 0 #600,0 0 6px rgba(0,0,0,.4)}
 .dmg.heal{color:#8dff9c;text-shadow:0 2px 0 #1a6a2a}
 .dmg.info{font-size:22px;color:#bff4ff;text-shadow:0 2px 0 #1a5a7a}
-.ebar{position:absolute;width:56px;height:8px;margin-left:-28px;border-radius:5px;background:rgba(0,0,0,.45);border:1.5px solid #fff;overflow:hidden}
-.ebar i{display:block;height:100%;background:#ff5c7c}
+.ebar{position:absolute;width:60px;margin-left:-30px;transform:translateY(-100%);text-align:center}
+.ebar div{height:8px;border-radius:5px;background:rgba(0,0,0,.45);border:1.5px solid #fff;overflow:hidden}
+.ebar i{display:block;height:100%;width:100%;background:#ff5c7c;transition:width .12s}
+.ebar.elite{width:180px;margin-left:-90px}
+.ebar.elite b{display:block;font-size:14px;font-weight:900;color:#ffe9a8;text-shadow:0 1px 0 #6a3a00,0 0 4px rgba(0,0,0,.6);margin-bottom:2px;white-space:nowrap}
+.ebar.elite div{height:13px;border:2px solid #ffe066;box-shadow:0 0 8px rgba(255,200,60,.7)}
+.ebar.elite i{background:linear-gradient(#ff8fa3,#e0335a)}
+
+#gearpick{margin-top:16px;display:flex;flex-direction:column;gap:8px;align-items:center;background:rgba(255,255,255,.25);padding:10px 18px;border-radius:16px}
+#gearpick .gp{display:flex;gap:6px;align-items:center;font-weight:800}
+#gearpick button{border:0;border-radius:12px;padding:6px 12px;font:inherit;font-weight:800;background:#fff;color:#7a6c94;opacity:.75}
+#gearpick button.on{opacity:1;box-shadow:0 0 0 3px #f0729f}

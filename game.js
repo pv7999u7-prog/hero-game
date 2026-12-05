@@ -33,6 +33,31 @@ const CLASSES = {
     ],
   },
 };
+// ================= 裝備外觀（稀有度決定造型，強化 +N 決定發光） =================
+const RARITY = [
+  { name: '普通', color: '#ffffff', tint: 0 },
+  { name: '精良', color: '#5aa8ff', tint: 0.55 },
+  { name: '稀有', color: '#b56cff', tint: 0.6 },
+  { name: '傳說', color: '#ffc23d', tint: 0.65 },
+];
+// 每個稀有度在身上顯示哪些部件；weapon / armor 分別上色
+const GEAR_LOOK = {
+  knight: [
+    { weapon: ['1H_Sword'], off: ['Round_Shield'], armor: [] },
+    { weapon: ['1H_Sword'], off: ['Rectangle_Shield'], armor: ['Knight_Helmet'] },
+    { weapon: ['1H_Sword'], off: ['Badge_Shield'], armor: ['Knight_Helmet', 'Knight_Cape'], big: 1.2 },
+    { weapon: ['2H_Sword'], off: ['Spike_Shield'], armor: ['Knight_Helmet', 'Knight_Cape'], big: 1.1 },
+  ],
+  mage: [
+    { weapon: ['1H_Wand'], off: [], armor: ['Mage_Hat'] },
+    { weapon: ['2H_Staff'], off: [], armor: ['Mage_Hat'] },
+    { weapon: ['2H_Staff'], off: ['Spellbook'], armor: ['Mage_Hat', 'Mage_Cape'], big: 1.15 },
+    { weapon: ['2H_Staff'], off: ['Spellbook_open'], armor: ['Mage_Hat', 'Mage_Cape'], big: 1.25 },
+  ],
+};
+const BODY_PARTS = /_(Body|ArmLeft|ArmRight|LegLeft|LegRight)$/;
+// 試玩用：標題畫面選的裝備
+const gearPick = { rarity: 0, plus: 0 };
 const ENEMY = {
   slime:    { name: '果凍史萊姆', hp: 90,  atk: 22, def: 0, speed: 2.6, radius: 0.8, exp: 6 },
   mushroom: { name: '噴噴菇',     hp: 120, atk: 24, def: 2, speed: 2.2, radius: 0.8, exp: 8 },
@@ -354,10 +379,73 @@ let player, cls, enemies = [], projectiles = [], pickups = [];
 let waveIdx = -1, waveDelay = 0, timeLeft = TIME_LIMIT, kills = 0, stats = {};
 const input = { mx: 0, mz: 0, atk: false, atkPressed: false, dodge: false, block: false, skill: [false, false, false, false, false], skillAge: [0, 0, 0, 0, 0] };
 
+function applyGear(a, key, gear) {
+  const look = GEAR_LOOK[key][gear.rarity], R = RARITY[gear.rarity];
+  a.show([...look.weapon, ...look.off, ...look.armor]);
+  const col = new THREE.Color(R.color), glowParts = [], armorParts = [];
+  a.model.traverse(o => {
+    if (!o.isMesh) return;
+    const isW = look.weapon.includes(o.name) || look.off.includes(o.name), isA = look.armor.includes(o.name) || BODY_PARTS.test(o.name);
+    if (isW) { o.material.color.set('#ffffff').lerp(col, R.tint); glowParts.push(o); if (look.big && look.weapon.includes(o.name)) o.scale.multiplyScalar(look.big); }
+    else if (isA) { o.material.color.set('#ffffff').lerp(col, BODY_PARTS.test(o.name) ? R.tint * 0.35 : R.tint * 0.8); armorParts.push(o); }
+  });
+  // 強化發光：+4 微光、+7 光暈、+9 粒子＋刀光、+12 全身光環
+  const g = { plus: gear.plus, col, parts: glowParts, armor: armorParts, t: 0, sprites: [], aura: null };
+  if (gear.plus >= 7) {
+    for (const o of glowParts.filter(o => look.weapon.includes(o.name))) {
+      o.geometry.computeBoundingBox(); const bb = o.geometry.boundingBox;
+      const ws = new THREE.Vector3(); o.updateWorldMatrix(true, false); o.getWorldScale(ws);
+      const n = gear.plus >= 9 ? 3 : 1;
+      for (let i = 0; i < n; i++) {
+        const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: GLOW_TEX, color: col, blending: THREE.AdditiveBlending, transparent: true, depthWrite: false }));
+        const t = (i + 0.5) / n; sp.position.set(0, bb.min.y + (bb.max.y - bb.min.y) * (0.35 + t * 0.6), 0);
+        sp.userData.base = (gear.plus >= 12 ? 1.7 : gear.plus >= 9 ? 1.3 : 0.9) / (ws.x || 1);
+        o.add(sp); g.sprites.push(sp);
+      }
+    }
+  }
+  if (gear.plus >= 12) {
+    const aura = new THREE.Group();
+    const r1 = new THREE.Mesh(new THREE.RingGeometry(0.9, 1.15, 40), addMat(R.color, 0.7)); r1.rotation.x = -Math.PI / 2;
+    const r2 = new THREE.Mesh(new THREE.RingGeometry(0.55, 0.62, 6), addMat('#ffffff', 0.6)); r2.rotation.x = -Math.PI / 2;
+    const col2 = new THREE.Mesh(new THREE.CylinderGeometry(1.0, 1.1, 2.6, 28, 1, true), addMat(R.color, 0.12)); col2.position.y = 1.3;
+    aura.add(r1, r2, col2); aura.position.y = 0.05; a.root.add(aura); g.aura = aura;
+  }
+  a.glow = g;
+}
+// 每幀更新強化光效
+const _wp = new THREE.Vector3();
+function updateGlow(a, dt) {
+  const g = a.glow; if (!g || g.plus < 4) return;
+  g.t += dt;
+  const pulse = 0.5 + 0.5 * Math.sin(g.t * (g.plus >= 12 ? 6 : 4));
+  let c = g.col;
+  if (g.plus >= 12) c = _hue.copy(g.col).offsetHSL(Math.sin(g.t * 1.5) * 0.06, 0, 0.05 * pulse);
+  if (!(a.flashT > 0)) {
+    const lv = g.plus >= 12 ? 0.8 : g.plus >= 9 ? 0.6 : g.plus >= 7 ? 0.38 : 0.18;
+    g.parts.forEach(o => { o.material.emissive.copy(c); o.material.emissiveIntensity = lv * (0.65 + 0.35 * pulse); });
+    if (g.plus >= 12) g.armor.forEach(o => { o.material.emissive.copy(c); o.material.emissiveIntensity = 0.06 + 0.06 * pulse; });
+  }
+  g.sprites.forEach((sp, i) => { sp.scale.setScalar(sp.userData.base * (0.8 + 0.35 * Math.sin(g.t * 5 + i))); sp.material.color.copy(c); sp.material.opacity = 0.75 + 0.25 * pulse; });
+  if (g.aura) { g.aura.children[0].material.opacity = 0.45 + 0.35 * pulse; g.aura.children[1].rotation.z += dt * 2; g.aura.children[2].material.opacity = 0.03 + 0.05 * pulse; }
+  // 武器飄出亮粒子
+  const rate = g.plus >= 12 ? 26 : g.plus >= 9 ? 14 : 0;
+  if (rate && g.sprites.length && Math.random() < rate * dt) {
+    g.sprites[(Math.random() * g.sprites.length) | 0].getWorldPosition(_wp);
+    burst(_wp, Math.random() < 0.3 ? '#ffffff' : '#' + c.getHexString(), 1, 0.8, g.plus >= 12 ? 1.3 : 1, -1.5);
+  }
+  if (g.plus >= 12 && Math.random() < 10 * dt) {
+    const ang = rand(0, 7); _wp.set(a.root.position.x + Math.cos(ang) * 0.9, 0.1, a.root.position.z + Math.sin(ang) * 0.9);
+    burst(_wp, '#' + c.getHexString(), 1, 0.6, 1.1, -3);
+  }
+}
+const _hue = new THREE.Color();
+function gearTrail() { const g = player && player.a.glow; return g && g.plus >= 9 ? '#' + g.col.getHexString() : null; }
+
 function newPlayer(key) {
   const c = CLASSES[key];
   const a = new Actor(assets[c.model], 1.15);
-  a.show(c.show);
+  applyGear(a, key, gearPick);
   a.root.add(blobShadow(1.6));
   scene.add(a.root);
   // 法師護盾泡泡
@@ -394,10 +482,10 @@ function spawnEnemy(type, pos) {
   }
   e.pos = e.root.position; e.pos.copy(pos);
   scene.add(e.root);
-  if (type !== 'boss') {
-    e.bar = document.createElement('div'); e.bar.className = 'ebar'; e.bar.innerHTML = '<i></i>';
-    fxLayer.appendChild(e.bar);
-  }
+  e.bar = document.createElement('div');
+  if (type === 'boss') { e.bar.className = 'ebar elite'; e.bar.innerHTML = `<b>★ ${d.name}</b><div><i></i></div>`; }
+  else { e.bar.className = 'ebar'; e.bar.innerHTML = '<div><i></i></div>'; }
+  fxLayer.appendChild(e.bar);
   enemies.push(e);
   return e;
 }
@@ -420,7 +508,6 @@ function startWave(i) {
       }
       const e = spawnEnemy(type, p);
       if (type === 'boss') {
-        $('bossbar').classList.remove('hidden'); $('bossname').textContent = e.d.name;
         e.phase = 0;
       }
     }
@@ -469,7 +556,6 @@ function killEnemy(e) {
     e.actor.play(e.type === 'boss' ? 'Death_C_Skeletons' : 'Death_A', { loop: false });
     e.deadT = 0;
   } else { e.deadT = 0; }
-  if (e.type === 'boss') { $('bossbar').classList.add('hidden'); }
 }
 // 怪打玩家
 function hurtPlayer(src, mult) {
@@ -754,7 +840,7 @@ function attackHit() {
   if (p.key === 'knight') {
     const f = forward(); let hit = false;
     const third = p.combo % 3 === 2;
-    slashArc(p.pos, p.facing, { r1: third ? 3.9 : 3.3, arc: third ? 3.4 : 2.8, color: third ? '#ffd04d' : '#9fd8ff', tilt: [0.25, -0.25, 0][p.combo % 3] });
+    slashArc(p.pos, p.facing, { r1: third ? 3.9 : 3.3, arc: third ? 3.4 : 2.8, color: gearTrail() || (third ? '#ffd04d' : '#9fd8ff'), tilt: [0.25, -0.25, 0][p.combo % 3] });
     if (third) { const f0 = forward(); flare(new THREE.Vector3(p.pos.x + f0.x * 2, 1, p.pos.z + f0.z * 2), '#ffe066', 4, 0.25); }
     for (const e of enemies) {
       if (!e.alive) continue;
@@ -1237,7 +1323,6 @@ function updateHUD() {
   $('timer').classList.toggle('warn', timeLeft < 60);
   const boss = enemies.find(e => e.type === 'boss' && e.alive);
   if (boss) window.__bossHp = Math.round(boss.hp / boss.maxHp * 100);
-  if (boss) $('bhp').style.width = (boss.hp / boss.maxHp * 100) + '%';
   const setCd = (id, v, max) => { const b = $(id).querySelector('.cd'); b.style.setProperty('--p', max ? v / max : 0); };
   setCd('b-guard', p.dodgeCd, 0.9);
   p.c.skills.forEach((sk, i) => setCd('b-s' + (i + 1), p.cds[i], sk.cd));
@@ -1245,7 +1330,7 @@ function updateHUD() {
     if (!e.bar) continue;
     const [x, y, vis] = toScreen(tmpV.set(e.pos.x, e.height, e.pos.z).clone());
     e.bar.style.left = x + 'px'; e.bar.style.top = y + 'px'; e.bar.style.display = vis ? '' : 'none';
-    e.bar.firstChild.style.width = (e.hp / e.maxHp * 100) + '%';
+    e.bar.querySelector('i').style.width = (e.hp / e.maxHp * 100) + '%';
   }
 }
 function separate() {
@@ -1289,7 +1374,7 @@ function loop() {
       enemies.forEach(e => updateEnemy(e, dt));
     }
     updateTimers(dt);
-    player.a.update(dt);
+    player.a.update(dt); updateGlow(player.a, dt);
     updateSparks(dt); updateRings(dt); updateTeles(dt); updateFx(dt); updateFxLight(dt);
   }
   if (player) {
@@ -1475,6 +1560,12 @@ function kbMove() {
   input.mz = (keys.KeyS ? 1 : 0) - (keys.KeyW ? 1 : 0);
 }
 
+document.querySelectorAll('#gearpick button').forEach(b => b.addEventListener('click', () => {
+  const k = b.dataset.r !== undefined ? 'r' : 'p';
+  document.querySelectorAll(`#gearpick button[data-${k}]`).forEach(x => x.classList.toggle('on', x === b));
+  if (k === 'r') gearPick.rarity = +b.dataset.r; else gearPick.plus = +b.dataset.p;
+}));
+{ const q = new URLSearchParams(location.search); if (q.has('r')) gearPick.rarity = +q.get('r'); if (q.has('plus')) gearPick.plus = +q.get('plus'); }
 document.querySelectorAll('.card').forEach(c => c.addEventListener('click', () => startGame(c.dataset.cls)));
 $('pausebtn').addEventListener('click', () => { if (state === 'play') { state = 'paused'; resetInput(); $('pause').classList.remove('hidden'); } });
 $('resume').addEventListener('click', () => { state = 'play'; $('pause').classList.add('hidden'); clock.getDelta(); });
