@@ -1,0 +1,182 @@
+// 星光勇者 · 成長系統（等級、能力、技能等級、裝備、商店、存檔）— 純資料與公式，不碰畫面
+export const MAX_LV = 50;
+export const STAT_PER_LV = 3;
+export const STAGES = 100;
+export const CHAPTER_NAMES = ['微光草原', '糖霜森林', '晶鹽沙海', '雪絨高地', '星塵要塞'];
+export const BOSS_STAGES = { 7: '中Boss', 14: '中Boss', 20: '章Boss' };   // 每章相對關數
+export const chapterOf = (stage) => Math.min(5, Math.ceil(stage / 20));
+export const isBossStage = (stage) => !!BOSS_STAGES[((stage - 1) % 20) + 1];
+
+// ---- 等級 ----
+export const expNeed = (lv) => Math.round(40 + 14 * lv + 0.6 * lv * lv);
+export function stageReward(stage, win) {
+  const boss = isBossStage(stage);
+  const exp = Math.round((80 + stage * 6) * (boss ? 1.5 : 1) * (win ? 1 : 0.6));
+  const coins = Math.round((50 + stage * 4) * (boss ? 1.5 : 1) * (win ? 1 : 0.5));
+  const stones = win ? (boss ? 4 : 1 + (Math.random() < 0.5 ? 1 : 0)) : 2;
+  const sp = win && (boss || stage % 5 === 0) ? 1 : 0;            // 技能點：每 5 關＋每隻 Boss
+  return { exp, coins, stones, sp };
+}
+
+// ---- 能力（4 項）----
+export const STATS = {
+  str: { name: '力量', desc: (k) => k === 'knight' ? '攻擊 +2' : '攻擊 +1' },
+  int: { name: '智慧', desc: (k) => k === 'mage' ? '攻擊 +2・技能傷害 +1%' : '攻擊 +1・技能傷害 +1%' },
+  vit: { name: '體力', desc: () => '生命 +14・防禦 +0.4' },
+  agi: { name: '敏捷', desc: () => '爆擊 +0.5%・冷卻 -0.5%' },
+};
+
+// ---- 技能等級：每升 1 級傷害 +18%、範圍 +10%；Lv3 強化、Lv5 覺醒（特效換色＋額外效果）----
+export const SKILL_MAX = 5;
+export const skillReqLv = (slv, ult) => [0, 1, 5, 12, 22, 32][slv] + (ult ? 6 : 0);   // 升到 slv 需要的角色等級
+export const SKILL_TEXT = {
+  spin:  ['連轉 2 圈', 'Lv3：連轉 3 圈', 'Lv5 覺醒：轉 4 圈＋把怪物吸過來，金色旋風'],
+  bash:  ['衝鋒撞暈', 'Lv3：衝更遠、暈更久', 'Lv5 覺醒：終點炸出衝擊波'],
+  roar:  ['回血＋攻擊 +30% 8 秒', 'Lv3：攻擊 +40%、12 秒', 'Lv5 覺醒：再加受傷 -30%，金色光環'],
+  leap:  ['跳躍砸地', 'Lv3：冷卻 -2 秒', 'Lv5 覺醒：落地兩圈震波'],
+  judge: ['聖劍從天而降', 'Lv3：範圍更大', 'Lv5 覺醒：三把聖劍'],
+  fire:  ['一顆隕石', 'Lv3：兩顆隕石', 'Lv5 覺醒：三顆藍焰隕石'],
+  nova:  ['冰刺冰凍', 'Lv3：冰凍更久', 'Lv5 覺醒：第二波冰暴'],
+  heal:  ['回復 35% 生命', 'Lv3：回復 45%', 'Lv5 覺醒：之後 5 秒持續回血，金色光'],
+  blink: ['瞬間移動', 'Lv3：冷卻 -2 秒', 'Lv5 覺醒：路徑留下星爆'],
+  storm: ['10 顆星隕', 'Lv3：14 顆', 'Lv5 覺醒：18 顆金色星隕'],
+};
+export const skillDmg = (lv) => 1 + 0.18 * (lv - 1);
+export const skillRad = (lv) => 1 + 0.1 * (lv - 1);
+
+// ---- 裝備：每章一套（外觀不同），稀有度影響數值，強化 +N 影響數值與發光 ----
+export const SLOTS = ['weapon', 'armor', 'off', 'acc'];
+export const SLOT_NAME = { weapon: '武器', armor: '防具', off: '副手', acc: '飾品' };
+export const RARITY_NAME = ['普通', '精良', '稀有', '傳說'];
+export const RARITY_CLS = ['r-white', 'r-blue', 'r-purple', 'r-gold'];
+export const SET_NAME = ['見習', '森林守衛', '沙海', '霜晶', '星耀'];
+const PIECE = { knight: { weapon: '劍', armor: '鎧甲', off: '盾', acc: '護符' }, mage: { weapon: '法杖', armor: '法袍', off: '魔法書', acc: '墜飾' } };
+export const MAX_PLUS = 12;
+export function itemName(it, cls) { return `${SET_NAME[it.set - 1]}${PIECE[cls][it.slot]}` + (it.plus ? ` +${it.plus}` : ''); }
+export function itemStats(it, cls) {
+  const m = (1 + 0.2 * it.rarity) * (1 + 0.07 * it.plus), s = it.set - 1;
+  switch (it.slot) {
+    case 'weapon': return { atk: Math.round([8, 18, 30, 44, 60][s] * m) };
+    case 'armor': return { hp: Math.round([60, 140, 240, 360, 500][s] * m), def: Math.round([3, 6, 10, 15, 21][s] * m) };
+    case 'off': return cls === 'knight'
+      ? { def: Math.round([4, 8, 13, 19, 26][s] * m), hp: Math.round([20, 45, 75, 110, 150][s] * m) }
+      : { atk: Math.round([3, 7, 12, 18, 25][s] * m), skill: Math.round([3, 5, 7, 9, 12][s] * (1 + 0.15 * it.rarity)) };
+    case 'acc': return { crit: +([2, 3, 4, 5, 6][s] + it.rarity * 1.5 + it.plus * 0.3).toFixed(1), atk: Math.round([2, 4, 7, 10, 14][s] * m) };
+  }
+}
+export const statLabel = { atk: '攻擊', hp: '生命', def: '防禦', crit: '爆擊%', skill: '技能傷害%' };
+export const itemPrice = (it) => Math.round((60 + 90 * (it.set - 1) ** 1.4) * [1, 2.2, 4.5, 9][it.rarity] * (1 + 0.25 * it.plus));
+export const sellPrice = (it) => it.starter && !it.plus ? 0 : Math.round(itemPrice(it) * 0.4);   // 送的見習裝不能賣錢
+// 強化：+1～+6 一定成功；+7 以上會失敗（失敗不掉級，只花掉材料）
+export const enhanceRate = (plus) => [1, 1, 1, 1, 1, 1, 1, 0.85, 0.75, 0.65, 0.55, 0.45, 0.4][plus + 1] ?? 0;
+export const enhanceCost = (it) => ({ stones: 1 + Math.floor(it.plus / 3), coins: Math.round(25 * it.set * (it.plus + 1)) });
+
+// ---- 掉落 ----
+let uid = 1;
+export function makeItem(slot, set, rarity = 0, plus = 0, starter = false) { const it = { id: ++uid, slot, set, rarity, plus }; if (starter) it.starter = true; return it; }
+export function rollDrop(stage) {
+  const boss = isBossStage(stage), w = boss ? [0, 50, 40, 10] : [55, 33, 10, 2];
+  let r = Math.random() * 100, rarity = 0; for (; rarity < 3; rarity++) { if ((r -= w[rarity]) < 0) break; }
+  const slot = SLOTS[(Math.random() * 4) | 0];
+  return makeItem(slot, chapterOf(stage), Math.min(3, rarity));
+}
+export function shopItems(stage) {
+  const set = chapterOf(stage);
+  return SLOTS.flatMap(slot => [0, 1].map(rarity => ({ slot, set, rarity, plus: 0 })));
+}
+
+// ---- 角色數值 ----
+const BASE = { knight: { hp: 560, atk: 24, def: 14 }, mage: { hp: 360, atk: 27, def: 6 } };
+export function calcStats(sv) {
+  const b = BASE[sv.cls], L = sv.level - 1, st = sv.stats;
+  const out = {
+    hp: b.hp + 18 * L + 14 * st.vit, atk: b.atk + 0.6 * L, def: b.def + 0.5 * L + 0.4 * st.vit,
+    crit: 10 + 0.5 * st.agi, cdr: Math.min(30, 0.5 * st.agi), skill: st.int * 1,
+  };
+  out.atk += sv.cls === 'knight' ? 2 * st.str + st.int : st.str + 2 * st.int;
+  for (const slot of SLOTS) {
+    const it = sv.equip[slot]; if (!it) continue;
+    const s = itemStats(it, sv.cls);
+    for (const k in s) out[k] = (out[k] || 0) + s[k];
+  }
+  // 保底祝福：同一關連續失敗，每次 +10%（最多 +30%）
+  const bless = 1 + 0.1 * Math.min(3, sv.fails || 0);
+  out.bless = bless;
+  out.hp = Math.round(out.hp * bless); out.atk = Math.round(out.atk * bless); out.def = Math.round(out.def * bless);
+  return out;
+}
+
+// ---- 怪物強度：依「每天只過一關、只買商店普通裝＋3」的保底玩家來算，確保勉強能過 ----
+function refPlayer(stage, cls) {
+  let lv = 1, exp = 0;
+  for (let s = 1; s < stage; s++) { exp += stageReward(s, true).exp; while (lv < MAX_LV && exp >= expNeed(lv)) { exp -= expNeed(lv); lv++; } }
+  const pts = (lv - 1) * STAT_PER_LV, main = Math.round(pts * 0.6), vit = pts - main;
+  const set = chapterOf(stage), eq = {};
+  for (const slot of SLOTS) eq[slot] = { slot, set, rarity: 0, plus: Math.min(3, Math.floor(((stage - 1) % 20) / 5)) };
+  return calcStats({ cls, level: lv, stats: { str: cls === 'knight' ? main : 0, int: cls === 'mage' ? main : 0, vit, agi: 0 }, equip: eq, fails: 0 });
+}
+const REF1 = BASE;   // 怪物原始數值是照「沒裝備的 1 級角色」調的
+export function refSave(stage, cls) {   // 測試用：保底玩家的存檔
+  let lv = 1, exp = 0;
+  for (let s = 1; s < stage; s++) { exp += stageReward(s, true).exp; while (lv < MAX_LV && exp >= expNeed(lv)) { exp -= expNeed(lv); lv++; } }
+  const pts = (lv - 1) * STAT_PER_LV, main = Math.round(pts * 0.6), set = chapterOf(stage), plus = Math.min(3, Math.floor(((stage - 1) % 20) / 5));
+  const sv = newSave(cls); sv.level = lv; sv.stage = stage;
+  sv.stats = { str: cls === 'knight' ? main : 0, int: cls === 'mage' ? main : 0, vit: pts - main, agi: 0 };
+  for (const slot of SLOTS) sv.equip[slot] = makeItem(slot, set, 0, plus);
+  return sv;
+}
+export function enemyScale(stage) {
+  // 怪物原始數值是照「沒裝備的 1 級角色」調的。這裡讓「保底玩家」在每一關：
+  //  打倒怪物要的刀數不變（怪物血量）、被打幾下會倒不變（怪物攻擊），兩個職業取比較弱的那個。
+  const A0 = 30, D0 = 4, extra = 1 + 0.0015 * (stage - 1);
+  let hp = Infinity, atk = Infinity;
+  const defS = Math.sqrt(refPlayer(stage, 'knight').atk / BASE.knight.atk);
+  for (const cls of ['knight', 'mage']) {
+    const b = BASE[cls], r = refPlayer(stage, cls);
+    hp = Math.min(hp, (r.atk - 0.5 * D0 * defS) / (b.atk - 0.5 * D0));
+    const rate = (A0 - 0.5 * b.def) / b.hp;                       // 原本每下扣血比例
+    atk = Math.min(atk, (rate * r.hp + 0.5 * r.def) / A0);
+  }
+  return { hp: hp * extra, atk: atk * extra, def: defS };
+}
+
+// ---- 存檔 ----
+const KEY = 'hero-save-v1';
+export function newSave(cls) {
+  return {
+    v: 1, cls, level: 1, exp: 0, statPts: 0, stats: { str: 0, int: 0, vit: 0, agi: 0 },
+    skillPts: 0, sl: {}, coins: 100, stones: 3, stage: 1, fails: 0, cleared: 0,
+    equip: { weapon: makeItem('weapon', 1, 0, 0, true), armor: makeItem('armor', 1, 0, 0, true), off: makeItem('off', 1, 0, 0, true), acc: null },
+    bag: [], log: [],
+  };
+}
+export function load() {
+  try {
+    const s = JSON.parse(localStorage.getItem(KEY));
+    if (!s || s.v !== 1 || !['knight', 'mage'].includes(s.cls)) return null;
+    const d = newSave(s.cls), sv = { ...d, ...s, stats: { ...d.stats, ...s.stats }, equip: { ...d.equip, ...s.equip }, sl: s.sl || {}, bag: Array.isArray(s.bag) ? s.bag : [] };
+    // 物品編號接續最大值，避免撞號
+    uid = Math.max(uid, ...sv.bag.map(i => i.id || 0), ...Object.values(sv.equip).filter(Boolean).map(i => i.id || 0));
+    return sv;
+  } catch { return null; }
+}
+export function save(sv) { try { localStorage.setItem(KEY, JSON.stringify(sv)); return true; } catch { return false; } }
+export function wipe() { localStorage.removeItem(KEY); }
+export function addExp(sv, n) {
+  sv.exp += n; let ups = 0;
+  while (sv.level < MAX_LV && sv.exp >= expNeed(sv.level)) { sv.exp -= expNeed(sv.level); sv.level++; sv.statPts += STAT_PER_LV; ups++; }
+  if (sv.level >= MAX_LV) sv.exp = 0;
+  return ups;
+}
+// 換職業：能力與技能點全退、裝備依售價 60% 換成金幣，送一套新職業見習裝
+export function changeClass(sv, cls) {
+  let refund = 0;
+  const val = (it) => it.starter && !it.plus ? 0 : Math.round(itemPrice(it) * 0.6);   // 送的見習裝不退錢（防刷金幣）
+  for (const slot of SLOTS) if (sv.equip[slot]) refund += val(sv.equip[slot]);
+  for (const it of sv.bag) refund += val(it);
+  const spent = Object.values(sv.sl).reduce((a, b) => a + (b - 1), 0);
+  sv.cls = cls; sv.statPts = (sv.level - 1) * STAT_PER_LV; sv.stats = { str: 0, int: 0, vit: 0, agi: 0 };
+  sv.skillPts += spent; sv.sl = {}; sv.coins += refund; sv.bag = [];
+  sv.equip = { weapon: makeItem('weapon', 1, 0, 0, true), armor: makeItem('armor', 1, 0, 0, true), off: makeItem('off', 1, 0, 0, true), acc: null };
+  return refund;
+}

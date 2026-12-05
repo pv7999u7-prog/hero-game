@@ -76,3 +76,39 @@ html,body{margin:0;height:100%;overflow:hidden;background:#9fd8ff;font-family:-a
 #gearpick .gp{display:flex;gap:6px;align-items:center;font-weight:800}
 #gearpick button{border:0;border-radius:12px;padding:6px 12px;font:inherit;font-weight:800;background:#fff;color:#7a6c94;opacity:.75}
 #gearpick button.on{opacity:1;box-shadow:0 0 0 3px #f0729f}
+
+#cont{display:flex;flex-direction:column;gap:6px;width:300px}
+.btn.small{font-size:13px;padding:8px;margin-top:8px}
+#camp{position:fixed;inset:0;z-index:15;pointer-events:none}
+#camp button{pointer-events:auto}
+#cpanel{pointer-events:auto;position:absolute;left:calc(12px + env(safe-area-inset-left));top:12px;bottom:12px;width:min(560px,56vw);background:rgba(255,255,255,.93);border-radius:22px;color:#4a3b6b;display:flex;flex-direction:column;overflow:hidden;box-shadow:0 10px 30px rgba(0,0,0,.2)}
+#chead{padding:12px 16px 6px;font-weight:800}
+#chead .lv{font-size:22px}
+#chead .money{float:right;font-size:15px;margin-top:4px}
+.xp{height:10px;border-radius:6px;background:#eee;overflow:hidden;margin-top:6px}.xp i{display:block;height:100%;background:linear-gradient(90deg,#8de0ff,#b98cff)}
+#ctabs{display:flex;gap:6px;padding:4px 12px 8px}
+#ctabs button{flex:1;border:0;border-radius:12px;padding:9px 0;font:inherit;font-weight:900;font-size:16px;background:#f0ebf8;color:#8a7aa8}
+#ctabs button.on{background:#f0729f;color:#fff}
+#cbody{flex:1;overflow-y:auto;padding:4px 14px 14px;-webkit-overflow-scrolling:touch;touch-action:pan-y}
+.row{display:flex;align-items:center;gap:8px;padding:8px 10px;border-radius:14px;background:#faf7ff;margin-bottom:7px}
+.row .grow{flex:1;min-width:0}
+.row small{color:#8a7aa8;display:block;line-height:1.4}
+.row b{font-size:16px}
+.mini{border:0;border-radius:10px;padding:7px 12px;font:inherit;font-weight:900;background:#f0729f;color:#fff;white-space:nowrap}
+.mini.alt{background:#6fb0ff}.mini.gray{background:#ddd;color:#999}
+.mini:disabled{background:#e6e1ee;color:#b4a9c6}
+.statgrid{display:grid;grid-template-columns:1fr 1fr 1fr;gap:6px;margin-bottom:8px}
+.statgrid div{background:#f4effc;border-radius:12px;padding:6px 8px;font-size:13px;color:#8a7aa8}.statgrid b{display:block;font-size:18px;color:#4a3b6b}
+.sec{font-weight:900;margin:10px 2px 6px;color:#7a5ab0}
+.lvdots i{display:inline-block;width:10px;height:10px;border-radius:50%;background:#e6e1ee;margin-right:3px}.lvdots i.on{background:#f0a020}
+.r-white,.r-blue,.r-purple,.r-gold{padding:1px 6px;border-radius:8px}
+#cside{pointer-events:none;position:absolute;right:calc(16px + env(safe-area-inset-right));bottom:16px;width:min(330px,34vw);text-align:center}
+#cstage{background:rgba(255,255,255,.85);color:#4a3b6b;border-radius:18px;padding:10px;font-weight:800;line-height:1.5}
+#cstage .big{font-size:22px}
+#b-go{font-size:26px;padding:16px}
+#toast{position:absolute;left:50%;top:40%;transform:translate(-50%,-50%);font-size:34px;font-weight:900;color:#fff;text-shadow:0 3px 0 #f0729f,0 6px 16px rgba(0,0,0,.35);opacity:0;transition:opacity .25s;white-space:nowrap;pointer-events:none}
+#toast.show{opacity:1}
+
+#edge{position:fixed;inset:0;pointer-events:none;z-index:6;opacity:0;background:radial-gradient(ellipse at center,transparent 45%,var(--c,#fff1a8) 130%)}
+#edge.go{animation:edgego .5s ease-out}
+@keyframes edgego{0%{opacity:.9}100%{opacity:0}}

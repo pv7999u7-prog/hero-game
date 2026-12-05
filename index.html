@@ -12,6 +12,7 @@
 <body>
 <canvas id="c"></canvas>
 <div id="fx"></div>
+<div id="edge"></div>
 
 <!-- 讀取中 -->
 <div id="loading" class="screen"><div class="logo">星光勇者</div><div class="bar"><i id="loadbar"></i></div><div id="loadtxt">準備冒險中…</div></div>
@@ -20,13 +21,10 @@
 <div id="title" class="screen hidden">
   <div class="logo">星光勇者</div>
   <div class="sub">第 1 章 · 微光草原 · 第 1 關（試玩版）</div>
-  <div class="cards">
+  <div id="cont" class="hidden"><button id="b-cont" class="btn">繼續冒險</button><button id="b-new" class="btn ghost">重新開始（清除存檔）</button></div>
+  <div class="cards" id="cards">
     <button class="card" data-cls="knight"><div class="ic">⚔️</div><b>劍士</b><span>近戰・高血量<br>格擋反擊、旋風斬</span></button>
     <button class="card" data-cls="mage"><div class="ic">🔮</div><b>法師</b><span>遠程・高傷害<br>火焰、冰霜、治癒</span></button>
-  </div>
-  <div id="gearpick">
-    <div class="gp">裝備（試看）：<button data-r="0" class="on">普通</button><button data-r="1" style="color:#2a6fd0">精良</button><button data-r="2" style="color:#8a3fd6">稀有</button><button data-r="3" style="color:#b67d00">傳說</button></div>
-    <div class="gp">強化：<button data-p="0" class="on">+0</button><button data-p="4">+4</button><button data-p="7">+7</button><button data-p="9">+9</button><button data-p="12">+12</button></div>
   </div>
   <div class="howto">左半邊拖曳移動 ｜ 移動中按「閃避/格擋」＝翻滾閃開，站著按住＝格擋 ｜ 技能鍵按住拖曳可瞄準<br>紅色圈圈＝怪物要攻擊了，快閃開或格擋！剛好在命中前格擋＝<b>完美格擋</b></div>
 </div>
@@ -54,9 +52,24 @@
   </div>
 </div>
 
+<!-- 營地 -->
+<div id="camp" class="hidden">
+  <div id="cpanel">
+    <div id="chead"></div>
+    <div id="ctabs"><button data-t="char" class="on">角色</button><button data-t="skill">技能</button><button data-t="gear">裝備</button><button data-t="shop">商店</button></div>
+    <div id="cbody"></div>
+  </div>
+  <div id="cside">
+    <div id="cstage"></div>
+    <button id="b-go" class="btn">出發！</button>
+    <button id="b-test" class="btn ghost small">🧪 測試用：直接升 10 級＋送金幣、強化石、技能點</button>
+  </div>
+  <div id="toast"></div>
+</div>
+
 <!-- 暫停 / 結果 -->
 <div id="pause" class="screen hidden"><div class="panel"><h2>暫停</h2><button id="resume" class="btn">繼續</button><button id="quit" class="btn ghost">放棄回標題</button></div></div>
-<div id="result" class="screen hidden"><div class="panel"><h2 id="rtitle"></h2><div id="rbody"></div><button id="again" class="btn">再玩一次</button></div></div>
+<div id="result" class="screen hidden"><div class="panel"><h2 id="rtitle"></h2><div id="rbody"></div><button id="again" class="btn">回營地</button></div></div>
 
 <script type="module" src="game.js"></script>
 </body>
