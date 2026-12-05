@@ -3,9 +3,9 @@
 import * as THREE from 'three';
 import { GLTFLoader } from './lib/GLTFLoader.js';
 import * as SkeletonUtils from './lib/SkeletonUtils.js';
-import * as P from './progress.js';
-import { buildWorld as buildStageWorld, STAR_TEX } from './world.js';
-import { BUILD } from './monsters.js';
+import * as P from './progress.js?v=20261205c';
+import { buildWorld as buildStageWorld, STAR_TEX } from './world.js?v=20261205c';
+import { BUILD } from './monsters.js?v=20261205c';
 
 // ================= 平衡數值（之後 100 關都從這裡調） =================
 const CLASSES = {
@@ -2141,5 +2141,6 @@ window.__game = { P, setSave: (x) => { sv = x; }, get sv() { return sv; }, openC
 setWorld(sv ? sv.stage : 1, false);
 loop();
 loadAll().then(() => {
-  $('loading').classList.add('hidden'); showTitle();
-}).catch(err => { $('loadtxt').textContent = '讀取失敗：' + err.message; console.error(err); });
+  clearTimeout(window.__bootT);
+  showTitle(); $('loading').classList.add('hidden');
+}).catch(err => { clearTimeout(window.__bootT); console.error(err); (window.__bootFail || ((m) => { $('loadtxt').textContent = m; }))('讀取失敗：' + err.message); });

@@ -6,7 +6,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <title>星光勇者 · 試玩版</title>
-<link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="style.css?v=20261205c">
 <script type="importmap">{"imports":{"three":"./lib/three.module.min.js"}}</script>
 </head>
 <body>
@@ -74,6 +74,20 @@
 <div id="pause" class="screen hidden"><div class="panel"><h2>暫停</h2><button id="resume" class="btn">繼續</button><button id="quit" class="btn ghost">放棄回標題</button></div></div>
 <div id="result" class="screen hidden"><div class="panel"><h2 id="rtitle"></h2><div id="rbody"></div><button id="again" class="btn">回營地</button></div></div>
 
-<script type="module" src="game.js"></script>
+<script>
+// 開機保護：載入太久或出錯時顯示原因＋重新整理按鈕（避免 iPad 卡在載入畫面）
+(function () {
+  function fresh() { location.replace(location.pathname + '?r=' + Date.now()); }
+  window.__bootFail = function (msg) {
+    var l = document.getElementById('loading'), t = document.getElementById('loadtxt');
+    if (!t || (l && l.classList.contains('hidden'))) return;
+    t.innerHTML = msg + '<br><button style="margin-top:12px;font-size:18px;padding:8px 22px;border-radius:14px;border:0;background:#f0729f;color:#fff;font-weight:800">重新整理</button>';
+    t.querySelector('button').onclick = fresh;
+  };
+  window.__bootT = setTimeout(function () { window.__bootFail('載入太久了，可能是網路慢或剛好在更新'); }, 20000);
+  window.addEventListener('error', function (e) { window.__bootFail('載入出錯：' + (e && e.message ? e.message : '') ); });
+})();
+</script>
+<script type="module" src="game.js?v=20261205c" onerror="window.__bootFail('遊戲檔案下載失敗')"></script>
 </body>
 </html>
