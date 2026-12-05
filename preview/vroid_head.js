@@ -29,7 +29,28 @@ export function geminiHead(THREE, key) {
     const flat = /_(FACE|EYE)$/.test(m0.name);   // 眼睛、眉毛、睫毛、嘴巴不吃光影，保持清楚
     const m = new (flat ? THREE.MeshBasicMaterial : THREE.MeshToonMaterial)({ map: m0.map, transparent: m0.transparent, alphaTest: m0.alphaTest, side: m0.side, depthWrite: m0.depthWrite });
     if (isHair) m.map = recolor(m0.map, key);
-    const mesh = new THREE.Mesh(o.geometry, m); mesh.applyMatrix4(o.matrixWorld); mesh.renderOrder = o.renderOrder;
+    // 臉型修圓：下半臉縮短、下巴變寬變圓（只動臉，不動頭髮）
+    let geo = o.geometry;
+    if (!isHair) {
+      const gc = (window.__vroidGeo ||= new Map());
+      if (!gc.has(o.geometry)) {
+        const ng = o.geometry.clone(), a = ng.attributes.position, hy = size.y / 2, R = window.__roundK ?? 1;
+        const mx = o.matrixWorld, inv = mx.clone().invert(), v = new THREE.Vector3();
+        for (let i = 0; i < a.count; i++) {
+          v.fromBufferAttribute(a, i).applyMatrix4(mx);
+          const ny = (v.y - ctr.y) / hy;
+          if (ny < 0.1) {
+            const t = Math.min(1.2, 0.1 - ny);
+            v.y += R * 0.16 * hy * t * t;                       // 下巴往上收（臉變短）
+            v.x = ctr.x + (v.x - ctr.x) * (1 + R * 0.3 * t * t); // 下巴與臉頰下緣變寬變圓
+          }
+          v.applyMatrix4(inv); a.setXYZ(i, v.x, v.y, v.z);
+        }
+        ng.computeVertexNormals(); gc.set(o.geometry, ng);
+      }
+      geo = gc.get(o.geometry);
+    }
+    const mesh = new THREE.Mesh(geo, m); mesh.applyMatrix4(o.matrixWorld); mesh.renderOrder = o.renderOrder;
     if (o.morphTargetDictionary) { mesh.morphTargetDictionary = o.morphTargetDictionary; mesh.morphTargetInfluences = o.morphTargetInfluences.map(() => 0);   // 表情：微笑、眼睛張大一點
       const IDX = { Fcl_BRW_Fun: 6, Fcl_EYE_Surprised: 20, Fcl_EYE_Spread: 21, Fcl_MTH_Fun: 34, Fcl_MTH_Joy: 35 };   // VRoid 表情順序
       const set = (n, v) => { mesh.morphTargetInfluences[IDX[n]] = v; };
@@ -38,8 +59,11 @@ export function geminiHead(THREE, key) {
     (isHair ? top : g).add(mesh);
   });
   const inner = new THREE.Group(); while (g.children.length) inner.add(g.children[0]);
-  inner.position.set(ctr.x * s, -ctr.y * s + 0.58, ctr.z * s + 0.02); inner.scale.setScalar(s); inner.rotation.y = Math.PI;   // VRM 0.x 臉朝 -Z
+  inner.position.set(ctr.x * s, -ctr.y * s + (window.__vroidY ?? 0.7), ctr.z * s + 0.02); inner.scale.setScalar(s); inner.rotation.y = Math.PI;   // VRM 0.x 臉朝 -Z
   g.add(inner);
   const tp = inner.getObjectByName('hairtop'); if (tp) { inner.remove(tp); tp.position.copy(inner.position); tp.scale.copy(inner.scale); tp.rotation.copy(inner.rotation); g.add(tp); }
+  // 脖子：頭往上提，中間補一段膚色脖子
+  const neck = new THREE.Mesh(new THREE.CylinderGeometry(0.15, 0.17, 0.5, 16), new THREE.MeshToonMaterial({ color: '#f6d9c8' }));
+  neck.position.set(0, 0.1, 0.0); g.add(neck);
   return g;
 }
