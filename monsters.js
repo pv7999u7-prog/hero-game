@@ -235,7 +235,16 @@ export const ROSTER = [
   { ch: 5, name: '符文魔像', kind: '小怪', make: golem },
   { ch: 5, name: '星燈幽靈', kind: '小怪', make: wisp },
   { ch: 5, name: '暗影騎士長', kind: '中Boss・第87關', kay: 'Knight', tint: { color: '#1a1030', mix: 0.75, emissive: '#a02f6a', scale: 1.35, show: ['2H_Sword', 'Knight_Helmet', 'Knight_Cape'] } },
-  { ch: 5, name: '雙子護法', kind: '中Boss・第94、99關', twin: true },
+  { ch: 5, name: '雙子護法', kind: '中Boss・第94關', twin: true },
   { ch: 5, name: '混沌星龍', kind: '最終魔王・第100關', make: dragon },
 ];
 export const CHAPTERS = ['', '第 1 章 微光草原', '第 2 章 糖霜森林', '第 3 章 晶鹽沙海', '第 4 章 雪絨高地', '第 5 章 星塵要塞'];
+
+// 遊戲內用的程式生成怪物（名稱 → 建模函式）
+export const BUILD = {
+  slime: () => slime(), mushroom: () => mushroom(), slimeKing, grassKing,
+  sprite, bee: () => bee(), beeCaptain: () => bee(1.5, true), snail, treeGuard, queenTree,
+  cactus, scorpion: () => scorpion(), rockScorpion: () => scorpion(1.6, true, '#9a8a7a'), hourglassLord,
+  snowball, iceSpirit, penguin, iceWolf, snowman, frostColossus,
+  golem, wisp, dragon,
+};

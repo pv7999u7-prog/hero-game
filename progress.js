@@ -13,7 +13,7 @@ export function stageReward(stage, win) {
   const boss = isBossStage(stage);
   const exp = Math.round((80 + stage * 6) * (boss ? 1.5 : 1) * (win ? 1 : 0.6));
   const coins = Math.round((50 + stage * 4) * (boss ? 1.5 : 1) * (win ? 1 : 0.5));
-  const stones = win ? (boss ? 4 : 1 + (Math.random() < 0.5 ? 1 : 0)) : 2;
+  const stones = win ? (boss ? 4 : 1 + (Math.random() < 0.5 ? 1 : 0)) : 1;   // 沒過關只給 1 顆，避免故意輸來刷石頭
   const sp = win && (boss || stage % 5 === 0) ? 1 : 0;            // 技能點：每 5 關＋每隻 Boss
   return { exp, coins, stones, sp };
 }

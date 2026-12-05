@@ -5,6 +5,7 @@ import { GLTFLoader } from './lib/GLTFLoader.js';
 import * as SkeletonUtils from './lib/SkeletonUtils.js';
 import * as P from './progress.js';
 import { buildWorld as buildStageWorld, STAR_TEX } from './world.js';
+import { BUILD } from './monsters.js';
 
 // ================= 平衡數值（之後 100 關都從這裡調） =================
 const CLASSES = {
@@ -51,20 +52,63 @@ const LOOK = {
   },
 };
 const BODY_PARTS = /_(Body|ArmLeft|ArmRight|LegLeft|LegRight)$/;
+// 怪物資料：ai 招式組 moves（swing 揮擊、hop 跳撲、charge 直線衝撞、shot 射擊、volley 扇形連射、nova 環狀彈幕、slam 跳砸、summon 召喚）
+// build＝程式生成造型（monsters.js），kay＝KayKit 模型；big＝大型（攻擊範圍大）
+const SHOT = { spore: ['#c58cff', '#e3c2ff'], candy: ['#ff7ab8', '#ffd0e8'], sting: ['#ffd84d', '#fff3b0'], bone: ['#f2ead8', '#c9b8ff'], sand: ['#e6b84d', '#fff0b8'], ice: ['#7fd4ff', '#dff8ff'], star: ['#b9a6ff', '#fff6b0'], fire: ['#ff7a3d', '#ffd08a'], dark: ['#a050ff', '#ff8ad0'] };
 const ENEMY = {
-  slime:    { name: '果凍史萊姆', hp: 90,  atk: 22, def: 0, speed: 2.6, radius: 0.8, exp: 6 },
-  mushroom: { name: '噴噴菇',     hp: 120, atk: 24, def: 2, speed: 2.2, radius: 0.8, exp: 8 },
-  minion:   { name: '小骷髏兵',   hp: 220, atk: 30, def: 4, speed: 3.4, radius: 0.6, exp: 12 },
-  boss:     { name: '迷途骷髏將軍', hp: 5200, atk: 40, def: 8, speed: 3.0, radius: 1.25, exp: 0 },
+  // 第 1 章 微光草原
+  slime:    { name: '果凍史萊姆', hp: 90,  atk: 22, def: 0, speed: 2.6, radius: 0.8, build: 'slime', moves: ['hop'], burst: '#a8f0b4' },
+  mushroom: { name: '噴噴菇',     hp: 120, atk: 24, def: 2, speed: 2.2, radius: 0.8, build: 'mushroom', moves: ['shot'], shot: 'spore', kite: true },
+  minion:   { name: '小骷髏兵',   hp: 220, atk: 30, def: 4, speed: 3.4, radius: 0.6, kay: 'Skeleton_Minion', moves: ['swing'] },
+  general:  { name: '迷途骷髏將軍', hp: 5200, atk: 40, def: 8, speed: 3.0, radius: 1.25, kay: 'Skeleton_Warrior', scale: 1.6, blade: true, tint: ['#c9b8ff', 0.25], big: true, moves: ['swing', 'slam'], summon: 'minion' },
+  slimeKing:{ name: '史萊姆國王', hp: 5200, atk: 40, def: 8, speed: 2.8, radius: 1.5, build: 'slimeKing', big: true, moves: ['slam', 'slam', 'nova'], shot: 'candy', summon: 'slime', burst: '#a8d8ff' },
+  grassKing:{ name: '草冠王',     hp: 5600, atk: 42, def: 8, speed: 2.6, radius: 1.5, build: 'grassKing', big: true, moves: ['volley', 'nova', 'swing', 'slam'], shot: 'spore', summon: 'mushroom' },
+  // 第 2 章 糖霜森林
+  sprite:   { name: '小樹精',   hp: 100, atk: 22, def: 1, speed: 2.8, radius: 0.8, build: 'sprite', moves: ['swing'] },
+  bee:      { name: '蜜蜂兵',   hp: 110, atk: 24, def: 1, speed: 3.0, radius: 0.7, build: 'bee', moves: ['charge'], fly: true },
+  snail:    { name: '糖果蝸牛', hp: 220, atk: 30, def: 6, speed: 1.8, radius: 0.8, build: 'snail', moves: ['shot'], shot: 'candy', kite: true, n: 3 },
+  beeCaptain:{ name: '毒刺蜂隊長', hp: 5200, atk: 40, def: 8, speed: 3.4, radius: 1.2, build: 'beeCaptain', big: true, fly: true, moves: ['charge', 'charge', 'volley'], shot: 'sting', summon: 'bee' },
+  treeGuard:{ name: '古樹守衛', hp: 5200, atk: 40, def: 10, speed: 2.4, radius: 1.6, build: 'treeGuard', big: true, moves: ['swing', 'slam', 'nova'], shot: 'spore', summon: 'sprite' },
+  queenTree:{ name: '蜂后巨樹', hp: 5600, atk: 42, def: 10, speed: 2.0, radius: 2.0, build: 'queenTree', big: true, moves: ['volley', 'nova', 'swing', 'summonOnly'], shot: 'sting', summon: 'bee' },
+  // 第 3 章 晶鹽沙海
+  cactus:   { name: '仙人掌拳手', hp: 110, atk: 24, def: 2, speed: 3.0, radius: 0.8, build: 'cactus', moves: ['swing'] },
+  archer:   { name: '骷髏弓手',   hp: 110, atk: 24, def: 2, speed: 2.6, radius: 0.6, kay: 'Skeleton_Rogue', tint: ['#ffe0a8', 0.2], moves: ['shot'], shot: 'bone', kite: true },
+  scorpion: { name: '沙蠍',       hp: 220, atk: 30, def: 6, speed: 3.0, radius: 0.9, build: 'scorpion', moves: ['charge', 'swing'] },
+  skMage:   { name: '骷髏法師',   hp: 5200, atk: 40, def: 6, speed: 2.6, radius: 1.1, kay: 'Skeleton_Mage', scale: 1.35, tint: ['#b98cff', 0.3], big: true, kite: true, moves: ['volley', 'nova', 'nova'], shot: 'dark', summon: 'archer' },
+  rockScorpion:{ name: '岩甲蠍王', hp: 5200, atk: 40, def: 12, speed: 3.0, radius: 1.6, build: 'rockScorpion', big: true, moves: ['charge', 'swing', 'slam'], summon: 'scorpion' },
+  hourglassLord:{ name: '砂漏領主', hp: 5600, atk: 42, def: 10, speed: 2.2, radius: 1.6, build: 'hourglassLord', big: true, moves: ['nova', 'volley', 'slam'], shot: 'sand', summon: 'scorpion' },
+  // 第 4 章 雪絨高地
+  snowball: { name: '雪球怪', hp: 100, atk: 22, def: 1, speed: 2.8, radius: 0.8, build: 'snowball', moves: ['hop'], burst: '#ffffff' },
+  iceSpirit:{ name: '冰靈',   hp: 120, atk: 24, def: 2, speed: 2.4, radius: 0.8, build: 'iceSpirit', moves: ['shot'], shot: 'ice', kite: true, fly: true },
+  penguin:  { name: '企鵝兵', hp: 220, atk: 30, def: 5, speed: 3.0, radius: 0.7, build: 'penguin', moves: ['charge', 'swing'] },
+  iceWolf:  { name: '冰晶狼', hp: 5200, atk: 40, def: 8, speed: 4.2, radius: 1.3, build: 'iceWolf', scale: 1.3, big: true, moves: ['charge', 'charge', 'swing'], shot: 'ice', summon: 'snowball', burst: '#bfe9ff' },
+  snowman:  { name: '雪人大叔', hp: 5200, atk: 40, def: 10, speed: 2.2, radius: 1.5, build: 'snowman', big: true, moves: ['volley', 'slam', 'nova'], shot: 'ice', summon: 'snowball', burst: '#ffffff' },
+  frostColossus:{ name: '霜角巨像', hp: 5600, atk: 42, def: 12, speed: 2.0, radius: 1.8, build: 'frostColossus', big: true, moves: ['slam', 'swing', 'nova'], shot: 'ice', summon: 'penguin', burst: '#bfe9ff' },
+  // 第 5 章 星塵要塞
+  darkKnight:{ name: '暗影騎士', hp: 220, atk: 30, def: 6, speed: 3.2, radius: 0.6, kay: 'Knight', tint: ['#2a2040', 0.65, '#5a2fa0'], show: ['1H_Sword', 'Spike_Shield', 'Knight_Helmet', 'Knight_Cape'], moves: ['swing'] },
+  golem:    { name: '符文魔像', hp: 110, atk: 24, def: 6, speed: 2.2, radius: 1.0, build: 'golem', moves: ['swing', 'slam'] },
+  wisp:     { name: '星燈幽靈', hp: 110, atk: 24, def: 2, speed: 2.6, radius: 0.7, build: 'wisp', moves: ['shot'], shot: 'star', kite: true, fly: true },
+  darkLord: { name: '暗影騎士長', hp: 5200, atk: 40, def: 10, speed: 3.2, radius: 1.2, kay: 'Knight', scale: 1.4, tint: ['#1a1030', 0.75, '#a02f6a'], show: ['2H_Sword', 'Knight_Helmet', 'Knight_Cape'], big: true, moves: ['swing', 'charge', 'slam'], summon: 'darkKnight' },
+  twinSun:  { name: '雙子護法・日', hp: 2900, atk: 38, def: 8, speed: 2.8, radius: 1.0, kay: 'Mage', scale: 1.3, tint: ['#ffcf8a', 0.45, '#ff7a3d'], show: ['2H_Staff', 'Mage_Hat', 'Mage_Cape'], big: true, kite: true, moves: ['volley', 'nova'], shot: 'fire', summon: 'wisp' },
+  twinMoon: { name: '雙子護法・月', hp: 2900, atk: 38, def: 8, speed: 2.8, radius: 1.0, kay: 'Mage', scale: 1.3, tint: ['#8ab0ff', 0.45, '#5a2fa0'], show: ['1H_Wand', 'Spellbook', 'Mage_Hat', 'Mage_Cape'], big: true, kite: true, moves: ['volley', 'nova'], shot: 'star', summon: 'golem' },
+  dragon:   { name: '混沌星龍', hp: 5800, atk: 38, def: 12, speed: 2.6, radius: 2.2, build: 'dragon', scale: 0.72, big: true, moves: ['volley', 'nova', 'charge', 'slam', 'swing'], shot: 'dark', summon: 'wisp' },
 };
-const WAVES = [
-  { slime: 6 },
-  { slime: 6, mushroom: 2 },
-  { slime: 4, mushroom: 4 },
-  { slime: 4, minion: 3 },
-  { mushroom: 3, minion: 4 },
-  { boss: 1 },
+// 每章：三種小怪（a 衝前排、b 遠程或輔助、c 最強）＋中 Boss（第 7、14 關）＋章 Boss（第 20 關）
+const CHAPTER_MON = [null,
+  { a: 'slime', b: 'mushroom', c: 'minion', mid: ['general', 'slimeKing'], boss: 'grassKing' },
+  { a: 'sprite', b: 'bee', c: 'snail', mid: ['beeCaptain', 'treeGuard'], boss: 'queenTree' },
+  { a: 'cactus', b: 'archer', c: 'scorpion', mid: ['skMage', 'rockScorpion'], boss: 'hourglassLord' },
+  { a: 'snowball', b: 'iceSpirit', c: 'penguin', mid: ['iceWolf', 'snowman'], boss: 'frostColossus' },
+  { a: 'golem', b: 'wisp', c: 'darkKnight', mid: ['darkLord', ['twinSun', 'twinMoon']], boss: 'dragon' },
 ];
+function stageWaves(stage) {
+  const ch = P.chapterOf(stage), m = CHAPTER_MON[ch], rel = (stage - 1) % 20 + 1;
+  const W = [{ [m.a]: 6 }, { [m.a]: 6, [m.b]: 2 }, { [m.a]: 4, [m.b]: 4 }, { [m.a]: 4, [m.c]: 3 }, { [m.b]: 3, [m.c]: 4 }];
+  if (!P.isBossStage(stage)) return [...W, { elite: 1, [m.c]: 2 }];
+  const b = rel === 20 ? m.boss : m.mid[rel === 7 ? 0 : 1];
+  const last = {}; (Array.isArray(b) ? b : [b]).forEach(k => (last[k] = 1)); last.boss = true;
+  return [W[1], W[3], last];      // Boss 關：只打 2 波小怪就見 Boss，時間留給 Boss 戰
+}
 const TIME_LIMIT = 600;          // 10 分鐘
 const ARENA = 20;                // 場地半徑
 const PERFECT_BLOCK = 0.3;       // 按下格擋後幾秒內被打到＝完美格擋
@@ -127,7 +171,7 @@ function blobShadow(size) {
 const loader = new GLTFLoader();
 const assets = {};
 async function loadAll() {
-  const list = ['Knight', 'Mage', 'Skeleton_Minion', 'Skeleton_Warrior'];
+  const list = ['Knight', 'Mage', 'Skeleton_Minion', 'Skeleton_Warrior', 'Skeleton_Rogue', 'Skeleton_Mage'];
   let done = 0;
   const step = () => { done++; $('loadbar').style.width = (done / (list.length + 1) * 100) + '%'; };
   await Promise.all(list.map(n => loader.loadAsync(`models/${n}.glb`).then(g => { assets[n] = g; step(); })));
@@ -176,9 +220,13 @@ class Actor {
   }
   update(dt) {
     this.mixer.update(dt);
-    if (this.flashT > 0) { this.flashT -= dt; if (this.flashT <= 0) this.mats.forEach(m => m.emissive && m.emissive.set('#000000')); }
+    if (this.flashT > 0) { this.flashT -= dt; if (this.flashT <= 0) restoreEm(this.mats); }
   }
 }
+// 發光顏色：記住原本的，閃白／冰凍後還原（有些怪本身會發光）
+function keepEm(mats) { mats.forEach(m => { if (m.emissive && !m.userData.em0) { m.userData.em0 = m.emissive.clone(); m.userData.ei0 = m.emissiveIntensity; } }); }
+function restoreEm(mats) { mats.forEach(m => { if (m.emissive) { m.emissive.copy(m.userData.em0 || BLACK); m.emissiveIntensity = m.userData.ei0 ?? 1; } }); }
+const BLACK = new THREE.Color('#000000');
 
 // ================= 特效：傷害數字、粒子、預警圈 =================
 const fxLayer = $('fx');
@@ -248,7 +296,8 @@ function telegraph(pos, radius, dur, opts = {}) {
   const g = new THREE.Group();
   const arc = opts.arc || Math.PI * 2;
   const mk = (r, op) => {
-    const geo = arc >= Math.PI * 2 ? new THREE.CircleGeometry(r, 40) : new THREE.CircleGeometry(r, 24, -arc / 2, arc);
+    const geo = opts.rect ? new THREE.PlaneGeometry(opts.rect[0], opts.rect[1]).translate(opts.rect[0] / 2, 0, 0)
+      : arc >= Math.PI * 2 ? new THREE.CircleGeometry(r, 40) : new THREE.CircleGeometry(r, 24, -arc / 2, arc);
     const m = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ color: '#ff3355', transparent: true, opacity: op, depthWrite: false }));
     m.rotation.x = -Math.PI / 2; return m;
   };
@@ -258,6 +307,7 @@ function telegraph(pos, radius, dur, opts = {}) {
   if (opts.angle !== undefined) g.rotation.y = opts.angle - Math.PI / 2;
   scene.add(g);
   const t = { g, fill, t: 0, dur, dead: false, x: pos.x, z: pos.z, radius, arc };
+  if (opts.rect) { const h = opts.rect[0] / 2; t.x += Math.sin(opts.angle) * h; t.z += Math.cos(opts.angle) * h; t.radius = h; }
   fill.scale.setScalar(0.01);
   teles.push(t);
   return t;
@@ -277,46 +327,6 @@ let shake = 0, hitstop = 0;
 function stopFrame(t) { hitstop = Math.max(hitstop, t); }
 function edgeFlash(color = '#fff1a8') { const el = $('edge'); el.style.setProperty('--c', color); el.classList.remove('go'); void el.offsetWidth; el.classList.add('go'); }
 
-// ================= 原創小怪造型 =================
-function makeEyes(parent, y, z, spread, size) {
-  const white = new THREE.MeshBasicMaterial({ color: '#2b2140' });
-  const hi = new THREE.MeshBasicMaterial({ color: '#ffffff' });
-  [-1, 1].forEach(s => {
-    const e = new THREE.Mesh(new THREE.SphereGeometry(size, 10, 8), white);
-    e.position.set(s * spread, y, z); e.scale.set(1, 1.25, 0.6); parent.add(e);
-    const h = new THREE.Mesh(new THREE.SphereGeometry(size * 0.35, 6, 5), hi);
-    h.position.set(s * spread + size * 0.3, y + size * 0.4, z + size * 0.45); parent.add(h);
-  });
-  const blush = new THREE.MeshBasicMaterial({ color: '#ff8fb3', transparent: true, opacity: 0.7 });
-  [-1, 1].forEach(s => {
-    const b = new THREE.Mesh(new THREE.CircleGeometry(size * 0.9, 10), blush);
-    b.position.set(s * spread * 1.9, y - size * 1.3, z + 0.02); parent.add(b);
-  });
-}
-function makeSlime() {
-  const g = new THREE.Group();
-  const color = ['#7de38f', '#7cc8ff', '#ff9fd0'][Math.floor(rand(0, 3))];
-  const body = new THREE.Mesh(new THREE.SphereGeometry(0.75, 20, 14), new THREE.MeshStandardMaterial({ color, roughness: 0.25, metalness: 0, transparent: true, opacity: 0.92 }));
-  body.scale.set(1, 0.8, 1); body.position.y = 0.6;
-  g.add(body);
-  makeEyes(body, 0.15, 0.68, 0.24, 0.1);
-  return { g, body, mats: [body.material] };
-}
-function makeMushroom() {
-  const g = new THREE.Group();
-  const stem = new THREE.Mesh(new THREE.CylinderGeometry(0.38, 0.48, 0.8, 12), new THREE.MeshStandardMaterial({ color: '#fff1da', roughness: 0.8 }));
-  stem.position.y = 0.4; g.add(stem);
-  const capMat = new THREE.MeshStandardMaterial({ color: '#ff6b7a', roughness: 0.6 });
-  const cap = new THREE.Mesh(new THREE.SphereGeometry(0.85, 18, 12, 0, Math.PI * 2, 0, Math.PI / 2), capMat);
-  cap.scale.set(1, 0.75, 1); cap.position.y = 0.75; g.add(cap);
-  const dotMat = new THREE.MeshBasicMaterial({ color: '#ffffff' });
-  for (let i = 0; i < 6; i++) {
-    const a = i * 1.05 + 0.3, d = new THREE.Mesh(new THREE.SphereGeometry(0.13, 8, 6), dotMat);
-    d.position.set(Math.cos(a) * 0.55, 1.1, Math.sin(a) * 0.55); d.scale.y = 0.4; g.add(d);
-  }
-  makeEyes(stem, 0.05, 0.42, 0.15, 0.08);
-  return { g, body: g, mats: [stem.material, capMat] };
-}
 
 // ================= 遊戲狀態 =================
 let state = 'loading';
@@ -463,59 +473,75 @@ function newPlayer(key) {
   };
 }
 
-let stageScale = { hp: 1, atk: 1, def: 1 }, curStage = 1, curWaves = WAVES;
+let stageScale = { hp: 1, atk: 1, def: 1 }, curStage = 1, curWaves = [];
+const KAY_ANIM = {
+  skel: { run: 'Running_C', walk: 'Walking_D_Skeletons', idle: 'Idle_Combat', spawn: 'Spawn_Ground', spawnBig: 'Spawn_Ground_Skeletons', death: 'Death_A', deathBig: 'Death_C_Skeletons', swing: 'Unarmed_Melee_Attack_Punch_A', swingArmed: '1H_Melee_Attack_Chop', slam: '1H_Melee_Attack_Jump_Chop', shot: '1H_Ranged_Shoot', cast: 'Spellcast_Shoot', summon: 'Spellcast_Summon', charge: 'Running_B' },
+  hero: { run: 'Running_A', walk: 'Walking_A', idle: 'Idle', spawn: 'Jump_Land', spawnBig: 'Jump_Land', death: 'Death_A', deathBig: 'Death_B', swing: '1H_Melee_Attack_Slice_Diagonal', swingArmed: '2H_Melee_Attack_Chop', slam: '2H_Melee_Attack_Spin', shot: 'Spellcast_Shoot', cast: 'Spellcast_Long', summon: 'Spellcast_Raise', charge: 'Running_B' },
+};
+function eAnim(e, k, o) { if (!e.actor) return; const t = e.anims; const name = t[k + (e.big ? 'Big' : '')] || t[k]; if (k === 'swing' && (e.big || e.d.blade || e.d.show)) return e.actor.play(t.swingArmed, o); return e.actor.play(name, o); }
 function spawnEnemy(type, pos, elite = false) {
   const d = ENEMY[type], sc = stageScale, eh = elite ? 6 : 1;
-  const e = { type, d, elite, hp: Math.round(d.hp * sc.hp * eh), maxHp: Math.round(d.hp * sc.hp * eh), atk: Math.round(d.atk * sc.atk * (elite ? 1.25 : 1)), def: Math.round(d.def * sc.def), speed: d.speed, radius: d.radius * (elite ? 1.3 : 1),
-    state: 'spawn', st: 0, cd: rand(0.5, 1.5), stun: 0, slow: 0, alive: true, tele: null };
-  if (type === 'slime' || type === 'mushroom') {
-    const m = type === 'slime' ? makeSlime() : makeMushroom();
-    e.root = new THREE.Group(); m.g.scale.setScalar(1.1); e.root.add(m.g); e.body = m.body; e.mats = m.mats; e.height = 2.0;
-    e.root.add(blobShadow(1.5));
+  const e = { type, d, elite, boss: false, big: !!d.big || elite, hp: Math.round(d.hp * sc.hp * eh), maxHp: Math.round(d.hp * sc.hp * eh), atk: Math.round(d.atk * sc.atk * (elite ? 1.25 : 1)), def: Math.round(d.def * sc.def), speed: d.speed, radius: d.radius * (elite ? 1.3 : 1),
+    state: 'spawn', st: 0, cd: rand(0.5, 1.5), stun: 0, slow: 0, alive: true, tele: null, sq: 0, lean: 0, lift: 0 };
+  const size = (d.scale || 1) * (elite ? 1.35 : 1);
+  if (d.build) {
+    const model = BUILD[d.build](); model.scale.multiplyScalar(size);
+    e.body = new THREE.Group(); e.body.add(model);
+    e.root = new THREE.Group(); e.root.add(e.body);
+    e.mats = []; model.traverse(o => o.isMesh && o.material.emissive && e.mats.push(o.material));
+    if (elite) e.mats.forEach(m => m.color.lerp(new THREE.Color('#ff7a6a'), 0.35));
+    e.root.updateMatrixWorld(true);
+    const box = new THREE.Box3().setFromObject(model);
+    e.height = box.max.y + 0.45; e.fly = !!d.fly;
+    e.root.add(blobShadow(Math.max(1.4, d.radius * 1.9 * (elite ? 1.3 : 1))));
     e.root.scale.setScalar(0.01);
   } else {
-    const isBoss = type === 'boss';
-    e.actor = new Actor(assets[isBoss ? 'Skeleton_Warrior' : 'Skeleton_Minion'], isBoss ? 1.6 : elite ? 1.45 : 1.05);
-    e.root = e.actor.root; e.mats = e.actor.mats; e.height = isBoss ? 3.7 : elite ? 3.4 : 2.5;
-    if (elite) { e.actor.mats.forEach(m => m.color && m.color.lerp(new THREE.Color('#ff9a7a'), 0.35)); const hand = e.actor.model.getObjectByName('handslot.r'); if (hand) hand.add(bladeClone()); }
-    e.root.add(blobShadow(isBoss ? 2.6 : 1.5));
-    if (isBoss) {
-      const hand = e.actor.model.getObjectByName('handslot.r');
-      if (hand) hand.add(bladeClone());
-      e.actor.mats.forEach(m => m.color && m.color.lerp(new THREE.Color('#c9b8ff'), 0.25));
-    }
-    e.actor.play(isBoss ? 'Spawn_Ground_Skeletons' : 'Spawn_Ground', { loop: false });
+    e.actor = new Actor(assets[d.kay], 1.05 * size); e.anims = KAY_ANIM[/Skeleton/.test(d.kay) ? 'skel' : 'hero'];
+    e.root = e.actor.root; e.mats = e.actor.mats; e.height = 2.5 * size + (e.big ? 0.2 : 0);
+    if (d.show) e.actor.show(d.show);
+    if (d.tint) e.mats.forEach(m => { m.color && m.color.lerp(new THREE.Color(d.tint[0]), d.tint[1]); if (d.tint[2] && m.emissive) { m.emissive.set(d.tint[2]); m.emissiveIntensity = 0.3; } });
+    if (elite) e.mats.forEach(m => m.color && m.color.lerp(new THREE.Color('#ff9a7a'), 0.35));
+    if (d.blade || elite) { const hand = e.actor.model.getObjectByName('handslot.r'); if (hand && !d.show) hand.add(bladeClone()); }
+    e.root.add(blobShadow(1.5 * size));
+    eAnim(e, 'spawn', { loop: false });
   }
+  keepEm(e.mats);
   e.pos = e.root.position; e.pos.copy(pos);
   scene.add(e.root);
   e.bar = document.createElement('div');
-  if (type === 'boss' || elite) { e.bar.className = 'ebar elite'; e.bar.innerHTML = `<b>★ ${elite ? '骷髏隊長' : d.name}</b><div><i></i></div>`; }
-  else { e.bar.className = 'ebar'; e.bar.innerHTML = '<div><i></i></div>'; }
+  e.bar.className = 'ebar'; e.bar.innerHTML = '<div><i></i></div>';
+  if (elite) { e.bar.className = 'ebar elite'; e.bar.innerHTML = `<b>★ 精英・${d.name}</b><div><i></i></div>`; }
   fxLayer.appendChild(e.bar);
   enemies.push(e);
   return e;
 }
+function makeBoss(e) {
+  e.boss = true; e.big = true; e.phase = 0;
+  e.bar.className = 'ebar elite'; e.bar.innerHTML = `<b>★ ${e.d.name}</b><div><i></i></div>`;
+}
+const bossNames = w => Object.keys(w).filter(k => ENEMY[k] && w.boss).map(k => ENEMY[k].name);
 
 function startWave(i) {
   waveIdx = i;
   (window.__hpLog = window.__hpLog || []).push(Math.round(player.hp));
   const w = curWaves[i];
   const isBoss = !!w.boss, isElite = !!w.elite;
+  const eliteType = isElite && CHAPTER_MON[P.chapterOf(curStage)].c;
   $('wave').textContent = isBoss ? 'Boss 戰' : isElite ? '精英戰' : `第 ${i + 1} 波 / ${curWaves.length - 1}`;
-  banner(isBoss ? 'Boss 來襲！迷途骷髏將軍' : isElite ? '精英來襲！骷髏隊長' : `第 ${i + 1} 波`);
+  banner(isBoss ? `Boss 來襲！${bossNames(w).length > 1 ? '雙子護法' : bossNames(w)[0]}` : isElite ? `精英來襲！${ENEMY[eliteType].name}` : `第 ${i + 1} 波`);
+  let bi = 0;
   for (const [type, n] of Object.entries(w)) {
+    if (type === 'boss') continue;
     for (let k = 0; k < n; k++) {
       let p;
-      if (type === 'boss' || type === 'elite') p = new THREE.Vector3(-player.pos.x * 0.3, 0, -player.pos.z * 0.3 - 6);
+      if (isBoss && ENEMY[type].hp >= 1000 || type === 'elite') { p = new THREE.Vector3(-player.pos.x * 0.3 + (bi ? 5 : 0) - (bossNames(w).length > 1 ? 2.5 : 0), 0, -player.pos.z * 0.3 - 6); bi++; }
       else {
         const a = rand(0, Math.PI * 2), r = rand(9, 15);
         p = new THREE.Vector3(player.pos.x + Math.cos(a) * r, 0, player.pos.z + Math.sin(a) * r);
         const L = Math.hypot(p.x, p.z); if (L > ARENA - 1) p.multiplyScalar((ARENA - 1) / L);
       }
-      const e = type === 'elite' ? spawnEnemy('minion', p, true) : spawnEnemy(type, p);
-      if (type === 'boss') {
-        e.phase = 0;
-      }
+      const e = type === 'elite' ? spawnEnemy(eliteType, p, true) : spawnEnemy(type, p);
+      if (isBoss && type !== 'elite') makeBoss(e);
     }
   }
 }
@@ -547,9 +573,10 @@ function damageEnemy(e, mult, opts = {}) {
   if (opts.slow) e.slow = Math.max(e.slow, opts.slow);
   if (opts.freeze) e.frozen = true;
   // 擊退（Boss 不吃）
-  if (e.type !== 'boss' && opts.kb !== 0) {
+  // 出招中（蓄力／攻擊）普攻打不退、打不斷；技能才擊退。精英只退一點
+  if (!e.boss && opts.kb !== 0 && (e.state === 'chase' || e.state === 'stunned' || opts.skill)) {
     const dx = e.pos.x - player.pos.x, dz = e.pos.z - player.pos.z, L = Math.hypot(dx, dz) || 1;
-    const kb = opts.kb ?? 0.6; e.pos.x += dx / L * kb; e.pos.z += dz / L * kb;
+    const kb = (opts.kb ?? 0.6) * (e.elite ? 0.3 : 1); e.pos.x += dx / L * kb; e.pos.z += dz / L * kb;
   }
   if (crit) { shake = Math.max(shake, 0.15); stopFrame(0.04); }
   if (e.hp <= 0) killEnemy(e);
@@ -558,9 +585,11 @@ function killEnemy(e) {
   e.alive = false; e.hp = 0; kills++;
   if (e.tele) e.tele.dead = true;
   e.bar && e.bar.remove();
-  burst(new THREE.Vector3(e.pos.x, 0.8, e.pos.z), e.type === 'slime' ? '#a8f0b4' : '#ffd6e6', 18, 6, 1.4);
+  burst(new THREE.Vector3(e.pos.x, 0.8, e.pos.z), e.d.burst || '#ffd6e6', e.boss ? 40 : 18, e.boss ? 9 : 6, e.boss ? 2 : 1.4);
+  if (e.boss) { ring(e.pos, '#ffe066', 6, 0.7); shake = Math.max(shake, 0.4); }
+  if (e.tele) { e.tele.dead = true; e.tele = null; }
   if (e.actor) {
-    e.actor.play(e.type === 'boss' ? 'Death_C_Skeletons' : 'Death_A', { loop: false });
+    eAnim(e, 'death', { loop: false });
     e.deadT = 0;
   } else { e.deadT = 0; }
 }
@@ -574,7 +603,7 @@ function hurtPlayer(src, mult) {
       floatText('完美格擋！', p.pos, 'info');
       burst(new THREE.Vector3(p.pos.x, 1.2, p.pos.z), '#ffe066', 16, 6);
       ring(p.pos, '#ffe066', 3, 0.35);
-      if (src) src.stun = Math.max(src.stun, src.type === 'boss' ? 1.6 : 2);
+      if (src) src.stun = Math.max(src.stun, src.boss ? 1.6 : 2);
       p.a.play(p.c.anim.blockHit, { loop: false, speed: 1.4 });
       later(0.3, () => player && player.state === 'block' && player.a.play(player.c.anim.block));
       stats.perfect = (stats.perfect || 0) + 1;
@@ -1038,7 +1067,7 @@ function skillTick() {
     if (p.spinTick < ticks.length && k >= ticks[p.spinTick]) {
       p.spinTick++;
       const sc = AW() ? '#ffd04d' : '#9fd8ff';
-      if (AW()) for (const e of near(p.pos, 6)) if (e.type !== 'boss') { const dx = p.pos.x - e.pos.x, dz = p.pos.z - e.pos.z, L = Math.hypot(dx, dz) || 1; e.pos.x += dx / L * Math.min(0.9, L - 1.2); e.pos.z += dz / L * Math.min(0.9, L - 1.2); }
+      if (AW()) for (const e of near(p.pos, 6)) if (!e.boss) { const dx = p.pos.x - e.pos.x, dz = p.pos.z - e.pos.z, L = Math.hypot(dx, dz) || 1; e.pos.x += dx / L * Math.min(0.9, L - 1.2); e.pos.z += dz / L * Math.min(0.9, L - 1.2); }
       ring(p.pos, '#ffffff', 4 * SR(), 0.3); shockwave(p.pos, AW() ? '#ffe066' : '#bfe9ff', 3.6 * SR(), 1.6, 0.3); slashArc(p.pos, p.facing + p.spinTick * 3, { r0: 1.2, r1: 3.4 * SR(), arc: 6.2, color: sc, life: 0.22 });
       burst(new THREE.Vector3(p.pos.x, 1, p.pos.z), '#ffffff', 18, 7, 1.3); shake = 0.18;
       for (const e of near(p.pos, 3.2 * SR())) damageEnemy(e, 0.95 * SD(), { kb: 0.9, skill: true, color: AW() ? '#ffe066' : undefined });
@@ -1159,129 +1188,180 @@ function moveToward(e, tx, tz, sp, dt) {
   return L;
 }
 function updateEnemy(e, dt) {
-  e.st += dt;
+  e.st += dt; e.age = (e.age || 0) + dt;
   if (e.actor) e.actor.update(dt * (e.stun > 0 ? 0.2 : 1));
-  if (e.flashT > 0) { e.flashT -= dt; if (e.flashT <= 0) e.mats.forEach(m => m.emissive && m.emissive.set('#000000')); }
+  if (e.flashT > 0) { e.flashT -= dt; if (e.flashT <= 0) restoreEm(e.mats); }
   if (!e.alive) {
     e.deadT += dt;
-    if (!e.actor) { const s = Math.max(0.01, 1 - e.deadT * 4); e.root.scale.setScalar(s); }
-    if (e.deadT > (e.actor ? 2.2 : 0.3)) { disposeEnemy(e); e.gone = true; }
+    if (!e.actor) { const s = Math.max(0.01, 1 - e.deadT * (e.boss ? 1.4 : 4)); e.root.scale.setScalar(s); e.body.rotation.z += dt * (e.boss ? 3 : 0); }
+    if (e.deadT > (e.actor ? 2.2 : e.boss ? 0.75 : 0.3)) { disposeEnemy(e); e.gone = true; }
     return;
   }
-  const p = player.pos;
+  const p = player.pos, d = e.d;
   const dist = Math.hypot(p.x - e.pos.x, p.z - e.pos.z);
   const sp = e.speed * (e.slow > 0 ? 0.5 : 1) * (e.enraged ? 1.3 : 1);
   e.slow = Math.max(0, e.slow - dt);
   e.cd -= dt;
+  e.sq = 0; e.lean = 0; e.lift = 0;
 
   if (e.state === 'spawn') {
-    if (!e.actor) e.root.scale.setScalar(Math.min(1, e.st * 3));
-    if (e.st > (e.type === 'boss' ? 1.8 : e.actor ? 1.0 : 0.4)) { e.state = 'chase'; e.st = 0; }
+    if (!e.actor) { e.root.scale.setScalar(Math.min(1, e.st * 3)); pose(e); }
+    if (e.st > (e.boss ? 1.8 : e.actor ? 1.0 : 0.4)) { e.state = 'chase'; e.st = 0; }
     return;
   }
   if (e.stun > 0) {
     e.stun -= dt;
-    if (e.frozen) { e.mats.forEach(m => m.emissive && (m.emissive.set('#3fa9ff'), m.emissiveIntensity = 0.7)); if (e.stun <= 0) { e.frozen = false; e.mats.forEach(m => m.emissive && m.emissive.set('#000000')); } }
+    if (e.frozen) { e.mats.forEach(m => m.emissive && (m.emissive.set('#3fa9ff'), m.emissiveIntensity = 0.7)); if (e.stun <= 0) { e.frozen = false; restoreEm(e.mats); } }
     if (e.tele) { e.tele.dead = true; e.tele = null; }
     if (e.state !== 'stunned') { e.state = 'stunned'; e.hitDone = false; e.root.position.y = 0; e.actor && e.actor.play('Hit_B', { loop: false }); }
     if (e.stun <= 0) { e.state = 'chase'; e.st = 0; }
-    if (!e.actor) e.body.rotation.z = Math.sin(e.st * 20) * 0.15;
+    if (!e.actor) { pose(e); e.body.rotation.z = Math.sin(e.st * 20) * 0.15; }
     return;
   }
-
-  switch (e.type) {
-    case 'slime': {
-      const bounce = Math.abs(Math.sin(e.st * 6));
-      if (e.state === 'chase') {
-        e.body.scale.set(1 + bounce * 0.08, 0.8 - bounce * 0.12, 1 + bounce * 0.08);
-        e.body.position.y = 0.6 + bounce * 0.25;
-        moveToward(e, p.x, p.z, sp, dt); enemyFace(e, p.x, p.z);
-        if (dist < 3.4 && e.cd <= 0) { e.state = 'windup'; e.st = 0; e.target = p.clone(); e.from = e.pos.clone(); e.tele = telegraph(e.target, 1.3, 0.65); }
-      } else if (e.state === 'windup') {
-        const k = e.st / 0.65; e.body.scale.set(1 + k * 0.3, 0.8 - k * 0.35, 1 + k * 0.3); e.body.position.y = 0.6 - k * 0.15;
-        if (e.st > 0.65) { e.state = 'leap'; e.st = 0; }
-      } else if (e.state === 'leap') {
-        const k = Math.min(1, e.st / 0.4);
-        e.pos.lerpVectors(e.from, e.target, k); e.body.position.y = 0.6 + Math.sin(k * Math.PI) * 1.6;
-        e.body.scale.set(0.9, 1, 0.9);
-        if (k >= 1) {
-          if (e.tele) { e.tele.dead = true; e.tele = null; }
-          burst(new THREE.Vector3(e.pos.x, 0.3, e.pos.z), '#d8ffe0', 8, 3);
-          if (Math.hypot(p.x - e.target.x, p.z - e.target.z) < 1.45) hurtPlayer(e, 1);
-          e.state = 'recover'; e.st = 0; e.cd = rand(1.8, 2.6);
-        }
-      } else if (e.state === 'recover') {
-        e.body.scale.set(1.15, 0.65, 1.15); e.body.position.y = 0.5;
-        if (e.st > 0.7) { e.state = 'chase'; e.st = 0; }
-      }
-      break;
-    }
-    case 'mushroom': {
+  if (e.boss) {
+    // 血量 60%、30% 召喚手下；30% 以下狂暴
+    if (e.phase === 0 && e.hp < e.maxHp * 0.6) { e.phase = 1; summon(e); }
+    if (e.phase === 1 && e.hp < e.maxHp * 0.3) { e.phase = 2; e.enraged = true; summon(e); banner(`${d.name}狂暴了！`, 1.4); }
+  }
+  const big = e.big, enr = e.enraged ? 0.72 : 1;
+  const reach = big ? e.radius + 1.5 : 1.7;
+  switch (e.state) {
+    case 'chase': {
       enemyFace(e, p.x, p.z);
-      e.body.position.y = Math.abs(Math.sin(e.st * 5)) * 0.15;
-      if (e.state === 'chase') {
-        if (dist > 7.5) moveToward(e, p.x, p.z, sp, dt);
-        else if (dist < 4.5) moveToward(e, e.pos.x * 2 - p.x, e.pos.z * 2 - p.z, sp * 0.8, dt);
-        if (dist < 10 && e.cd <= 0) { e.state = 'windup'; e.st = 0; }
-      } else if (e.state === 'windup') {
-        const k = e.st / 0.6; e.body.scale.set(1 + k * 0.25, 1 - k * 0.2, 1 + k * 0.25);
-        if (e.st > 0.6) {
-          e.body.scale.set(1, 1, 1);
-          spore(e); e.state = 'chase'; e.st = 0; e.cd = rand(2.8, 3.6);
-        }
-      }
+      let moving = false;
+      if (d.kite) {
+        const far = big ? 10 : 7.5, near_ = big ? 5.5 : 4.5;
+        if (dist > far) { moveToward(e, p.x, p.z, sp, dt); moving = true; }
+        else if (dist < near_) { moveToward(e, e.pos.x * 2 - p.x, e.pos.z * 2 - p.z, sp * 0.8, dt); moving = true; }
+      } else if (dist > reach) { moveToward(e, p.x, p.z, sp, dt); moving = true; }
+      eAnim(e, moving ? (e.boss ? 'walk' : 'run') : 'idle');
+      if (moving && !e.fly) e.lift = Math.abs(Math.sin(e.age * 8)) * 0.14 * (big ? 1.4 : 1);
+      if (e.cd <= 0) pickMove(e, dist, reach);
       break;
     }
-    case 'minion': case 'boss': {
-      const isBoss = e.type === 'boss', A = e.actor;
-      if (isBoss) {
-        // 血量 60%、30% 召喚小骷髏；30% 以下狂暴
-        if (e.phase === 0 && e.hp < e.maxHp * 0.6) { e.phase = 1; summon(e); }
-        if (e.phase === 1 && e.hp < e.maxHp * 0.3) { e.phase = 2; e.enraged = true; summon(e); banner('將軍狂暴了！', 1.4); }
+    case 'swing': {
+      const wind = big ? 0.9 : 0.6, R = big ? e.radius + 2.4 : 2.3;
+      if (e.st < wind) { e.lean = -0.3 * e.st / wind; e.sq = 0.25 * e.st / wind; }
+      else e.lean = 0.45 * Math.max(0, 1 - (e.st - wind) / 0.4);
+      if (e.st > wind && !e.hitDone) {
+        e.hitDone = true; clearTele(e);
+        const dx = p.x - e.pos.x, dz = p.z - e.pos.z, dd = Math.hypot(dx, dz);
+        const f = { x: Math.sin(e.ang), z: Math.cos(e.ang) };
+        if (big) { burst(new THREE.Vector3(e.pos.x + f.x * R * 0.6, 0.6, e.pos.z + f.z * R * 0.6), d.burst || '#ffd0a0', 10, 5); shake = Math.max(shake, 0.2); }
+        if (dd < R && (dx * f.x + dz * f.z) / (dd || 1) > Math.cos(Math.PI * 0.375)) hurtPlayer(e, 1);
       }
-      if (e.state === 'chase') {
-        enemyFace(e, p.x, p.z);
-        const reach = isBoss ? 2.8 : 1.7;
-        if (dist > reach) { moveToward(e, p.x, p.z, sp, dt); A.play(isBoss ? 'Walking_D_Skeletons' : 'Running_C'); }
-        else A.play('Idle_Combat');
-        if (e.cd <= 0) {
-          if (isBoss && dist > 4 && dist < 11 && Math.random() < 0.6) {
-            e.state = 'slam'; e.st = 0; e.target = p.clone(); e.from = e.pos.clone();
-            e.tele = telegraph(e.target, 3.2, 1.15); A.play('1H_Melee_Attack_Jump_Chop', { loop: false, speed: 0.9 });
-          } else if (dist <= reach + 0.4) {
-            e.state = 'swing'; e.st = 0; const ang = Math.atan2(p.x - e.pos.x, p.z - e.pos.z);
-            e.swingAng = ang;
-            e.tele = telegraph(e.pos, isBoss ? 3.6 : 2.3, isBoss ? 0.9 : 0.6, { arc: Math.PI * 0.75, angle: ang });
-            A.play(isBoss ? '1H_Melee_Attack_Chop' : 'Unarmed_Melee_Attack_Punch_A', { loop: false, speed: isBoss ? 0.75 : 0.9 });
-          }
+      if (e.st > wind + 0.6) done(e, e.boss ? rand(1.8, 2.8) * enr : rand(1.4, 2.2));
+      break;
+    }
+    case 'hop': {      // 蓄力 → 跳撲到預警圈
+      const W = 0.65, R = big ? 2.8 : 1.3;
+      if (e.sub === 0) { const k = e.st / W; e.sq = k * 0.7; if (e.st > W) { e.sub = 1; e.st = 0; } }
+      else if (e.sub === 1) {
+        const k = Math.min(1, e.st / 0.4);
+        e.pos.lerpVectors(e.from, e.target, k); e.lift = Math.sin(k * Math.PI) * 1.6; e.sq = -0.25;
+        if (k >= 1) {
+          clearTele(e); burst(new THREE.Vector3(e.pos.x, 0.3, e.pos.z), d.burst || '#d8ffe0', 8, 3);
+          if (Math.hypot(p.x - e.target.x, p.z - e.target.z) < R + 0.15) hurtPlayer(e, 1);
+          e.sub = 2; e.st = 0;
         }
-      } else if (e.state === 'swing') {
-        const wind = isBoss ? 0.9 : 0.6;
-        if (e.st > wind && !e.hitDone) {
-          e.hitDone = true; if (e.tele) { e.tele.dead = true; e.tele = null; }
-          const dx = p.x - e.pos.x, dz = p.z - e.pos.z, d = Math.hypot(dx, dz);
-          const f = { x: Math.sin(e.swingAng), z: Math.cos(e.swingAng) };
-          if (d < (isBoss ? 3.6 : 2.3) && (dx * f.x + dz * f.z) / (d || 1) > Math.cos(Math.PI * 0.375)) hurtPlayer(e, 1);
+      } else { e.sq = 0.45 * Math.max(0, 1 - e.st / 0.7); if (e.st > 0.7) done(e, rand(1.8, 2.6)); }
+      break;
+    }
+    case 'charge': {   // 蓄力（直線預警）→ 衝刺
+      const W = big ? 0.9 : 0.75, V = big ? 17 : 14, Wd = big ? 2.6 : 1.4;
+      if (e.sub === 0) {
+        e.lean = -0.35 * Math.min(1, e.st / W); e.sq = 0.3 * Math.min(1, e.st / W);
+        e.root.rotation.y = e.ang;
+        if (e.st > W) { e.sub = 1; e.st = 0; e.trav = 0; eAnim(e, 'charge', { speed: 1.6 }); }
+      } else if (e.sub === 1) {
+        const step = Math.min(V * dt, e.len - e.trav); e.trav += step;
+        e.pos.x += Math.sin(e.ang) * step; e.pos.z += Math.cos(e.ang) * step; e.lean = 0.35;
+        if (Math.random() < 0.5) burst(new THREE.Vector3(e.pos.x, 0.3, e.pos.z), d.burst || '#e8d8c0', 1, 2, 1);
+        if (!e.hitDone && Math.hypot(p.x - e.pos.x, p.z - e.pos.z) < e.radius + Wd * 0.5) { e.hitDone = true; hurtPlayer(e, 1.2); }
+        if (e.trav >= e.len - 0.01) { clearTele(e); e.sub = 2; e.st = 0; eAnim(e, 'idle'); }
+      } else { e.sq = 0.2; if (e.st > 0.6) done(e, e.boss ? rand(1.6, 2.4) * enr : rand(2.2, 3.2)); }
+      break;
+    }
+    case 'shot': case 'volley': case 'nova': {
+      const W = e.state === 'nova' ? 1.0 : big ? 0.8 : 0.6;
+      if (!e.hitDone) { e.sq = 0.3 * Math.min(1, e.st / W); if (e.state !== 'nova') enemyFace(e, p.x, p.z); }
+      if (e.st > W && !e.hitDone) {
+        e.hitDone = true;
+        if (e.state === 'nova') { const n = (big ? 12 : 8) + (e.enraged ? 4 : 0); for (let i = 0; i < n; i++) eShoot(e, i / n * Math.PI * 2 + e.age, 6, 0.7); ring(e.pos, SHOT[d.shot || 'spore'][0], 4, 0.4); }
+        else {
+          const n = e.state === 'shot' ? (d.n || 1) : (big ? 5 : 3) + (e.enraged ? 2 : 0), sp_ = e.state === 'shot' ? 0.28 : 0.2;
+          const a0 = Math.atan2(p.x - e.pos.x, p.z - e.pos.z);
+          for (let i = 0; i < n; i++) eShoot(e, a0 + (i - (n - 1) / 2) * sp_, big ? 8.5 : 7.5, 0.75);
         }
-        if (e.st > wind + 0.6) { e.state = 'chase'; e.st = 0; e.hitDone = false; e.cd = isBoss ? rand(1.8, 2.8) * (e.enraged ? 0.75 : 1) : rand(1.4, 2.2); }
-      } else if (e.state === 'slam') {
-        const k = clamp((e.st - 0.35) / 0.8, 0, 1);
-        e.pos.lerpVectors(e.from, e.target, k); enemyFace(e, e.target.x, e.target.z);
-        e.root.position.y = Math.sin(k * Math.PI) * 2;
-        if (e.st > 1.15 && !e.hitDone) {
-          e.hitDone = true; e.root.position.y = 0; if (e.tele) { e.tele.dead = true; e.tele = null; }
-          ring(e.target, '#ffd0a0', 4); burst(new THREE.Vector3(e.target.x, 0.3, e.target.z), '#e8d8c0', 22, 7, 1.4); shake = 0.4;
-          if (Math.hypot(p.x - e.target.x, p.z - e.target.z) < 3.2) hurtPlayer(e, 1.8);
-        }
-        if (e.st > 1.9) { e.state = 'chase'; e.st = 0; e.hitDone = false; e.cd = rand(1.5, 2.4) * (e.enraged ? 0.7 : 1); }
-      } else if (e.state === 'summon') {
-        if (e.st >= 1.4) { e.state = 'chase'; e.st = 0; }
       }
+      if (e.st > W + 0.45) done(e, e.state === 'shot' ? rand(2.8, 3.6) : rand(2.6, 3.6) * enr);
+      break;
+    }
+    case 'slam': {
+      const R = big ? 3.2 : 2.2, H = big ? 2 : 1.4;
+      const k = clamp((e.st - 0.35) / 0.8, 0, 1);
+      if (e.st < 0.35) e.sq = e.st / 0.35 * 0.5;
+      e.pos.lerpVectors(e.from, e.target, k); enemyFace(e, e.target.x, e.target.z);
+      e.root.position.y = Math.sin(k * Math.PI) * H;
+      if (e.st > 1.15 && !e.hitDone) {
+        e.hitDone = true; e.root.position.y = 0; clearTele(e);
+        ring(e.target, '#ffd0a0', R + 0.8); burst(new THREE.Vector3(e.target.x, 0.3, e.target.z), d.burst || '#e8d8c0', big ? 22 : 12, 7, 1.4); shake = Math.max(shake, big ? 0.4 : 0.2);
+        if (Math.hypot(p.x - e.target.x, p.z - e.target.z) < R) hurtPlayer(e, big ? 1.8 : 1.3);
+      }
+      if (e.st > 1.15) e.sq = 0.4 * Math.max(0, 1 - (e.st - 1.15) / 0.4);
+      if (e.st > 1.9) done(e, rand(1.5, 2.4) * enr);
+      break;
+    }
+    case 'summon': {
+      e.lift = Math.sin(Math.min(1, e.st / 1.4) * Math.PI) * 0.6;
+      if (e.st >= 1.4) done(e, rand(0.8, 1.4));
       break;
     }
   }
+  if (!e.actor) pose(e);
   const L = Math.hypot(e.pos.x, e.pos.z);
   if (L > ARENA) { e.pos.x *= ARENA / L; e.pos.z *= ARENA / L; }
+}
+function pose(e) {      // 程式生成怪的動作：壓扁／伸長、前傾、跳起、飛行上下飄
+  const f = e.fly ? Math.sin(e.age * 3) * 0.18 : 0, s = e.sq;
+  e.body.scale.set(1 + s * 0.3, 1 - s * 0.3, 1 + s * 0.3);
+  e.body.position.y = e.lift + f; e.body.rotation.x = e.lean; e.body.rotation.z = 0;
+}
+function clearTele(e) { if (e.tele) { e.tele.dead = true; e.tele = null; } }
+function done(e, cd) { e.state = 'chase'; e.st = 0; e.sub = 0; e.hitDone = false; e.root.position.y = 0; e.cd = cd; }
+function pickMove(e, dist, reach) {
+  const d = e.d, big = e.big;
+  const ok = {
+    swing: dist <= reach + 0.4, hop: dist < (big ? 8 : 3.4), charge: dist > 2.5 && dist < 13,
+    shot: dist < 11, volley: dist < 14, nova: dist < 12, slam: big ? dist > 3.5 && dist < 11 : dist > 2.2 && dist < 7,
+    summonOnly: e.boss && enemies.filter(o => o.alive && !o.boss).length < 3,
+  };
+  const c = d.moves.filter(m => ok[m]);
+  if (!c.length) return;
+  startMove(e, c[Math.floor(Math.random() * c.length)]);
+}
+function startMove(e, m) {
+  const p = player.pos, big = e.big;
+  e.st = 0; e.sub = 0; e.hitDone = false;
+  e.ang = Math.atan2(p.x - e.pos.x, p.z - e.pos.z);
+  if (m === 'summonOnly') return summon(e);
+  e.state = m;
+  if (m === 'swing') {
+    e.tele = telegraph(e.pos, big ? e.radius + 2.4 : 2.3, big ? 0.9 : 0.6, { arc: Math.PI * 0.75, angle: e.ang });
+    eAnim(e, 'swing', { loop: false, speed: big ? 0.75 : 0.9 });
+  } else if (m === 'hop') {
+    e.target = p.clone(); e.from = e.pos.clone(); e.tele = telegraph(e.target, big ? 2.8 : 1.3, 0.65 + 0.4);
+  } else if (m === 'charge') {
+    const dist = Math.hypot(p.x - e.pos.x, p.z - e.pos.z);
+    e.len = Math.min(dist + 3, big ? 15 : 12); e.from = e.pos.clone();
+    e.tele = telegraph(e.pos, 0, big ? 0.9 : 0.75, { rect: [e.len, big ? 2.6 : 1.4], angle: e.ang });
+    eAnim(e, 'idle');
+  } else if (m === 'shot' || m === 'volley') eAnim(e, 'shot', { loop: false });
+  else if (m === 'nova') { eAnim(e, 'cast', { loop: false }); e.tele = telegraph(e.pos, big ? 3 : 2, 1.0); }
+  else if (m === 'slam') {
+    e.target = p.clone(); e.from = e.pos.clone();
+    e.tele = telegraph(e.target, big ? 3.2 : 2.2, 1.15); eAnim(e, 'slam', { loop: false, speed: 0.9 });
+  }
 }
 function disposeEnemy(e) {
   scene.remove(e.root);
@@ -1294,22 +1374,26 @@ function disposeEnemy(e) {
   if (e.actor) { e.actor.mixer.stopAllAction(); e.actor.mixer.uncacheRoot(e.actor.model); }
 }
 function summon(boss) {
-  if (boss.tele) { boss.tele.dead = true; boss.tele = null; }
+  clearTele(boss);
   boss.root.position.y = 0; boss.hitDone = false;
-  boss.actor.play('Spellcast_Summon', { loop: false });
+  eAnim(boss, 'summon', { loop: false });
   boss.state = 'summon'; boss.st = 0;
+  ring(boss.pos, '#c9b8ff', 5, 0.6);
+  const type = boss.d.summon || CHAPTER_MON[P.chapterOf(curStage)].a;
   for (let i = 0; i < 2; i++) {
     const a = rand(0, 7);
-    spawnEnemy('minion', new THREE.Vector3(boss.pos.x + Math.cos(a) * 3, 0, boss.pos.z + Math.sin(a) * 3));
+    spawnEnemy(type, new THREE.Vector3(boss.pos.x + Math.cos(a) * 3, 0, boss.pos.z + Math.sin(a) * 3));
   }
 }
-function spore(e) {
-  const p = player.pos;
-  const dir = new THREE.Vector3(p.x - e.pos.x, 0, p.z - e.pos.z).normalize();
-  const m = makeBall(SPORE);
-  m.position.set(e.pos.x + dir.x * 0.8, 0.9, e.pos.z + dir.z * 0.8);
+const SHOT_KIND = {};
+function eShoot(e, ang, speed, mult) {
+  const key = e.d.shot || 'spore';
+  const k = SHOT_KIND[key] || (SHOT_KIND[key] = { core: SPORE.core, glow: SPORE.glow, cm: new THREE.MeshBasicMaterial({ color: SHOT[key][0] }), gm: new THREE.MeshBasicMaterial({ color: SHOT[key][1], transparent: true, opacity: 0.4, depthWrite: false, blending: THREE.AdditiveBlending }) });
+  const dir = new THREE.Vector3(Math.sin(ang), 0, Math.cos(ang));
+  const m = makeBall(k); if (e.big) m.scale.setScalar(1.35);
+  m.position.set(e.pos.x + dir.x * (e.radius + 0.3), e.big ? 1.4 : 0.9, e.pos.z + dir.z * (e.radius + 0.3));
   scene.add(m);
-  projectiles.push({ m, friendly: false, v: dir.multiplyScalar(7.5), life: 2.6, src: e });
+  projectiles.push({ m, friendly: false, v: dir.multiplyScalar(speed), life: 2.8, src: e, mult, color: SHOT[key][1] });
 }
 function updateProjectiles(dt) {
   for (let i = projectiles.length - 1; i >= 0; i--) {
@@ -1327,7 +1411,7 @@ function updateProjectiles(dt) {
         if (Math.hypot(e.pos.x - b.m.position.x, e.pos.z - b.m.position.z) < e.radius + 0.45) { damageEnemy(e, b.mult, { color: b.color, kb: 0.4 }); flash(b.m.position.clone(), '#9fe8ff', 0.9, 0.2); burst(b.m.position, '#bff4ff', 8, 4, 1.2); gone = true; break; }
       }
     } else if (Math.hypot(player.pos.x - b.m.position.x, player.pos.z - b.m.position.z) < 0.75) {
-      hurtPlayer(b.src, 0.75); burst(b.m.position, '#d8b0ff', 8, 3); gone = true;
+      hurtPlayer(b.src, b.mult || 0.75); burst(b.m.position, b.color || '#d8b0ff', 8, 3); gone = true;
     }
     if (gone) { scene.remove(b.m); projectiles.splice(i, 1); }
   }
@@ -1362,7 +1446,7 @@ function updateHUD() {
   const m = Math.floor(timeLeft / 60), s = Math.floor(timeLeft % 60);
   $('timer').textContent = `${m}:${String(s).padStart(2, '0')}`;
   $('timer').classList.toggle('warn', timeLeft < 60);
-  const boss = enemies.find(e => e.type === 'boss' && e.alive);
+  const boss = enemies.find(e => e.boss && e.alive);
   if (boss) window.__bossHp = Math.round(boss.hp / boss.maxHp * 100);
   const setCd = (id, v, max) => { const b = $(id).querySelector('.cd'); b.style.setProperty('--p', max ? v / max : 0); };
   setCd('b-guard', p.dodgeCd, 0.9);
@@ -1370,12 +1454,12 @@ function updateHUD() {
   for (const e of enemies) {
     if (!e.bar) continue;
     const [x, y, vis] = toScreen(tmpV.set(e.pos.x, e.height, e.pos.z).clone());
-    e.bar.style.left = x + 'px'; e.bar.style.top = y + 'px'; e.bar.style.display = vis ? '' : 'none';
+    e.bar.style.left = x + 'px'; e.bar.style.top = Math.max(e.boss ? 84 : 70, y) + 'px'; e.bar.style.display = vis ? '' : 'none';
     e.bar.querySelector('i').style.width = (e.hp / e.maxHp * 100) + '%';
   }
 }
 function separate() {
-  const all = enemies.filter(e => e.alive && e.state !== 'leap' && e.state !== 'slam');
+  const all = enemies.filter(e => e.alive && e.state !== 'hop' && e.state !== 'slam' && e.state !== 'charge');
   for (let i = 0; i < all.length; i++) for (let j = i + 1; j < all.length; j++) {
     const a = all[i], b = all[j], dx = b.pos.x - a.pos.x, dz = b.pos.z - a.pos.z, d = Math.hypot(dx, dz), min = a.radius + b.radius;
     if (d < min && d > 0.001) { const push = (min - d) / 2; a.pos.x -= dx / d * push; a.pos.z -= dz / d * push; b.pos.x += dx / d * push; b.pos.z += dz / d * push; }
@@ -1453,7 +1537,7 @@ function startStage() {
   stageScale = P.enemyScale(curStage);
   const boss = P.isBossStage(curStage);
   setWorld(curStage, boss);
-  curWaves = boss ? WAVES : [...WAVES.slice(0, -1), { elite: 1, minion: 2 }];
+  curWaves = stageWaves(curStage);
   player = newPlayer(key);
   player.a.play(player.c.anim.idle);
   camera.position.copy(player.pos).add(CAM_OFF);
@@ -1751,7 +1835,7 @@ $('again').addEventListener('click', () => { $('result').classList.add('hidden')
 document.addEventListener('visibilitychange', () => { if (document.hidden && state === 'play') { state = 'paused'; resetInput(); $('pause').classList.remove('hidden'); } });
 
 // 測試用：網址加 ?test 可用 window.__game 查狀態
-window.__game = { P, setSave: (x) => { sv = x; }, get sv() { return sv; }, openCamp, startStage, tab: (t) => { campTab = t; renderCamp(); }, teles, get projectiles() { return projectiles; }, get player() { return player; }, get enemies() { return enemies; }, get state() { return state; }, input, startGame, get wave() { return waveIdx; } };
+window.__game = { P, setSave: (x) => { sv = x; }, get sv() { return sv; }, openCamp, startStage, tab: (t) => { campTab = t; renderCamp(); }, teles, get projectiles() { return projectiles; }, get player() { return player; }, get enemies() { return enemies; }, get state() { return state; }, input, startGame, get wave() { return waveIdx; }, jump: (i) => { enemies.forEach(e => { disposeEnemy(e); e.bar && e.bar.remove(); }); enemies.length = 0; startWave(i); }, ENEMY, stageWaves };
 
 setWorld(sv ? sv.stage : 1, false);
 loop();
