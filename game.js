@@ -1,11 +1,11 @@
 // 星光勇者 · 試玩版（第 1 章第 1 關）
 // 角色／骷髏模型：KayKit (Kay Lousberg) CC0；史萊姆、菇菇、場景為程式生成原創造型
 import * as THREE from 'three';
-import { GLTFLoader } from './lib/GLTFLoader.js?v=20261205g';
+import { GLTFLoader } from './lib/GLTFLoader.js?v=20261206a';
 import * as SkeletonUtils from './lib/SkeletonUtils.js';
-import * as P from './progress.js?v=20261205g';
-import { buildWorld as buildStageWorld, STAR_TEX } from './world.js?v=20261205g';
-import { BUILD } from './monsters.js?v=20261205g';
+import * as P from './progress.js?v=20261206a';
+import { buildWorld as buildStageWorld, STAR_TEX } from './world.js?v=20261206a';
+import { BUILD } from './monsters.js?v=20261206a';
 
 // ================= 平衡數值（之後 100 關都從這裡調） =================
 const CLASSES = {
@@ -198,13 +198,13 @@ async function ensureModels(names, label = '下載模型中…') {
 }
 // 背景預先下載（一次一個，不搶頻寬）：另一個職業 → 目前章節的怪 → 其他章節
 async function prefetchModels() {
-  const ch = sv ? P.chapterOf(sv.stage) : 1, order = [...(sv ? chapterModels(ch) : []), 'Knight', 'Mage'];
+  const ch = sv ? P.chapterOf(sv.stage) : 1, order = ['HeroHead', ...(sv ? chapterModels(ch) : []), 'Knight', 'Mage'];
   for (let c = 1; c <= 5; c++) order.push(...chapterModels(c));
   for (const n of [...new Set(order)]) { if (assets[n]) continue; try { await loadModel(n); } catch (e) { /* 用到時再試 */ } }
 }
 async function loadAll() {
   assets.blade = await loader.loadAsync('models/Skeleton_Blade.gltf');
-  if (sv) { const ok = await ensureModels([CLASSES[sv.cls].model], '下載角色中…'); if (!ok) throw new Error('角色模型下載失敗'); }
+  if (sv) { const ok = await ensureModels([CLASSES[sv.cls].model, 'HeroHead'], '下載角色中…'); if (!ok) throw new Error('角色模型下載失敗'); }
 }
 
 function bladeClone() { const b = assets.blade.scene.clone(); b.traverse(o => (o.userData.shared = true)); return b; }
@@ -419,19 +419,71 @@ function knightHelm(set, rarity) {
   });
   return g;
 }
+// 主角頭：VRoid 官方 CC0 範例模型（HairSample_Male）的臉＋頭髮，抽出瘦身成 models/HeroHead.glb（表情、圓下巴、位置已烘焙）
+// 換到 KayKit Q 版身體的 head 骨頭上；身體與動作沿用。頭髮依職業換色；戴頭盔時只顯示帽緣以下的頭髮（hairlow）
+const HEAD_FIT = { hs: 1.1, hy: 0.22, hz: -0.19, cs: 1.08, cy: 0.21, cz: 0.03, cut: 0.78 };
+const HAIR_PAL = { knight: ['#1c4f9c', '#4ea2f2', '#bfe4ff'], mage: ['#7d72b0', '#cfc5f0', '#ffffff'] };
+const heroMat = {}, hairLowGeo = new WeakMap();
+function heroMaterial(m0, key) {
+  const hair = /HAIR/.test(m0.name), id = hair ? 'hair_' + key : m0.name;
+  if (heroMat[id]) return heroMat[id];
+  const flat = /_(FACE|EYE)$/.test(m0.name);   // 眼睛、眉毛、睫毛、嘴巴不吃光影，保持清楚
+  const m = new (flat ? THREE.MeshBasicMaterial : THREE.MeshToonMaterial)({ map: m0.map, transparent: m0.transparent, alphaTest: m0.alphaTest, side: m0.side, depthWrite: m0.depthWrite });
+  if (hair && m0.map) {   // 依原貼圖亮度對應到新髮色的暗→亮
+    const im = m0.map.image, cv = document.createElement('canvas'); cv.width = im.width; cv.height = im.height;
+    const c = cv.getContext('2d'); c.drawImage(im, 0, 0); const d = c.getImageData(0, 0, cv.width, cv.height), a = d.data;
+    const PL = HAIR_PAL[key].map(h => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16)));
+    let mx = 1; for (let i = 0; i < a.length; i += 4) mx = Math.max(mx, a[i] * 0.3 + a[i + 1] * 0.59 + a[i + 2] * 0.11);
+    for (let i = 0; i < a.length; i += 4) {
+      const l = Math.min(1, (a[i] * 0.3 + a[i + 1] * 0.59 + a[i + 2] * 0.11) / mx * 1.6), j = l < 0.5 ? 0 : 1, t = l < 0.5 ? l * 2 : (l - 0.5) * 2;
+      for (let q = 0; q < 3; q++) a[i + q] = PL[j][q] + (PL[j + 1][q] - PL[j][q]) * t;
+    }
+    c.putImageData(d, 0, 0); m.map = new THREE.CanvasTexture(cv); m.map.colorSpace = THREE.SRGBColorSpace; m.map.flipY = m0.map.flipY;
+  }
+  return (heroMat[id] = m);
+}
+function heroHead(key) {
+  const g = new THREE.Group(); g.name = 'cutehead';
+  const top = new THREE.Group(); top.name = 'hairtop'; const low = new THREE.Group(); low.name = 'hairlow'; low.visible = false; g.add(top, low);
+  assets.HeroHead.scene.traverse(o => {
+    if (!o.isMesh) return;
+    const m = heroMaterial(o.material, key), mesh = new THREE.Mesh(o.geometry, m); mesh.name = o.name; mesh.userData.shared = true;
+    if (o.name !== 'Hair') { g.add(mesh); return; }
+    top.add(mesh);
+    if (!hairLowGeo.has(o.geometry)) {   // 帽緣以下的頭髮
+      const pa = o.geometry.attributes.position, ix = o.geometry.index.array, keep = [];
+      for (let i = 0; i < ix.length; i += 3) if (Math.max(pa.getY(ix[i]), pa.getY(ix[i + 1]), pa.getY(ix[i + 2])) < HEAD_FIT.cut) keep.push(ix[i], ix[i + 1], ix[i + 2]);
+      const ng = o.geometry.clone(); ng.setIndex(keep); hairLowGeo.set(o.geometry, ng);
+    }
+    const lm = new THREE.Mesh(hairLowGeo.get(o.geometry), m); lm.userData.shared = true; low.add(lm);
+  });
+  const neck = new THREE.Mesh(new THREE.CylinderGeometry(0.15, 0.17, 0.5, 16), new THREE.MeshToonMaterial({ color: '#f6d9c8' }));
+  neck.position.set(0, 0.05, 0); g.add(neck);
+  return g;
+}
+function applyCute(a, key) {
+  if (!assets.HeroHead) return;   // 頭還沒下載好就先用原本的頭
+  a.model.traverse(o => { if (o.isMesh && /_Head$/.test(o.name)) o.visible = false; });
+  const head = a.model.getObjectByName('head'); if (!head) return;
+  const old = head.getObjectByName('cutehead'); if (old) head.remove(old);
+  head.add(heroHead(key));
+}
 function applyGear(a, key, equip) {
   const L = LOOK[key], w = equip.weapon, ar = equip.armor, of = equip.off;
   const wName = w ? L.weapon[w.set - 1][0] : null, oName = of ? L.off[of.set - 1] : null, aNames = ar ? L.armor[ar.set - 1] : [];
   a.show([wName, oName, ...aNames].filter(Boolean));
+  applyCute(a, key);
   if (key === 'knight') {
     const head = a.model.getObjectByName('head'), old = head && head.getObjectByName('helm');
     if (old) head.remove(old);
-    if (head && ar && ar.set >= 2) head.add(knightHelm(ar.set, ar.rarity));
+    const ht = head && head.getObjectByName('hairtop'), hl = head && head.getObjectByName('hairlow'), helm = !!(ar && ar.set >= 2);
+    if (ht) ht.visible = !helm; if (hl) hl.visible = helm;
+    if (head && helm) { const h = knightHelm(ar.set, ar.rarity), F = assets.HeroHead ? HEAD_FIT : { hs: 1, hy: 0, hz: 0 }; h.scale.setScalar(F.hs); h.position.set(0, F.hy, F.hz); head.add(h); }
   }
   if (key === 'mage') {
     const head = a.model.getObjectByName('head'), old = head && head.getObjectByName('circlet');
     if (old) head.remove(old);
-    if (head) head.add(circlet(ar ? ar.set : 1, ar ? ar.rarity : 0));
+    if (head) { const c = circlet(ar ? ar.set : 1, ar ? ar.rarity : 0), F = assets.HeroHead ? HEAD_FIT : { cs: 1, cy: 0, cz: 0 }; c.scale.setScalar(F.cs); c.position.set(0, F.cy, F.cz); head.add(c); }
   }
   const tintOf = (it) => new THREE.Color(SET_COL[it.set - 1]);
   const glowParts = [], armorParts = [];
@@ -1766,7 +1818,7 @@ function startGame(key) {      // 測試入口：沒有存檔就建一個
 let mode = 'main', graceLeft = -1, saveT = 0;   // main 主線／practice 練功
 async function startStage(opts = {}) {
   const st = opts.stage || sv.stage;
-  if (!(await ensureModels([CLASSES[sv.cls].model, ...chapterModels(P.chapterOf(st))], '下載這一章的怪物中…'))) return;
+  if (!(await ensureModels([CLASSES[sv.cls].model, 'HeroHead', ...chapterModels(P.chapterOf(st))], '下載這一章的怪物中…'))) return;
   startStageNow(opts);
 }
 function startStageNow(opts = {}) {
@@ -1852,7 +1904,7 @@ const TEST = new URLSearchParams(location.search).has('test');
 // ================= 營地（角色／技能／裝備／商店） =================
 let campTab = 'char', campSpin = 0;
 async function openCamp() {
-  if (!(await ensureModels([CLASSES[sv.cls].model], '下載角色中…'))) return;
+  if (!(await ensureModels([CLASSES[sv.cls].model, 'HeroHead'], '下載角色中…'))) return;
   openCampNow();
 }
 function openCampNow() {
@@ -2001,7 +2053,7 @@ function campAction(act, k, n) {
   else if (act === 'class') {
     const to = sv.cls === 'knight' ? 'mage' : 'knight';
     if (!confirm(`確定要換成${CLASSES[to].name}嗎？\n能力點與技能點會全部退回，現在的裝備會以 6 成價格換成金幣。`)) return;
-    ensureModels([CLASSES[to].model], '下載角色中…').then(ok => { if (!ok) return; const g = P.changeClass(sv, to); refreshCampPlayer(); toast(`變成${CLASSES[to].name}了！（退回 🪙${g}）`); if (!TEST) P.save(sv); renderCamp(); });
+    ensureModels([CLASSES[to].model, 'HeroHead'], '下載角色中…').then(ok => { if (!ok) return; const g = P.changeClass(sv, to); refreshCampPlayer(); toast(`變成${CLASSES[to].name}了！（退回 🪙${g}）`); if (!TEST) P.save(sv); renderCamp(); });
     return;
   }
   else if (act === 'skill') { sv.sl[k] = (sv.sl[k] || 1) + 1; sv.skillPts--; const lv = sv.sl[k]; toast(lv === 5 ? '✨ 技能覺醒！' : lv === 3 ? '技能強化！' : `技能升到 Lv${lv}`); }
