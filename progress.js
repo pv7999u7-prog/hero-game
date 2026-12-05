@@ -156,6 +156,18 @@ export function calcStats(sv) {
   return out;
 }
 
+// ---- 20 級夥伴召喚：另一職業、等級 = 主角等級 - 20（最少 1）、目前章節普通裝 ----
+export const SUMMON_LV = 20;
+export function summonStats(sv, stage) {
+  const cls = sv.cls === 'knight' ? 'mage' : 'knight';
+  const level = Math.max(1, sv.level - SUMMON_LV);
+  const pts = (level - 1) * STAT_PER_LV, main = Math.round(pts * 0.6), vit = pts - main;
+  const set = chapterOf(stage), equip = {};
+  for (const slot of SLOTS) equip[slot] = { slot, set, rarity: 0, plus: 0 };
+  const st = calcStats({ cls, level, stats: { str: cls === 'knight' ? main : 0, int: cls === 'mage' ? main : 0, vit, agi: 0 }, equip, fails: 0, adv: null, advT: 0 });
+  return { cls, level, equip, ...st };
+}
+
 // ---- 怪物強度：依「每天只過一關、只買商店普通裝＋3」的保底玩家來算，確保勉強能過 ----
 function refLevel(stage) {
   let lv = 1, exp = 0;

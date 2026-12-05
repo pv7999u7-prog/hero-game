@@ -1,11 +1,11 @@
 // 星光勇者 · 試玩版（第 1 章第 1 關）
 // 角色／骷髏模型：KayKit (Kay Lousberg) CC0；史萊姆、菇菇、場景為程式生成原創造型
 import * as THREE from 'three';
-import { GLTFLoader } from './lib/GLTFLoader.js?v=20261206a';
+import { GLTFLoader } from './lib/GLTFLoader.js?v=20261206b';
 import * as SkeletonUtils from './lib/SkeletonUtils.js';
-import * as P from './progress.js?v=20261206a';
-import { buildWorld as buildStageWorld, STAR_TEX } from './world.js?v=20261206a';
-import { BUILD } from './monsters.js?v=20261206a';
+import * as P from './progress.js?v=20261206b';
+import { buildWorld as buildStageWorld, STAR_TEX } from './world.js?v=20261206b';
+import { BUILD } from './monsters.js?v=20261206b';
 
 // ================= 平衡數值（之後 100 關都從這裡調） =================
 const CLASSES = {
@@ -360,9 +360,11 @@ function edgeFlash(color = '#fff1a8') { const el = $('edge'); el.style.setProper
 // ================= 遊戲狀態 =================
 let state = 'loading';
 let sv = P.load();            // 存檔（null＝還沒選職業）
-let player, cls, enemies = [], projectiles = [], pickups = [];
+let player, cls, ally = null, enemies = [], projectiles = [], pickups = [];
 let waveIdx = -1, waveDelay = 0, timeLeft = TIME_LIMIT, kills = 0, stats = {};
-const input = { mx: 0, mz: 0, atk: false, atkPressed: false, dodge: false, block: false, skill: [false, false, false, false, false], skillAge: [0, 0, 0, 0, 0] };
+const input = { mx: 0, mz: 0, atk: false, atkPressed: false, dodge: false, block: false, summon: false, skill: [false, false, false, false, false], skillAge: [0, 0, 0, 0, 0] };
+const SUMMON_DUR = 10;           // 召喚夥伴持續秒數（短暫救援）
+const SUMMON_CD = 180;           // 召喚冷卻秒數（3 分鐘）
 
 // 法師翅膀頭環（原創）：額前細環＋寶石，兩側各一組往上後方翹的羽翼；章節換顏色、稀有度換寶石色、套數越高羽毛越多越大
 const FEATHER = (() => { const sh = new THREE.Shape(); sh.moveTo(0, 0); sh.quadraticCurveTo(0.26, 0.35, 0.1, 1.0); sh.quadraticCurveTo(0.0, 0.55, -0.14, 0.28); sh.quadraticCurveTo(-0.1, 0.08, 0, 0);
@@ -639,8 +641,213 @@ function newPlayer(key) {
     sl: Object.fromEntries(c.skills.map(k => [k.id, sv.sl[k.id] || 1])), regen: 0, guard: 0,
     pos: a.root.position, facing: 0, state: 'idle', st: 0, dur: 0,
     combo: 0, queued: false, hitDone: false, iframe: 0, blockT: 0, dodgeCd: 0,
-    cds: [0, 0, 0, 0, 0], buff: 0, dashDir: null, hitSet: null,
+    cds: [0, 0, 0, 0, 0], summonCd: 0, buff: 0, dashDir: null, hitSet: null,
   };
+}
+
+// ================= 20 級夥伴召喚 =================
+function disposeAlly(al) {
+  if (!al) return;
+  scene.remove(al.a.root); al.a.mixer.stopAllAction(); al.a.mixer.uncacheRoot(al.a.model);
+  al.a.root.traverse(o => {
+    if (o.isSprite) { o.material.dispose(); return; }
+    if (!o.isMesh || o.userData.shared) return;
+    if (!o.isSkinnedMesh && !o.userData.glb && o.geometry !== FEATHER && o.geometry !== CREST) o.geometry.dispose();
+    (Array.isArray(o.material) ? o.material : [o.material]).forEach(m => m.dispose());
+  });
+}
+function dismissAlly(withFx = true) {
+  if (!ally) return;
+  if (withFx) {
+    const pos = ally.pos.clone();
+    flash(pos.clone().setY(1), ally.col, 1.8, 0.35);
+    ring(pos, ally.col, 2.6, 0.4);
+    burst(pos.clone().setY(0.8), ally.col, 18, 5, 1.3);
+  }
+  disposeAlly(ally); ally = null;
+}
+function nearestEnemyFrom(pos, maxD = 99) {
+  let best = null, bd = maxD;
+  for (const e of enemies) {
+    if (!e.alive || e.state === 'spawn') continue;
+    const d = Math.hypot(e.pos.x - pos.x, e.pos.z - pos.z);
+    if (d < bd) { bd = d; best = e; }
+  }
+  return best;
+}
+function damageEnemyByAlly(e, al, mult, opts = {}) {
+  if (!e.alive || e.state === 'spawn') return;
+  const { d, crit } = calcDmg(al.atk, mult, e.def, al.crit);
+  e.hp -= d;
+  floatText(d, e.pos, crit ? 'crit' : 'info');
+  burst(new THREE.Vector3(e.pos.x, 1, e.pos.z), opts.color || '#9fe8ff', crit ? 10 : 5, 4);
+  if (e.actor) e.actor.flash(); else { e.flashT = 0.1; e.mats.forEach(m => m.emissive && m.emissive.set('#ffffff')); }
+  if (!e.boss && opts.kb !== 0 && (e.state === 'chase' || e.state === 'stunned')) {
+    const dx = e.pos.x - al.pos.x, dz = e.pos.z - al.pos.z, L = Math.hypot(dx, dz) || 1;
+    const kb = (opts.kb ?? 0.3) * (e.elite ? 0.3 : 1); e.pos.x += dx / L * kb; e.pos.z += dz / L * kb;
+  }
+  if (e.hp <= 0) killEnemy(e);
+}
+function shootAllyBolt(al, target) {
+  const f = new THREE.Vector3(Math.sin(al.facing), 0, Math.cos(al.facing));
+  const m = makeBall(BOLT);
+  m.position.set(al.pos.x + f.x * 0.8, 1.3, al.pos.z + f.z * 0.8);
+  scene.add(m);
+  projectiles.push({ m, friendly: true, ally: al, v: f.multiplyScalar(17), target, life: 1.2, mult: 1, color: '#9fe8ff', pierce: 0, hit: new Set() });
+}
+function castSummon() {
+  if (!player || state !== 'play' || player.state === 'dead') return false;
+  if (!sv || sv.level < P.SUMMON_LV || player.summonCd > 0 || ally) return false;
+  const st = P.summonStats(sv, curStage), c = CLASSES[st.cls];
+  if (!assets[c.model]) return false;
+  player.summonCd = SUMMON_CD;
+  const ang = player.facing + Math.PI * 0.35;
+  const pos = new THREE.Vector3(player.pos.x + Math.sin(ang) * 1.9, 0, player.pos.z + Math.cos(ang) * 1.9);
+  const L = Math.hypot(pos.x, pos.z); if (L > ARENA - 1) pos.multiplyScalar((ARENA - 1) / L);
+  const col = st.cls === 'knight' ? '#ffd04d' : '#7fd4ff';
+  const a = new Actor(assets[c.model], 1.0);
+  applyGear(a, st.cls, st.equip);
+  a.root.add(blobShadow(1.5));
+  const aura = makeAura(col, 1); a.root.add(aura);
+  a.root.position.copy(pos);
+  a.root.rotation.y = player.facing;
+  a.play(c.anim.idle);
+  scene.add(a.root);
+  magicCircle(pos, col, 2.2, 1.0);
+  pillar(pos, col, { r: 1.0, h: 8, life: 0.85 });
+  flash(pos.clone().setY(1), col, 2.2, 0.35);
+  burst(pos.clone().setY(0.8), col, 24, 6, 1.4);
+  lightFlash(pos, col, 35, 0.4);
+  banner(`召喚夥伴！${c.name} Lv.${st.level}`, 1.2);
+  ally = {
+    a, c, key: st.cls, level: st.level, atk: st.atk, crit: st.crit,
+    pos: a.root.position, facing: player.facing, life: SUMMON_DUR, maxLife: SUMMON_DUR,
+    state: 'intro', st: 0, dur: 0.35, combo: 0, mult: 1, hitDone: false,
+    supportDone: false, atkCd: 0, aura, col, fading: false, target: null,
+  };
+  return true;
+}
+function updateAlly(dt) {
+  if (!ally) return;
+  if (!player || player.state === 'dead' || state !== 'play') { dismissAlly(false); return; }
+  ally.life -= dt; ally.st += dt; ally.atkCd = Math.max(0, ally.atkCd - dt);
+  if (ally.life <= 0.5) {
+    if (!ally.fading) {
+      ally.fading = true;
+      magicCircle(ally.pos, ally.col, 1.6, 0.55);
+      pillar(ally.pos, ally.col, { r: 0.8, h: 6, life: 0.55 });
+    }
+    ally.a.root.scale.setScalar(Math.max(0.01, ally.life / 0.5));
+    if (Math.random() < 18 * dt) burst(new THREE.Vector3(ally.pos.x + rand(-0.4, 0.4), rand(0.4, 1.4), ally.pos.z + rand(-0.4, 0.4)), ally.col, 1, 1.5, 1.1, -3);
+    ally.a.update(dt); updateAura(ally, dt);
+    if (ally.life <= 0) dismissAlly(true);
+    return;
+  }
+  switch (ally.state) {
+    case 'intro':
+      if (ally.st >= ally.dur) {
+        ally.state = 'support'; ally.st = 0; ally.hitDone = false;
+        if (ally.key === 'knight') {
+          ally.dur = ally.a.play('Cheer', { loop: false, speed: 1.8 });
+          magicCircle(ally.pos, '#ffd04d', 2.0, ally.dur, ally.pos);
+          spiral(ally.pos, '#ffe066', ally.dur, 1.2, 3);
+        } else {
+          ally.a.play('Spellcasting', { loop: true, speed: 1.5 }); ally.dur = 0.65;
+          magicCircle(ally.pos, '#8dff9c', 1.8, 0.75, ally.pos);
+          spiral(player.pos, '#8dff9c', 1.0, 1.4, 3.5);
+        }
+      }
+      break;
+    case 'support':
+      if (!ally.hitDone && ally.st >= ally.dur * 0.45) {
+        ally.hitDone = true; ally.supportDone = true;
+        if (ally.key === 'knight') {
+          const mul = +(1.20 + Math.min(0.10, (ally.level - 1) * 0.005)).toFixed(2);
+          player.buff = Math.max(player.buff, 8);
+          player.buffMul = Math.max(player.buffMul || 1.2, mul);
+          floatText(`戰吼！攻擊 +${Math.round((mul - 1) * 100)}%`, player.pos, 'info');
+          pillar(player.pos, '#ffd04d', { r: 1.1, h: 8, life: 0.8 });
+          ring(player.pos, '#ffd04d', 4.5, 0.5); rise(player.pos, '#ffe066', 16, 1.6);
+        } else {
+          const pct = Math.min(0.22, 0.14 + (ally.level - 1) * 0.004);
+          heal(Math.round(player.maxHp * pct));
+          pillar(player.pos, '#8dff9c', { r: 0.9, h: 6, life: 0.7 });
+          ring(player.pos, '#8dff9c', 2.8, 0.45); rise(player.pos, '#8dff9c', 16, 1.4, 'plus');
+        }
+      }
+      if (ally.st >= ally.dur) { ally.state = 'idle'; ally.st = 0; ally.a.play(ally.c.anim.idle); }
+      break;
+    case 'idle': case 'run': {
+      const t = nearestEnemyFrom(ally.pos, 99);
+      if (!t) {
+        const dp = Math.hypot(player.pos.x - ally.pos.x, player.pos.z - ally.pos.z);
+        if (dp > 3.5) {
+          ally.facing = Math.atan2(player.pos.x - ally.pos.x, player.pos.z - ally.pos.z);
+          ally.pos.x += (player.pos.x - ally.pos.x) / dp * ally.c.speed * dt;
+          ally.pos.z += (player.pos.z - ally.pos.z) / dp * ally.c.speed * dt;
+          if (ally.state !== 'run') { ally.state = 'run'; ally.a.play(ally.c.anim.run); }
+        } else if (ally.state !== 'idle') { ally.state = 'idle'; ally.a.play(ally.c.anim.idle); }
+        break;
+      }
+      const dx = t.pos.x - ally.pos.x, dz = t.pos.z - ally.pos.z, d = Math.hypot(dx, dz) || 0.001;
+      ally.facing = Math.atan2(dx, dz);
+      if (ally.key === 'knight') {
+        if (d <= 2.3 + t.radius && ally.atkCd <= 0) {
+          ally.state = 'attack'; ally.st = 0; ally.hitDone = false;
+          ally.dur = ally.a.play(ally.c.anim.combo[ally.combo % 3], { loop: false, speed: 1.85, fade: 0.06 });
+          ally.mult = [1, 1.1, 1.35][ally.combo % 3];
+        } else if (d > 1.9 + t.radius) {
+          ally.pos.x += dx / d * ally.c.speed * 1.05 * dt;
+          ally.pos.z += dz / d * ally.c.speed * 1.05 * dt;
+          if (ally.state !== 'run') { ally.state = 'run'; ally.a.play(ally.c.anim.run); }
+        } else if (ally.state !== 'idle') { ally.state = 'idle'; ally.a.play(ally.c.anim.idle); }
+      } else {
+        if (d <= 12.5 && ally.atkCd <= 0) {
+          ally.state = 'attack'; ally.st = 0; ally.hitDone = false; ally.target = t;
+          ally.dur = ally.a.play('Spellcast_Shoot', { loop: false, speed: 1.9, fade: 0.06 });
+        } else if (d > 9.5) {
+          ally.pos.x += dx / d * ally.c.speed * dt;
+          ally.pos.z += dz / d * ally.c.speed * dt;
+          if (ally.state !== 'run') { ally.state = 'run'; ally.a.play(ally.c.anim.run); }
+        } else if (d < 4.5) {
+          ally.pos.x -= dx / d * ally.c.speed * 0.85 * dt;
+          ally.pos.z -= dz / d * ally.c.speed * 0.85 * dt;
+          if (ally.state !== 'run') { ally.state = 'run'; ally.a.play(ally.c.anim.run); }
+        } else if (ally.state !== 'idle') { ally.state = 'idle'; ally.a.play(ally.c.anim.idle); }
+      }
+      break;
+    }
+    case 'attack':
+      if (!ally.hitDone && ally.st >= ally.dur * 0.38) {
+        ally.hitDone = true;
+        if (ally.key === 'knight') {
+          const third = ally.combo % 3 === 2;
+          const f = new THREE.Vector3(Math.sin(ally.facing), 0, Math.cos(ally.facing));
+          slashArc(ally.pos, ally.facing, { r1: third ? 3.4 : 2.9, arc: Math.PI / 2, color: third ? '#ffd04d' : '#ffe8a8', tilt: [0.25, -0.25, 0][ally.combo % 3] });
+          for (const e of enemies) {
+            if (!e.alive || e.state === 'spawn') continue;
+            const dx = e.pos.x - ally.pos.x, dz = e.pos.z - ally.pos.z, dd = Math.hypot(dx, dz);
+            const front = (dx * f.x + dz * f.z) / (dd || 1) > Math.cos(Math.PI / 4);
+            if (dd < (third ? 3.1 : 2.7) + e.radius && (front || dd < e.radius + 0.6)) damageEnemyByAlly(e, ally, ally.mult);
+          }
+          ally.combo = (ally.combo + 1) % 3;
+        } else {
+          const target = (ally.target && ally.target.alive) ? ally.target : nearestEnemyFrom(ally.pos, 15);
+          shootAllyBolt(ally, target);
+        }
+      }
+      if (ally.st >= ally.dur * 0.9) {
+        ally.state = 'idle'; ally.st = 0; ally.atkCd = ally.key === 'knight' ? 0.12 : 0.25;
+        ally.a.play(ally.c.anim.idle);
+      }
+      break;
+  }
+  const L = Math.hypot(ally.pos.x, ally.pos.z);
+  if (L > ARENA) { ally.pos.x *= ARENA / L; ally.pos.z *= ARENA / L; }
+  const cur = ally.a.root.rotation.y; let diff = ally.facing - cur;
+  diff = Math.atan2(Math.sin(diff), Math.cos(diff));
+  ally.a.root.rotation.y = cur + diff * Math.min(1, dt * 16);
+  ally.a.update(dt); updateAura(ally, dt);
 }
 
 let stageScale = { hp: 1, atk: 1, def: 1 }, curStage = 1, curWaves = [];
@@ -808,7 +1015,7 @@ function hurtPlayer(src, mult) {
     p.iframe = 0.5;
     if (p.state !== 'skill' && p.state !== 'dodge') { setState('hit'); p.dur = 0.35; p.a.play(p.c.anim.hit, { loop: false, speed: 1.6 }); }
   }
-  if (p.hp <= 0) { p.hp = 0; setState('dead'); p.a.play(p.c.anim.death, { loop: false }); later(1.8, () => endGame(false)); }
+  if (p.hp <= 0) { p.hp = 0; setState('dead'); dismissAlly(true); p.a.play(p.c.anim.death, { loop: false }); later(1.8, () => endGame(false)); }
 }
 
 // ================= 玩家 =================
@@ -1371,6 +1578,7 @@ function updatePlayer(dt) {
   p.buff = Math.max(0, p.buff - dt); p.guard = Math.max(0, p.guard - dt);
   if (p.regen > 0) { p.regen -= dt; p.regenAcc = (p.regenAcc || 0) + dt; if (p.regenAcc >= 1) { p.regenAcc = 0; heal(Math.round(p.maxHp * 0.04)); } }
   p.cds = p.cds.map(c => Math.max(0, c - dt));
+  p.summonCd = Math.max(0, p.summonCd - dt);
   p.starCd = Math.max(0, p.starCd - dt);
   const star = p.adv === 'star' && p.advT >= 2 && p.starCd <= 0;
   p.bubble.visible = (p.key === 'mage' && p.state === 'block') || star;
@@ -1387,6 +1595,7 @@ function updatePlayer(dt) {
     burst(new THREE.Vector3(p.pos.x, 0.2, p.pos.z), '#ffffff', 5, 2);
   }
   input.dodge = false;
+  if (input.summon) { input.summon = false; castSummon(); }
   for (let i = 0; i < 5; i++) if (input.skill[i]) {
     const aim = typeof input.skill[i] === 'object' ? input.skill[i] : null;
     input.skillAge[i] = (input.skillAge[i] || 0) + dt;
@@ -1672,6 +1881,10 @@ function updateProjectiles(dt) {
         if (!e.alive || e.state === 'spawn') continue;
         if (b.hit && b.hit.has(e)) continue;
         if (Math.hypot(e.pos.x - b.m.position.x, e.pos.z - b.m.position.z) < e.radius + 0.45) {
+          if (b.ally) {
+            damageEnemyByAlly(e, b.ally, b.mult, { color: b.color, kb: 0.25 }); flash(b.m.position.clone(), '#9fe8ff', 0.8, 0.2); burst(b.m.position, '#bff4ff', 6, 3.5, 1.1);
+            gone = true; break;
+          }
           damageEnemy(e, b.mult, { color: b.color, kb: 0.4 }); flash(b.m.position.clone(), '#9fe8ff', 0.9, 0.2); burst(b.m.position, '#bff4ff', 8, 4, 1.2);
           if (player.adv === 'elem') {   // 元素大法師：普攻小爆炸
             const c = b.m.position.clone().setY(0); flash(c.clone().setY(0.8), '#ff9a3d', 1.7, 0.25); ring(c, '#ffb066', 1.9, 0.3);
@@ -1727,6 +1940,8 @@ function updateHUD() {
   const setCd = (id, v, max) => { const b = $(id).querySelector('.cd'); b.style.setProperty('--p', max ? v / max : 0); };
   setCd('b-guard', p.dodgeCd, 0.9);
   p.c.skills.forEach((sk, i) => setCd('b-s' + (i + 1), p.cds[i], sk.cd));
+  const sb = $('b-s6');
+  if (sb && !sb.classList.contains('hidden')) { setCd('b-s6', p.summonCd, SUMMON_CD); sb.classList.toggle('active', !!ally); }
   for (const e of enemies) {
     if (!e.bar) continue;
     const [x, y, vis] = toScreen(tmpV.set(e.pos.x, e.height, e.pos.z).clone());
@@ -1770,6 +1985,7 @@ function loop() {
       }
       if (window.__bot) window.__bot(window.__game, dt);
       updatePlayer(dt);
+      updateAlly(dt);
       enemies.forEach(e => updateEnemy(e, dt));
       enemies = enemies.filter(e => !e.gone);
       separate();
@@ -1818,7 +2034,9 @@ function startGame(key) {      // 測試入口：沒有存檔就建一個
 let mode = 'main', graceLeft = -1, saveT = 0;   // main 主線／practice 練功
 async function startStage(opts = {}) {
   const st = opts.stage || sv.stage;
-  if (!(await ensureModels([CLASSES[sv.cls].model, 'HeroHead', ...chapterModels(P.chapterOf(st))], '下載這一章的怪物中…'))) return;
+  const need = [CLASSES[sv.cls].model, 'HeroHead', ...chapterModels(P.chapterOf(st))];
+  if (sv.level >= P.SUMMON_LV) need.push(CLASSES[sv.cls === 'knight' ? 'mage' : 'knight'].model);
+  if (!(await ensureModels(need, '下載這一章的怪物中…'))) return;
   startStageNow(opts);
 }
 function startStageNow(opts = {}) {
@@ -1840,6 +2058,10 @@ function startStageNow(opts = {}) {
   $('pname').textContent = `Lv.${sv.level} ${P.advName(sv)}` + (player.bless > 1 ? `　祝福 +${Math.round((player.bless - 1) * 100)}%` : '');
   player.c.skills.forEach((sk, i) => { $('b-s' + (i + 1)).querySelector('span').innerHTML = sk.name; });
   $('b-guard').querySelector('span').innerHTML = key === 'mage' ? '閃避<br>護盾' : '閃避<br>格擋';
+  const sb = $('b-s6');
+  sb.classList.toggle('hidden', sv.level < P.SUMMON_LV);
+  sb.classList.remove('active');
+  sb.querySelector('span').innerHTML = key === 'knight' ? '召喚<br>法師' : '召喚<br>劍士';
   $('title').classList.add('hidden'); $('result').classList.add('hidden');
   $('hud').classList.remove('hidden');
   window.__hpLog = []; window.__dmgLog = {}; timeLeft = TIME_LIMIT; kills = 0; stats = { start: performance.now() };
@@ -1859,6 +2081,7 @@ function cleanup() {
   teles.forEach(t => (t.dead = true)); updateTeles(0);
   fxs.forEach(f => { scene.remove(f.obj); f.obj.traverse(o => { if (o.isMesh) { o.geometry.dispose(); o.material.dispose(); } else if (o.isSprite) o.material.dispose(); }); }); fxs.length = 0; fxLight.intensity = 0;
   enemies = []; projectiles = []; pickups = []; hitstop = 0; shake = 0;
+  disposeAlly(ally); ally = null;
   disposePlayer(player);
 }
 function endGame(win, timeout = false) {
@@ -1968,13 +2191,23 @@ function renderCamp() {
     for (const it of sv.bag) h += itemLine(it, `<button class="mini alt" data-act="wear" data-k="${it.id}">裝備</button><button class="mini gray" data-act="sell" data-k="${it.id}">賣 ${P.sellPrice(it)}</button>`);
   } else if (campTab === 'shop') {
     const set = P.chapterOf(sv.stage);
-    h += `<div class="sec">${P.SET_NAME[set - 1]}系列（第 ${set} 章）— 更高稀有度只能打怪掉落</div>`;
     const left = P.DAY.stoneLimit - (sv.stoneBuy || 0);
-    h += `<div class="row"><div class="grow"><b>💎 強化石</b><small>強化裝備用（今天還能買 ${left} 顆）</small></div><button class="mini" data-act="stone" ${left > 0 && sv.coins >= P.DAY.stonePrice ? '' : 'disabled'}>🪙 ${P.DAY.stonePrice}</button></div>`;
+    const canStone = left > 0 && sv.coins >= P.DAY.stonePrice;
+    const ICONS = { knight: { weapon: '⚔️', armor: '🛡️', off: '🔰', acc: '📿' }, mage: { weapon: '🪄', armor: '🧥', off: '📘', acc: '🔮' } };
+    h += `<div class="shop-head"><div><div class="shop-title">🏪 ${P.SET_NAME[set - 1]}裝備商店 <span class="shop-ch">第 ${set} 章</span></div><small>商店提供普通與精良裝備；稀有、傳說裝備可由打怪掉落</small></div><div class="shop-coins">🪙 <b>${sv.coins}</b></div></div>`;
+    h += `<div class="shop-stone"><div class="shop-ic gem">💎</div><div class="grow"><div class="shop-st-top"><b>強化石</b><span class="shop-stock ${left <= 0 ? 'out' : ''}">今日剩餘 ${left} / ${P.DAY.stoneLimit}</span></div><small>強化裝備必備素材，武器 +7 起開始發光！</small></div><button class="shop-buy ${canStone ? '' : 'poor'}" data-act="stone" ${canStone ? '' : 'disabled'}><span>🪙 ${P.DAY.stonePrice}</span><b>${left <= 0 ? '已售完' : canStone ? '購買' : '金幣不足'}</b></button></div>`;
+    h += `<div class="shop-grid">`;
     P.shopItems(sv.stage).forEach((it, i) => {
-      const price = P.itemPrice(it);
-      h += itemLine(it, `<button class="mini" data-act="buy" data-k="${i}" ${sv.coins >= price ? '' : 'disabled'}>🪙 ${price}</button>`);
+      const price = P.itemPrice(it), can = sv.coins >= price, st = P.itemStats(it, sv.cls);
+      const chips = Object.entries(st).map(([k, v]) => `<span>${P.statLabel[k]} +${v}</span>`).join('');
+      h += `<div class="shop-card r${it.rarity}">
+        <div class="shop-card-top"><span class="shop-rar ${P.RARITY_CLS[it.rarity]}">${P.RARITY_NAME[it.rarity]}</span><span class="shop-slot">${P.SLOT_NAME[it.slot]}</span></div>
+        <div class="shop-card-mid"><div class="shop-ic">${ICONS[sv.cls][it.slot]}</div><div class="shop-name">${P.itemName(it, sv.cls)}</div></div>
+        <div class="shop-stats">${chips}</div>
+        <button class="shop-buy ${can ? '' : 'poor'}" data-act="buy" data-k="${i}" ${can ? '' : 'disabled'}><span>🪙 ${price}</span><b>${can ? '購買' : '金幣不足'}</b></button>
+      </div>`;
     });
+    h += `</div>`;
   }
   $('cbody').innerHTML = h;
   const ch = P.chapterOf(sv.stage), boss = P.isBossStage(sv.stage);
@@ -2099,10 +2332,49 @@ $('b-test').addEventListener('click', () => {
   P.addExp(sv, Array.from({ length: 10 }, (_, i) => P.expNeed(sv.level + i)).reduce((a, b) => a + b, 0));
   sv.coins += 3000; sv.stones += 40; sv.skillPts += 8; if (!TEST) P.save(sv); toast('測試：+10 級'); renderCamp();
 });
+const CLASS_INFO = {
+  knight: {
+    icon: '⚔️', role: '近戰・高血量・防禦反擊', tag: '前排坦克', color: '#4ea2f2',
+    guardTitle: '格擋（舉盾）', guard: '站立按住舉盾大幅減傷；怪物命中瞬間按住觸發「完美格擋」擊暈敵人',
+  },
+  mage: {
+    icon: '🔮', role: '遠程・高傷害・控場治癒', tag: '遠程輸出', color: '#a865f0',
+    guardTitle: '護盾（魔法泡泡）', guard: '站立按住展開魔法護盾減傷；命中瞬間開啟同樣觸發「完美格擋」擊暈敵人',
+  },
+};
+let pickedCls = null;
+function renderClassInfo(key) {
+  pickedCls = key;
+  const c = CLASSES[key], info = CLASS_INFO[key];
+  document.querySelectorAll('.card').forEach(el => el.classList.toggle('sel', el.dataset.cls === key));
+  const bars = [
+    ['生命', c.hp, 600, '#49c96d'],
+    ['攻擊', c.atk, 32, '#ff7a5c'],
+    ['防禦', c.def, 18, '#55a6ff'],
+    ['跑速', c.speed, 7.0, '#f5b638'],
+  ].map(([lb, val, max, col]) =>
+    `<div class="cbar"><span class="clb">${lb}</span><div class="ctrk"><i style="width:${Math.min(100, val / max * 100).toFixed(1)}%;background:${col}"></i></div><b>${val}</b></div>`
+  ).join('');
+  const sks = c.skills.map(sk => {
+    const nm = sk.name.replace('<br>', ''), txt = P.SKILL_TEXT[sk.id] || [''];
+    return `<div class="csk ${sk.ult ? 'ult' : ''}"><span class="csk-n">${nm}${sk.ult ? '<em>大招</em>' : ''}</span><span class="csk-d">${txt[0]}</span></div>`;
+  }).join('');
+  const el = $('cls-info');
+  el.style.setProperty('--cc', info.color);
+  el.innerHTML = `<div class="ci-head"><span class="ci-ic">${info.icon}</span><div><b>${c.name}</b> <span class="ci-tag">${info.tag}</span><small>${info.role}</small></div></div>
+    <div class="ci-grid">
+      <div class="ci-left"><div class="ci-sec">基礎能力</div>${bars}<div class="ci-guard"><b>🛡️ ${info.guardTitle}</b><small>${info.guard}</small></div></div>
+      <div class="ci-right"><div class="ci-sec">職業技能（共 5 招）</div><div class="ci-skills">${sks}</div></div>
+    </div>
+    <button id="b-confirm" class="btn confirm-btn">確定選擇「${c.name}」</button>`;
+  el.classList.remove('hidden');
+}
 function showTitle() {
-  cleanup(); player = null; state = 'title';
+  cleanup(); player = null; state = 'title'; pickedCls = null;
   $('camp').classList.add('hidden'); $('hud').classList.add('hidden'); $('result').classList.add('hidden'); $('title').classList.remove('hidden');
   $('cont').classList.toggle('hidden', !sv); $('cards').classList.toggle('hidden', !!sv);
+  $('cls-info').classList.add('hidden');
+  document.querySelectorAll('.card').forEach(c => c.classList.remove('sel'));
   if (sv) $('b-cont').textContent = `繼續冒險（Lv.${sv.level} ${P.advName(sv)}・第 ${sv.stage} 關）`;
 }
 $('b-cont').addEventListener('click', () => openCamp());
@@ -2131,7 +2403,7 @@ addEventListener('pointerup', joyEnd); addEventListener('pointercancel', joyEnd)
 const btnResets = [];
 function resetInput() {
   joyId = null; joy.style.display = 'none'; knob.style.transform = '';
-  Object.assign(input, { mx: 0, mz: 0, atk: false, atkPressed: false, dodge: false, block: false, skill: [false, false, false, false, false], skillAge: [0, 0, 0, 0, 0] });
+  Object.assign(input, { mx: 0, mz: 0, atk: false, atkPressed: false, dodge: false, block: false, summon: false, skill: [false, false, false, false, false], skillAge: [0, 0, 0, 0, 0] });
   for (const k in keys) keys[k] = false;
   btnResets.forEach(f => f());
 }
@@ -2145,6 +2417,7 @@ function holdBtn(id, on, off) {
 }
 holdBtn('b-atk', () => { input.atk = true; input.atkPressed = true; }, () => (input.atk = false));
 holdBtn('b-guard', () => { if (Math.hypot(input.mx, input.mz) > 0.3) input.dodge = true; else input.block = true; }, () => (input.block = false));
+holdBtn('b-s6', () => { if (state === 'play') input.summon = true; });
 // 技能鍵：按住拖曳瞄準，放開施放；直接點一下＝朝搖桿方向／目前面向
 let aiming = null;
 [0, 1, 2, 3, 4].forEach(i => {
@@ -2205,6 +2478,7 @@ addEventListener('keydown', (e) => {
   if (e.code === 'KeyO') input.skill[2] = true;
   if (e.code === 'KeyP') input.skill[3] = true;
   if (e.code === 'KeyY') input.skill[4] = true;
+  if (e.code === 'KeyT') input.summon = true;
   kbMove();
 });
 addEventListener('keyup', (e) => {
@@ -2219,15 +2493,20 @@ function kbMove() {
   input.mz = (keys.KeyS ? 1 : 0) - (keys.KeyW ? 1 : 0);
 }
 
-document.querySelectorAll('.card').forEach(c => c.addEventListener('click', () => { if (TEST) return startGame(c.dataset.cls); sv = P.newSave(c.dataset.cls); P.save(sv); openCamp(); }));
+document.querySelectorAll('.card').forEach(c => c.addEventListener('click', () => renderClassInfo(c.dataset.cls)));
+$('cls-info').addEventListener('click', (ev) => {
+  if (!ev.target.closest('#b-confirm') || !pickedCls) return;
+  if (TEST) return startGame(pickedCls);
+  sv = P.newSave(pickedCls); P.save(sv); openCamp();
+});
 $('pausebtn').addEventListener('click', () => { if (state === 'play') { state = 'paused'; resetInput(); $('pause').classList.remove('hidden'); } });
 $('resume').addEventListener('click', () => { state = 'play'; $('pause').classList.add('hidden'); clock.getDelta(); });
 $('quit').addEventListener('click', () => { $('pause').classList.add('hidden'); openCamp(); });
-$('again').addEventListener('click', () => { $('result').classList.add('hidden'); if (TEST) { cleanup(); player = null; state = 'title'; $('title').classList.remove('hidden'); } else openCamp(); });
+$('again').addEventListener('click', () => { $('result').classList.add('hidden'); if (TEST) { sv = null; showTitle(); } else openCamp(); });
 document.addEventListener('visibilitychange', () => { if (document.hidden && state === 'play') { state = 'paused'; resetInput(); $('pause').classList.remove('hidden'); } });
 
 // 測試用：網址加 ?test 可用 window.__game 查狀態
-window.__game = { P, setSave: (x) => { sv = x; }, get sv() { return sv; }, openCamp, startStage, tab: (t) => { campTab = t; renderCamp(); }, teles, get projectiles() { return projectiles; }, get player() { return player; }, get enemies() { return enemies; }, get state() { return state; }, input, startGame, get wave() { return waveIdx; }, jump: (i) => { enemies.forEach(e => { disposeEnemy(e); e.bar && e.bar.remove(); }); enemies.length = 0; startWave(i); }, ENEMY, stageWaves, endGame, renderDaily };
+window.__game = { P, setSave: (x) => { sv = x; }, get sv() { return sv; }, openCamp, startStage, tab: (t) => { campTab = t; renderCamp(); }, teles, get projectiles() { return projectiles; }, get player() { return player; }, get ally() { return ally; }, castSummon, SUMMON_DUR, SUMMON_CD, get enemies() { return enemies; }, get state() { return state; }, input, startGame, get wave() { return waveIdx; }, jump: (i) => { enemies.forEach(e => { disposeEnemy(e); e.bar && e.bar.remove(); }); enemies.length = 0; startWave(i); }, ENEMY, stageWaves, endGame, renderDaily };
 
 setWorld(sv ? sv.stage : 1, false);
 loop();
