@@ -3,9 +3,9 @@
 import * as THREE from 'three';
 import { GLTFLoader } from './lib/GLTFLoader.js';
 import * as SkeletonUtils from './lib/SkeletonUtils.js';
-import * as P from './progress.js?v=20261205c';
-import { buildWorld as buildStageWorld, STAR_TEX } from './world.js?v=20261205c';
-import { BUILD } from './monsters.js?v=20261205c';
+import * as P from './progress.js?v=20261205d';
+import { buildWorld as buildStageWorld, STAR_TEX } from './world.js?v=20261205d';
+import { BUILD } from './monsters.js?v=20261205d';
 
 // ================= 平衡數值（之後 100 關都從這裡調） =================
 const CLASSES = {
@@ -173,7 +173,9 @@ const assets = {};
 async function loadAll() {
   const list = ['Knight', 'Mage', 'Skeleton_Minion', 'Skeleton_Warrior', 'Skeleton_Rogue', 'Skeleton_Mage'];
   let done = 0;
-  const step = () => { done++; $('loadbar').style.width = (done / (list.length + 1) * 100) + '%'; };
+  const info = (t) => { const el = $('loadinfo'); if (el) el.textContent = t; };
+  info('程式已啟動，下載角色模型 0 / ' + (list.length + 1));
+  const step = () => { done++; $('loadbar').style.width = (done / (list.length + 1) * 100) + '%'; info('下載角色模型 ' + done + ' / ' + (list.length + 1)); };
   await Promise.all(list.map(n => loader.loadAsync(`models/${n}.glb`).then(g => { assets[n] = g; step(); })));
   assets.blade = await loader.loadAsync('models/Skeleton_Blade.gltf'); step();
 }
