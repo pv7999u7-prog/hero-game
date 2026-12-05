@@ -91,7 +91,7 @@ const ENEMY = {
   darkLord: { name: '暗影騎士長', hp: 5200, atk: 40, def: 10, speed: 3.2, radius: 1.2, kay: 'Knight', scale: 1.4, tint: ['#1a1030', 0.75, '#a02f6a'], show: ['2H_Sword', 'Knight_Helmet', 'Knight_Cape'], big: true, moves: ['swing', 'charge', 'slam'], summon: 'darkKnight' },
   twinSun:  { name: '雙子護法・日', hp: 2900, atk: 38, def: 8, speed: 2.8, radius: 1.0, kay: 'Mage', scale: 1.3, tint: ['#ffcf8a', 0.45, '#ff7a3d'], show: ['2H_Staff', 'Mage_Hat', 'Mage_Cape'], big: true, kite: true, moves: ['volley', 'nova'], shot: 'fire', summon: 'wisp' },
   twinMoon: { name: '雙子護法・月', hp: 2900, atk: 38, def: 8, speed: 2.8, radius: 1.0, kay: 'Mage', scale: 1.3, tint: ['#8ab0ff', 0.45, '#5a2fa0'], show: ['1H_Wand', 'Spellbook', 'Mage_Hat', 'Mage_Cape'], big: true, kite: true, moves: ['volley', 'nova'], shot: 'star', summon: 'golem' },
-  dragon:   { name: '混沌星龍', hp: 5800, atk: 38, def: 10, speed: 2.6, radius: 2.2, build: 'dragon', scale: 0.72, big: true, moves: ['volley', 'nova', 'charge', 'slam', 'swing'], shot: 'dark', summon: 'wisp' },
+  dragon:   { name: '混沌星龍', hp: 8500, atk: 46, def: 10, speed: 2.6, radius: 2.2, build: 'dragon', scale: 0.72, big: true, moves: ['volley', 'nova', 'charge', 'slam', 'swing'], shot: 'dark', summon: 'wisp' },
 };
 // 每章：三種小怪（a 衝前排、b 遠程或輔助、c 最強）＋中 Boss（第 7、14 關）＋章 Boss（第 20 關）
 const CHAPTER_MON = [null,
@@ -605,6 +605,8 @@ function spawnEnemy(type, pos, elite = false) {
   return e;
 }
 function makeBoss(e) {
+  const k = stageScale.boss || { hp: 1, atk: 1 };   // Boss 吃滿「跟著孩子強度微調」，小怪只吃一半
+  e.hp = e.maxHp = Math.round(e.maxHp * k.hp); e.atk = Math.round(e.atk * k.atk);
   e.boss = true; e.big = true; e.phase = 0;
   e.bar.className = 'ebar elite'; e.bar.innerHTML = `<b>★ ${e.d.name}</b><div><i></i></div>`;
 }
@@ -1090,6 +1092,8 @@ function aimInfo(aim, id = '') {
   if (aim && aim.len > 14) { dir = new THREE.Vector3(aim.dx / aim.len, 0, aim.dy / aim.len); power = clamp(aim.len / 90, 0, 1); }
   else if (Math.hypot(input.mx, input.mz) > 0.15) dir = new THREE.Vector3(input.mx, 0, input.mz).normalize();
   else dir = forward();
+  if (!Number.isFinite(dir.x) || !Number.isFinite(dir.z) || dir.lengthSq() < 1e-6) { dir = forward(); if (!Number.isFinite(dir.x) || !Number.isFinite(dir.z)) { p.facing = 0; dir = new THREE.Vector3(0, 0, 1); } }   // 防呆：瞄準方向無效就用面向
+  if (!Number.isFinite(power)) power = 0.6;
   const target = p.pos.clone().addScaledVector(dir, 2.5 + power * ((RANGE[aimSkillId] || 9.5) - 2.5));
   const L = Math.hypot(target.x, target.z); if (L > ARENA) target.multiplyScalar(ARENA / L);
   return { dir, power, target };
@@ -1278,6 +1282,10 @@ function heal(n) { player.hp = Math.min(player.maxHp, player.hp + n); floatText(
 let DT = 0;
 function updatePlayer(dt) {
   const p = player; p.st += dt;
+  // 防呆：位置或面向變成無效數字（會讓整關卡住）→ 拉回上一個正常位置
+  if (!Number.isFinite(p.pos.x) || !Number.isFinite(p.pos.z)) { const g = p.safePos || { x: 0, z: 0 }; p.pos.x = g.x; p.pos.z = g.z; p.a.root.position.y = 0; if (p.state === 'skill') backToIdle(); }
+  else p.safePos = { x: p.pos.x, z: p.pos.z };
+  if (!Number.isFinite(p.facing)) p.facing = 0;
   p.iframe = Math.max(0, p.iframe - dt); p.dodgeCd = Math.max(0, p.dodgeCd - dt);
   p.buff = Math.max(0, p.buff - dt); p.guard = Math.max(0, p.guard - dt);
   if (p.regen > 0) { p.regen -= dt; p.regenAcc = (p.regenAcc || 0) + dt; if (p.regenAcc >= 1) { p.regenAcc = 0; heal(Math.round(p.maxHp * 0.04)); } }
@@ -1736,7 +1744,7 @@ function startStage(opts = {}) {
   cleanup(); $('camp').classList.add('hidden');
   mode = opts.practice ? 'practice' : 'main'; graceLeft = -1;
   const key = sv.cls; cls = key; curStage = opts.stage || sv.stage;
-  stageScale = P.enemyScale(curStage);
+  stageScale = P.stageScaleFor(sv, curStage, mode === 'practice');   // 怪物強度＝保底強度 × 跟著孩子強度微調
   const boss = P.isBossStage(curStage);
   setWorld(curStage, boss);
   curWaves = stageWaves(curStage);
@@ -1832,7 +1840,7 @@ function renderCamp() {
     <div class="xp"><i style="width:${sv.level >= P.MAX_LV ? 100 : sv.exp / need * 100}%"></i></div>`;
   document.querySelectorAll('#ctabs button').forEach(b => b.classList.toggle('on', b.dataset.t === campTab));
   let h = '';
-  h += `<div class="row"><div class="grow"><b>⚡ 一鍵整理</b><small>自動分配能力點（主屬性 6 成、體力 4 成）、換上背包裡最強的裝備（強化會自動傳承）</small></div><button class="mini alt" data-act="auto">整理</button></div>`;
+  h += `<div class="row"><div class="grow"><b>⚡ 一鍵整理</b><small>自動分配能力點（主屬性 6 成、體力 4 成）與技能點、換上背包裡最強的裝備（強化會自動傳承）</small></div><button class="mini alt" data-act="auto">整理</button></div>`;
   if (campTab === 'char') {
     h += advBlock();
     h += `<div class="statgrid"><div>生命<b>${st.hp}</b></div><div>攻擊<b>${st.atk}</b></div><div>防禦<b>${st.def}</b></div>
@@ -1918,7 +1926,8 @@ function autoSort() {
     const test = { ...it, plus: Math.max(it.plus, P.inheritPlus(old, it)) };
     if (itemScore(test) > itemScore(old)) { if (test.plus > it.plus) { it.plus = test.plus; old.plus = 0; } sv.bag.splice(sv.bag.indexOf(it), 1); if (old) sv.bag.push(old); sv.equip[it.slot] = it; w++; }
   }
-  refreshCampPlayer(); toast(n || w ? `整理好了！${n ? `配了 ${n} 點` : ''}${w ? `　換了 ${w} 件裝備` : ''}` : '已經是最好的了');
+  const sk = P.autoSkills(sv);
+  refreshCampPlayer(); toast(n || w || sk ? `整理好了！${n ? `配了 ${n} 點` : ''}${sk ? `　技能升了 ${sk} 級` : ''}${w ? `　換了 ${w} 件裝備` : ''}` : '已經是最好的了');
 }
 const mmss = (t) => `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, '0')}`;
 let practiceStage = 0;

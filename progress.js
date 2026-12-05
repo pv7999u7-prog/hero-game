@@ -43,6 +43,20 @@ export const SKILL_TEXT = {
 };
 export const skillDmg = (lv) => 1 + 0.18 * (lv - 1);
 export const skillRad = (lv) => 1 + 0.1 * (lv - 1);
+export const SKILL_IDS = { knight: ['spin', 'bash', 'roar', 'leap', 'judge'], mage: ['fire', 'nova', 'heal', 'blink', 'storm'] };   // 最後一個是大招
+// 自動配技能點：每次升「目前最低」的技能（大招優先），受角色等級限制。一鍵整理、保底玩家都用這個
+export function autoSkills(sv) {
+  const ids = SKILL_IDS[sv.cls], ult = ids[ids.length - 1]; let n = 0;
+  while (sv.skillPts > 0) {
+    const can = ids.filter(k => { const lv = sv.sl[k] || 1; return lv < SKILL_MAX && sv.level >= skillReqLv(lv + 1, k === ult); });
+    if (!can.length) break;
+    can.sort((a, b) => (sv.sl[a] || 1) - (sv.sl[b] || 1) || (b === ult) - (a === ult));
+    sv.sl[can[0]] = (sv.sl[can[0]] || 1) + 1; sv.skillPts--; n++;
+  }
+  return n;
+}
+// 技能對整體輸出的影響：約一半傷害來自技能
+export const skillMul = (sv) => { const ids = SKILL_IDS[sv.cls]; return 1 + 0.5 * (ids.reduce((a, k) => a + skillDmg(sv.sl[k] || 1), 0) / ids.length - 1); };
 
 // ---- 裝備：每章一套（外觀不同），稀有度影響數值，強化 +N 影響數值與發光 ----
 export const SLOTS = ['weapon', 'armor', 'off', 'acc'];
@@ -143,9 +157,19 @@ export function calcStats(sv) {
 }
 
 // ---- 怪物強度：依「每天只過一關、只買商店普通裝＋3」的保底玩家來算，確保勉強能過 ----
-function refPlayer(stage, cls) {
+function refLevel(stage) {
   let lv = 1, exp = 0;
   for (let s = 1; s < stage; s++) { exp += stageReward(s, true).exp; while (lv < MAX_LV && exp >= expNeed(lv)) { exp -= expNeed(lv); lv++; } }
+  return lv;
+}
+// 保底玩家的技能：開局點數＋到這關為止拿到的技能點，自動配
+function refSkills(stage, cls, lv) {
+  let sp = 2; for (let s = 1; s < stage; s++) sp += stageReward(s, true).sp;
+  const sv = { cls, level: lv, skillPts: sp, sl: {} }; autoSkills(sv); return sv.sl;
+}
+export const refSkillMul = (stage, cls) => skillMul({ cls, sl: refSkills(stage, cls, refLevel(stage)) });
+function refPlayer(stage, cls) {
+  const lv = refLevel(stage);
   const pts = (lv - 1) * STAT_PER_LV, main = Math.round(pts * 0.6), vit = pts - main;
   const set = chapterOf(stage), rel = (stage - 1) % 20 + 1, eq = {}, eq0 = {};
   for (const slot of SLOTS) { eq[slot] = { slot, set, rarity: 0, plus: Math.min(3, Math.floor((rel - 1) / 5)) }; eq0[slot] = { slot, set: set - 1, rarity: 0, plus: 3 }; }
@@ -164,7 +188,7 @@ export function refSave(stage, cls) {   // 測試用：保底玩家的存檔
   let lv = 1, exp = 0;
   for (let s = 1; s < stage; s++) { exp += stageReward(s, true).exp; while (lv < MAX_LV && exp >= expNeed(lv)) { exp -= expNeed(lv); lv++; } }
   const pts = (lv - 1) * STAT_PER_LV, main = Math.round(pts * 0.6), set = chapterOf(stage), plus = Math.min(3, Math.floor(((stage - 1) % 20) / 5));
-  const sv = newSave(cls); sv.level = lv; sv.stage = stage;
+  const sv = newSave(cls); sv.level = lv; sv.stage = stage; sv.skillPts = 0; sv.sl = refSkills(stage, cls, lv);
   sv.stats = { str: cls === 'knight' ? main : 0, int: cls === 'mage' ? main : 0, vit: pts - main, agi: 0 };
   for (const slot of SLOTS) sv.equip[slot] = makeItem(slot, set, 0, plus);
   return sv;
@@ -177,11 +201,29 @@ export function enemyScale(stage) {
   const defS = Math.sqrt(refPlayer(stage, 'knight').atk / BASE.knight.atk);
   for (const cls of ['knight', 'mage']) {
     const b = BASE[cls], r = refPlayer(stage, cls);
-    hp = Math.min(hp, (r.atk - 0.5 * D0 * defS) / (b.atk - 0.5 * D0));
+    hp = Math.min(hp, (r.atk - 0.5 * D0 * defS) / (b.atk - 0.5 * D0) * refSkillMul(stage, cls));   // 技能等級也算進去
     const rate = (A0 - 0.5 * b.def) / b.hp;                       // 原本每下扣血比例
     atk = Math.min(atk, (rate * r.hp + 0.5 * r.def) / A0);
   }
   return { hp: hp * extra, atk: atk * extra, def: defS };
+}
+
+// ---- 跟著孩子強度微調：比保底玩家強超過 15% 的部分，怪物補上一半（血最多 +40%、攻擊最多 +25%）----
+// 不算祝福、不算轉職（轉職就是要變強）；小怪只套一半、Boss 全套；練功不套
+// 勤勞的孩子還是比較輕鬆，但不會一路輾壓；強度普通的孩子幾乎不受影響
+export const ADAPT = { k: 0.5, free: 0.15, maxHp: 0.4, maxAtk: 0.25, mob: 0.5 };
+const dps = (s) => s.atk * (1 + 0.6 * s.crit / 100) * (1 + 0.5 * (s.skill || 0) / 100);
+const tough = (s) => s.hp * (1 + s.def / 60);
+export function adaptScale(sv, stage) {
+  const me = calcStats({ ...sv, fails: 0, adv: null }), ref = refPlayer(stage, sv.cls);
+  const up = (r, mx) => 1 + Math.min(mx, ADAPT.k * Math.max(0, r - 1 - ADAPT.free));
+  return { hp: up(dps(me) * skillMul(sv) / (dps(ref) * refSkillMul(stage, sv.cls)), ADAPT.maxHp), atk: up(tough(me) / tough(ref), ADAPT.maxAtk) };
+}
+export function stageScaleFor(sv, stage, practice = false) {
+  const b = enemyScale(stage);
+  if (practice) return { ...b, boss: { hp: 1, atk: 1 } };
+  const a = adaptScale(sv, stage), m = (x) => 1 + (x - 1) * ADAPT.mob;
+  return { ...b, hp: b.hp * m(a.hp), atk: b.atk * m(a.atk), boss: { hp: a.hp / m(a.hp), atk: a.atk / m(a.atk) }, adapt: a };
 }
 
 // ---- 存檔 ----
