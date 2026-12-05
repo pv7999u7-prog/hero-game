@@ -776,19 +776,29 @@ function scorch(pos, r, color = '#3a2010', life = 1.8) {
   return addFx(m, life, (o, k) => (o.material.opacity = 0.45 * (1 - k)));
 }
 // 隕石火球從天而降
-function meteor(target, dur, blue = false) {
-  const g = new THREE.Group();
-  const core = new THREE.Mesh(new THREE.SphereGeometry(0.8, 14, 10), new THREE.MeshBasicMaterial({ color: '#fff1a8' }));
-  const glow = new THREE.Mesh(new THREE.SphereGeometry(1.5, 14, 10), addMat(blue ? '#2f8fff' : '#ff7a2e', 0.6));
-  const tail = new THREE.Mesh(new THREE.ConeGeometry(1.2, 5, 12, 1, true), addMat(blue ? '#1f6fff' : '#ff5a1e', 0.45));
-  tail.position.y = 2.7; g.add(core, glow, tail);
-  const fl = new THREE.Sprite(new THREE.SpriteMaterial({ map: GLOW_TEX, color: blue ? '#7fc8ff' : '#ffb347', blending: THREE.AdditiveBlending, transparent: true, depthWrite: false })); fl.scale.setScalar(5); g.add(fl);
-  const from = new THREE.Vector3(target.x - 4, 13, target.z - 3);
+// 隕石：岩石核心＋火焰外層＋長尾巴；size 越大越壯觀（技能升級會變大）
+function meteor(target, dur, blue = false, size = 1) {
+  const g = new THREE.Group(), body = new THREE.Group(); g.add(body);
+  const rock = new THREE.Mesh(new THREE.IcosahedronGeometry(0.75, 1), new THREE.MeshStandardMaterial({ color: blue ? '#24304a' : '#3a2418', emissive: blue ? '#3f8fff' : '#ff5a1e', emissiveIntensity: 0.9, flatShading: true, roughness: 0.9 }));
+  { const pa = rock.geometry.attributes.position;   // 凹凸不平（同一個頂點用同一個比例，才不會裂開）
+    for (let i = 0; i < pa.count; i++) { const x = pa.getX(i), y = pa.getY(i), z = pa.getZ(i), f = 0.85 + (Math.abs(Math.sin(x * 12.9 + y * 78.2 + z * 37.7) * 43758.5) % 1) * 0.3; pa.setXYZ(i, x * f, y * f, z * f); } }
+  rock.geometry.computeVertexNormals();
+  const hot = new THREE.Mesh(new THREE.SphereGeometry(0.92, 14, 10), addMat(blue ? '#5fb8ff' : '#ff9a3d', 0.3));
+  const glow = new THREE.Mesh(new THREE.SphereGeometry(1.4, 14, 10), addMat(blue ? '#2f8fff' : '#ff7a2e', 0.3));
+  const tail = new THREE.Mesh(new THREE.ConeGeometry(1.25, 6.5, 14, 1, true), addMat(blue ? '#1f6fff' : '#ff5a1e', 0.5)); tail.position.y = 3.4;
+  const tail2 = new THREE.Mesh(new THREE.ConeGeometry(0.7, 4.5, 12, 1, true), addMat(blue ? '#dff8ff' : '#ffe066', 0.6)); tail2.position.y = 2.4;
+  body.add(rock, hot, glow, tail, tail2);
+  const fl = new THREE.Sprite(new THREE.SpriteMaterial({ map: GLOW_TEX, color: blue ? '#7fc8ff' : '#ffb347', blending: THREE.AdditiveBlending, transparent: true, depthWrite: false })); fl.scale.setScalar(4); fl.material.opacity = 0.7; body.add(fl);
+  body.scale.setScalar(size);
+  const hgt = 8 + size * 1.5;   // 從畫面後上方斜斜落下，整段都看得到
+  const from = new THREE.Vector3(target.x - 3 - size * 0.5, hgt, target.z - 6 - size);
   const dir = new THREE.Vector3().subVectors(target, from).normalize();
   g.quaternion.setFromUnitVectors(new THREE.Vector3(0, -1, 0), dir);
-  return addFx(g, dur, (o, k) => {
-    o.position.lerpVectors(from, new THREE.Vector3(target.x, 0.5, target.z), k * k);
-    burst(o.position, blue ? (Math.random() < 0.5 ? '#7fc8ff' : '#ffffff') : (Math.random() < 0.5 ? '#ffb347' : '#ffe066'), 2, 2, 1.8, 0);
+  return addFx(g, dur, (o, k, dt) => {
+    o.position.lerpVectors(from, new THREE.Vector3(target.x, 0.5 * size, target.z), k * k);
+    rock.rotation.x += dt * 6; rock.rotation.z += dt * 4;
+    const n = Math.round(2 * size);
+    burst(o.position, blue ? (Math.random() < 0.5 ? '#7fc8ff' : '#ffffff') : (Math.random() < 0.5 ? '#ffb347' : '#ffe066'), n, 2 * size, 1.6 * size, 0);
   });
 }
 // 火焰爆裂落地
@@ -817,6 +827,54 @@ function iceSpikes(pos, r = 4) {
     });
   }
 }
+// 龍捲風（旋風斬 Lv3 以上）：上寬下窄的漏斗，氣流條紋往上轉、螺旋帶、捲起的碎片
+const WIND_TEX = (() => {
+  const c = document.createElement('canvas'); c.width = 256; c.height = 256; const g = c.getContext('2d');
+  for (let i = 0; i < 46; i++) {
+    const x = Math.random() * 256, w = 2 + Math.random() * 7, a = 0.15 + Math.random() * 0.55;
+    const gr = g.createLinearGradient(0, 0, 0, 256); gr.addColorStop(0, 'rgba(255,255,255,0)'); gr.addColorStop(0.5, `rgba(255,255,255,${a})`); gr.addColorStop(1, 'rgba(255,255,255,0)');
+    g.strokeStyle = gr; g.lineWidth = w; g.beginPath(); g.moveTo(x, 256); g.bezierCurveTo(x + 40, 170, x + 70, 90, x + 120, 0); g.stroke();
+    g.beginPath(); g.moveTo(x - 256, 256); g.bezierCurveTo(x - 216, 170, x - 186, 90, x - 136, 0); g.stroke();
+  }
+  const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.colorSpace = THREE.SRGBColorSpace; return t;
+})();
+function tornado(follow, dur, rad = 1, gold = false) {
+  const g = new THREE.Group(), H = gold ? 6.2 : 4.8, rT = 2.8 * rad, rB = 0.55;
+  const c1 = gold ? '#e8b040' : '#d8f4ff', c2 = gold ? '#c07a10' : '#7fc8ff';
+  const shells = [];
+  [[1, 0.9, c1, 2], [0.8, 0.75, c2, 3], [0.58, 0.95, gold ? '#ffe9b0' : '#ffffff', 4]].forEach(([s, op, col, rep_]) => {
+    const tex = WIND_TEX.clone(); tex.needsUpdate = true; tex.repeat.set(rep_, 1);
+    const m = new THREE.Mesh(new THREE.CylinderGeometry(rT * s, rB * s, H, 40, 6, true), new THREE.MeshBasicMaterial({ map: tex, color: col, transparent: true, opacity: op, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide }));
+    m.position.y = H / 2; m.userData.tex = tex; m.userData.spd = 1.6 + rep_ * 0.5; g.add(m); shells.push(m);
+  });
+  // 螺旋氣流帶
+  for (let k = 0; k < 3; k++) {
+    const pts = []; for (let i = 0; i <= 40; i++) { const t = i / 40, a = t * Math.PI * 3 + k * Math.PI * 2 / 3, r = rB + (rT - rB) * t * 1.05; pts.push(new THREE.Vector3(Math.cos(a) * r, t * H, Math.sin(a) * r)); }
+    const tube = new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 80, 0.035, 4), addMat(k % 2 ? c2 : '#ffffff', 0.35));
+    g.add(tube);
+  }
+  // 地面捲起的塵土圈
+  const dust = new THREE.Mesh(new THREE.RingGeometry(0.6, rT * 0.9, 40), addMat(gold ? '#ffd890' : '#cfe8ff', 0.35)); dust.rotation.x = -Math.PI / 2; dust.position.y = 0.06; g.add(dust);
+  // 被捲起來的碎片（亮片＋小石頭）
+  const bits = [];
+  for (let i = 0; i < 46; i++) {
+    const rockBit = i % 3 === 0;
+    const o = rockBit ? new THREE.Mesh(new THREE.TetrahedronGeometry(rand(0.08, 0.16)), new THREE.MeshBasicMaterial({ color: gold ? '#a07a30' : '#6a7a8a' }))
+      : new THREE.Sprite(new THREE.SpriteMaterial({ map: STAR_TEX, color: i % 2 ? c1 : c2, blending: THREE.AdditiveBlending, transparent: true, depthWrite: false }));
+    if (!rockBit) o.scale.setScalar(rand(0.25, 0.5));
+    o.userData = { a: rand(0, 7), h: rand(0, 1), v: rand(0.25, 0.6), w: rand(7, 12) }; g.add(o); bits.push(o);
+  }
+  return addFx(g, dur, (o, k, dt) => {
+    o.position.set(follow.x, 0, follow.z);
+    const grow = Math.min(1, k / 0.15), fade = k < 0.8 ? 1 : (1 - k) / 0.2;
+    o.scale.set(0.6 + 0.4 * grow, grow, 0.6 + 0.4 * grow);
+    o.rotation.y -= dt * 9;
+    shells.forEach((m, i) => { m.userData.tex.offset.x += dt * m.userData.spd; m.userData.tex.offset.y -= dt * 0.8; m.rotation.y -= dt * (4 + i * 3); m.material.opacity = [0.9, 0.75, 0.95][i] * fade * (gold ? 0.7 : 1); });
+    bits.forEach(b => { const u = b.userData; u.h += dt * u.v; if (u.h > 1) u.h -= 1; u.a += dt * u.w; const r = rB + (rT - rB) * u.h * 1.1; b.position.set(Math.cos(u.a) * r, u.h * H, Math.sin(u.a) * r); if (b.isMesh) b.rotation.x += dt * 9; b.material.opacity = fade; });
+    dust.rotation.z += dt * 6; dust.material.opacity = 0.35 * fade;
+    if (k >= 1) shells.forEach(m => m.userData.tex.dispose());
+  });
+}
 // 旋風（跟著玩家轉）
 function whirl(follow, dur) {
   const g = new THREE.Group();
@@ -844,7 +902,7 @@ function holySword(target, dur) {
   return addFx(g, dur, (o, k) => { o.position.set(target.x, 3.75 + (1 - k * k) * 18, target.z); o.rotation.y += 0.05; if (Math.random() < 0.8) burst(new THREE.Vector3(target.x + rand(-0.5, 0.5), o.position.y + rand(-3, 3), target.z), '#ffe066', 1, 1, 1.5, 0); });
 }
 function startUltStorm(center, lv = 1) {
-  const n = lv >= 5 ? 18 : lv >= 3 ? 14 : 10, m = P.skillDmg(lv), aw = lv >= 5, sc = aw ? '#ffd04d' : '#c58cff';
+  const n = lv >= 5 ? 18 : lv >= 3 ? 14 : 10, m = P.skillDmg(lv), aw = lv >= 5, sc = aw ? '#ffd04d' : '#c58cff', ms = aw ? 2.4 : lv >= 3 ? 1.8 : 1.3;
   magicCircle(center, '#c58cff', 5, 3.2); magicCircle(center, '#ffffff', 2.6, 3.2);
   const sky = magicCircle(center, '#c58cff', 4, 3.2); sky.position.y = 9; sky.userData.sky = true;
   for (let k = 0; k < n; k++) {
@@ -853,10 +911,10 @@ function startUltStorm(center, lv = 1) {
       const a = rand(0, 7), d = Math.sqrt(Math.random()) * 4.5 * P.skillRad(lv);
       const pt = new THREE.Vector3(center.x + Math.cos(a) * d, 0, center.z + Math.sin(a) * d);
       telegraph(pt, 2.0, 0.5).g.children.forEach(c => c.material.color.set(sc));
-      meteor(pt, 0.5, false);
+      meteor(pt, 0.5, false, ms);
       later(0.5, () => {
         if (!player) return;
-        flash(pt.clone().setY(0.7), aw ? '#ffe9a8' : '#d9a8ff', 2.6, 0.35); ring(pt, sc, 3, 0.4); scorch(pt, 2, '#2a1040', 1.4);
+        flash(pt.clone().setY(0.7), aw ? '#ffe9a8' : '#d9a8ff', 2.6 * ms / 1.3, 0.35); ring(pt, sc, 3 * ms / 1.3, 0.4); scorch(pt, 2 * ms / 1.3, '#2a1040', 1.4);
         shockwave(pt, sc, 3, 1.2, 0.4); rays(pt, '#e3c2ff', 7, 3.2, 0.35); lightFlash(pt, '#c58cff', 35, 0.3);
         burst(pt.clone().setY(0.5), '#e3c2ff', 18, 7, 1.6); shake = Math.max(shake, 0.22);
         for (const e of near(pt, 2.0)) damageEnemy(e, 1.1 * m, { color: aw ? '#ffe066' : '#e3c2ff', kb: 0.6, skill: true });
@@ -888,12 +946,14 @@ function attackHit() {
   if (p.key === 'knight') {
     const f = forward(); let hit = false;
     const third = p.combo % 3 === 2;
-    slashArc(p.pos, p.facing, { r1: third ? 3.9 : 3.3, arc: third ? 3.4 : 2.8, color: gearTrail() || (third ? '#ffd04d' : '#9fd8ff'), tilt: [0.25, -0.25, 0][p.combo % 3] });
+    slashArc(p.pos, p.facing, { r1: third ? 3.9 : 3.3, arc: Math.PI / 2, color: gearTrail() || (third ? '#ffd04d' : '#9fd8ff'), tilt: [0.25, -0.25, 0][p.combo % 3] });
     if (third) { const f0 = forward(); flare(new THREE.Vector3(p.pos.x + f0.x * 2, 1, p.pos.z + f0.z * 2), '#ffe066', 4, 0.25); }
     for (const e of enemies) {
       if (!e.alive) continue;
       const dx = e.pos.x - p.pos.x, dz = e.pos.z - p.pos.z, d = Math.hypot(dx, dz);
-      if (d < (third ? 3.4 : 3.0) + e.radius && (dx * f.x + dz * f.z) / (d || 1) > -0.15) { damageEnemy(e, p.mult); hit = true; }
+      // 普攻範圍：正前方左右各 45 度（貼身的怪一定打得到）
+      const front = (dx * f.x + dz * f.z) / (d || 1) > Math.cos(Math.PI / 4);
+      if (d < (third ? 3.4 : 3.0) + e.radius && (front || d < e.radius + 0.6)) { damageEnemy(e, p.mult); hit = true; }
     }
     if (hit) shake = Math.max(shake, third ? 0.14 : 0.08);
   } else {
@@ -941,8 +1001,8 @@ function castSkill(i, aim) {
   switch (sk.id) {
     case 'spin':
       p.dur = p.a.play('2H_Melee_Attack_Spin', { loop: false, speed: 1.6 });
-      whirl(p.pos, p.dur); p.spinTick = 0; magicCircle(p.pos, AW() ? '#ffd04d' : '#9fd8ff', 2.6 * SR(), p.dur, p.pos);
-      if (AW()) { whirl(p.pos, p.dur).children.forEach(m => m.material.color.set('#ffd04d')); }
+      p.spinTick = 0; magicCircle(p.pos, AW() ? '#ffd04d' : '#9fd8ff', 2.6 * SR(), p.dur, p.pos);
+      if (S3()) tornado(p.pos, p.dur + 0.25, SR(), AW()); else whirl(p.pos, p.dur);
       break;
     case 'bash':
       p.facing = Math.atan2(dir.x, dir.z); p.a.root.rotation.y = p.facing;
@@ -959,7 +1019,7 @@ function castSkill(i, aim) {
       { const n = AW() ? 3 : S3() ? 2 : 1, side = new THREE.Vector3(-dir.z, 0, dir.x), fc = AW() ? '#5fb8ff' : '#ff7a2e';
         p.fireTargets = [target, target.clone().addScaledVector(side, 2.2), target.clone().addScaledVector(side, -2.2)].slice(0, n);
         magicCircle(p.pos, AW() ? '#5fb8ff' : '#ff9a3d', 1.6, p.dur, p.pos);
-        p.fireTargets.forEach((t, k) => { magicCircle(t, fc, 2.6 * SR(), p.dur * 0.5 + k * 0.15); telegraph(t, 2.8 * SR(), p.dur * 0.45 + k * 0.15).g.children.forEach(c => c.material.color.set(AW() ? '#7fd4ff' : '#ffb347')); const md = p.dur * 0.45, mb = AW(); later(k * 0.15, () => { if (state === 'play') meteor(t, md, mb); }); }); }
+        p.fireTargets.forEach((t, k) => { magicCircle(t, fc, 2.6 * SR(), p.dur * 0.5 + k * 0.15); telegraph(t, 2.8 * SR(), p.dur * 0.45 + k * 0.15).g.children.forEach(c => c.material.color.set(AW() ? '#7fd4ff' : '#ffb347')); const md = p.dur * 0.45, mb = AW(), ms = AW() ? 1.8 : S3() ? 1.4 : 1; later(k * 0.15, () => { if (state === 'play') meteor(t, md, mb, ms); }); }); }
       break;
     case 'nova':
       p.dur = p.a.play('Spellcast_Raise', { loop: false, speed: 2 });
