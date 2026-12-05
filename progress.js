@@ -85,6 +85,37 @@ export function shopItems(stage) {
   return SLOTS.flatMap(slot => [0, 1].map(rarity => ({ slot, set, rarity, plus: 0 })));
 }
 
+
+// ---- 進階轉職：Lv20 一轉（自選路線）、Lv35 二轉；不算進怪物強度（轉職就是真的變強）----
+export const ADV_LV = [20, 35];
+export const ADV = {
+  knight: {
+    paladin: { name: ['聖騎士', '光輝聖騎士'], icon: '🛡️', color: '#ffe066', tag: '守護型：血厚、格擋回血、盾擊聖劍更強',
+      t: ['生命 +15%、防禦 +15%｜完美格擋回 5% 生命｜盾擊衝鋒、聖劍審判傷害 +30%', '生命 +25%、防禦 +25%｜受傷 -10%｜第 3 刀放出聖光波'],
+      mul: [{ hp: 1.15, def: 1.15 }, { hp: 1.25, def: 1.25 }] },
+    berserker: { name: ['狂戰士', '怒焰狂戰士'], icon: '🔥', color: '#ff5a3c', tag: '猛攻型：越受傷越猛、打怪吸血',
+      t: ['攻擊 +10%、爆擊 +8%｜生命越低攻擊越高（最多 +30%）｜旋風斬傷害 +30%', '攻擊 +18%、爆擊 +12%｜打倒怪物回 4% 生命｜旋風斬變火焰龍捲（再 +15%）'],
+      mul: [{ atk: 1.10, crit: 8 }, { atk: 1.18, crit: 12 }] },
+  },
+  mage: {
+    elem: { name: ['元素大法師', '元素賢者'], icon: '☄️', color: '#ff8a3d', tag: '爆發型：火焰冰霜更強、普攻會爆炸',
+      t: ['技能傷害 +10%｜火焰爆裂、冰霜新星傷害 +30%｜普攻命中小爆炸', '技能傷害 +20%｜火焰爆裂多一顆隕石｜冰霜新星冰凍更久'],
+      mul: [{ skill: 10 }, { skill: 20 }] },
+    star: { name: ['星辰祭司', '星辰大祭司'], icon: '🌟', color: '#c58cff', tag: '守護型：血厚、冷卻快、自動星盾',
+      t: ['生命 +15%、冷卻 -8%｜治癒之光多回 10%｜普攻穿透 2 隻', '生命 +25%、冷卻 -12%｜每 10 秒自動星盾擋下一次沒格擋到的攻擊｜星隕風暴多 4 顆'],
+      mul: [{ hp: 1.15, cdr: 8 }, { hp: 1.25, cdr: 12 }] },
+  },
+};
+export const advTier = (sv) => (sv.adv && ADV[sv.cls] && ADV[sv.cls][sv.adv] ? Math.max(1, Math.min(2, sv.advT || 1)) : 0);
+export const advName = (sv) => { const t = advTier(sv); return t ? ADV[sv.cls][sv.adv].name[t - 1] : (sv.cls === 'knight' ? '劍士' : '法師'); };
+export const canAdv = (sv) => advTier(sv) === 0 ? sv.level >= ADV_LV[0] : advTier(sv) === 1 && sv.level >= ADV_LV[1];
+export function doAdvance(sv, path) {        // 一轉（選路線）或二轉；也用來免費改路線（保留轉數）
+  const t = advTier(sv);
+  if (path && ADV[sv.cls][path] && sv.level >= ADV_LV[0]) { sv.adv = path; sv.advT = Math.max(1, t); return true; }
+  if (t === 1 && sv.level >= ADV_LV[1]) { sv.advT = 2; return true; }
+  return false;
+}
+
 // ---- 角色數值 ----
 const BASE = { knight: { hp: 560, atk: 24, def: 14 }, mage: { hp: 360, atk: 27, def: 6 } };
 export function calcStats(sv) {
@@ -99,6 +130,11 @@ export function calcStats(sv) {
     const s = itemStats(it, sv.cls);
     for (const k in s) out[k] = (out[k] || 0) + s[k];
   }
+  const t = advTier(sv);
+  if (t) { const m = ADV[sv.cls][sv.adv].mul[t - 1];
+    for (const k of ['hp', 'atk', 'def']) if (m[k]) out[k] *= m[k];
+    for (const k of ['crit', 'skill', 'cdr']) if (m[k]) out[k] += m[k];
+    out.cdr = Math.min(40, out.cdr); }
   // 保底祝福：同一關連續失敗，每次 +10%（最多 +30%）
   const bless = 1 + 0.1 * Math.min(5, sv.fails || 0);
   out.bless = bless;
@@ -154,7 +190,7 @@ export function newSave(cls) {
   return {
     v: 1, cls, level: 1, exp: 0, statPts: 0, stats: { str: 0, int: 0, vit: 0, agi: 0 },
     skillPts: 2, sl: {}, coins: 100, stones: 3, stage: 1, fails: 0, cleared: 0,
-    day: '', tickets: 0, battleUsed: 0, campUsed: 0, failPaid: false, stoneBuy: 0,
+    day: '', tickets: 0, battleUsed: 0, campUsed: 0, failPaid: false, stoneBuy: 0, adv: null, advT: 0,
     equip: { weapon: makeItem('weapon', 1, 0, 0, true), armor: makeItem('armor', 1, 0, 0, true), off: makeItem('off', 1, 0, 0, true), acc: makeItem('acc', 1, 0, 0, true) },
     bag: [], log: [],
   };
@@ -199,6 +235,7 @@ export function changeClass(sv, cls) {
   for (const slot of SLOTS) if (sv.equip[slot]) refund += val(sv.equip[slot]);
   for (const it of sv.bag) refund += val(it);
   const spent = Object.values(sv.sl).reduce((a, b) => a + (b - 1), 0);
+  sv.adv = null; sv.advT = 0;
   sv.cls = cls; sv.statPts = (sv.level - 1) * STAT_PER_LV; sv.stats = { str: 0, int: 0, vit: 0, agi: 0 };
   sv.skillPts += spent; sv.sl = {}; sv.coins += refund; sv.bag = [];
   sv.equip = { weapon: makeItem('weapon', 1, 0, 0, true), armor: makeItem('armor', 1, 0, 0, true), off: makeItem('off', 1, 0, 0, true), acc: null };

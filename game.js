@@ -43,12 +43,12 @@ const LOOK = {
   knight: {
     weapon: [['1H_Sword', 1], ['1H_Sword', 1.1], ['1H_Sword', 1.2], ['1H_Sword', 1.3], ['2H_Sword', 1.1]],
     off: ['Round_Shield', 'Rectangle_Shield', 'Badge_Shield', 'Spike_Shield', 'Spike_Shield'],
-    armor: [[], ['Knight_Helmet'], ['Knight_Helmet', 'Knight_Cape'], ['Knight_Helmet', 'Knight_Cape'], ['Knight_Helmet', 'Knight_Cape']],
+    armor: [[], [], ['Knight_Cape'], ['Knight_Cape'], ['Knight_Cape']],   // 頭盔改成程式做的尖角戰盔（helm）
   },
   mage: {
     weapon: [['1H_Wand', 1.1], ['2H_Staff', 1], ['2H_Staff', 1.1], ['2H_Staff', 1.2], ['2H_Staff', 1.3]],
     off: ['Spellbook', 'Spellbook', 'Spellbook', 'Spellbook_open', 'Spellbook_open'],
-    armor: [['Mage_Hat'], ['Mage_Hat'], ['Mage_Hat', 'Mage_Cape'], ['Mage_Hat', 'Mage_Cape'], ['Mage_Hat', 'Mage_Cape']],
+    armor: [[], [], ['Mage_Cape'], ['Mage_Cape'], ['Mage_Cape']],   // 帽子改成翅膀頭環（circlet）
   },
 };
 const BODY_PARTS = /_(Body|ArmLeft|ArmRight|LegLeft|LegRight)$/;
@@ -335,10 +335,75 @@ let player, cls, enemies = [], projectiles = [], pickups = [];
 let waveIdx = -1, waveDelay = 0, timeLeft = TIME_LIMIT, kills = 0, stats = {};
 const input = { mx: 0, mz: 0, atk: false, atkPressed: false, dodge: false, block: false, skill: [false, false, false, false, false], skillAge: [0, 0, 0, 0, 0] };
 
+// 法師翅膀頭環（原創）：額前細環＋寶石，兩側各一組往上後方翹的羽翼；章節換顏色、稀有度換寶石色、套數越高羽毛越多越大
+const FEATHER = (() => { const sh = new THREE.Shape(); sh.moveTo(0, 0); sh.quadraticCurveTo(0.26, 0.35, 0.1, 1.0); sh.quadraticCurveTo(0.0, 0.55, -0.14, 0.28); sh.quadraticCurveTo(-0.1, 0.08, 0, 0);
+  return new THREE.ExtrudeGeometry(sh, { depth: 0.035, bevelEnabled: false }); })();
+function circlet(set, rarity) {
+  const g = new THREE.Group(); g.name = 'circlet';
+  const main = new THREE.Color(set === 1 ? '#9fd0ff' : SET_COL[set - 1]).lerp(new THREE.Color('#ffffff'), 0.15);
+  const deep = main.clone().multiplyScalar(0.55), gemC = rarity > 0 ? RARITY_COL[rarity] : '#ff7ab8';
+  const mat = (c, em = 0.12) => new THREE.MeshStandardMaterial({ color: c, roughness: 0.45, metalness: 0.35, emissive: c, emissiveIntensity: em });
+  const band = new THREE.Mesh(new THREE.TorusGeometry(0.57, 0.035, 6, 40, Math.PI * 1.15), mat('#f3e6b8', 0.15));
+  band.rotation.set(Math.PI / 2, 0, -Math.PI * 0.075); band.position.set(0, 0.63, 0.0); g.add(band);
+  const gem = new THREE.Mesh(new THREE.OctahedronGeometry(0.075), mat(gemC, 0.5)); gem.scale.set(0.8, 1.2, 0.6); gem.position.set(0, 0.66, 0.58); g.add(gem);
+  const n = set >= 4 ? 4 : set >= 2 ? 3 : 2, size = 0.55 + 0.07 * set;
+  [-1, 1].forEach(sd => {
+    const wing = new THREE.Group(); wing.position.set(sd * 0.56, 0.66, -0.06);
+    wing.rotation.set(-0.3, sd * 0.2, -sd * 0.12);            // 往上、往後、往外翹
+    for (let i = 0; i < n; i++) {
+      const f = new THREE.Mesh(FEATHER, mat(i % 2 ? deep : main, 0.1));
+      const k = 1 - i * 0.16; f.scale.set(sd * size * k * 1.1, size * k, 1);
+      f.rotation.z = -sd * (i * 0.32); f.position.set(sd * 0.02 * i, -0.04 * i, -0.04 * i); wing.add(f);
+    }
+    const nub = new THREE.Mesh(new THREE.SphereGeometry(0.07, 10, 8), mat('#f3e6b8', 0.15)); wing.add(nub);
+    g.add(wing);
+  });
+  return g;
+}
+// 劍士尖角戰盔（原創）：暗色金屬盔＋章節色描邊，頭頂刃狀頂冠、兩側後掠尖角、護頰、後頸護片；章節越後面頂冠越高、尖角越多
+const CREST = (() => { const sh = new THREE.Shape(); sh.moveTo(-0.32, 0); sh.quadraticCurveTo(-0.1, 0.25, -0.05, 0.75); sh.lineTo(0.02, 1.0); sh.quadraticCurveTo(0.12, 0.45, 0.34, 0); sh.lineTo(-0.32, 0);
+  return new THREE.ExtrudeGeometry(sh, { depth: 0.06, bevelEnabled: true, bevelSize: 0.015, bevelThickness: 0.015, bevelSegments: 1 }); })();
+function knightHelm(set, rarity) {
+  const g = new THREE.Group(); g.name = 'helm';
+  const trimC = new THREE.Color(SET_COL[set - 1]), baseC = new THREE.Color('#3b4452').lerp(trimC, 0.18);
+  const mat = (c, em = 0.05, met = 0.6) => new THREE.MeshStandardMaterial({ color: c, roughness: 0.38, metalness: met, emissive: c, emissiveIntensity: em });
+  const metal = mat(baseC), trim = mat(trimC, 0.25, 0.5);
+  const dome = new THREE.Mesh(new THREE.SphereGeometry(0.66, 24, 14, 0, Math.PI * 2, 0, Math.PI * 0.52), metal); dome.position.y = 0.5; dome.scale.y = 1.12; g.add(dome);
+  const back = new THREE.Mesh(new THREE.CylinderGeometry(0.67, 0.72, 0.42, 24, 1, true, Math.PI * 0.62, Math.PI * 0.76), metal); back.material = metal.clone(); back.material.side = THREE.DoubleSide; back.position.y = 0.3; g.add(back);   // 後頸護片
+  const rim = new THREE.Mesh(new THREE.TorusGeometry(0.665, 0.04, 6, 40), trim); rim.rotation.x = Math.PI / 2; rim.position.y = 0.48; g.add(rim);
+  const brow = new THREE.Mesh(new THREE.ConeGeometry(0.09, 0.22, 4), trim); brow.rotation.x = Math.PI; brow.position.set(0, 0.47, 0.66); brow.scale.set(1, 1, 0.5); g.add(brow);   // 額前尖飾
+  const gem = new THREE.Mesh(new THREE.OctahedronGeometry(0.07), mat(rarity > 0 ? RARITY_COL[rarity] : '#ff5a7a', 0.6, 0.2)); gem.position.set(0, 0.58, 0.66); gem.scale.set(0.8, 1.1, 0.6); g.add(gem);
+  const crest = new THREE.Mesh(CREST, mat(baseC.clone().multiplyScalar(0.8))); const ch = 0.3 + 0.07 * set;
+  crest.rotation.y = Math.PI / 2; crest.scale.set(1.15, ch, 1); crest.position.set(0.03, 1.08, 0.02); g.add(crest);
+  const crestTrim = new THREE.Mesh(CREST, trim); crestTrim.rotation.y = Math.PI / 2; crestTrim.scale.set(0.8, ch * 0.75, 1.6); crestTrim.position.set(0.045, 1.1, -0.02); g.add(crestTrim);
+  const horns = set >= 4 ? 2 : 1;
+  [-1, 1].forEach(sd => {
+    for (let i = 0; i < horns; i++) {   // 兩側後掠尖角
+      const len = 0.5 + 0.06 * set - i * 0.14, dir = new THREE.Vector3(sd * 0.75, 0.62 - i * 0.3, -0.35).normalize();
+      const h = new THREE.Mesh(new THREE.ConeGeometry(0.11 - i * 0.025, len, 6), i ? trim : metal);
+      h.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), dir);
+      h.position.set(sd * (0.56 - i * 0.04), 0.8 - i * 0.2, -0.05 - i * 0.08).addScaledVector(dir, len * 0.45); g.add(h);
+      const base = new THREE.Mesh(new THREE.SphereGeometry(0.12 - i * 0.03, 10, 8), trim); base.position.set(sd * (0.56 - i * 0.04), 0.8 - i * 0.2, -0.05 - i * 0.08); g.add(base);
+    }
+    const cheek = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.36, 0.34), metal); cheek.position.set(sd * 0.64, 0.33, 0.12); cheek.rotation.z = sd * 0.12; g.add(cheek);   // 護頰
+    const ct = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.05, 0.35), trim); ct.position.set(sd * 0.645, 0.17, 0.12); g.add(ct);
+  });
+  return g;
+}
 function applyGear(a, key, equip) {
   const L = LOOK[key], w = equip.weapon, ar = equip.armor, of = equip.off;
   const wName = w ? L.weapon[w.set - 1][0] : null, oName = of ? L.off[of.set - 1] : null, aNames = ar ? L.armor[ar.set - 1] : [];
   a.show([wName, oName, ...aNames].filter(Boolean));
+  if (key === 'knight') {
+    const head = a.model.getObjectByName('head'), old = head && head.getObjectByName('helm');
+    if (old) head.remove(old);
+    if (head && ar && ar.set >= 2) head.add(knightHelm(ar.set, ar.rarity));
+  }
+  if (key === 'mage') {
+    const head = a.model.getObjectByName('head'), old = head && head.getObjectByName('circlet');
+    if (old) head.remove(old);
+    if (head) head.add(circlet(ar ? ar.set : 1, ar ? ar.rarity : 0));
+  }
   const tintOf = (it) => new THREE.Color(SET_COL[it.set - 1]);
   const glowParts = [], armorParts = [];
   a.model.traverse(o => {
@@ -454,6 +519,26 @@ function disposePlayer(pl) {
     (Array.isArray(o.material) ? o.material : [o.material]).forEach(m => m.dispose());
   });
 }
+// 轉職光環：一轉腳下光圈、二轉再加外圈＋繞身星光
+function makeAura(color, tier) {
+  const g = new THREE.Group();
+  const r1 = new THREE.Mesh(new THREE.RingGeometry(0.95, 1.2, 40), addMat(color, 0.55)); r1.rotation.x = -Math.PI / 2; r1.position.y = 0.05; g.add(r1);
+  const runes = new THREE.Mesh(new THREE.RingGeometry(1.25, 1.32, 6, 1), addMat(color, 0.4)); runes.rotation.x = -Math.PI / 2; runes.position.y = 0.05; g.add(runes);
+  g.userData = { r1, runes, stars: [] };
+  if (tier >= 2) {
+    const r2 = new THREE.Mesh(new THREE.RingGeometry(1.45, 1.55, 48), addMat('#ffffff', 0.35)); r2.rotation.x = -Math.PI / 2; r2.position.y = 0.05; g.add(r2); g.userData.r2 = r2;
+    for (let i = 0; i < 4; i++) { const st = new THREE.Sprite(new THREE.SpriteMaterial({ map: STAR_TEX, color, blending: THREE.AdditiveBlending, transparent: true, depthWrite: false })); st.scale.setScalar(0.45); st.userData.a = i * Math.PI / 2; g.add(st); g.userData.stars.push(st); }
+  }
+  g.userData.t = 0;
+  return g;
+}
+function updateAura(pl, dt) {
+  const g = pl && pl.aura; if (!g) return;
+  const u = g.userData; u.t += dt;
+  u.r1.material.opacity = 0.4 + 0.2 * Math.sin(u.t * 3); u.runes.rotation.z += dt * 0.8;
+  if (u.r2) u.r2.rotation.z -= dt * 0.5;
+  u.stars.forEach((st, i) => { const a = st.userData.a + u.t * 1.6; st.position.set(Math.cos(a) * 1.1, 0.5 + 0.9 * (0.5 + 0.5 * Math.sin(u.t * 1.3 + i * 1.7)), Math.sin(a) * 1.1); });
+}
 function newPlayer(key) {
   const c = CLASSES[key];
   const a = new Actor(assets[c.model], 1.05);
@@ -464,7 +549,11 @@ function newPlayer(key) {
   // 法師護盾泡泡
   const bubble = new THREE.Mesh(new THREE.SphereGeometry(1.15, 20, 14), new THREE.MeshBasicMaterial({ color: '#9fe6ff', transparent: true, opacity: 0.28, depthWrite: false }));
   bubble.position.y = 1; bubble.visible = false; a.root.add(bubble);
+  const at = P.advTier(sv), ad = at ? P.ADV[key][sv.adv] : null;
+  if (at && sv.adv === 'star' && at >= 2) { bubble.material.color.set('#d9b8ff'); }
+  const aura = ad ? makeAura(ad.color, at) : null; if (aura) a.root.add(aura);
   return {
+    adv: at ? sv.adv : '', advT: at, aura, starCd: 0,
     a, c, key, bubble, hp: st.hp, maxHp: st.hp, atk: st.atk, def: st.def, crit: st.crit, cdr: st.cdr, skillBonus: st.skill, bless: st.bless,
     sl: Object.fromEntries(c.skills.map(k => [k.id, sv.sl[k.id] || 1])), regen: 0, guard: 0,
     pos: a.root.position, facing: 0, state: 'idle', st: 0, dur: 0,
@@ -561,9 +650,14 @@ function calcDmg(atk, mult, def, critRate = 10) {
   let d = atk * mult * rand(0.9, 1.1) * (crit ? 1.6 : 1) - def * 0.5;
   return { d: Math.max(1, Math.round(d)), crit };
 }
+const ADV_SK = { paladin: ['bash', 'judge'], berserker: ['spin'], elem: ['fire', 'nova'] };   // 轉職強化的技能 +30%
 function damageEnemy(e, mult, opts = {}) {
   if (!e.alive || e.state === 'spawn') return;
-  const atk = player.atk * (player.buff > 0 ? player.buffMul || 1.3 : 1) * (opts.skill ? 1 + player.skillBonus / 100 : 1);
+  const sid = opts.sid || '';   // 技能編號由呼叫端傳入（延遲落下的技能也不會算錯）
+  let am = 1;
+  if (player.adv === 'berserker') am *= 1 + 0.3 * clamp(1 - player.hp / player.maxHp, 0, 1);   // 越受傷越猛
+  if (sid && (ADV_SK[player.adv] || []).includes(sid)) am *= 1.3;
+  const atk = am * player.atk * (player.buff > 0 ? player.buffMul || 1.3 : 1) * (opts.skill ? 1 + player.skillBonus / 100 : 1);
   const { d, crit } = calcDmg(atk, mult, e.def, player.crit);
   e.hp -= d;
   floatText(d, e.pos, crit ? 'crit' : '');
@@ -583,6 +677,7 @@ function damageEnemy(e, mult, opts = {}) {
 }
 function killEnemy(e) {
   e.alive = false; e.hp = 0; kills++;
+  if (player && player.adv === 'berserker' && player.advT >= 2 && player.state !== 'dead' && state === 'play') heal(Math.round(player.maxHp * 0.04));
   if (e.tele) e.tele.dead = true;
   e.bar && e.bar.remove();
   burst(new THREE.Vector3(e.pos.x, 0.8, e.pos.z), e.d.burst || '#ffd6e6', e.boss ? 40 : 18, e.boss ? 9 : 6, e.boss ? 2 : 1.4);
@@ -604,18 +699,25 @@ function hurtPlayer(src, mult) {
       burst(new THREE.Vector3(p.pos.x, 1.2, p.pos.z), '#ffe066', 16, 6);
       ring(p.pos, '#ffe066', 3, 0.35);
       if (src) src.stun = Math.max(src.stun, src.boss ? 1.6 : 2);
+      if (p.adv === 'paladin') heal(Math.round(p.maxHp * 0.05));
       p.a.play(p.c.anim.blockHit, { loop: false, speed: 1.4 });
       later(0.3, () => player && player.state === 'block' && player.a.play(player.c.anim.block));
       stats.perfect = (stats.perfect || 0) + 1;
       return;
     }
-    const { d } = calcDmg(src ? src.atk : 30, mult * 0.25, p.def);
+    const { d } = calcDmg(src ? src.atk : 30, mult * 0.25 * (p.adv === 'paladin' && p.advT >= 2 ? 0.9 : 1), p.def);
     p.hp -= d; floatText(d, p.pos, 'hurt');
     p.a.play(p.c.anim.blockHit, { loop: false, speed: 1.4 });
     later(0.3, () => player && player.state === 'block' && player.a.play(player.c.anim.block));
   } else {
+    if (p.adv === 'star' && p.advT >= 2 && p.starCd <= 0) {   // 星盾：每 10 秒自動擋一次
+      p.starCd = 10; p.iframe = 0.4; floatText('星盾！', p.pos, 'info');
+      ring(p.pos, '#d9b8ff', 2.6, 0.35); flash(new THREE.Vector3(p.pos.x, 1, p.pos.z), '#e3c2ff', 1.6, 0.3); burst(new THREE.Vector3(p.pos.x, 1.2, p.pos.z), '#e3c2ff', 14, 5);
+      return;
+    }
     let { d } = calcDmg(src ? src.atk : 30, mult, p.def, 5);
     if (p.guard > 0) d = Math.max(1, Math.round(d * 0.7));
+    if (p.adv === 'paladin' && p.advT >= 2) d = Math.max(1, Math.round(d * 0.9));
     p.hp -= d; floatText(d, p.pos, 'hurt');
     if (window.__dmgLog) { const k = (src ? src.type : '?') + (mult > 1.5 ? '-slam' : ''); window.__dmgLog[k] = (window.__dmgLog[k] || 0) + d; }
     p.a.flash('#ff4060', 0.15);
@@ -809,7 +911,7 @@ function fireBoom(t, m, r, aw) {
   burst(t.clone().setY(0.6), c1, 40, 10, 2); burst(t.clone().setY(0.6), c2, 20, 7, 1.5); shake = Math.max(shake, 0.4);
   shockwave(t, c3, 4 * r, 1.6, 0.45); rays(t, c1, 10, 4.2 * r, 0.4); pillar(t, c3, { r: 1.1, h: 6, life: 0.6 });
   lightFlash(t, c1, 60, 0.45); stopFrame(0.05);
-  for (const e of near(t, 2.8 * r)) damageEnemy(e, 2.2 * m, { color: aw ? '#9fd8ff' : '#ffb066', kb: 1, skill: true });
+  for (const e of near(t, 2.8 * r)) damageEnemy(e, 2.2 * m, { color: aw ? '#9fd8ff' : '#ffb066', kb: 1, skill: true, sid: 'fire' });
 }
 // 冰刺
 function iceSpikes(pos, r = 4) {
@@ -839,10 +941,11 @@ const WIND_TEX = (() => {
   const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.colorSpace = THREE.SRGBColorSpace; return t;
 })();
 function tornado(follow, dur, rad = 1, gold = false) {
+  const fire = gold === 'fire';
   const g = new THREE.Group(), H = gold ? 6.2 : 4.8, rT = 2.8 * rad, rB = 0.55;
-  const c1 = gold ? '#e8b040' : '#d8f4ff', c2 = gold ? '#c07a10' : '#7fc8ff';
+  const c1 = fire ? '#ff6a2a' : gold ? '#e8b040' : '#d8f4ff', c2 = fire ? '#b02a08' : gold ? '#c07a10' : '#7fc8ff';
   const shells = [];
-  [[1, 0.9, c1, 2], [0.8, 0.75, c2, 3], [0.58, 0.95, gold ? '#ffe9b0' : '#ffffff', 4]].forEach(([s, op, col, rep_]) => {
+  [[1, 0.9, c1, 2], [0.8, 0.75, c2, 3], [0.58, 0.95, fire ? '#ffc070' : gold ? '#ffe9b0' : '#ffffff', 4]].forEach(([s, op, col, rep_]) => {
     const tex = WIND_TEX.clone(); tex.needsUpdate = true; tex.repeat.set(rep_, 1);
     const m = new THREE.Mesh(new THREE.CylinderGeometry(rT * s, rB * s, H, 40, 6, true), new THREE.MeshBasicMaterial({ map: tex, color: col, transparent: true, opacity: op, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide }));
     m.position.y = H / 2; m.userData.tex = tex; m.userData.spd = 1.6 + rep_ * 0.5; g.add(m); shells.push(m);
@@ -854,12 +957,12 @@ function tornado(follow, dur, rad = 1, gold = false) {
     g.add(tube);
   }
   // 地面捲起的塵土圈
-  const dust = new THREE.Mesh(new THREE.RingGeometry(0.6, rT * 0.9, 40), addMat(gold ? '#ffd890' : '#cfe8ff', 0.35)); dust.rotation.x = -Math.PI / 2; dust.position.y = 0.06; g.add(dust);
+  const dust = new THREE.Mesh(new THREE.RingGeometry(0.6, rT * 0.9, 40), addMat(fire ? '#ff9050' : gold ? '#ffd890' : '#cfe8ff', 0.35)); dust.rotation.x = -Math.PI / 2; dust.position.y = 0.06; g.add(dust);
   // 被捲起來的碎片（亮片＋小石頭）
   const bits = [];
   for (let i = 0; i < 46; i++) {
     const rockBit = i % 3 === 0;
-    const o = rockBit ? new THREE.Mesh(new THREE.TetrahedronGeometry(rand(0.08, 0.16)), new THREE.MeshBasicMaterial({ color: gold ? '#a07a30' : '#6a7a8a' }))
+    const o = rockBit ? new THREE.Mesh(new THREE.TetrahedronGeometry(rand(0.08, 0.16)), new THREE.MeshBasicMaterial({ color: fire ? '#ff5a1a' : gold ? '#a07a30' : '#6a7a8a' }))
       : new THREE.Sprite(new THREE.SpriteMaterial({ map: STAR_TEX, color: i % 2 ? c1 : c2, blending: THREE.AdditiveBlending, transparent: true, depthWrite: false }));
     if (!rockBit) o.scale.setScalar(rand(0.25, 0.5));
     o.userData = { a: rand(0, 7), h: rand(0, 1), v: rand(0.25, 0.6), w: rand(7, 12) }; g.add(o); bits.push(o);
@@ -901,8 +1004,8 @@ function holySword(target, dur) {
   g.add(blade, glow, guard, hilt);
   return addFx(g, dur, (o, k) => { o.position.set(target.x, 3.75 + (1 - k * k) * 18, target.z); o.rotation.y += 0.05; if (Math.random() < 0.8) burst(new THREE.Vector3(target.x + rand(-0.5, 0.5), o.position.y + rand(-3, 3), target.z), '#ffe066', 1, 1, 1.5, 0); });
 }
-function startUltStorm(center, lv = 1) {
-  const n = lv >= 5 ? 18 : lv >= 3 ? 14 : 10, m = P.skillDmg(lv), aw = lv >= 5, sc = aw ? '#ffd04d' : '#c58cff', ms = aw ? 2.4 : lv >= 3 ? 1.8 : 1.3;
+function startUltStorm(center, lv = 1, extra = 0) {
+  const n = (lv >= 5 ? 18 : lv >= 3 ? 14 : 10) + extra, m = P.skillDmg(lv), aw = lv >= 5, sc = aw ? '#ffd04d' : '#c58cff', ms = aw ? 2.4 : lv >= 3 ? 1.8 : 1.3;
   magicCircle(center, '#c58cff', 5, 3.2); magicCircle(center, '#ffffff', 2.6, 3.2);
   const sky = magicCircle(center, '#c58cff', 4, 3.2); sky.position.y = 9; sky.userData.sky = true;
   for (let k = 0; k < n; k++) {
@@ -955,6 +1058,11 @@ function attackHit() {
       const front = (dx * f.x + dz * f.z) / (d || 1) > Math.cos(Math.PI / 4);
       if (d < (third ? 3.4 : 3.0) + e.radius && (front || d < e.radius + 0.6)) { damageEnemy(e, p.mult); hit = true; }
     }
+    if (third && p.adv === 'paladin' && p.advT >= 2) {   // 光輝聖騎士：第 3 刀放出聖光波
+      const c = p.pos.clone().addScaledVector(f, 1.6);
+      shockwave(c, '#ffe066', 3.6, 1.2, 0.4); ring(c, '#fff1a8', 3.4, 0.35); rays(c, '#ffe066', 8, 3.4, 0.35);
+      for (const e of near(c, 2.8)) damageEnemy(e, 0.6, { color: '#ffe066', kb: 0.4 });
+    }
     if (hit) shake = Math.max(shake, third ? 0.14 : 0.08);
   } else {
     const t = nearestEnemy(14);
@@ -966,7 +1074,7 @@ function shootBolt(target) {
   const m = makeBall(BOLT);
   m.position.set(p.pos.x + f.x * 0.8, 1.3, p.pos.z + f.z * 0.8);
   scene.add(m);
-  projectiles.push({ m, friendly: true, v: f.multiplyScalar(17), target, life: 1.2, mult: p.mult, color: '#9fe8ff' });
+  projectiles.push({ m, friendly: true, v: f.multiplyScalar(17), target, life: 1.2, mult: p.mult, color: '#9fe8ff', pierce: p.adv === 'star' ? 1 : 0, hit: new Set() });
 }
 
 // 技能瞄準：拖曳方向（螢幕）→ 世界方向；沒拖曳就用搖桿方向或目前面向
@@ -1001,8 +1109,9 @@ function castSkill(i, aim) {
   switch (sk.id) {
     case 'spin':
       p.dur = p.a.play('2H_Melee_Attack_Spin', { loop: false, speed: 1.6 });
-      p.spinTick = 0; magicCircle(p.pos, AW() ? '#ffd04d' : '#9fd8ff', 2.6 * SR(), p.dur, p.pos);
-      if (S3()) tornado(p.pos, p.dur + 0.25, SR(), AW()); else whirl(p.pos, p.dur);
+      p.spinTick = 0; p.fireSpin = p.adv === 'berserker' && p.advT >= 2;
+      magicCircle(p.pos, p.fireSpin ? '#ff5a3c' : AW() ? '#ffd04d' : '#9fd8ff', 2.6 * SR(), p.dur, p.pos);
+      if (p.fireSpin) tornado(p.pos, p.dur + 0.25, SR(), 'fire'); else if (S3()) tornado(p.pos, p.dur + 0.25, SR(), AW()); else whirl(p.pos, p.dur);
       break;
     case 'bash':
       p.facing = Math.atan2(dir.x, dir.z); p.a.root.rotation.y = p.facing;
@@ -1016,8 +1125,8 @@ function castSkill(i, aim) {
     case 'fire':
       p.facing = Math.atan2(dir.x, dir.z); p.fireAt = target;
       p.dur = p.a.play('Spellcast_Long', { loop: false, speed: 2.4 });
-      { const n = AW() ? 3 : S3() ? 2 : 1, side = new THREE.Vector3(-dir.z, 0, dir.x), fc = AW() ? '#5fb8ff' : '#ff7a2e';
-        p.fireTargets = [target, target.clone().addScaledVector(side, 2.2), target.clone().addScaledVector(side, -2.2)].slice(0, n);
+      { const n = (AW() ? 3 : S3() ? 2 : 1) + (p.adv === 'elem' && p.advT >= 2 ? 1 : 0), side = new THREE.Vector3(-dir.z, 0, dir.x), fc = AW() ? '#5fb8ff' : '#ff7a2e';
+        p.fireTargets = [target, target.clone().addScaledVector(side, 2.2), target.clone().addScaledVector(side, -2.2), target.clone().addScaledVector(dir, 2.4)].slice(0, n);
         magicCircle(p.pos, AW() ? '#5fb8ff' : '#ff9a3d', 1.6, p.dur, p.pos);
         p.fireTargets.forEach((t, k) => { magicCircle(t, fc, 2.6 * SR(), p.dur * 0.5 + k * 0.15); telegraph(t, 2.8 * SR(), p.dur * 0.45 + k * 0.15).g.children.forEach(c => c.material.color.set(AW() ? '#7fd4ff' : '#ffb347')); const md = p.dur * 0.45, mb = AW(), ms = AW() ? 1.8 : S3() ? 1.4 : 1; later(k * 0.15, () => { if (state === 'play') meteor(t, md, mb, ms); }); }); }
       break;
@@ -1057,7 +1166,7 @@ function castSkill(i, aim) {
       p.a.play('Spellcasting', { loop: true, speed: 1.4 });
       banner('星隕風暴！', 1.2); edgeFlash('#c58cff');
       magicCircle(p.pos, '#c58cff', 2.4, 1.0, p.pos); pillar(p.pos, '#c58cff', { r: 0.9, h: 12, life: 1.0 }); spiral(p.pos, '#e3c2ff', 1.0, 1.5, 4); lightFlash(p.pos, '#c58cff', 30, 1.0);
-      startUltStorm(target, p.slv);
+      startUltStorm(target, p.slv, p.adv === 'star' && p.advT >= 2 ? 4 : 0);
       break;
   }
   return true;
@@ -1083,9 +1192,9 @@ function skillTick() {
         burst(new THREE.Vector3(p.pos.x, 0.5, p.pos.z), '#ffe066', 60, 11, 2); rise(p.pos, '#fff1a8', 30, 4.5); shake = 0.8; stopFrame(0.1); edgeFlash('#ffe066');
         shockwave(p.pos, '#ffd04d', 7, 2.2, 0.6); shockwave(p.pos, '#ffffff', 5, 1.2, 0.45); rays(p.pos, '#fff1a8', 16, 8, 0.6); beams(p.pos, '#ffe066', 10, 5, 0.9, 14);
         flare(new THREE.Vector3(p.pos.x, 2, p.pos.z), '#ffd04d', 16, 0.7); lightFlash(p.pos, '#ffd04d', 90, 0.8);
-        for (const e of near(p.pos, 4.5 * SR())) damageEnemy(e, 3.5 * SD(), { stun: 2, kb: 2, color: '#ffe066', skill: true });
+        for (const e of near(p.pos, 4.5 * SR())) damageEnemy(e, 3.5 * SD(), { stun: 2, kb: 2, color: '#ffe066', skill: true, sid: 'judge' });
         if (p.extraSwords) p.extraSwords.forEach(t => { flash(t.clone().setY(1), '#fff1a8', 3, 0.4); pillar(t, '#ffd04d', { r: 1.4, h: 12, life: 0.9 }); shockwave(t, '#ffd04d', 4, 1.6, 0.5); rays(t, '#fff1a8', 10, 5, 0.5);
-          for (const e of near(t, 3 * SR())) damageEnemy(e, 2.0 * SD(), { stun: 1.5, kb: 1.5, color: '#ffe066', skill: true }); });
+          for (const e of near(t, 3 * SR())) damageEnemy(e, 2.0 * SD(), { stun: 1.5, kb: 1.5, color: '#ffe066', skill: true, sid: 'judge' }); });
       }
     }
     return;
@@ -1111,14 +1220,14 @@ function skillTick() {
     for (const e of enemies) {
       if (!e.alive || p.hitSet.has(e)) continue;
       if (Math.hypot(e.pos.x - p.pos.x, e.pos.z - p.pos.z) < 1.6 + e.radius) {
-        p.hitSet.add(e); damageEnemy(e, 1.3 * SD(), { stun: S3() ? 2 : 1.2, kb: 1.5, skill: true });
+        p.hitSet.add(e); damageEnemy(e, 1.3 * SD(), { stun: S3() ? 2 : 1.2, kb: 1.5, skill: true, sid: 'bash' });
         flash(new THREE.Vector3(e.pos.x, 1, e.pos.z), '#bfe6ff', 1.5, 0.25); rays(e.pos, '#ffffff', 6, 2.2, 0.25, 0.9); shake = Math.max(shake, 0.22);
       }
     }
     burst(new THREE.Vector3(p.pos.x, 0.3, p.pos.z), '#e8dcc8', 2, 2.5, 1);
     if (!p.hitDone && p.st + DT >= p.dur) { p.hitDone = true; ring(p.pos, '#bfe6ff', 2.6, 0.3); shockwave(p.pos, '#bfe6ff', 2.6, 1.0, 0.3); afterimage(p.bashFrom, p.pos, '#9fd8ff', 5, 0.35);
       if (AW()) { shockwave(p.pos, '#ffffff', 4.2, 1.8, 0.45); rays(p.pos, '#bfe6ff', 12, 4.5, 0.4); flare(p.pos.clone().setY(1), '#bfe6ff', 6, 0.35); shake = 0.3;
-        for (const e of near(p.pos, 3.2 * SR())) damageEnemy(e, 1.0 * SD(), { stun: 1.5, kb: 2, skill: true }); } }
+        for (const e of near(p.pos, 3.2 * SR())) damageEnemy(e, 1.0 * SD(), { stun: 1.5, kb: 2, skill: true, sid: 'bash' }); } }
     return;
   }
   if (p.skill === 'spin') {
@@ -1126,11 +1235,12 @@ function skillTick() {
     const ticks = AW() ? [0.2, 0.4, 0.6, 0.8] : S3() ? [0.25, 0.5, 0.75] : [0.3, 0.6];
     if (p.spinTick < ticks.length && k >= ticks[p.spinTick]) {
       p.spinTick++;
-      const sc = AW() ? '#ffd04d' : '#9fd8ff';
+      const sc = p.fireSpin ? '#ff7a2e' : AW() ? '#ffd04d' : '#9fd8ff';
       if (AW()) for (const e of near(p.pos, 6)) if (!e.boss) { const dx = p.pos.x - e.pos.x, dz = p.pos.z - e.pos.z, L = Math.hypot(dx, dz) || 1; e.pos.x += dx / L * Math.min(0.9, L - 1.2); e.pos.z += dz / L * Math.min(0.9, L - 1.2); }
       ring(p.pos, '#ffffff', 4 * SR(), 0.3); shockwave(p.pos, AW() ? '#ffe066' : '#bfe9ff', 3.6 * SR(), 1.6, 0.3); slashArc(p.pos, p.facing + p.spinTick * 3, { r0: 1.2, r1: 3.4 * SR(), arc: 6.2, color: sc, life: 0.22 });
       burst(new THREE.Vector3(p.pos.x, 1, p.pos.z), '#ffffff', 18, 7, 1.3); shake = 0.18;
-      for (const e of near(p.pos, 3.2 * SR())) damageEnemy(e, 0.95 * SD(), { kb: 0.9, skill: true, color: AW() ? '#ffe066' : undefined });
+      if (p.fireSpin) { scorch(p.pos, 2.6, '#3a1408', 1.2); burst(new THREE.Vector3(p.pos.x, 0.8, p.pos.z), '#ff7a2e', 14, 6, 1.4); }
+      for (const e of near(p.pos, 3.2 * SR())) damageEnemy(e, 0.95 * SD() * (p.fireSpin ? 1.15 : 1), { kb: 0.9, skill: true, sid: 'spin', color: p.fireSpin ? '#ffb066' : AW() ? '#ffe066' : undefined });
     }
     return;
   }
@@ -1152,12 +1262,12 @@ function skillTick() {
       iceSpikes(p.pos, 4.2); ring(p.pos, '#9fe8ff', 4.6, 0.55); flash(new THREE.Vector3(p.pos.x, 0.6, p.pos.z), '#bff4ff', 2.0, 0.3);
       burst(new THREE.Vector3(p.pos.x, 0.5, p.pos.z), '#ffffff', 36, 8, 1.5); shake = 0.28;
       shockwave(p.pos, '#9fe8ff', 5, 1.6, 0.5); rays(p.pos, '#dff8ff', 12, 5, 0.45); rise(p.pos, '#dff8ff', 20, 4); lightFlash(p.pos, '#7fd4ff', 45, 0.5);
-      for (const e of near(p.pos, 4.2 * SR())) damageEnemy(e, 1.2 * SD(), { stun: S3() ? 2.5 : 1.5, slow: 3, color: '#bff4ff', kb: 0.8, freeze: true, skill: true });
+      for (const e of near(p.pos, 4.2 * SR())) damageEnemy(e, 1.2 * SD(), { stun: (S3() ? 2.5 : 1.5) + (p.adv === 'elem' && p.advT >= 2 ? 1 : 0), slow: 3, color: '#bff4ff', kb: 0.8, freeze: true, skill: true, sid: 'nova' });
       if (AW()) { const c = p.pos.clone(), m = SD(), r = SR(); later(0.5, () => { if (!alive()) return; iceSpikes(c, 6 * r); shockwave(c, '#7fd4ff', 6.5 * r, 2, 0.55); ring(c, '#ffffff', 6.5 * r, 0.5); lightFlash(c, '#7fd4ff', 45, 0.5); shake = Math.max(shake, 0.3);
-        for (const e of near(c, 6 * r)) damageEnemy(e, 0.8 * m, { stun: 1.5, slow: 3, color: '#bff4ff', freeze: true, skill: true }); }); }
+        for (const e of near(c, 6 * r)) damageEnemy(e, 0.8 * m, { stun: 1.5, slow: 3, color: '#bff4ff', freeze: true, skill: true, sid: 'nova' }); }); }
       break;
     case 'heal':
-      heal(Math.round(p.maxHp * (S3() ? 0.45 : 0.35))); if (AW()) p.regen = 5;
+      heal(Math.round(p.maxHp * ((S3() ? 0.45 : 0.35) + (p.adv === 'star' ? 0.1 : 0)))); if (AW()) p.regen = 5;
       pillar(p.pos, AW() ? '#ffe066' : '#8dff9c', { r: 1.0, h: 6, life: 0.8 }); ring(p.pos, '#8dff9c', 3);
       rise(p.pos, '#8dff9c', 22, 1.6, 'plus'); flare(new THREE.Vector3(p.pos.x, 1.2, p.pos.z), '#8dff9c', 6, 0.6); shockwave(p.pos, '#8dff9c', 3, 1.2, 0.5); lightFlash(p.pos, '#8dff9c', 30, 0.6);
       break;
@@ -1172,7 +1282,10 @@ function updatePlayer(dt) {
   p.buff = Math.max(0, p.buff - dt); p.guard = Math.max(0, p.guard - dt);
   if (p.regen > 0) { p.regen -= dt; p.regenAcc = (p.regenAcc || 0) + dt; if (p.regenAcc >= 1) { p.regenAcc = 0; heal(Math.round(p.maxHp * 0.04)); } }
   p.cds = p.cds.map(c => Math.max(0, c - dt));
-  p.bubble.visible = p.key === 'mage' && p.state === 'block';
+  p.starCd = Math.max(0, p.starCd - dt);
+  const star = p.adv === 'star' && p.advT >= 2 && p.starCd <= 0;
+  p.bubble.visible = (p.key === 'mage' && p.state === 'block') || star;
+  p.bubble.material.opacity = p.state === 'block' ? 0.28 : 0.13;
   if (p.state === 'dead') return;
 
   const moving = Math.hypot(input.mx, input.mz) > 0.15;
@@ -1468,7 +1581,20 @@ function updateProjectiles(dt) {
     if (b.friendly) {
       for (const e of enemies) {
         if (!e.alive || e.state === 'spawn') continue;
-        if (Math.hypot(e.pos.x - b.m.position.x, e.pos.z - b.m.position.z) < e.radius + 0.45) { damageEnemy(e, b.mult, { color: b.color, kb: 0.4 }); flash(b.m.position.clone(), '#9fe8ff', 0.9, 0.2); burst(b.m.position, '#bff4ff', 8, 4, 1.2); gone = true; break; }
+        if (b.hit && b.hit.has(e)) continue;
+        if (Math.hypot(e.pos.x - b.m.position.x, e.pos.z - b.m.position.z) < e.radius + 0.45) {
+          damageEnemy(e, b.mult, { color: b.color, kb: 0.4 }); flash(b.m.position.clone(), '#9fe8ff', 0.9, 0.2); burst(b.m.position, '#bff4ff', 8, 4, 1.2);
+          if (player.adv === 'elem') {   // 元素大法師：普攻小爆炸
+            const c = b.m.position.clone().setY(0); flash(c.clone().setY(0.8), '#ff9a3d', 1.7, 0.25); ring(c, '#ffb066', 1.9, 0.3);
+            for (const o of near(c, 1.8)) if (o !== e) damageEnemy(o, b.mult * 0.5, { color: '#ffb066', kb: 0.3 });
+          }
+          if (b.pierce > 0) {   // 星辰祭司：穿透，轉向下一隻
+            b.pierce--; b.hit.add(e);
+            b.target = enemies.find(o => o.alive && !b.hit.has(o) && Math.hypot(o.pos.x - b.m.position.x, o.pos.z - b.m.position.z) < 8) || null;
+            b.life = Math.max(b.life, 0.6); gone = false; break;
+          }
+          gone = true; break;
+        }
       }
     } else if (Math.hypot(player.pos.x - b.m.position.x, player.pos.z - b.m.position.z) < 0.75) {
       hurtPlayer(b.src, b.mult || 0.75); burst(b.m.position, b.color || '#d8b0ff', 8, 3); gone = true;
@@ -1573,7 +1699,7 @@ function loop() {
       enemies.forEach(e => updateEnemy(e, dt));
     }
     updateTimers(dt);
-    player.a.update(dt); updateGlow(player.a, dt);
+    player.a.update(dt); updateGlow(player.a, dt); updateAura(player, dt);
     updateSparks(dt); updateRings(dt); updateTeles(dt); updateFx(dt); updateFxLight(dt);
   }
   if (player && state === 'camp') {
@@ -1617,7 +1743,7 @@ function startStage(opts = {}) {
   player = newPlayer(key);
   player.a.play(player.c.anim.idle);
   camera.position.copy(player.pos).add(CAM_OFF);
-  $('pname').textContent = `Lv.${sv.level} ${player.c.name}` + (player.bless > 1 ? `　祝福 +${Math.round((player.bless - 1) * 100)}%` : '');
+  $('pname').textContent = `Lv.${sv.level} ${P.advName(sv)}` + (player.bless > 1 ? `　祝福 +${Math.round((player.bless - 1) * 100)}%` : '');
   player.c.skills.forEach((sk, i) => { $('b-s' + (i + 1)).querySelector('span').innerHTML = sk.name; });
   $('b-guard').querySelector('span').innerHTML = key === 'mage' ? '閃避<br>護盾' : '閃避<br>格擋';
   $('title').classList.add('hidden'); $('result').classList.add('hidden');
@@ -1668,6 +1794,7 @@ function endGame(win, timeout = false) {
     const lines = [win ? `第 ${curStage} 關・用時 ${mm}・擊倒 ${kills} 隻・完美格擋 ${stats.perfect || 0} 次` : `第 ${curStage} 關・擊倒 ${kills} 隻・撐了 ${mm}`,
       `經驗 +${rw.exp}　遊戲幣 +${rw.coins}　強化石 ×${rw.stones}` + (rw.sp ? `　技能點 +${rw.sp}` : '')];
     if (ups) lines.push(`<b style="color:#f0729f">升級！Lv.${lvBefore} → Lv.${sv.level}（能力點 +${ups * P.STAT_PER_LV}）</b>`);
+    if (ups && P.ADV_LV.some(L => lvBefore < L && sv.level >= L) && P.canAdv(sv)) lines.push(`<b style="color:#f0a020">⭐ 可以${P.advTier(sv) ? '二轉' : '轉職'}了！回營地「角色」頁選擇</b>`);
     if (drop) lines.push(`掉落：<span class="item ${P.RARITY_CLS[drop.rarity]}">${P.RARITY_NAME[drop.rarity]}・${P.itemName(drop, sv.cls)}</span>`);
     if (!win && !practice) lines.push(`<small>再挑戰同一關會有「祝福 +${Math.min(5, sv.fails) * 10}%」幫你變強</small>`);
     if (noFailPay) lines.push('<small>（沒過關的安慰獎一天只領一次）</small>');
@@ -1701,12 +1828,13 @@ function itemLine(it, btns) {
 function renderCamp() {
   const C = CLASSES[sv.cls], st = P.calcStats(sv);
   const need = P.expNeed(sv.level);
-  $('chead').innerHTML = `<span class="lv">Lv.${sv.level} ${C.name}</span><span class="money">🪙 ${sv.coins}　💎 強化石 ${sv.stones}</span>
+  $('chead').innerHTML = `<span class="lv">Lv.${sv.level} ${P.advTier(sv) ? P.ADV[sv.cls][sv.adv].icon + ' ' : ''}${P.advName(sv)}</span><span class="money">🪙 ${sv.coins}　💎 強化石 ${sv.stones}</span>
     <div class="xp"><i style="width:${sv.level >= P.MAX_LV ? 100 : sv.exp / need * 100}%"></i></div>`;
   document.querySelectorAll('#ctabs button').forEach(b => b.classList.toggle('on', b.dataset.t === campTab));
   let h = '';
   h += `<div class="row"><div class="grow"><b>⚡ 一鍵整理</b><small>自動分配能力點（主屬性 6 成、體力 4 成）、換上背包裡最強的裝備（強化會自動傳承）</small></div><button class="mini alt" data-act="auto">整理</button></div>`;
   if (campTab === 'char') {
+    h += advBlock();
     h += `<div class="statgrid"><div>生命<b>${st.hp}</b></div><div>攻擊<b>${st.atk}</b></div><div>防禦<b>${st.def}</b></div>
       <div>爆擊<b>${st.crit.toFixed(1)}%</b></div><div>冷卻縮短<b>${st.cdr.toFixed(1)}%</b></div><div>技能傷害<b>+${st.skill}%</b></div></div>`;
     h += `<div class="sec">能力點：${sv.statPts}</div>`;
@@ -1716,7 +1844,7 @@ function renderCamp() {
         <button class="mini" data-act="stat" data-k="${k}" data-n="5" ${sv.statPts < 5 ? 'disabled' : ''}>+5</button></div>`;
     }
     h += `<div class="row"><div class="grow"><b>重置能力點</b><small>全部退回重新分配（免費）</small></div><button class="mini gray" data-act="resetstat">重置</button></div>`;
-    h += `<div class="row"><div class="grow"><b>換職業（${sv.cls === 'knight' ? '改當法師' : '改當劍士'}）</b><small>能力點、技能點全部退回；裝備以 6 成價格換成金幣，再送一套見習裝</small></div><button class="mini alt" data-act="class">換職業</button></div>`;
+    h += `<div class="row"><div class="grow"><b>換職業（${sv.cls === 'knight' ? '改當法師' : '改當劍士'}）</b><small>能力點、技能點全部退回；裝備以 6 成價格換成金幣，再送一套見習裝；轉職路線要重新選</small></div><button class="mini alt" data-act="class">換職業</button></div>`;
   } else if (campTab === 'skill') {
     h += `<div class="sec">技能點：${sv.skillPts}　<small style="font-weight:600;color:#8a7aa8">Lv3 強化・Lv5 覺醒會換特效</small></div>`;
     C.skills.forEach(k => {
@@ -1757,6 +1885,29 @@ function renderCamp() {
     `<br><small>已通關 ${sv.cleared} / ${P.STAGES}</small>`;
   renderDaily();
 }
+// 進階轉職區塊：Lv20 選路線（一轉）、Lv35 二轉、可免費改路線
+function advBlock() {
+  const t = P.advTier(sv), paths = P.ADV[sv.cls];
+  let h = `<div class="sec">⭐ 進階轉職</div>`;
+  if (t === 0) {
+    const ok = sv.level >= P.ADV_LV[0];
+    h += `<small style="color:#8a7aa8">${ok ? '可以轉職了！選一條路線（之後可以免費改）' : `Lv.${P.ADV_LV[0]} 可以轉職（還差 ${P.ADV_LV[0] - sv.level} 級）`}</small><div class="advcards">`;
+    for (const [id, a] of Object.entries(paths))
+      h += `<div class="advcard" style="--c:${a.color}"><b>${a.icon} ${a.name[0]}</b><small>${a.tag}</small><small>${a.t[0].split('｜').join('<br>')}</small><small style="opacity:.75">二轉 ${a.name[1]}（Lv.${P.ADV_LV[1]}）：${a.t[1].split('｜').join('、')}</small>
+        <button class="mini" data-act="adv" data-k="${id}" ${ok ? '' : 'disabled'}>${ok ? '轉職！' : '還不能'}</button></div>`;
+    return h + '</div>';
+  }
+  const a = paths[sv.adv], other = Object.entries(paths).find(([id]) => id !== sv.adv);
+  h += `<div class="advcard on" style="--c:${a.color}"><b>${a.icon} ${a.name[t - 1]}${t === 2 ? '（二轉）' : ''}</b>` + (t === 1 ? `<small>${a.t[0].split('｜').join('<br>')}</small>` : '') +
+    (t === 2 ? `<small style="color:${a.color}">${a.t[1].split('｜').join('<br>')}</small><small>（一轉被動保留）${a.t[0].split('｜').slice(1).join('、')}</small>` : `<small style="opacity:.75">二轉 ${a.name[1]}（Lv.${P.ADV_LV[1]}）：${a.t[1].split('｜').join('、')}</small>`) + `</div>`;
+  if (t === 1) h += `<div class="row"><div class="grow"><b>二轉：${a.name[1]}</b><small>${sv.level >= P.ADV_LV[1] ? '可以二轉了！' : `Lv.${P.ADV_LV[1]} 可以二轉（還差 ${P.ADV_LV[1] - sv.level} 級）`}</small></div><button class="mini" data-act="adv2" ${sv.level >= P.ADV_LV[1] ? '' : 'disabled'}>二轉！</button></div>`;
+  h += `<div class="row"><div class="grow"><b>改走「${other[1].name[t - 1]}」路線</b><small>${other[1].tag}（免費，轉數保留）</small></div><button class="mini alt" data-act="adv" data-k="${other[0]}">改路線</button></div>`;
+  return h;
+}
+function advCelebrate() {
+  const a = P.ADV[sv.cls][sv.adv], c = a.color, pos = player.pos.clone();
+  pillar(pos, c, { r: 1.3, h: 9, life: 1.4 }); ring(pos, c, 3.5, 0.6); ring(pos, '#ffffff', 2.4, 0.5); rise(pos, c, 30, 1.6); spiral(player.pos, c, 1.4, 1.4, 4); lightFlash(pos, c, 40, 0.8);
+}
 // 一鍵整理：配點＋換最強裝備（給懶得逛營地的孩子）
 const itemScore = (it) => { if (!it) return 0; const s = P.itemStats(it, sv.cls); return (s.atk || 0) * 3 + (s.hp || 0) * 0.12 + (s.def || 0) * 2 + (s.crit || 0) * 2 + (s.skill || 0) * 1.5; };
 function autoSort() {
@@ -1793,6 +1944,13 @@ function campAction(act, k, n) {
   if (!TEST && P.campLeft(sv) <= 0 && act !== 'wear' && act !== 'auto') { toast('今天的營地時間用完了'); return; }
   if (act === 'stat') { const m = Math.min(+n, sv.statPts); sv.stats[k] += m; sv.statPts -= m; }
   else if (act === 'resetstat') { sv.statPts += Object.values(sv.stats).reduce((a, b) => a + b, 0); sv.stats = { str: 0, int: 0, vit: 0, agi: 0 }; }
+  else if (act === 'adv' || act === 'adv2') {
+    const t = P.advTier(sv), a = act === 'adv' ? P.ADV[sv.cls][k] : P.ADV[sv.cls][sv.adv];
+    const nm = act === 'adv2' ? a.name[1] : a.name[Math.max(1, t) - 1];
+    const msg = act === 'adv2' ? `要二轉成「${nm}」嗎？\n${a.t[1].split('｜').join('\n')}` : t ? `要改走「${nm}」路線嗎？（免費，之後還能改回來）` : `要轉職成「${nm}」嗎？\n${a.t[0].split('｜').join('\n')}\n（之後可以免費改路線）`;
+    if (!confirm(msg)) return;
+    P.doAdvance(sv, act === 'adv' ? k : null); refreshCampPlayer(); advCelebrate(); toast(`${a.icon} ${act === 'adv' && t ? '改路線' : '轉職成功'}！變成「${P.advName(sv)}」`);
+  }
   else if (act === 'class') {
     const to = sv.cls === 'knight' ? 'mage' : 'knight';
     if (!confirm(`確定要換成${CLASSES[to].name}嗎？\n能力點與技能點會全部退回，現在的裝備會以 6 成價格換成金幣。`)) return;
@@ -1845,7 +2003,7 @@ function showTitle() {
   cleanup(); player = null; state = 'title';
   $('camp').classList.add('hidden'); $('hud').classList.add('hidden'); $('result').classList.add('hidden'); $('title').classList.remove('hidden');
   $('cont').classList.toggle('hidden', !sv); $('cards').classList.toggle('hidden', !!sv);
-  if (sv) $('b-cont').textContent = `繼續冒險（Lv.${sv.level} ${CLASSES[sv.cls].name}・第 ${sv.stage} 關）`;
+  if (sv) $('b-cont').textContent = `繼續冒險（Lv.${sv.level} ${P.advName(sv)}・第 ${sv.stage} 關）`;
 }
 $('b-cont').addEventListener('click', () => openCamp());
 $('b-new').addEventListener('click', () => { if (confirm('確定要清除存檔、從頭開始嗎？（等級、裝備都會不見）')) { P.wipe(); sv = null; showTitle(); } });

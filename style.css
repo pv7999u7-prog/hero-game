@@ -125,3 +125,10 @@ html,body{margin:0;height:100%;overflow:hidden;background:#9fd8ff;font-family:-a
 #b-train{font-size:16px}
 #camp.locked #cbody button:not([data-act="wear"]){opacity:.35;pointer-events:none}
 #camp.locked #cbody::before{content:"今天的營地時間用完了，明天再來買裝備、強化（換穿裝備還可以）";display:block;background:#ffe3ec;color:#c0305a;border-radius:12px;padding:8px 10px;margin-bottom:8px;font-weight:800}
+
+.advcards{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:6px 0 8px}
+.advcard{border:2px solid var(--c);border-radius:14px;padding:8px 10px;background:linear-gradient(160deg,#fff,#faf7ff);display:flex;flex-direction:column;gap:3px;margin-bottom:7px}
+.advcard b{color:#3a2a5a;font-size:15px}
+.advcard small{color:#7a6a98;line-height:1.4;display:block}
+.advcard .mini{align-self:flex-end;margin-top:4px}
+.advcard.on{box-shadow:0 0 0 3px color-mix(in srgb,var(--c) 30%,transparent)}
