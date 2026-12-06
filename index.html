@@ -6,7 +6,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <title>星光勇者 · 試玩版</title>
-<link rel="stylesheet" href="style.css?v=20261206e">
+<link rel="stylesheet" href="style.css?v=20261206f">
 <script type="importmap">{"imports":{"three":"./lib/three.module.min.js"}}</script>
 </head>
 <body>
@@ -15,7 +15,7 @@
 <div id="edge"></div>
 
 <!-- 讀取中 -->
-<div id="loading" class="screen"><div class="logo">星光勇者</div><div class="bar"><i id="loadbar"></i></div><div id="loadtxt">準備冒險中…</div><div id="loadinfo" style="margin-top:10px;font-size:13px;opacity:.7">網頁版本 20261206e</div></div>
+<div id="loading" class="screen"><div class="logo">星光勇者</div><div class="bar"><i id="loadbar"></i></div><div id="loadtxt">準備冒險中…</div><div id="loadinfo" style="margin-top:10px;font-size:13px;opacity:.7">網頁版本 20261206f</div></div>
 
 <!-- 選職業 -->
 <div id="title" class="screen hidden">
@@ -43,7 +43,9 @@
   <div id="today"></div>
   <button id="pausebtn">II</button>
   <div id="bossbar" class="hidden"><b id="bossname"></b><div class="hpbar boss"><i id="bhp"></i></div></div>
+  <div id="loot-alert" class="hidden"></div>
   <div id="banner"></div>
+  <div id="lootbar" class="hidden"><div id="loot-info"></div><button id="b-collect" class="btn">✨ 全部收下並結算</button></div>
   <div id="joy"><div id="knob"></div></div>
   <div id="btns">
     <button id="b-atk" class="big">攻擊</button>
@@ -54,6 +56,7 @@
     <button id="b-s4" class="sk mv"><span></span><i class="cd"></i></button>
     <button id="b-s5" class="sk ult"><span></span><i class="cd"></i></button>
     <button id="b-s6" class="sk sum hidden"><span>召喚<br>夥伴</span><i class="cd"></i></button>
+    <button id="b-pot" class="sk pot"><span>🧪<br><b id="pot-n">×0</b></span><i class="cd"></i><i class="pot-cd"></i></button>
   </div>
 </div>
 
@@ -82,7 +85,7 @@
 (function () {
   function fresh() { location.replace(location.pathname + '?r=' + Date.now()); }
   // 自動更新：問伺服器最新版本，手上是舊版（被 Safari／主畫面暫存）就重新載入一次
-  var PAGE_V = '20261206e';
+  var PAGE_V = '20261206f';
   try {
     fetch('version.txt?t=' + Date.now(), { cache: 'no-store' }).then(function (r) { return r.ok ? r.text() : ''; }).then(function (v) {
       v = (v || '').trim();
@@ -101,6 +104,6 @@
   window.addEventListener('error', function (e) { window.__bootFail('載入出錯：' + (e && e.message ? e.message : '') ); });
 })();
 </script>
-<script type="module" src="game.js?v=20261206e" onerror="window.__bootFail('遊戲檔案下載失敗')"></script>
+<script type="module" src="game.js?v=20261206f" onerror="window.__bootFail('遊戲檔案下載失敗')"></script>
 </body>
 </html>

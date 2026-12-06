@@ -94,6 +94,66 @@ export function rollDrop(stage, practice = false) {
   const slot = SLOTS[(Math.random() * 4) | 0];
   return makeItem(slot, chapterOf(stage), Math.min(3, rarity));
 }
+// 精英怪／Boss 清場地上額外掉寶（原本過關掉寶 rollDrop 不變）
+// 練功規則開關（方便日後調整）：
+//   practiceEnabled: false 可關閉練功地上額外掉寶
+//   practiceAsElite: true 時練功打 Boss 改走精英掉率（防重刷 Boss）
+//   practiceDailyLimit: 0 表示不限次數；>0 例如 1 表示每天練功前 N 場才給地上額外掉寶
+export const FIELD_DROP_CFG = {
+  practiceEnabled: true,
+  practiceAsElite: true,          // 練功打 Boss 改走精英掉率（防重刷 Boss）
+  practiceDailyLimit: 0,
+  farmDecay: 0.5,                 // 同一關今日重刷每次額外掉寶率減半（100% → 50% → 25%…）
+  eliteCount: [[1, 90], [2, 8], [3, 2]],
+  eliteRarity: [50, 35, 12, 3],   // 普通 50 / 精良 35 / 稀有 12 / 傳說 3
+  bossCount: [[2, 85], [3, 15]],
+  bossRarity: [0, 55, 30, 15],    // Boss 不掉普通：精良 55 / 稀有 30 / 傳說 15
+};
+export const farmCount = (stage, sv) => (sv && sv.farm && sv.farm[stage]) || 0;
+export const farmDropRate = (stage, sv) => Math.pow(FIELD_DROP_CFG.farmDecay, farmCount(stage, sv));
+export function recordFarm(stage, sv) {
+  if (!sv) return 0;
+  if (!sv.farm || typeof sv.farm !== 'object') sv.farm = {};
+  sv.farm[stage] = (sv.farm[stage] || 0) + 1;
+  return sv.farm[stage];
+}
+function rollWeightedCount(pairs) {
+  let r = Math.random() * 100;
+  for (const [n, p] of pairs) { if ((r -= p) < 0) return n; }
+  return pairs[pairs.length - 1][0];
+}
+function rollWeightedRarity(w) {
+  let r = Math.random() * 100, rarity = 0;
+  for (; rarity < 3; rarity++) { if ((r -= w[rarity]) < 0) break; }
+  return Math.min(3, rarity);
+}
+export function rollFieldDrops(stage, practice = false, sv = null) {
+  const cfg = FIELD_DROP_CFG;
+  if (practice) {
+    if (!cfg.practiceEnabled) return [];
+    if (cfg.practiceDailyLimit > 0 && sv && (sv.practiceLootUsed || 0) >= cfg.practiceDailyLimit) return [];
+    const rate = farmDropRate(stage, sv);
+    if (rate < 1 && Math.random() >= rate) return [];
+  }
+  const boss = isBossStage(stage) && !(practice && cfg.practiceAsElite);
+  const count = rollWeightedCount(boss ? cfg.bossCount : cfg.eliteCount);
+  const w = boss ? cfg.bossRarity : cfg.eliteRarity;
+  const set = chapterOf(stage), out = [];
+  for (let i = 0; i < count; i++) {
+    const slot = SLOTS[(Math.random() * 4) | 0];
+    out.push(makeItem(slot, set, rollWeightedRarity(w)));
+  }
+  return out;
+}
+
+// ---- 回復血罐（營地商店購買、戰鬥中喝；最多持有 3 瓶、回 30% 生命、冷卻 30 秒、價格隨章節上升）----
+export const POTION = {
+  maxCarry: 3,
+  healPct: 0.30,
+  cd: 30,
+  prices: [80, 160, 260, 380, 520],   // 第 1～5 章單瓶價格
+};
+export const potionPrice = (stage) => POTION.prices[chapterOf(stage) - 1] ?? POTION.prices[0];
 export function shopItems(stage) {
   const set = chapterOf(stage);
   return SLOTS.flatMap(slot => [0, 1].map(rarity => ({ slot, set, rarity, plus: 0 })));
@@ -243,8 +303,8 @@ const KEY = 'hero-save-v1';
 export function newSave(cls) {
   return {
     v: 1, cls, level: 1, exp: 0, statPts: 0, stats: { str: 0, int: 0, vit: 0, agi: 0 },
-    skillPts: 2, sl: {}, coins: 100, stones: 3, stage: 1, fails: 0, cleared: 0,
-    day: '', tickets: 0, battleUsed: 0, campUsed: 0, failPaid: false, stoneBuy: 0, adv: null, advT: 0,
+    skillPts: 2, sl: {}, coins: 100, stones: 3, potions: 0, stage: 1, fails: 0, cleared: 0,
+    day: '', tickets: 0, battleUsed: 0, campUsed: 0, failPaid: false, stoneBuy: 0, practiceLootUsed: 0, farm: {}, adv: null, advT: 0,
     equip: { weapon: makeItem('weapon', 1, 0, 0, true), armor: makeItem('armor', 1, 0, 0, true), off: makeItem('off', 1, 0, 0, true), acc: makeItem('acc', 1, 0, 0, true) },
     bag: [], log: [],
   };
@@ -253,7 +313,15 @@ export function load() {
   try {
     const s = JSON.parse(localStorage.getItem(KEY));
     if (!s || s.v !== 1 || !['knight', 'mage'].includes(s.cls)) return null;
-    const d = newSave(s.cls), sv = { ...d, ...s, stats: { ...d.stats, ...s.stats }, equip: { ...d.equip, ...s.equip }, sl: s.sl || {}, bag: Array.isArray(s.bag) ? s.bag : [] };
+    const d = newSave(s.cls), sv = {
+      ...d, ...s,
+      stats: { ...d.stats, ...s.stats },
+      equip: { ...d.equip, ...s.equip },
+      sl: s.sl || {},
+      bag: Array.isArray(s.bag) ? s.bag : [],
+      potions: Math.max(0, Math.min(POTION.maxCarry, Number(s.potions) || 0)),
+      farm: s.farm && typeof s.farm === 'object' && !Array.isArray(s.farm) ? { ...s.farm } : {},
+    };
     // 物品編號接續最大值，避免撞號
     uid = Math.max(uid, ...sv.bag.map(i => i.id || 0), ...Object.values(sv.equip).filter(Boolean).map(i => i.id || 0));
     return sv;
@@ -268,7 +336,7 @@ export function today() { const d = new Date(); return `${d.getFullYear()}-${Str
 export function rollDay(sv) {
   const t = today();
   if (t <= (sv.day || '')) return false;
-  sv.day = t; sv.battleUsed = 0; sv.campUsed = 0; sv.failPaid = false; sv.stoneBuy = 0;
+  sv.day = t; sv.battleUsed = 0; sv.campUsed = 0; sv.failPaid = false; sv.stoneBuy = 0; sv.practiceLootUsed = 0; sv.farm = {};
   sv.tickets = Math.min(DAY.maxTickets, (sv.tickets || 0) + 1);
   return true;
 }

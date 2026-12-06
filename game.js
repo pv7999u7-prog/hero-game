@@ -1,11 +1,11 @@
 // 星光勇者 · 試玩版（第 1 章第 1 關）
 // 角色／骷髏模型：KayKit (Kay Lousberg) CC0；史萊姆、菇菇、場景為程式生成原創造型
 import * as THREE from 'three';
-import { GLTFLoader } from './lib/GLTFLoader.js?v=20261206e';
+import { GLTFLoader } from './lib/GLTFLoader.js?v=20261206f';
 import * as SkeletonUtils from './lib/SkeletonUtils.js';
-import * as P from './progress.js?v=20261206e';
-import { buildWorld as buildStageWorld, STAR_TEX } from './world.js?v=20261206e';
-import { BUILD } from './monsters.js?v=20261206e';
+import * as P from './progress.js?v=20261206f';
+import { buildWorld as buildStageWorld, STAR_TEX } from './world.js?v=20261206f';
+import { BUILD } from './monsters.js?v=20261206f';
 
 // ================= 平衡數值（之後 100 關都從這裡調） =================
 const CLASSES = {
@@ -361,8 +361,9 @@ function edgeFlash(color = '#fff1a8') { const el = $('edge'); el.style.setProper
 let state = 'loading';
 let sv = P.load();            // 存檔（null＝還沒選職業）
 let player, cls, ally = null, enemies = [], projectiles = [], pickups = [];
+let lootDrops = [], lootCollected = [], lootCollecting = false, lastLootPos = null, pausePrevState = 'play';
 let waveIdx = -1, waveDelay = 0, timeLeft = TIME_LIMIT, kills = 0, stats = {};
-const input = { mx: 0, mz: 0, atk: false, atkPressed: false, dodge: false, block: false, summon: false, skill: [false, false, false, false, false], skillAge: [0, 0, 0, 0, 0] };
+const input = { mx: 0, mz: 0, atk: false, atkPressed: false, dodge: false, block: false, summon: false, potion: false, skill: [false, false, false, false, false], skillAge: [0, 0, 0, 0, 0] };
 const SUMMON_DUR = 10;           // 召喚夥伴持續秒數（短暫救援）
 const SUMMON_CD = 180;           // 召喚冷卻秒數（3 分鐘）
 const SUMMON_REGEN = 0.02;       // 召喚法師在場時每秒回血比例
@@ -643,7 +644,7 @@ function newPlayer(key) {
     sl: Object.fromEntries(c.skills.map(k => [k.id, sv.sl[k.id] || 1])), regen: 0, guard: 0,
     pos: a.root.position, facing: 0, state: 'idle', st: 0, dur: 0,
     combo: 0, queued: false, hitDone: false, iframe: 0, blockT: 0, dodgeCd: 0,
-    cds: [0, 0, 0, 0, 0], summonCd: 0, buff: 0, dashDir: null, hitSet: null,
+    cds: [0, 0, 0, 0, 0], summonCd: 0, potionCd: 0, potionWarnT: 0, buff: 0, dashDir: null, hitSet: null,
   };
 }
 
@@ -731,7 +732,7 @@ function castSummon() {
 }
 function updateAlly(dt) {
   if (!ally) return;
-  if (!player || player.state === 'dead' || state !== 'play') { dismissAlly(false); return; }
+  if (!player || player.state === 'dead' || (state !== 'play' && state !== 'loot')) { dismissAlly(false); return; }
   ally.life -= dt; ally.st += dt; ally.atkCd = Math.max(0, ally.atkCd - dt);
   if (ally.life <= 0.5) {
     if (!ally.fading) {
@@ -974,6 +975,7 @@ function damageEnemy(e, mult, opts = {}) {
 }
 function killEnemy(e) {
   e.alive = false; e.hp = 0; kills++;
+  if (e.boss || e.elite || !lastLootPos) lastLootPos = e.pos.clone();
   if (player && player.adv === 'berserker' && player.advT >= 2 && player.state !== 'dead' && state === 'play') heal(Math.round(player.maxHp * 0.04));
   if (e.tele) e.tele.dead = true;
   e.bar && e.bar.remove();
@@ -1307,13 +1309,13 @@ function startUltStorm(center, lv = 1, extra = 0) {
   const sky = magicCircle(center, '#c58cff', 4, 3.2); sky.position.y = 9; sky.userData.sky = true;
   for (let k = 0; k < n; k++) {
     later(0.25 + k * 2.2 / n, () => {
-      if (!player) return;
+      if (!alive()) return;
       const a = rand(0, 7), d = Math.sqrt(Math.random()) * 4.5 * P.skillRad(lv);
       const pt = new THREE.Vector3(center.x + Math.cos(a) * d, 0, center.z + Math.sin(a) * d);
       telegraph(pt, 2.0, 0.5).g.children.forEach(c => c.material.color.set(sc));
       meteor(pt, 0.5, false, ms);
       later(0.5, () => {
-        if (!player) return;
+        if (!alive()) return;
         flash(pt.clone().setY(0.7), aw ? '#ffe9a8' : '#d9a8ff', 2.6 * ms / 1.3, 0.35); ring(pt, sc, 3 * ms / 1.3, 0.4); scorch(pt, 2 * ms / 1.3, '#2a1040', 1.4);
         shockwave(pt, sc, 3, 1.2, 0.4); rays(pt, '#e3c2ff', 7, 3.2, 0.35); lightFlash(pt, '#c58cff', 35, 0.3);
         burst(pt.clone().setY(0.5), '#e3c2ff', 18, 7, 1.6); shake = Math.max(shake, 0.22);
@@ -1573,6 +1575,23 @@ function skillTick() {
   }
 }
 function heal(n) { player.hp = Math.min(player.maxHp, player.hp + n); floatText('+' + n, player.pos, 'heal'); }
+function usePotion() {
+  if (!player || state !== 'play' || player.state === 'dead') return false;
+  if (!sv || (sv.potions || 0) <= 0 || player.potionCd > 0) return false;
+  if (player.hp >= player.maxHp) {
+    if ((player.potionWarnT || 0) <= 0) { floatText('生命已滿', player.pos, 'info'); player.potionWarnT = 1.2; }
+    return false;
+  }
+  sv.potions = Math.max(0, (sv.potions || 0) - 1);
+  player.potionCd = P.POTION.cd;
+  heal(Math.round(player.maxHp * P.POTION.healPct));
+  ring(player.pos, '#ff7aa8', 2.8, 0.45);
+  rise(player.pos, '#8dff9c', 16, 1.4, 'plus');
+  flare(new THREE.Vector3(player.pos.x, 1.2, player.pos.z), '#ff9ec0', 5, 0.45);
+  lightFlash(player.pos, '#8dff9c', 26, 0.45);
+  if (!TEST) P.save(sv);
+  return true;
+}
 
 let DT = 0;
 function updatePlayer(dt) {
@@ -1586,6 +1605,8 @@ function updatePlayer(dt) {
   if (p.regen > 0) { p.regen -= dt; p.regenAcc = (p.regenAcc || 0) + dt; if (p.regenAcc >= 1) { p.regenAcc = 0; heal(Math.round(p.maxHp * 0.04)); } }
   p.cds = p.cds.map(c => Math.max(0, c - dt));
   p.summonCd = Math.max(0, p.summonCd - dt);
+  p.potionCd = Math.max(0, (p.potionCd || 0) - dt);
+  p.potionWarnT = Math.max(0, (p.potionWarnT || 0) - dt);
   p.starCd = Math.max(0, p.starCd - dt);
   const star = p.adv === 'star' && p.advT >= 2 && p.starCd <= 0;
   p.bubble.visible = (p.key === 'mage' && p.state === 'block') || star;
@@ -1593,8 +1614,9 @@ function updatePlayer(dt) {
   if (p.state === 'dead') return;
 
   const moving = Math.hypot(input.mx, input.mz) > 0.15;
-  // 閃避可以取消大部分動作
-  if (input.dodge && p.dodgeCd <= 0 && p.state !== 'skill') {
+  const inLoot = state === 'loot';
+  // 閃避可以取消大部分動作（戰利品停留期間只移動撿裝備，不誤觸技能）
+  if (!inLoot && input.dodge && p.dodgeCd <= 0 && p.state !== 'skill') {
     input.dodge = false;
     if (moving) p.facing = Math.atan2(input.mx, input.mz);
     setState('dodge'); p.dur = 0.42; p.iframe = 0.38; p.dodgeCd = 0.9;
@@ -1602,11 +1624,17 @@ function updatePlayer(dt) {
     burst(new THREE.Vector3(p.pos.x, 0.2, p.pos.z), '#ffffff', 5, 2);
   }
   input.dodge = false;
-  if (input.summon) { input.summon = false; castSummon(); }
-  for (let i = 0; i < 5; i++) if (input.skill[i]) {
-    const aim = typeof input.skill[i] === 'object' ? input.skill[i] : null;
-    input.skillAge[i] = (input.skillAge[i] || 0) + dt;
-    if (castSkill(i, aim) || input.skillAge[i] > 0.6) { input.skill[i] = false; input.skillAge[i] = 0; }
+  if (inLoot) {
+    input.summon = false; input.potion = false; input.atk = false; input.atkPressed = false; input.block = false;
+    for (let i = 0; i < 5; i++) { input.skill[i] = false; input.skillAge[i] = 0; }
+  } else {
+    if (input.potion) { input.potion = false; usePotion(); }
+    if (input.summon) { input.summon = false; castSummon(); }
+    for (let i = 0; i < 5; i++) if (input.skill[i]) {
+      const aim = typeof input.skill[i] === 'object' ? input.skill[i] : null;
+      input.skillAge[i] = (input.skillAge[i] || 0) + dt;
+      if (castSkill(i, aim) || input.skillAge[i] > 0.6) { input.skill[i] = false; input.skillAge[i] = 0; }
+    }
   }
 
   switch (p.state) {
@@ -1931,6 +1959,174 @@ function updatePickups(dt) {
   }
 }
 
+// ================= 精英／Boss 清場地上掉寶 =================
+function disposeLootDrop(d) {
+  if (!d) return;
+  scene.remove(d.g);
+  d.g.traverse(o => {
+    if (o.isSprite) { o.material.dispose(); return; }
+    if (o.isMesh) { o.geometry.dispose(); o.material.dispose(); }
+  });
+  d.tag && d.tag.remove();
+}
+function makeLootMesh(item) {
+  const r = item.rarity, col = RARITY_COL[r] || '#ffffff';
+  const g = new THREE.Group();
+  const h = [3.6, 4.8, 6.4, 8.4][r], rad = [0.28, 0.36, 0.46, 0.58][r], op = [0.34, 0.46, 0.62, 0.78][r];
+  // 深色底墊讓白／金光柱在亮地面也清楚
+  const base = new THREE.Mesh(new THREE.CircleGeometry(0.82 + r * 0.12, 24), new THREE.MeshBasicMaterial({ color: '#1b1430', transparent: true, opacity: 0.35, depthWrite: false }));
+  base.rotation.x = -Math.PI / 2; base.position.y = 0.03; g.add(base);
+  const ringM = new THREE.Mesh(new THREE.RingGeometry(0.46, 0.78 + r * 0.1, 32), addMat(col, 0.85));
+  ringM.rotation.x = -Math.PI / 2; ringM.position.y = 0.05; g.add(ringM);
+  let rune = null;
+  if (r >= 2) {
+    rune = new THREE.Mesh(new THREE.RingGeometry(0.92, 1.06, 6), addMat(r === 3 ? '#fff3b0' : '#e6c8ff', 0.85));
+    rune.rotation.x = -Math.PI / 2; rune.position.y = 0.06; g.add(rune);
+  }
+  const beam = new THREE.Mesh(new THREE.CylinderGeometry(rad, rad * 1.15, h, 20, 1, true), addMat(col, op));
+  beam.position.y = h / 2; g.add(beam);
+  const core = new THREE.Mesh(new THREE.CylinderGeometry(rad * 0.36, rad * 0.42, h * 0.96, 14, 1, true), addMat('#ffffff', Math.min(0.95, op + 0.2)));
+  core.position.y = h * 0.48; g.add(core);
+  const gem = new THREE.Mesh(new THREE.OctahedronGeometry(0.36 + r * 0.05), new THREE.MeshStandardMaterial({ color: col, emissive: col, emissiveIntensity: 0.65 + r * 0.15, roughness: 0.25, metalness: 0.35 }));
+  gem.position.y = 0.8; g.add(gem);
+  const halo = new THREE.Sprite(new THREE.SpriteMaterial({ map: GLOW_TEX, color: col, blending: THREE.AdditiveBlending, transparent: true, depthWrite: false, opacity: 0.75 }));
+  halo.scale.setScalar(1.6 + r * 0.35); halo.position.y = 0.8; g.add(halo);
+  return { g, beam, core, gem, halo, ringM, rune, op, col };
+}
+function spawnLootDrop(item, origin, target) {
+  const m = makeLootMesh(item);
+  m.g.position.set(origin.x, 0, origin.z);
+  scene.add(m.g);
+  const tag = document.createElement('div');
+  tag.className = `loot-tag ${P.RARITY_CLS[item.rarity]}`;
+  tag.textContent = `${P.RARITY_NAME[item.rarity]}・${P.itemName(item, sv.cls)}`;
+  fxLayer.appendChild(tag);
+  const d = { item, ...m, pos: m.g.position, from: origin.clone(), to: target.clone(), t: 0, ready: false, magnet: false, magT: 0, collected: false, tag };
+  lootDrops.push(d);
+  return d;
+}
+function updateLootUI() {
+  const left = lootDrops.filter(d => !d.collected).length;
+  $('loot-info').textContent = left > 0 ? `地上還有 ${left} 件戰利品・走過去撿或直接收下` : '全部戰利品已收下！';
+  if (!lootCollecting) {
+    $('b-collect').textContent = left > 0 ? '✨ 全部收下並結算' : '✅ 前往過關結算';
+    $('b-collect').disabled = false;
+  }
+}
+function collectLootDrop(d) {
+  if (d.collected) return;
+  d.collected = true;
+  lootCollected.push(d.item);
+  const r = d.item.rarity, col = RARITY_COL[r] || '#ffffff';
+  const clsName = r === 3 ? 'legendary' : r === 2 ? 'rare' : 'info';
+  floatText(`${P.RARITY_NAME[r]}・${P.itemName(d.item, sv.cls)}`, player.pos, clsName);
+  burst(new THREE.Vector3(d.pos.x, 0.9, d.pos.z), col, r >= 2 ? 22 : 12, 6, r >= 2 ? 1.4 : 1.1);
+  if (r >= 2) ring(player.pos, col, 3.2, 0.4);
+  disposeLootDrop(d);
+  updateLootUI();
+}
+function showLootAlert(items) {
+  const hi = items.filter(it => it.rarity >= 2);
+  const el = $('loot-alert');
+  if (!hi.length) { el.classList.add('hidden'); return; }
+  const isLeg = hi.some(it => it.rarity === 3);
+  const col = isLeg ? '#ffc23d' : '#b56cff';
+  el.className = isLeg ? 'legendary' : 'rare';
+  const badges = hi.map(it => `<span class="la-badge ${P.RARITY_CLS[it.rarity]}">${P.RARITY_NAME[it.rarity]}・${P.itemName(it, sv.cls)}</span>`).join('');
+  el.innerHTML = `<div class="la-title">${isLeg ? '🌟 傳說裝備掉落！' : '💜 稀有裝備掉落！'}</div><div class="la-items">${badges}</div>`;
+  el.classList.remove('hidden');
+  edgeFlash(col);
+  const pos = lastLootPos || player.pos;
+  lightFlash(pos, col, isLeg ? 75 : 55, 0.8);
+  ring(pos, col, isLeg ? 6.5 : 5, 0.65);
+  burst(new THREE.Vector3(pos.x, 1.0, pos.z), col, isLeg ? 45 : 28, 8, 1.6);
+}
+function enterLootPhase() {
+  if (state !== 'play') return;
+  const items = P.rollFieldDrops(curStage, mode === 'practice', sv);
+  if (!items.length) { endGame(true); return; }
+  state = 'loot'; lootCollecting = false;
+  resetInput();
+  // 清場後清除殘留敵方子彈與預警圈，避免無怪時受傷
+  for (let i = projectiles.length - 1; i >= 0; i--) { if (!projectiles[i].friendly) { scene.remove(projectiles[i].m); projectiles.splice(i, 1); } }
+  teles.forEach(t => (t.dead = true)); updateTeles(0);
+  if (player) { player.a.root.position.y = 0; if (player.state !== 'idle' && player.state !== 'run') backToIdle(); }
+  $('btns').classList.add('hidden');
+  $('lootbar').classList.remove('hidden');
+  $('wave').textContent = P.isBossStage(curStage) ? 'Boss 戰利品' : '精英戰利品';
+  const origin = (lastLootPos ? lastLootPos.clone() : player.pos.clone());
+  const oL = Math.hypot(origin.x, origin.z);
+  if (oL > ARENA - 3) origin.multiplyScalar((ARENA - 3) / oL);
+  // 掉落點集中在玩家與怪之間偏畫面內側，確保 iPhone 直屏也能看清所有光柱，且不離玩家太近以免剛落地就被秒吸
+  const spread = items.length === 1 ? 2.4 : 2.2;
+  const cx = player.pos.x + clamp(origin.x - player.pos.x, -2.5, 2.5);
+  const cz = player.pos.z + clamp(origin.z - player.pos.z, -3.0, 2.0);
+  items.forEach((it, idx) => {
+    const a = items.length === 1 ? Math.PI : (idx / items.length) * Math.PI * 2 + Math.PI * 0.75;
+    let tx = cx + Math.sin(a) * spread, tz = cz + Math.cos(a) * spread;
+    const dp = Math.hypot(tx - player.pos.x, tz - player.pos.z);
+    if (dp < 2.1) { const ang = dp > 0.01 ? Math.atan2(tx - player.pos.x, tz - player.pos.z) : a; tx = player.pos.x + Math.sin(ang) * 2.3; tz = player.pos.z + Math.cos(ang) * 2.3; }
+    const tL = Math.hypot(tx, tz);
+    if (tL > ARENA - 1.5) { tx *= (ARENA - 1.5) / tL; tz *= (ARENA - 1.5) / tL; }
+    spawnLootDrop(it, origin, new THREE.Vector3(tx, 0, tz));
+  });
+  showLootAlert(items);
+  if (items.some(it => it.rarity >= 2)) { bannerT = 0; $('banner').classList.remove('show'); }
+  else banner(P.isBossStage(curStage) ? '打倒 Boss！快撿戰利品吧' : '清場！快撿戰利品吧', 1.6);
+  updateLootUI();
+}
+function collectAllLoot() {
+  if (state !== 'loot' || lootCollecting) return;
+  lootCollecting = true;
+  $('b-collect').disabled = true;
+  $('b-collect').textContent = '✨ 收取中…';
+  if (!lootDrops.length) { endGame(true); return; }
+  lootDrops.forEach(d => { d.magnet = true; d.ready = true; d.magT = 0; });
+}
+function updateLootDrops(dt) {
+  for (let i = lootDrops.length - 1; i >= 0; i--) {
+    const d = lootDrops[i];
+    if (d.collected) { lootDrops.splice(i, 1); continue; }
+    d.t += dt;
+    if (!d.ready) {
+      const k = Math.min(1, d.t / 0.45);
+      d.pos.x = d.from.x + (d.to.x - d.from.x) * k;
+      d.pos.z = d.from.z + (d.to.z - d.from.z) * k;
+      d.gem.position.y = 0.8 + Math.sin(k * Math.PI) * 2.0;
+      if (k >= 1) d.ready = true;
+    } else {
+      d.gem.position.y = 0.82 + Math.sin(d.t * 3.8) * 0.16;
+    }
+    d.gem.rotation.y += dt * 2.4;
+    d.halo.position.y = d.gem.position.y;
+    const pulse = 0.75 + 0.25 * Math.sin(d.t * 5);
+    d.beam.material.opacity = d.op * pulse;
+    d.beam.rotation.y += dt * 0.8;
+    d.ringM.scale.setScalar(0.92 + 0.1 * Math.sin(d.t * 4));
+    if (d.rune) d.rune.rotation.z += dt * 1.4;
+    if (d.item.rarity >= 2 && Math.random() < (d.item.rarity === 3 ? 14 : 7) * dt) {
+      burst(new THREE.Vector3(d.pos.x + rand(-0.35, 0.35), rand(0.3, 2.2), d.pos.z + rand(-0.35, 0.35)), d.col, 1, 0.7, 1.1, -2.5);
+    }
+    // 移動吸取或走過去撿
+    const dx = player.pos.x - d.pos.x, dz = player.pos.z - d.pos.z, dist = Math.hypot(dx, dz);
+    if (d.magnet) {
+      d.magT += dt;
+      const spd = 24 * dt;
+      if (dist <= 1.05 || d.magT >= 0.55) { collectLootDrop(d); lootDrops.splice(i, 1); continue; }
+      d.pos.x += dx / dist * Math.min(dist, spd);
+      d.pos.z += dz / dist * Math.min(dist, spd);
+    } else if (d.ready) {
+      if (dist < 1.15) { collectLootDrop(d); lootDrops.splice(i, 1); continue; }
+      if (dist < 1.7) { const spd = 9 * dt; d.pos.x += dx / dist * spd; d.pos.z += dz / dist * spd; }
+    }
+    if (d.tag) {
+      const [x, y, vis] = toScreen(tmpV.set(d.pos.x, d.gem.position.y + 0.85, d.pos.z).clone());
+      d.tag.style.left = x + 'px'; d.tag.style.top = y + 'px'; d.tag.style.display = vis ? '' : 'none';
+    }
+  }
+  if (lootCollecting && !lootDrops.length && state === 'loot') endGame(true);
+}
+
 // ================= 主迴圈 =================
 const clock = new THREE.Clock();
 const SPEED = Math.max(1, Math.min(8, +new URLSearchParams(location.search).get('speed') || 1)); // 測試用加速
@@ -1949,6 +2145,15 @@ function updateHUD() {
   p.c.skills.forEach((sk, i) => setCd('b-s' + (i + 1), p.cds[i], sk.cd));
   const sb = $('b-s6');
   if (sb && !sb.classList.contains('hidden')) { setCd('b-s6', p.summonCd, SUMMON_CD); sb.classList.toggle('active', !!ally); }
+  const pb = $('b-pot');
+  if (pb) {
+    const cnt = (sv && sv.potions) || 0;
+    $('pot-n').textContent = `×${cnt}`;
+    pb.classList.toggle('empty', cnt <= 0);
+    pb.classList.toggle('cooling', p.potionCd > 0);
+    setCd('b-pot', p.potionCd, P.POTION.cd);
+    pb.querySelector('.pot-cd').textContent = p.potionCd > 0 ? Math.ceil(p.potionCd) : '';
+  }
   for (const e of enemies) {
     if (!e.bar) continue;
     const [x, y, vis] = toScreen(tmpV.set(e.pos.x, e.height, e.pos.z).clone());
@@ -1972,7 +2177,7 @@ function loop() {
   requestAnimationFrame(loop);
   let dt = Math.min(clock.getDelta(), 1 / 20);
   const rawDt = dt;
-  if (state !== 'play' && state !== 'ending' && state !== 'camp') dt = 0;
+  if (state !== 'play' && state !== 'loot' && state !== 'ending' && state !== 'camp') dt = 0;
   let frozen = false;
   if (hitstop > 0 && state === 'play') { hitstop -= dt; frozen = true; }
   if (world) world.update(rawDt, camera.position.x, camera.position.z - 12);
@@ -2000,13 +2205,23 @@ function loop() {
       updatePickups(dt);
       // 波次
       if (waveIdx >= 0 && player.state !== 'dead' && enemies.every(e => !e.alive)) {
-        if (waveIdx >= curWaves.length - 1) { endGame(true); }
+        if (waveIdx >= curWaves.length - 1) { enterLootPhase(); }
         else {
           waveDelay += dt;
           if (waveDelay > 0 && waveDelay - dt <= 0) { /* noop */ }
           if (waveDelay > 2.2) { waveDelay = 0; spawnFlower(); startWave(waveIdx + 1); }
         }
       }
+    } else if (state === 'loot') {
+      // 停留檢寶期間：關卡計時 timeLeft、每日戰鬥時間 sv.battleUsed 與 graceLeft 皆暫停
+      if (window.__bot) window.__bot(window.__game, dt);
+      updatePlayer(dt);
+      updateAlly(dt);
+      enemies.forEach(e => updateEnemy(e, dt));
+      enemies = enemies.filter(e => !e.gone);
+      updateProjectiles(dt);
+      updatePickups(dt);
+      updateLootDrops(dt);
     } else if (state === 'ending') {
       enemies.forEach(e => updateEnemy(e, dt));
     }
@@ -2070,7 +2285,8 @@ function startStageNow(opts = {}) {
   sb.classList.remove('active');
   sb.querySelector('span').innerHTML = key === 'knight' ? '召喚<br>法師' : '召喚<br>劍士';
   $('title').classList.add('hidden'); $('result').classList.add('hidden');
-  $('hud').classList.remove('hidden');
+  $('hud').classList.remove('hidden'); $('btns').classList.remove('hidden');
+  $('lootbar').classList.add('hidden'); $('loot-alert').classList.add('hidden');
   window.__hpLog = []; window.__dmgLog = {}; timeLeft = TIME_LIMIT; kills = 0; stats = { start: performance.now() };
   state = 'play';
   waveIdx = -1; waveDelay = 0;
@@ -2088,12 +2304,20 @@ function cleanup() {
   teles.forEach(t => (t.dead = true)); updateTeles(0);
   fxs.forEach(f => { scene.remove(f.obj); f.obj.traverse(o => { if (o.isMesh) { o.geometry.dispose(); o.material.dispose(); } else if (o.isSprite) o.material.dispose(); }); }); fxs.length = 0; fxLight.intensity = 0;
   enemies = []; projectiles = []; pickups = []; hitstop = 0; shake = 0;
+  lootDrops.forEach(d => disposeLootDrop(d)); lootDrops = []; lootCollected = []; lootCollecting = false; lastLootPos = null;
+  $('lootbar').classList.add('hidden'); $('loot-alert').classList.add('hidden'); $('btns').classList.remove('hidden');
   disposeAlly(ally); ally = null;
   disposePlayer(player);
 }
 function endGame(win, timeout = false) {
-  if (state !== 'play') return;
+  if (state !== 'play' && state !== 'loot') return;
   state = 'ending'; resetInput();
+  // 若尚有未吸取的地上裝備，安全收進戰利品清單並清理畫面
+  if (win && lootDrops.length) { lootDrops.forEach(d => { if (!d.collected) { d.collected = true; lootCollected.push(d.item); } disposeLootDrop(d); }); lootDrops = []; }
+  else { lootDrops.forEach(d => disposeLootDrop(d)); lootDrops = []; }
+  lootCollecting = false;
+  $('lootbar').classList.add('hidden'); $('loot-alert').classList.add('hidden'); $('btns').classList.remove('hidden');
+  dismissAlly(false);
   const secs = Math.round(TIME_LIMIT - timeLeft);
   const mm = `${Math.floor(secs / 60)} 分 ${secs % 60} 秒`;
   if (win) { player.a.play(player.c.anim.win, { loop: true }); banner('過關！', 2); }
@@ -2106,8 +2330,14 @@ function endGame(win, timeout = false) {
   const ups = P.addExp(sv, rw.exp);
   sv.coins += rw.coins; sv.stones += rw.stones; sv.skillPts += rw.sp;
   let drop = null;
+  const extraDrops = win ? lootCollected.slice() : [];
   if (win) {
     drop = P.rollDrop(curStage, practice); sv.bag.push(drop);
+    for (const it of extraDrops) sv.bag.push(it);
+    if (practice) {
+      P.recordFarm(curStage, sv);
+      if (extraDrops.length) sv.practiceLootUsed = (sv.practiceLootUsed || 0) + 1;
+    }
     if (!practice) { sv.stage = Math.min(P.STAGES, curStage + 1); sv.fails = 0; sv.cleared = Math.max(sv.cleared, curStage); if (!TEST && !P.isBossStage(curStage)) sv.tickets = Math.max(0, sv.tickets - 1); }
   } else if (!practice) sv.fails = (sv.fails || 0) + 1;
   if (!TEST && !P.save(sv)) banner('⚠️ 存檔失敗（儲存空間不足？）', 3);
@@ -2119,7 +2349,10 @@ function endGame(win, timeout = false) {
       `經驗 +${rw.exp}　遊戲幣 +${rw.coins}　強化石 ×${rw.stones}` + (rw.sp ? `　技能點 +${rw.sp}` : '')];
     if (ups) lines.push(`<b style="color:#f0729f">升級！Lv.${lvBefore} → Lv.${sv.level}（能力點 +${ups * P.STAT_PER_LV}）</b>`);
     if (ups && P.ADV_LV.some(L => lvBefore < L && sv.level >= L) && P.canAdv(sv)) lines.push(`<b style="color:#f0a020">⭐ 可以${P.advTier(sv) ? '二轉' : '轉職'}了！回營地「角色」頁選擇</b>`);
-    if (drop) lines.push(`掉落：<span class="item ${P.RARITY_CLS[drop.rarity]}">${P.RARITY_NAME[drop.rarity]}・${P.itemName(drop, sv.cls)}</span>`);
+    const fmtDrop = (it) => `<span class="item ${P.RARITY_CLS[it.rarity]}">${P.RARITY_NAME[it.rarity]}・${P.itemName(it, sv.cls)}</span>`;
+    if (drop) lines.push(`<div class="drop-sec">過關掉落：<div class="drop-list">${fmtDrop(drop)}</div></div>`);
+    if (extraDrops.length) lines.push(`<div class="drop-sec">${P.isBossStage(curStage) ? 'Boss ' : '精英'}額外掉落：<div class="drop-list">${extraDrops.map(fmtDrop).join('')}</div></div>`);
+    else if (win && practice) lines.push(`<small>（今日重刷第 ${curStage} 關第 ${P.farmCount(curStage, sv)} 次，未觸發額外掉寶）</small>`);
     if (!win && !practice) lines.push(`<small>再挑戰同一關會有「祝福 +${Math.min(5, sv.fails) * 10}%」幫你變強</small>`);
     if (noFailPay) lines.push('<small>（沒過關的安慰獎一天只領一次）</small>');
     if (practice) lines.push('<small>練功：經驗、遊戲幣一半，不會推進主線</small>');
@@ -2156,7 +2389,7 @@ function itemLine(it, btns) {
 function renderCamp() {
   const C = CLASSES[sv.cls], st = P.calcStats(sv);
   const need = P.expNeed(sv.level);
-  $('chead').innerHTML = `<span class="lv">Lv.${sv.level} ${P.advTier(sv) ? P.ADV[sv.cls][sv.adv].icon + ' ' : ''}${P.advName(sv)}</span><span class="money">🪙 ${sv.coins}　💎 強化石 ${sv.stones}</span>
+  $('chead').innerHTML = `<span class="lv">Lv.${sv.level} ${P.advTier(sv) ? P.ADV[sv.cls][sv.adv].icon + ' ' : ''}${P.advName(sv)}</span><span class="money">🪙 ${sv.coins}　💎 ${sv.stones}　🧪 ${sv.potions || 0}/${P.POTION.maxCarry}</span>
     <div class="xp"><i style="width:${sv.level >= P.MAX_LV ? 100 : sv.exp / need * 100}%"></i></div>`;
   document.querySelectorAll('#ctabs button').forEach(b => b.classList.toggle('on', b.dataset.t === campTab));
   let h = '';
@@ -2200,9 +2433,11 @@ function renderCamp() {
     const set = P.chapterOf(sv.stage);
     const left = P.DAY.stoneLimit - (sv.stoneBuy || 0);
     const canStone = left > 0 && sv.coins >= P.DAY.stonePrice;
+    const pots = sv.potions || 0, potPrice = P.potionPrice(sv.stage), potFull = pots >= P.POTION.maxCarry, canPot = !potFull && sv.coins >= potPrice;
     const ICONS = { knight: { weapon: '⚔️', armor: '🛡️', off: '🔰', acc: '📿' }, mage: { weapon: '🪄', armor: '🧥', off: '📘', acc: '🔮' } };
     h += `<div class="shop-head"><div><div class="shop-title">🏪 ${P.SET_NAME[set - 1]}裝備商店 <span class="shop-ch">第 ${set} 章</span></div><small>商店提供普通與精良裝備；稀有、傳說裝備可由打怪掉落</small></div><div class="shop-coins">🪙 <b>${sv.coins}</b></div></div>`;
     h += `<div class="shop-stone"><div class="shop-ic gem">💎</div><div class="grow"><div class="shop-st-top"><b>強化石</b><span class="shop-stock ${left <= 0 ? 'out' : ''}">今日剩餘 ${left} / ${P.DAY.stoneLimit}</span></div><small>強化裝備必備素材，武器 +7 起開始發光！</small></div><button class="shop-buy ${canStone ? '' : 'poor'}" data-act="stone" ${canStone ? '' : 'disabled'}><span>🪙 ${P.DAY.stonePrice}</span><b>${left <= 0 ? '已售完' : canStone ? '購買' : '金幣不足'}</b></button></div>`;
+    h += `<div class="shop-stone shop-pot"><div class="shop-ic pot">🧪</div><div class="grow"><div class="shop-st-top"><b>回復血罐</b><span class="shop-stock ${potFull ? 'out' : ''}">持有 ${pots} / ${P.POTION.maxCarry}</span></div><small>戰鬥中隨時喝下回復 ${Math.round(P.POTION.healPct * 100)}% 生命（冷卻 ${P.POTION.cd} 秒・最多帶 ${P.POTION.maxCarry} 瓶）</small></div><button class="shop-buy ${canPot ? '' : 'poor'}" data-act="potion" ${canPot ? '' : 'disabled'}><span>🪙 ${potPrice}</span><b>${potFull ? '已帶滿' : canPot ? '購買' : '金幣不足'}</b></button></div>`;
     h += `<div class="shop-grid">`;
     P.shopItems(sv.stage).forEach((it, i) => {
       const price = P.itemPrice(it), can = sv.coins >= price, st = P.itemStats(it, sv.cls);
@@ -2320,6 +2555,12 @@ function campAction(act, k, n) {
     if (!confirm(`花 🪙${P.DAY.stonePrice} 買 1 顆強化石？`)) return;
     sv.coins -= P.DAY.stonePrice; sv.stones++; sv.stoneBuy = (sv.stoneBuy || 0) + 1; toast('💎 強化石 +1');
   }
+  else if (act === 'potion') {
+    const price = P.potionPrice(sv.stage);
+    if ((sv.potions || 0) >= P.POTION.maxCarry || sv.coins < price) return;
+    if (!confirm(`花 🪙${price} 買 1 瓶回復血罐？（補 ${Math.round(P.POTION.healPct * 100)}% 生命，最多帶 ${P.POTION.maxCarry} 瓶）`)) return;
+    sv.coins -= price; sv.potions = (sv.potions || 0) + 1; toast(`🧪 血罐 +1（${sv.potions}/${P.POTION.maxCarry}）`);
+  }
   else if (act === 'auto') autoSort();
   else if (act === 'buy') {
     const t = P.shopItems(sv.stage)[+k], price = P.itemPrice(t);
@@ -2388,7 +2629,7 @@ const joy = $('joy'), knob = $('knob');
 let joyId = null, joyO = { x: 0, y: 0 };
 const keys = {};
 addEventListener('pointerdown', (ev) => {
-  if (state !== 'play' || ev.target.closest('button')) return;
+  if ((state !== 'play' && state !== 'loot') || ev.target.closest('button')) return;
   if (ev.clientX > innerWidth * 0.55 || joyId !== null) return;
   joyId = ev.pointerId; joyO = { x: ev.clientX, y: ev.clientY };
   joy.style.left = ev.clientX + 'px'; joy.style.top = ev.clientY + 'px'; joy.style.display = 'block';
@@ -2406,7 +2647,7 @@ addEventListener('pointerup', joyEnd); addEventListener('pointercancel', joyEnd)
 const btnResets = [];
 function resetInput() {
   joyId = null; joy.style.display = 'none'; knob.style.transform = '';
-  Object.assign(input, { mx: 0, mz: 0, atk: false, atkPressed: false, dodge: false, block: false, summon: false, skill: [false, false, false, false, false], skillAge: [0, 0, 0, 0, 0] });
+  Object.assign(input, { mx: 0, mz: 0, atk: false, atkPressed: false, dodge: false, block: false, summon: false, potion: false, skill: [false, false, false, false, false], skillAge: [0, 0, 0, 0, 0] });
   for (const k in keys) keys[k] = false;
   btnResets.forEach(f => f());
 }
@@ -2421,6 +2662,7 @@ function holdBtn(id, on, off) {
 holdBtn('b-atk', () => { input.atk = true; input.atkPressed = true; }, () => (input.atk = false));
 holdBtn('b-guard', () => { if (Math.hypot(input.mx, input.mz) > 0.3) input.dodge = true; else input.block = true; }, () => (input.block = false));
 holdBtn('b-s6', () => { if (state === 'play') input.summon = true; });
+holdBtn('b-pot', () => { if (state === 'play') input.potion = true; });
 // 技能鍵：按住拖曳瞄準，放開施放；直接點一下＝朝搖桿方向／目前面向
 let aiming = null;
 [0, 1, 2, 3, 4].forEach(i => {
@@ -2482,6 +2724,7 @@ addEventListener('keydown', (e) => {
   if (e.code === 'KeyP') input.skill[3] = true;
   if (e.code === 'KeyY') input.skill[4] = true;
   if (e.code === 'KeyT') input.summon = true;
+  if (e.code === 'KeyH' && state === 'play') input.potion = true;
   kbMove();
 });
 addEventListener('keyup', (e) => {
@@ -2502,14 +2745,15 @@ $('cls-info').addEventListener('click', (ev) => {
   if (TEST) return startGame(pickedCls);
   sv = P.newSave(pickedCls); P.save(sv); openCamp();
 });
-$('pausebtn').addEventListener('click', () => { if (state === 'play') { state = 'paused'; resetInput(); $('pause').classList.remove('hidden'); } });
-$('resume').addEventListener('click', () => { state = 'play'; $('pause').classList.add('hidden'); clock.getDelta(); });
+$('b-collect').addEventListener('click', () => collectAllLoot());
+$('pausebtn').addEventListener('click', () => { if (state === 'play' || state === 'loot') { pausePrevState = state; state = 'paused'; resetInput(); $('pause').classList.remove('hidden'); } });
+$('resume').addEventListener('click', () => { state = pausePrevState; $('pause').classList.add('hidden'); clock.getDelta(); });
 $('quit').addEventListener('click', () => { $('pause').classList.add('hidden'); openCamp(); });
 $('again').addEventListener('click', () => { $('result').classList.add('hidden'); if (TEST) { sv = null; showTitle(); } else openCamp(); });
-document.addEventListener('visibilitychange', () => { if (document.hidden && state === 'play') { state = 'paused'; resetInput(); $('pause').classList.remove('hidden'); } });
+document.addEventListener('visibilitychange', () => { if (document.hidden && (state === 'play' || state === 'loot')) { pausePrevState = state; state = 'paused'; resetInput(); $('pause').classList.remove('hidden'); } });
 
 // 測試用：網址加 ?test 可用 window.__game 查狀態
-window.__game = { P, setSave: (x) => { sv = x; }, get sv() { return sv; }, openCamp, startStage, tab: (t) => { campTab = t; renderCamp(); }, teles, get projectiles() { return projectiles; }, get player() { return player; }, get ally() { return ally; }, castSummon, SUMMON_DUR, SUMMON_CD, get enemies() { return enemies; }, get state() { return state; }, input, startGame, get wave() { return waveIdx; }, jump: (i) => { enemies.forEach(e => { disposeEnemy(e); e.bar && e.bar.remove(); }); enemies.length = 0; startWave(i); }, ENEMY, stageWaves, endGame, renderDaily };
+window.__game = { P, setSave: (x) => { sv = x; }, get sv() { return sv; }, openCamp, startStage, tab: (t) => { campTab = t; renderCamp(); }, teles, get projectiles() { return projectiles; }, get player() { return player; }, get ally() { return ally; }, castSummon, usePotion, SUMMON_DUR, SUMMON_CD, get enemies() { return enemies; }, get lootDrops() { return lootDrops; }, get lootCollected() { return lootCollected; }, get timeLeft() { return timeLeft; }, get graceLeft() { return graceLeft; }, setGraceLeft: (v) => { graceLeft = v; }, collectAllLoot, get state() { return state; }, input, startGame, get wave() { return waveIdx; }, jump: (i) => { enemies.forEach(e => { disposeEnemy(e); e.bar && e.bar.remove(); }); enemies.length = 0; startWave(i); }, ENEMY, stageWaves, endGame, renderDaily };
 
 setWorld(sv ? sv.stage : 1, false);
 loop();
