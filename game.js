@@ -1,11 +1,11 @@
 // 星光勇者 · 試玩版（第 1 章第 1 關）
 // 角色／骷髏模型：KayKit (Kay Lousberg) CC0；史萊姆、菇菇、場景為程式生成原創造型
 import * as THREE from 'three';
-import { GLTFLoader } from './lib/GLTFLoader.js?v=20261206g';
+import { GLTFLoader } from './lib/GLTFLoader.js?v=20261206h';
 import * as SkeletonUtils from './lib/SkeletonUtils.js';
-import * as P from './progress.js?v=20261206g';
-import { buildWorld as buildStageWorld, STAR_TEX } from './world.js?v=20261206g';
-import { BUILD } from './monsters.js?v=20261206g';
+import * as P from './progress.js?v=20261206h';
+import { buildWorld as buildStageWorld, STAR_TEX } from './world.js?v=20261206h';
+import { BUILD } from './monsters.js?v=20261206h';
 
 // ================= 平衡數值（之後 100 關都從這裡調） =================
 const CLASSES = {
@@ -1339,7 +1339,8 @@ function holySword(target, dur) {
 }
 function startUltStorm(center, lv = 1, extra = 0) {
   const n = (lv >= 5 ? 18 : lv >= 3 ? 14 : 10) + extra, m = P.skillDmg(lv), aw = lv >= 5, sc = aw ? '#ffd04d' : '#c58cff', ms = aw ? 2.4 : lv >= 3 ? 1.8 : 1.3;
-  magicCircle(center, '#c58cff', 5, 3.2); magicCircle(center, '#ffffff', 2.6, 3.2);
+  const R = 5 * P.skillRad(lv);   // 法陣範圍＝傷害範圍：圈內每顆星隕落地都會被波及，正中星隕再多一段傷害
+  magicCircle(center, '#c58cff', R, 3.2); magicCircle(center, '#ffffff', R * 0.52, 3.2);
   const sky = magicCircle(center, '#c58cff', 4, 3.2); sky.position.y = 9; sky.userData.sky = true;
   for (let k = 0; k < n; k++) {
     later(0.25 + k * 2.2 / n, () => {
@@ -1353,7 +1354,8 @@ function startUltStorm(center, lv = 1, extra = 0) {
         flash(pt.clone().setY(0.7), aw ? '#ffe9a8' : '#d9a8ff', 2.6 * ms / 1.3, 0.35); ring(pt, sc, 3 * ms / 1.3, 0.4); scorch(pt, 2 * ms / 1.3, '#2a1040', 1.4);
         shockwave(pt, sc, 3, 1.2, 0.4); rays(pt, '#e3c2ff', 7, 3.2, 0.35); lightFlash(pt, '#c58cff', 35, 0.3);
         burst(pt.clone().setY(0.5), '#e3c2ff', 18, 7, 1.6); shake = Math.max(shake, 0.22);
-        for (const e of near(pt, 2.0)) damageEnemy(e, 1.1 * m, { color: aw ? '#ffe066' : '#e3c2ff', kb: 0.6, skill: true });
+        const hit = new Set(near(pt, 2.0 * ms / 1.3));
+        for (const e of near(center, R)) damageEnemy(e, (hit.has(e) ? 0.85 : 0.25) * m, { color: aw ? '#ffe066' : '#e3c2ff', kb: hit.has(e) ? 0.6 : 0, slow: 1, skill: true, sid: 'storm' });
       });
     });
   }
@@ -2897,7 +2899,7 @@ $('again').addEventListener('click', () => { $('result').classList.add('hidden')
 document.addEventListener('visibilitychange', () => { if (document.hidden && (state === 'play' || state === 'loot')) { pausePrevState = state; state = 'paused'; resetInput(); $('pause').classList.remove('hidden'); } });
 
 // 測試用：網址加 ?test 可用 window.__game 查狀態
-window.__game = { P, setSave: (x) => { sv = x; }, get sv() { return sv; }, openCamp, startStage, tab: (t) => { campTab = t; renderCamp(); }, teles, get projectiles() { return projectiles; }, get player() { return player; }, get ally() { return ally; }, castSummon, usePotion, SUMMON_DUR, SUMMON_CD, get enemies() { return enemies; }, get lootDrops() { return lootDrops; }, get lootCollected() { return lootCollected; }, get timeLeft() { return timeLeft; }, get stageTime() { return stageTime; }, get curStage() { return curStage; }, get waveIdx() { return waveIdx; }, get graceLeft() { return graceLeft; }, setGraceLeft: (v) => { graceLeft = v; }, collectAllLoot, get state() { return state; }, input, startGame, get wave() { return waveIdx; }, jump: (i) => { enemies.forEach(e => { disposeEnemy(e); e.bar && e.bar.remove(); }); enemies.length = 0; startWave(i); }, ENEMY, stageWaves, endGame, renderDaily };
+window.__game = { P, setSave: (x) => { sv = x; }, get sv() { return sv; }, openCamp, startStage, tab: (t) => { campTab = t; renderCamp(); }, teles, get projectiles() { return projectiles; }, get player() { return player; }, get ally() { return ally; }, castSummon, usePotion, startUltStorm, SUMMON_DUR, SUMMON_CD, get enemies() { return enemies; }, get lootDrops() { return lootDrops; }, get lootCollected() { return lootCollected; }, get timeLeft() { return timeLeft; }, get stageTime() { return stageTime; }, get curStage() { return curStage; }, get waveIdx() { return waveIdx; }, get graceLeft() { return graceLeft; }, setGraceLeft: (v) => { graceLeft = v; }, collectAllLoot, get state() { return state; }, input, startGame, get wave() { return waveIdx; }, jump: (i) => { enemies.forEach(e => { disposeEnemy(e); e.bar && e.bar.remove(); }); enemies.length = 0; startWave(i); }, ENEMY, stageWaves, endGame, renderDaily };
 
 setWorld(sv ? sv.stage : 1, false);
 loop();
