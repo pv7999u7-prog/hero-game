@@ -6,7 +6,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <title>星光勇者 · 試玩版</title>
-<link rel="stylesheet" href="style.css?v=20261206d">
+<link rel="stylesheet" href="style.css?v=20261206e">
 <script type="importmap">{"imports":{"three":"./lib/three.module.min.js"}}</script>
 </head>
 <body>
@@ -15,7 +15,7 @@
 <div id="edge"></div>
 
 <!-- 讀取中 -->
-<div id="loading" class="screen"><div class="logo">星光勇者</div><div class="bar"><i id="loadbar"></i></div><div id="loadtxt">準備冒險中…</div><div id="loadinfo" style="margin-top:10px;font-size:13px;opacity:.7">網頁版本 20261206d</div></div>
+<div id="loading" class="screen"><div class="logo">星光勇者</div><div class="bar"><i id="loadbar"></i></div><div id="loadtxt">準備冒險中…</div><div id="loadinfo" style="margin-top:10px;font-size:13px;opacity:.7">網頁版本 20261206e</div></div>
 
 <!-- 選職業 -->
 <div id="title" class="screen hidden">
@@ -69,7 +69,6 @@
     <div id="daily"></div>
     <button id="b-go" class="btn">出發！</button>
     <div id="train" class="hidden"><button id="t-prev" class="mini gray">◀</button><span id="t-stage"></span><button id="t-next" class="mini gray">▶</button><button id="b-train" class="mini alt">⚔️ 練功</button></div>
-    <button id="b-test" class="btn ghost small">🧪 測試用：直接升 10 級＋送金幣、強化石、技能點</button>
   </div>
   <div id="toast"></div>
 </div>
@@ -83,7 +82,7 @@
 (function () {
   function fresh() { location.replace(location.pathname + '?r=' + Date.now()); }
   // 自動更新：問伺服器最新版本，手上是舊版（被 Safari／主畫面暫存）就重新載入一次
-  var PAGE_V = '20261206d';
+  var PAGE_V = '20261206e';
   try {
     fetch('version.txt?t=' + Date.now(), { cache: 'no-store' }).then(function (r) { return r.ok ? r.text() : ''; }).then(function (v) {
       v = (v || '').trim();
@@ -102,6 +101,6 @@
   window.addEventListener('error', function (e) { window.__bootFail('載入出錯：' + (e && e.message ? e.message : '') ); });
 })();
 </script>
-<script type="module" src="game.js?v=20261206d" onerror="window.__bootFail('遊戲檔案下載失敗')"></script>
+<script type="module" src="game.js?v=20261206e" onerror="window.__bootFail('遊戲檔案下載失敗')"></script>
 </body>
 </html>

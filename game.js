@@ -1,11 +1,11 @@
 // 星光勇者 · 試玩版（第 1 章第 1 關）
 // 角色／骷髏模型：KayKit (Kay Lousberg) CC0；史萊姆、菇菇、場景為程式生成原創造型
 import * as THREE from 'three';
-import { GLTFLoader } from './lib/GLTFLoader.js?v=20261206d';
+import { GLTFLoader } from './lib/GLTFLoader.js?v=20261206e';
 import * as SkeletonUtils from './lib/SkeletonUtils.js';
-import * as P from './progress.js?v=20261206d';
-import { buildWorld as buildStageWorld, STAR_TEX } from './world.js?v=20261206d';
-import { BUILD } from './monsters.js?v=20261206d';
+import * as P from './progress.js?v=20261206e';
+import { buildWorld as buildStageWorld, STAR_TEX } from './world.js?v=20261206e';
+import { BUILD } from './monsters.js?v=20261206e';
 
 // ================= 平衡數值（之後 100 關都從這裡調） =================
 const CLASSES = {
@@ -2335,10 +2335,6 @@ $('b-train').addEventListener('click', () => startStage({ practice: true, stage:
 $('cbody').addEventListener('click', (ev) => { const b = ev.target.closest('button[data-act]'); if (b && !b.disabled) campAction(b.dataset.act, b.dataset.k, b.dataset.n); });
 $('ctabs').addEventListener('click', (ev) => { const b = ev.target.closest('button'); if (b) { campTab = b.dataset.t; renderCamp(); } });
 $('b-go').addEventListener('click', () => startStage());
-$('b-test').addEventListener('click', () => {
-  P.addExp(sv, Array.from({ length: 10 }, (_, i) => P.expNeed(sv.level + i)).reduce((a, b) => a + b, 0));
-  sv.coins += 3000; sv.stones += 40; sv.skillPts += 8; if (!TEST) P.save(sv); toast('測試：+10 級'); renderCamp();
-});
 const CLASS_INFO = {
   knight: {
     icon: '⚔️', role: '近戰・高血量・防禦反擊', tag: '前排坦克', color: '#4ea2f2',
