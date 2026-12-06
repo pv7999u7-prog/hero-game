@@ -6,7 +6,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <title>星光勇者 · 試玩版</title>
-<link rel="stylesheet" href="style.css?v=20261206f">
+<link rel="stylesheet" href="style.css?v=20261206g">
 <script type="importmap">{"imports":{"three":"./lib/three.module.min.js"}}</script>
 </head>
 <body>
@@ -15,14 +15,14 @@
 <div id="edge"></div>
 
 <!-- 讀取中 -->
-<div id="loading" class="screen"><div class="logo">星光勇者</div><div class="bar"><i id="loadbar"></i></div><div id="loadtxt">準備冒險中…</div><div id="loadinfo" style="margin-top:10px;font-size:13px;opacity:.7">網頁版本 20261206f</div></div>
+<div id="loading" class="screen"><div class="logo">星光勇者</div><div class="bar"><i id="loadbar"></i></div><div id="loadtxt">準備冒險中…</div><div id="loadinfo" style="margin-top:10px;font-size:13px;opacity:.7">網頁版本 20261206g</div></div>
 
 <!-- 選職業 -->
 <div id="title" class="screen hidden">
   <div class="title-wrap">
     <div class="logo">星光勇者</div>
     <div class="sub">第 1 章 · 微光草原 · 第 1 關（試玩版）</div>
-    <div id="cont" class="hidden"><button id="b-cont" class="btn">繼續冒險</button><button id="b-new" class="btn ghost">重新開始（清除存檔）</button></div>
+    <div id="cont" class="hidden"><button id="b-cont" class="btn">繼續冒險</button><button id="b-new" class="btn ghost">重新開始（清除存檔）</button><button id="b-parent" class="btn ghost">👨‍👩‍👧 家長專區</button></div>
     <div class="cards" id="cards">
       <button class="card" data-cls="knight"><div class="ic">⚔️</div><b>劍士</b><span>近戰・高血量<br>格擋反擊、旋風斬</span></button>
       <button class="card" data-cls="mage"><div class="ic">🔮</div><b>法師</b><span>遠程・高傷害<br>火焰、冰霜、治癒</span></button>
@@ -71,10 +71,14 @@
     <div id="cstage"></div>
     <div id="daily"></div>
     <button id="b-go" class="btn">出發！</button>
-    <div id="train" class="hidden"><button id="t-prev" class="mini gray">◀</button><span id="t-stage"></span><button id="t-next" class="mini gray">▶</button><button id="b-train" class="mini alt">⚔️ 練功</button></div>
+    <div id="train" class="hidden"><span id="t-stage"></span><button id="b-train" class="mini alt">♾️ 無盡練功</button></div>
+    <div id="chal" class="hidden"><button id="c-prev" class="mini gray">◀</button><span id="c-name"></span><button id="c-next" class="mini gray">▶</button><button id="c-star" class="mini gray">★</button><button id="b-chal" class="mini">👑 挑戰</button></div>
   </div>
   <div id="toast"></div>
 </div>
+
+<!-- 家長專區 -->
+<div id="parent" class="screen hidden"><div class="panel ppanel"><h2>👨‍👩‍👧 家長專區</h2><div id="pbody"></div><button id="p-close" class="btn">關閉</button></div></div>
 
 <!-- 暫停 / 結果 -->
 <div id="pause" class="screen hidden"><div class="panel"><h2>暫停</h2><button id="resume" class="btn">繼續</button><button id="quit" class="btn ghost">放棄回標題</button></div></div>
@@ -85,7 +89,7 @@
 (function () {
   function fresh() { location.replace(location.pathname + '?r=' + Date.now()); }
   // 自動更新：問伺服器最新版本，手上是舊版（被 Safari／主畫面暫存）就重新載入一次
-  var PAGE_V = '20261206f';
+  var PAGE_V = '20261206g';
   try {
     fetch('version.txt?t=' + Date.now(), { cache: 'no-store' }).then(function (r) { return r.ok ? r.text() : ''; }).then(function (v) {
       v = (v || '').trim();
@@ -104,6 +108,6 @@
   window.addEventListener('error', function (e) { window.__bootFail('載入出錯：' + (e && e.message ? e.message : '') ); });
 })();
 </script>
-<script type="module" src="game.js?v=20261206f" onerror="window.__bootFail('遊戲檔案下載失敗')"></script>
+<script type="module" src="game.js?v=20261206g" onerror="window.__bootFail('遊戲檔案下載失敗')"></script>
 </body>
 </html>

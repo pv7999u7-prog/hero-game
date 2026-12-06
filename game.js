@@ -1,11 +1,11 @@
 // 星光勇者 · 試玩版（第 1 章第 1 關）
 // 角色／骷髏模型：KayKit (Kay Lousberg) CC0；史萊姆、菇菇、場景為程式生成原創造型
 import * as THREE from 'three';
-import { GLTFLoader } from './lib/GLTFLoader.js?v=20261206f';
+import { GLTFLoader } from './lib/GLTFLoader.js?v=20261206g';
 import * as SkeletonUtils from './lib/SkeletonUtils.js';
-import * as P from './progress.js?v=20261206f';
-import { buildWorld as buildStageWorld, STAR_TEX } from './world.js?v=20261206f';
-import { BUILD } from './monsters.js?v=20261206f';
+import * as P from './progress.js?v=20261206g';
+import { buildWorld as buildStageWorld, STAR_TEX } from './world.js?v=20261206g';
+import { BUILD } from './monsters.js?v=20261206g';
 
 // ================= 平衡數值（之後 100 關都從這裡調） =================
 const CLASSES = {
@@ -102,13 +102,19 @@ const CHAPTER_MON = [null,
   { a: 'golem', b: 'wisp', c: 'darkKnight', mid: ['darkLord', ['twinSun', 'twinMoon']], boss: 'dragon' },
 ];
 function stageWaves(stage) {
-  const ch = P.chapterOf(stage), m = CHAPTER_MON[ch], rel = P.relOf(stage);
-  const W = [{ [m.a]: 6 }, { [m.a]: 6, [m.b]: 2 }, { [m.a]: 4, [m.b]: 4 }, { [m.a]: 4, [m.c]: 3 }, { [m.b]: 3, [m.c]: 4 }];
-  if (!P.isBossStage(stage)) return [...W, { elite: 1, [m.c]: 2 }];
+  const ch = P.chapterOf(stage), m = CHAPTER_MON[ch], rel = P.relOf(stage), A = m.a, B = m.b, C = m.c;
+  // 一般關 8 波（孩子約 4 分半）：中間第 5 波一隻精英，最後一波精英壓軸
+  if (!P.isBossStage(stage)) return [{ [A]: 6 }, { [A]: 5, [B]: 3 }, { [A]: 5, [B]: 3 }, { [A]: 4, [C]: 3 }, { elite: 1, [A]: 4 },
+    { [B]: 4, [C]: 3 }, { [A]: 5, [B]: 3, [C]: 2 }, { elite: 1, [C]: 3, [B]: 2 }];
+  // Boss 關（孩子約 8 分鐘，上限 12 分鐘）：4 波小怪＋精英，再見 Boss
   const b = rel === 24 ? m.boss : m.mid[rel === 8 ? 0 : 1];
   const last = {}; (Array.isArray(b) ? b : [b]).forEach(k => (last[k] = 1)); last.boss = true;
-  return [W[1], W[3], last];      // Boss 關：只打 2 波小怪就見 Boss，時間留給 Boss 戰
+  return [{ [A]: 6, [B]: 2 }, { [A]: 5, [B]: 4 }, { [A]: 4, [C]: 3 }, { [B]: 3, [C]: 4 }, { elite: 1, [C]: 2 }, last];
 }
+const BOSS_HP = 1.8;
+// 一般關稍微難一點：血量後面章節多一點（後期孩子技能多、清怪快），攻擊前幾關不加（新手）
+const stageHard = (st) => ({ hp: 1.05 + 0.05 * (P.chapterOf(st) - 1), atk: 1 + 0.05 * Math.min(1, (st - 1) / 12) });
+const bossHp = (st) => BOSS_HP * (1 + 0.05 * (P.chapterOf(st) - 1));   // 一般關小怪加強、Boss 血量倍率（關卡長度用機器人測過）
 const TIME_LIMIT = 600;          // 10 分鐘
 const ARENA = 20;                // 場地半徑
 const PERFECT_BLOCK = 0.3;       // 按下格擋後幾秒內被打到＝完美格擋
@@ -902,20 +908,48 @@ function spawnEnemy(type, pos, elite = false) {
 }
 function makeBoss(e) {
   const k = stageScale.boss || { hp: 1, atk: 1 };   // Boss 吃滿「跟著孩子強度微調」，小怪只吃一半
-  e.hp = e.maxHp = Math.round(e.maxHp * k.hp); e.atk = Math.round(e.atk * k.atk);
+  e.hp = e.maxHp = Math.round(e.maxHp * k.hp * bossHp(mode === 'challenge' ? P.STAGES : curStage)); e.atk = Math.round(e.atk * k.atk);
   e.boss = true; e.big = true; e.phase = 0;
   e.bar.className = 'ebar elite'; e.bar.innerHTML = `<b>★ ${e.d.name}</b><div><i></i></div>`;
 }
 const bossNames = w => Object.keys(w).filter(k => ENEMY[k] && w.boss).map(k => ENEMY[k].name);
 
+// ---- 無盡練功 ----
+let endlessBase = null, endlessFinal = false, endlessGot = null;
+function endlessWave(n) {
+  const m = CHAPTER_MON[P.chapterOf(curStage)], cnt = Math.min(14, 5 + Math.floor(n / 2)), w = {};
+  const pick = [m.a, m.b, m.a, m.c].slice(0, n < 3 ? 2 : n < 6 ? 3 : 4);
+  for (let i = 0; i < cnt; i++) { const k = pick[i % pick.length]; w[k] = (w[k] || 0) + 1; }
+  if (n % 5 === 0) w.elite = 1 + Math.floor(n / 15);
+  return w;
+}
+function endlessCleared(n) {     // 第 n 波打完（清場當下）：發這波的獎勵＋里程碑，每波只發一次
+  if (n <= endlessGot.waves) return;
+  const r = P.endlessWaveReward(sv, n);
+  endlessGot.waves = n; endlessGot.exp += r.exp; endlessGot.coins += r.coins;
+  endlessGot.ups += P.addExp(sv, r.exp); sv.coins += r.coins;
+  const ms = P.endlessMilestone(sv, n);
+  if (ms) {
+    sv.coins += ms.coins; sv.stones += ms.stones; sv.bag.push(ms.item); endlessGot.ms.push(ms);
+    banner(`🎁 第 ${n} 波里程碑！${ms.item.rarity >= 2 ? `✨ ${P.RARITY_NAME[ms.item.rarity]}・${P.itemName(ms.item, sv.cls)}` : ''}`, 2.2);
+  }
+  if (n > (sv.bestWave || 0)) sv.bestWave = n;
+  if (!TEST) P.save(sv);
+}
 function startWave(i) {
+  if (mode === 'endless') {
+    const n = i + 1;
+    stageScale = { ...endlessBase, hp: endlessBase.hp * (1 + P.ENDLESS.hpGrow * (n - 1)), atk: endlessBase.atk * (1 + P.ENDLESS.atkGrow * (n - 1)) };
+    if (!endlessFinal) curWaves[i + 1] = endlessWave(n + 1);
+  }
   waveIdx = i;
   (window.__hpLog = window.__hpLog || []).push(Math.round(player.hp));
   const w = curWaves[i];
   const isBoss = !!w.boss, isElite = !!w.elite;
   const eliteType = isElite && CHAPTER_MON[P.chapterOf(curStage)].c;
-  $('wave').textContent = isBoss ? 'Boss 戰' : isElite ? '精英戰' : `第 ${i + 1} 波 / ${curWaves.length - 1}`;
-  banner(isBoss ? `Boss 來襲！${bossNames(w).length > 1 ? '雙子護法' : bossNames(w)[0]}` : isElite ? `精英來襲！${ENEMY[eliteType].name}` : `第 ${i + 1} 波`);
+  if (mode === 'endless') { $('wave').textContent = `♾️ 第 ${i + 1} 波`; banner(endlessFinal ? `最後一波！第 ${i + 1} 波` : `♾️ 第 ${i + 1} 波${isElite ? '・精英出現' : ''}`); }
+  else { $('wave').textContent = isBoss ? 'Boss 戰' : isElite ? '精英戰' : `第 ${i + 1} 波 / ${curWaves.length - 1}`;
+  banner(isBoss ? `Boss 來襲！${bossNames(w).length > 1 ? '雙子護法' : bossNames(w)[0]}` : isElite ? `精英來襲！${ENEMY[eliteType].name}` : `第 ${i + 1} 波`); }
   let bi = 0;
   for (const [type, n] of Object.entries(w)) {
     if (type === 'boss') continue;
@@ -2043,7 +2077,7 @@ function showLootAlert(items) {
 }
 function enterLootPhase() {
   if (state !== 'play') return;
-  const items = P.rollFieldDrops(curStage, mode === 'practice', sv);
+  const items = mode === 'challenge' ? P.rollFieldDrops(P.STAGES) : P.rollFieldDrops(curStage, false, sv);
   if (!items.length) { endGame(true); return; }
   state = 'loot'; lootCollecting = false;
   resetInput();
@@ -2134,7 +2168,7 @@ function updateHUD() {
   const p = player;
   $('php').style.width = (p.hp / p.maxHp * 100) + '%';
   $('phptxt').textContent = `${Math.ceil(p.hp)} / ${p.maxHp}`;
-  const m = Math.floor(timeLeft / 60), s = Math.floor(timeLeft % 60);
+  const tl = Math.max(0, timeLeft), m = Math.floor(tl / 60), s = Math.floor(tl % 60);
   $('timer').textContent = `${m}:${String(s).padStart(2, '0')}`;
   $('timer').classList.toggle('warn', timeLeft < 60);
   if (!TEST) { const L = graceLeft >= 0 ? graceLeft : P.battleLeft(sv); $('today').textContent = `${graceLeft >= 0 ? '⏰ 加時' : '今日'} ${Math.floor(L / 60)}:${String(Math.floor(L % 60)).padStart(2, '0')}`; $('today').classList.toggle('warn', graceLeft >= 0 || L < 60); }
@@ -2189,10 +2223,14 @@ function loop() {
     if (state === 'camp') { player.a.root.rotation.y += dt * 0.35; if (!TEST) sv.campUsed += dt; }
     else if (state === 'play') {
       timeLeft -= dt;
-      if (timeLeft <= 0) { timeLeft = 0; endGame(false, true); }
-      if (!TEST && state === 'play') {
+      if (mode === 'endless') {      // 無盡：用每天剩下的時間；剩 30 秒宣告最後一波（換波空檔時就是下一波），打完就結束（最多再給 2 分鐘）
+        if (!endlessFinal && timeLeft <= P.ENDLESS.warn) { endlessFinal = true; curWaves.length = Math.max(1, waveIdx + (enemies.some(e => e.alive) ? 1 : 2)); banner('⏰ 時間快到了！這是最後一波', 2.5); }
+        if (timeLeft <= -P.ENDLESS.hardStop) endGame(false, 'day');
+        if (!TEST && state === 'play') sv.battleUsed += dt;
+      } else if (timeLeft <= 0) { timeLeft = 0; endGame(false, true); }
+      if (!TEST && state === 'play' && mode !== 'endless') {
         sv.battleUsed += dt;
-        if (graceLeft < 0 && P.battleLeft(sv) <= 0 && !bossMain) { graceLeft = P.DAY.grace; banner('今天的戰鬥時間到了！再給你 2 分鐘打完這關', 2.5); }
+        if (graceLeft < 0 && P.battleLeft(sv) <= 0 && !bossLong) { graceLeft = P.DAY.grace; banner('今天的戰鬥時間到了！再給你 2 分鐘打完這關', 2.5); }
         if (graceLeft >= 0) { graceLeft -= dt; if (graceLeft <= 0) endGame(false, 'day'); }
       }
       if (window.__bot) window.__bot(window.__game, dt);
@@ -2205,7 +2243,8 @@ function loop() {
       updatePickups(dt);
       // 波次
       if (waveIdx >= 0 && player.state !== 'dead' && enemies.every(e => !e.alive)) {
-        if (waveIdx >= curWaves.length - 1) { enterLootPhase(); }
+        if (mode === 'endless') endlessCleared(waveIdx + 1);
+        if (waveIdx >= curWaves.length - 1) { if (mode === 'endless') endGame(true); else enterLootPhase(); }
         else {
           waveDelay += dt;
           if (waveDelay > 0 && waveDelay - dt <= 0) { /* noop */ }
@@ -2253,9 +2292,9 @@ function startGame(key) {      // 測試入口：沒有存檔就建一個
   if (!sv || sv.cls !== key) sv = P.newSave(key);
   startStage();
 }
-let mode = 'main', graceLeft = -1, saveT = 0, bossMain = false;   // bossMain：主線 Boss 戰（有自己的 12 分鐘，不被每天的時間切掉）   // main 主線／practice 練功
+let mode = 'main', graceLeft = -1, saveT = 0, bossMain = false, bossLong = false, chalStar = 1;   // mode：main 主線／endless 無盡練功／challenge 全破後 Boss 挑戰；bossLong：Boss 戰有自己的 12 分鐘，不被每天的時間切掉
 async function startStage(opts = {}) {
-  const st = opts.stage || sv.stage;
+  const st = opts.endless ? P.endlessStage(sv) : opts.stage || sv.stage;
   const need = [CLASSES[sv.cls].model, 'HeroHead', ...chapterModels(P.chapterOf(st))];
   if (sv.level >= P.SUMMON_LV) need.push(CLASSES[sv.cls === 'knight' ? 'mage' : 'knight'].model);
   if (!(await ensureModels(need, '下載這一章的怪物中…'))) return;
@@ -2265,17 +2304,22 @@ function startStageNow(opts = {}) {
   if (!TEST) {
     P.rollDay(sv);
     if (P.battleLeft(sv) <= 0) { toast('今天的戰鬥時間用完了'); return; }
-    if (!opts.practice) { const ms = P.mainStatus(sv); if (!ms.ok) { toast(MAIN_WHY[ms.why] || '現在不能打主線'); return; } }
+    if (opts.endless) { const ms = P.mainStatus(sv); if (ms.ok) { toast('先打今天的主線關卡，打完才能無盡練功'); return; } if (ms.why === 'date') { toast(MAIN_WHY.date); return; } }
+    else if (opts.challenge) { if (sv.cleared < P.STAGES) return; if (sv.dateWarn) { toast(MAIN_WHY.date); return; } if (P.battleLeft(sv) < P.DAY.bossNeed) { toast(MAIN_WHY.bossTime); return; } }
+    else { const ms = P.mainStatus(sv); if (!ms.ok) { toast(MAIN_WHY[ms.why] || '現在不能打主線'); return; } }
   }
   cleanup(); $('camp').classList.add('hidden');
-  mode = opts.practice ? 'practice' : 'main'; graceLeft = -1;
-  const key = sv.cls; cls = key; curStage = opts.stage || sv.stage;
-  stageScale = P.stageScaleFor(sv, curStage, mode === 'practice');   // 怪物強度＝保底強度 × 跟著孩子強度微調
-  const boss = P.isBossStage(curStage);
-  bossMain = boss && mode === 'main';
+  mode = opts.endless ? 'endless' : opts.challenge ? 'challenge' : 'main'; chalStar = opts.star || 1; graceLeft = -1;
+  const key = sv.cls; cls = key; curStage = mode === 'endless' ? P.endlessStage(sv) : opts.stage || sv.stage;
+  stageScale = P.stageScaleFor(sv, mode === 'challenge' ? P.STAGES : curStage, mode !== 'main');
+  if (mode === 'challenge') { const k = P.CHALLENGE[chalStar - 1]; stageScale.hp *= k.hp; stageScale.atk *= k.atk; }   // 全破後 Boss 挑戰：用最終關強度×星級   // 怪物強度＝保底強度 × 跟著孩子強度微調
+  const boss = mode !== 'endless' && P.isBossStage(curStage);
+  if (!boss && mode === 'main') { const h = stageHard(curStage); stageScale.hp *= h.hp; stageScale.atk *= h.atk; }   // 一般關稍微難一點
+  bossMain = boss && mode === 'main'; bossLong = bossMain || mode === 'challenge';
   if (bossMain && !TEST) { sv.bossTry = sv.day; P.save(sv); }   // 一進 Boss 關就算今天挑戰過了（中途關掉也算）
   setWorld(curStage, boss);
-  curWaves = stageWaves(curStage);
+  curWaves = mode === 'endless' ? [endlessWave(1)] : stageWaves(curStage);
+  endlessBase = { ...stageScale }; endlessFinal = false; endlessGot = { waves: 0, exp: 0, coins: 0, ups: 0, ms: [], lv: sv.level };
   player = newPlayer(key);
   player.a.play(player.c.anim.idle);
   camera.position.copy(player.pos).add(CAM_OFF);
@@ -2289,10 +2333,12 @@ function startStageNow(opts = {}) {
   $('title').classList.add('hidden'); $('result').classList.add('hidden');
   $('hud').classList.remove('hidden'); $('btns').classList.remove('hidden');
   $('lootbar').classList.add('hidden'); $('loot-alert').classList.add('hidden');
-  window.__hpLog = []; window.__dmgLog = {}; timeLeft = stageTime = bossMain ? P.DAY.bossTime : TIME_LIMIT; kills = 0; stats = { start: performance.now() };
+  window.__hpLog = []; window.__dmgLog = {}; timeLeft = stageTime = bossLong ? P.DAY.bossTime : mode === 'endless' ? (TEST ? (window.__endlessT || TIME_LIMIT) : P.battleLeft(sv)) : TIME_LIMIT; kills = 0; stats = { start: performance.now() };
   state = 'play';
   waveIdx = -1; waveDelay = 0;
   const ch = P.chapterOf(curStage);
+  if (mode === 'challenge') banner(`👑 Boss 挑戰 ${'★'.repeat(chalStar)}・${bossTitle(curStage)}`, 1.6); else
+  if (mode === 'endless') banner(`♾️ 無盡練功・${P.CHAPTER_NAMES[ch - 1]}　最高紀錄 ${sv.bestWave || 0} 波`, 1.6); else
   banner(`${mode === 'practice' ? '練功・' : ''}第 ${ch} 章 · ${P.CHAPTER_NAMES[ch - 1]} · 第 ${curStage} 關`, 1.6);
   later(1.6, () => startWave(0));
 }
@@ -2320,13 +2366,15 @@ function endGame(win, timeout = false) {
   lootCollecting = false;
   $('lootbar').classList.add('hidden'); $('loot-alert').classList.add('hidden'); $('btns').classList.remove('hidden');
   dismissAlly(false);
+  if (mode === 'endless') { endEndless(win, timeout); return; }
   const secs = Math.round(stageTime - timeLeft);
   const mm = `${Math.floor(secs / 60)} 分 ${secs % 60} 秒`;
   if (win) { player.a.play(player.c.anim.win, { loop: true }); banner('過關！', 2); }
   // 發獎勵（測試模式 ?test 不寫存檔）
   const rw = P.stageReward(curStage, win), lvBefore = sv.level;
-  const practice = mode === 'practice';
-  if (practice) { rw.exp = Math.round(rw.exp * 0.5); rw.coins = Math.round(rw.coins * 0.5); rw.stones = win ? 1 : 0; rw.sp = 0; }
+  const practice = mode === 'challenge';
+  if (practice) { const k = P.CHALLENGE[chalStar - 1], r = P.stageReward(P.STAGES, win); rw.exp = Math.round(r.exp * k.rw); rw.coins = Math.round(r.coins * k.rw); rw.stones = win ? r.stones + chalStar - 1 : 0; rw.sp = 0;
+    if (win) { sv.bossStar = sv.bossStar || {}; sv.bossStar[curStage] = Math.max(sv.bossStar[curStage] || 0, chalStar); } }
   let noFailPay = false;
   if (!win) { if (sv.failPaid && !TEST) { rw.exp = rw.coins = rw.stones = 0; noFailPay = true; } sv.failPaid = true; }
   const ups = P.addExp(sv, rw.exp);
@@ -2334,12 +2382,8 @@ function endGame(win, timeout = false) {
   let drop = null;
   const extraDrops = win ? lootCollected.slice() : [];
   if (win) {
-    drop = P.rollDrop(curStage, practice); sv.bag.push(drop);
+    drop = P.rollDrop(practice ? P.STAGES : curStage); sv.bag.push(drop);
     for (const it of extraDrops) sv.bag.push(it);
-    if (practice) {
-      P.recordFarm(curStage, sv);
-      if (extraDrops.length) sv.practiceLootUsed = (sv.practiceLootUsed || 0) + 1;
-    }
     if (!practice) { sv.stage = Math.min(P.STAGES, curStage + 1); sv.fails = 0; sv.cleared = Math.max(sv.cleared, curStage); }
   } else if (!practice) sv.fails = (sv.fails || 0) + 1;
   if (!TEST && !P.save(sv)) banner('⚠️ 存檔失敗（儲存空間不足？）', 3);
@@ -2354,12 +2398,31 @@ function endGame(win, timeout = false) {
     const fmtDrop = (it) => `<span class="item ${P.RARITY_CLS[it.rarity]}">${P.RARITY_NAME[it.rarity]}・${P.itemName(it, sv.cls)}</span>`;
     if (drop) lines.push(`<div class="drop-sec">過關掉落：<div class="drop-list">${fmtDrop(drop)}</div></div>`);
     if (extraDrops.length) lines.push(`<div class="drop-sec">${P.isBossStage(curStage) ? 'Boss ' : '精英'}額外掉落：<div class="drop-list">${extraDrops.map(fmtDrop).join('')}</div></div>`);
-    else if (win && practice) lines.push(`<small>（今日重刷第 ${curStage} 關第 ${P.farmCount(curStage, sv)} 次，未觸發額外掉寶）</small>`);
     if (!win && !practice) lines.push(`<small>再挑戰同一關會有「祝福 +${Math.min(5, sv.fails) * 10}%」幫你變強</small>`);
     if (noFailPay) lines.push('<small>（沒過關的安慰獎一天只領一次）</small>');
-    if (practice) lines.push('<small>練功：經驗、遊戲幣一半，不會推進主線</small>');
+    if (practice) lines.push(`<small>Boss 挑戰 ${'★'.repeat(chalStar)}：獎勵 ×${P.CHALLENGE[chalStar - 1].rw}${win ? '，已記錄星級' : ''}</small>`);
     if (!win && bossMain) lines.push('<b style="color:#f0a020">Boss 一天只能挑戰一次，明天帶著祝福再來！今天可以去無盡練功</b>');
     if (win && !practice && !TEST) { const k = P.behind(sv); lines.push(k > 0 ? `<b style="color:#f0729f">還落後 ${k} 關，有時間可以繼續追進度！</b>` : sv.cleared < P.STAGES ? '<b style="color:#49c96d">今天的進度完成了！剩下的時間可以無盡練功</b>' : ''); }
+    if (!TEST && P.battleLeft(sv) <= 0) lines.push(`<b style="color:#f0729f">今天的戰鬥時間用完了，回營地整理裝備吧（營地還有 ${Math.ceil(P.campLeft(sv) / 60)} 分鐘）</b>`);
+    $('rbody').innerHTML = lines.join('<br>');
+    $('result').classList.remove('hidden');
+  });
+}
+function endEndless(win, timeout) {
+  if (win) { player.a.play(player.c.anim.win, { loop: true }); banner('練功結束！', 2); }
+  if (!TEST && !P.save(sv)) banner('⚠️ 存檔失敗（儲存空間不足？）', 3);
+  const g = endlessGot, fmt = (it) => `<span class="item ${P.RARITY_CLS[it.rarity]}">${P.RARITY_NAME[it.rarity]}・${P.itemName(it, sv.cls)}</span>`;
+  later(win ? 2.2 : 0.6, () => {
+    state = 'result';
+    $('hud').classList.add('hidden');
+    $('rtitle').textContent = win ? '♾️ 練功結束' : timeout === 'day' ? '⏰ 今天時間到' : '💫 倒下了';
+    const lines = [`無盡練功・打完 <b>${g.waves}</b> 波・擊倒 ${kills} 隻　（最高紀錄 ${sv.bestWave || 0} 波）`,
+      `經驗 +${g.exp}　遊戲幣 +${g.coins}` + (g.exp === 0 && g.waves ? '　<small>（今天練功的經驗、金幣已經拿滿了，里程碑還是有）</small>' : '')];
+    if (g.ups) lines.push(`<b style="color:#f0729f">升級！Lv.${g.lv} → Lv.${sv.level}（能力點 +${g.ups * P.STAT_PER_LV}）</b>`);
+    if (g.ms.length) lines.push(`<div class="drop-sec">里程碑獎勵：<div class="drop-list">${g.ms.map(m => `第 ${m.n} 波 ${fmt(m.item)}${m.stones ? ` 💎×${m.stones}` : ''}`).join('')}</div></div>`);
+    const next = [10, 15, 20, 25].find(n => n > g.waves && !(sv.endless && sv.endless.day === sv.day && sv.endless.ms.includes(n)));
+    if (next) lines.push(`<small>下一個里程碑：第 ${next} 波</small>`);
+    lines.push(win || timeout === 'day' ? '<small>獎勵已經存好了</small>' : '<small>倒下也沒關係，打完的波數獎勵都拿到了，可以再挑戰！</small>');
     if (!TEST && P.battleLeft(sv) <= 0) lines.push(`<b style="color:#f0729f">今天的戰鬥時間用完了，回營地整理裝備吧（營地還有 ${Math.ceil(P.campLeft(sv) / 60)} 分鐘）</b>`);
     $('rbody').innerHTML = lines.join('<br>');
     $('result').classList.remove('hidden');
@@ -2506,7 +2569,6 @@ const MAIN_WHY = {
   bossTime: 'Boss 戰需要 9 分鐘以上，今天時間不夠，明天一開始就來打',
   time: '今天的戰鬥時間用完了',
 };
-let practiceStage = 0;
 function renderDaily() {     // 營地右下：進度、今日剩餘時間、出發／練功按鈕
   if (!sv) return;
   if (!TEST && P.rollDay(sv)) { P.save(sv); const k = P.behind(sv); toast(k > 1 ? `新的一天！你落後 ${k - 1} 關，今天可以補進度` : '新的一天！'); }
@@ -2523,9 +2585,18 @@ function renderDaily() {     // 營地右下：進度、今日剩餘時間、出
   const tr = $('train'), canTrain = sv.cleared >= 1 && !ms.ok && ms.why !== 'date' && bl > 0;
   tr.classList.toggle('hidden', sv.cleared < 1);
   if (sv.cleared >= 1) {
-    practiceStage = Math.min(Math.max(1, practiceStage || sv.cleared), sv.cleared);
-    $('t-stage').textContent = `第 ${practiceStage} 關${P.isBossStage(practiceStage) ? ' 👑' : ''}`;
+    $('t-stage').textContent = `最高 ${sv.bestWave || 0} 波`;
     $('b-train').disabled = !canTrain;
+    $('b-train').textContent = canTrain ? '♾️ 無盡練功' : '♾️ 打完主線才開';
+  }
+  // 全破後：Boss 挑戰（選 Boss＋星級）
+  const done = sv.cleared >= P.STAGES;
+  $('chal').classList.toggle('hidden', !done);
+  if (done) {
+    const st = BOSS_LIST[chalIdx], st0 = (sv.bossStar || {})[st] || 0;
+    $('c-name').innerHTML = `${bossTitle(st)}<small>${'★'.repeat(st0)}${'☆'.repeat(3 - st0)}</small>`;
+    $('c-star').textContent = '★'.repeat(chalPick);
+    $('b-chal').disabled = bl < P.DAY.bossNeed;
   }
   $('camp').classList.toggle('locked', cl <= 0);
 }
@@ -2586,9 +2657,14 @@ function campAction(act, k, n) {
   if (!TEST) P.save(sv);
   renderCamp();
 }
-$('t-prev').addEventListener('click', () => { practiceStage = Math.max(1, practiceStage - 1); renderDaily(); });
-$('t-next').addEventListener('click', () => { practiceStage = Math.min(sv.cleared, practiceStage + 1); renderDaily(); });
-$('b-train').addEventListener('click', () => startStage({ practice: true, stage: practiceStage }));
+$('b-train').addEventListener('click', () => startStage({ endless: true }));
+const BOSS_LIST = Array.from({ length: P.STAGES }, (_, i) => i + 1).filter(P.isBossStage);
+let chalIdx = BOSS_LIST.length - 1, chalPick = 1;
+const bossTitle = (st) => { const w = stageWaves(st).at(-1); return Object.keys(w).filter(k => ENEMY[k]).map(k => ENEMY[k].name).join('＆'); };
+$('c-prev').addEventListener('click', () => { chalIdx = (chalIdx + BOSS_LIST.length - 1) % BOSS_LIST.length; renderDaily(); });
+$('c-next').addEventListener('click', () => { chalIdx = (chalIdx + 1) % BOSS_LIST.length; renderDaily(); });
+$('c-star').addEventListener('click', () => { chalPick = chalPick % 3 + 1; renderDaily(); });
+$('b-chal').addEventListener('click', () => { const k = P.CHALLENGE[chalPick - 1]; if (confirm(`挑戰 ${bossTitle(BOSS_LIST[chalIdx])} ${'★'.repeat(chalPick)}？\n怪物血量 ×${k.hp}、攻擊 ×${k.atk}，獎勵 ×${k.rw}`)) startStage({ challenge: true, stage: BOSS_LIST[chalIdx], star: chalPick }); });
 $('cbody').addEventListener('click', (ev) => { const b = ev.target.closest('button[data-act]'); if (b && !b.disabled) campAction(b.dataset.act, b.dataset.k, b.dataset.n); });
 $('ctabs').addEventListener('click', (ev) => { const b = ev.target.closest('button'); if (b) { campTab = b.dataset.t; renderCamp(); } });
 $('b-go').addEventListener('click', () => startStage());
@@ -2638,7 +2714,59 @@ function showTitle() {
   if (sv) $('b-cont').textContent = `繼續冒險（Lv.${sv.level} ${P.advName(sv)}・第 ${sv.stage} 關）`;
 }
 $('b-cont').addEventListener('click', () => openCamp());
-$('b-new').addEventListener('click', () => { if (confirm('確定要清除存檔、從頭開始嗎？（等級、裝備都會不見）')) { P.wipe(); sv = null; showTitle(); } });
+// ================= 家長專區（4 位數密碼；忘記密碼用萬用碼 27140） =================
+const MASTER_PIN = '27140';
+function parentLogin() {
+  if (!sv) return false;
+  if (!sv.pin) {
+    const a = prompt('第一次使用：請設定 4 位數家長密碼'); if (a === null) return false;
+    if (!/^\d{4}$/.test(a)) { alert('請輸入 4 位數字'); return false; }
+    if (prompt('再輸入一次確認') !== a) { alert('兩次不一樣，請重來'); return false; }
+    sv.pin = a; if (!TEST) P.save(sv); return true;
+  }
+  const a = prompt('請輸入家長密碼（忘記密碼請輸入萬用碼）'); if (a === null) return false;
+  if (a === sv.pin) return true;
+  if (a === MASTER_PIN) { const old = sv.pin; sv.pin = ''; alert('萬用碼正確，請重新設定密碼'); if (parentLogin()) return true; sv.pin = old; return false; }
+  alert('密碼不對'); return false;
+}
+function renderParent() {
+  P.rollDay(sv);
+  const cap = P.progressCap(sv), lag = P.behind(sv), bonus = sv.bonus && sv.bonus.day === sv.day;
+  const ms = P.mainStatus(sv), wk = ['日', '一', '二', '三', '四', '五', '六'];
+  $('pbody').innerHTML = `<div class="pstat">
+    已通關 <b>${sv.cleared}</b> / ${P.STAGES} 關　可打到第 <b>${cap}</b> 關${lag ? `　<b style="color:#e0335a">還有 ${lag} 關可以補</b>` : ''}<br>
+    Lv.${sv.level} ${P.advName(sv)}　🪙${sv.coins}　💎${sv.stones}　無盡最高 ${sv.bestWave || 0} 波<br>
+    今天（${sv.day}）戰鬥剩 ${mmss(P.battleLeft(sv))}、營地剩 ${mmss(P.campLeft(sv))}${sv.bossTry === sv.day ? '　Boss 今天挑戰過了' : ''}
+    ${P.trial(sv) ? '<br><small>現在是試玩期（開學前從建立存檔那天算）。開學那天建議回標題「重新開始」。</small>' : ''}
+    ${sv.dateWarn ? `<br><b style="color:#e0335a">⚠️ iPad 日期（${sv.dateWarn}）比上次玩的日期（${sv.day}）還早，主線已鎖住</b>` : ''}</div>
+  <div class="prow"><span>開學日<small>從這天開始，第 N 天最多打到第 N 關</small></span><input type="date" id="p-start" value="${sv.startDate}"></div>
+  <div class="prow"><span>週末不算天數<small>勾選後週六日不增加可打關數（但週末仍可補進度）</small></span><input type="checkbox" id="p-wk" ${sv.noWeekend ? 'checked' : ''}></div>
+  <div class="prow"><span>進度上限調整：<b>${sv.capAdj > 0 ? '+' : ''}${sv.capAdj || 0}</b> 關<small>請假、出遊回來想多給或少給幾關</small></span><span><button class="mini" data-p="cap-">－1</button> <button class="mini" data-p="cap+">＋1</button></span></div>
+  <div class="prow"><span>今天加一次補課<small>多 10 分鐘戰鬥＋5 分鐘營地，只在落後時能開（先補主線）</small></span><button class="mini" data-p="bonus" ${bonus || !lag ? 'disabled' : ''}>${bonus ? '今天已加開' : '加開'}</button></div>
+  <div class="prow"><span>讓 Boss 今天再挑戰一次<small>Boss 一天只能打一次；特殊情況可以重開</small></span><button class="mini" data-p="boss" ${sv.bossTry === sv.day ? '' : 'disabled'}>重開</button></div>
+  ${sv.dateWarn ? '<div class="prow"><span>日期改回來了，用現在的日期繼續</span><button class="mini" data-p="date">確認</button></div>' : ''}
+  <div class="prow"><span>更改家長密碼</span><button class="mini" data-p="pin">更改</button></div>
+  <small>今天是星期${wk[new Date().getDay()]}。主線狀態：${ms.ok ? '可以打' : MAIN_WHY[ms.why]}</small>`;
+}
+$('b-parent').addEventListener('click', () => { if (!parentLogin()) return; renderParent(); $('parent').classList.remove('hidden'); });
+$('p-close').addEventListener('click', () => { $('parent').classList.add('hidden'); if (!TEST) P.save(sv); showTitle(); });
+$('pbody').addEventListener('change', (ev) => {
+  if (ev.target.id === 'p-start' && /^\d{4}-\d\d-\d\d$/.test(ev.target.value)) sv.startDate = ev.target.value;
+  if (ev.target.id === 'p-wk') sv.noWeekend = ev.target.checked;
+  if (!TEST) P.save(sv); renderParent();
+});
+$('pbody').addEventListener('click', (ev) => {
+  const b = ev.target.closest('button[data-p]'); if (!b || b.disabled) return;
+  const k = b.dataset.p;
+  if (k === 'cap-') sv.capAdj = (sv.capAdj || 0) - 1;
+  if (k === 'cap+') sv.capAdj = (sv.capAdj || 0) + 1;
+  if (k === 'bonus' && confirm('今天加開一次補課（多 10 分鐘戰鬥＋5 分鐘營地）？')) { sv.battleUsed = Math.min(sv.battleUsed || 0, P.DAY.battle); sv.campUsed = Math.min(sv.campUsed || 0, P.DAY.camp); sv.bonus = { day: sv.day, battle: P.DAY.battle, camp: P.DAY.camp }; }
+  if (k === 'boss') sv.bossTry = '';
+  if (k === 'date' && confirm(`以現在 iPad 的日期（${P.today()}）繼續？`)) { sv.day = P.today(); sv.dateWarn = ''; if (sv.bossTry > sv.day) sv.bossTry = ''; if (sv.endless && sv.endless.day > sv.day) sv.endless = null; if (sv.bonus && sv.bonus.day > sv.day) sv.bonus = null; }
+  if (k === 'pin') { const old = sv.pin; sv.pin = ''; if (!parentLogin()) sv.pin = old; }
+  if (!TEST) P.save(sv); renderParent();
+});
+$('b-new').addEventListener('click', () => { if (sv && sv.pin && !parentLogin()) return; if (confirm('確定要清除存檔、從頭開始嗎？（等級、裝備都會不見）')) { P.wipe(); sv = null; showTitle(); } });
 
 // ================= 操作（觸控＋鍵盤） =================
 const joy = $('joy'), knob = $('knob');
@@ -2769,7 +2897,7 @@ $('again').addEventListener('click', () => { $('result').classList.add('hidden')
 document.addEventListener('visibilitychange', () => { if (document.hidden && (state === 'play' || state === 'loot')) { pausePrevState = state; state = 'paused'; resetInput(); $('pause').classList.remove('hidden'); } });
 
 // 測試用：網址加 ?test 可用 window.__game 查狀態
-window.__game = { P, setSave: (x) => { sv = x; }, get sv() { return sv; }, openCamp, startStage, tab: (t) => { campTab = t; renderCamp(); }, teles, get projectiles() { return projectiles; }, get player() { return player; }, get ally() { return ally; }, castSummon, usePotion, SUMMON_DUR, SUMMON_CD, get enemies() { return enemies; }, get lootDrops() { return lootDrops; }, get lootCollected() { return lootCollected; }, get timeLeft() { return timeLeft; }, get graceLeft() { return graceLeft; }, setGraceLeft: (v) => { graceLeft = v; }, collectAllLoot, get state() { return state; }, input, startGame, get wave() { return waveIdx; }, jump: (i) => { enemies.forEach(e => { disposeEnemy(e); e.bar && e.bar.remove(); }); enemies.length = 0; startWave(i); }, ENEMY, stageWaves, endGame, renderDaily };
+window.__game = { P, setSave: (x) => { sv = x; }, get sv() { return sv; }, openCamp, startStage, tab: (t) => { campTab = t; renderCamp(); }, teles, get projectiles() { return projectiles; }, get player() { return player; }, get ally() { return ally; }, castSummon, usePotion, SUMMON_DUR, SUMMON_CD, get enemies() { return enemies; }, get lootDrops() { return lootDrops; }, get lootCollected() { return lootCollected; }, get timeLeft() { return timeLeft; }, get stageTime() { return stageTime; }, get curStage() { return curStage; }, get waveIdx() { return waveIdx; }, get graceLeft() { return graceLeft; }, setGraceLeft: (v) => { graceLeft = v; }, collectAllLoot, get state() { return state; }, input, startGame, get wave() { return waveIdx; }, jump: (i) => { enemies.forEach(e => { disposeEnemy(e); e.bar && e.bar.remove(); }); enemies.length = 0; startWave(i); }, ENEMY, stageWaves, endGame, renderDaily };
 
 setWorld(sv ? sv.stage : 1, false);
 loop();

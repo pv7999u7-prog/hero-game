@@ -149,6 +149,35 @@ export function rollFieldDrops(stage, practice = false, sv = null) {
   return out;
 }
 
+// ---- 無盡練功：當天主線打完（或今天打不了）才開，一波比一波多、一波比一波強，可以一直重來到時間用完 ----
+// 每過一波給一點經驗／金幣（一天最多約一關的 60%），第 10、15、20、25… 波有里程碑獎勵（每天每個一次），不推進主線
+export const ENDLESS = { capFrac: 0.6, perWave: 0.03, grow: 0.03, hpGrow: 0.05, atkGrow: 0.03, warn: 30, hardStop: 120 };
+export const ENDLESS_MS = {   // 里程碑：金幣是一關金幣的幾成＋一件裝備（稀有度權重 普通/精良/稀有/傳說）＋強化石
+  10: { coins: 0.1, rar: [40, 45, 13, 2], stones: 0 },
+  15: { coins: 0.15, rar: [0, 60, 32, 8], stones: 1 },
+  20: { coins: 0.2, rar: [0, 0, 80, 20], stones: 1 },
+  25: { coins: 0.25, rar: [0, 0, 60, 40], stones: 2 },
+};
+export const endlessStage = (sv) => Math.max(1, Math.min(STAGES, sv.cleared || 1));
+const eDay = (sv) => (sv.endless && sv.endless.day === sv.day ? sv.endless : (sv.endless = { day: sv.day, exp: 0, coins: 0, ms: [] }));
+export function endlessWaveReward(sv, n) {
+  const base = stageReward(endlessStage(sv), true), g = eDay(sv), f = ENDLESS.perWave * (1 + ENDLESS.grow * (n - 1));
+  const exp = Math.max(0, Math.min(Math.round(base.exp * f), Math.round(base.exp * ENDLESS.capFrac) - g.exp));
+  const coins = Math.max(0, Math.min(Math.round(base.coins * f), Math.round(base.coins * ENDLESS.capFrac) - g.coins));
+  g.exp += exp; g.coins += coins;
+  return { exp, coins };
+}
+export function endlessMilestone(sv, n) {
+  if (n < 10 || n % 5) return null;
+  const g = eDay(sv); if (g.ms.includes(n)) return null;
+  g.ms.push(n);
+  const cfg = ENDLESS_MS[Math.min(25, n)], st = endlessStage(sv);
+  return { n, coins: Math.round(stageReward(st, true).coins * cfg.coins), stones: cfg.stones, item: makeItem(SLOTS[(Math.random() * 4) | 0], chapterOf(st), rollWeightedRarity(cfg.rar)) };
+}
+
+// ---- 全破後 Boss 挑戰：用第 120 關的強度，再依星級加強；不套「跟著孩子強度微調」----
+export const CHALLENGE = [{ hp: 1.2, atk: 1.15, rw: 1.5 }, { hp: 1.5, atk: 1.3, rw: 2 }, { hp: 2, atk: 1.5, rw: 3 }];
+
 // ---- 回復血罐（營地商店購買、戰鬥中喝；最多持有 3 瓶、回 30% 生命、冷卻 30 秒、價格隨章節上升）----
 export const POTION = {
   maxCarry: 3,
@@ -307,7 +336,7 @@ export function newSave(cls) {
   return {
     v: 1, cls, level: 1, exp: 0, statPts: 0, stats: { str: 0, int: 0, vit: 0, agi: 0 },
     skillPts: 2, sl: {}, coins: 100, stones: 3, potions: 0, stage: 1, fails: 0, cleared: 0,
-    born: today(), startDate: SEMESTER_START, noWeekend: false, capAdj: 0, bossTry: '', bonus: null, dateWarn: '',
+    born: today(), startDate: SEMESTER_START, noWeekend: false, capAdj: 0, bossTry: '', bonus: null, dateWarn: '', endless: null, bestWave: 0,
     day: '', battleUsed: 0, campUsed: 0, failPaid: false, stoneBuy: 0, practiceLootUsed: 0, farm: {}, adv: null, advT: 0,
     equip: { weapon: makeItem('weapon', 1, 0, 0, true), armor: makeItem('armor', 1, 0, 0, true), off: makeItem('off', 1, 0, 0, true), acc: makeItem('acc', 1, 0, 0, true) },
     bag: [], log: [],
