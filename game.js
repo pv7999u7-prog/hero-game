@@ -1,11 +1,11 @@
 // 星光勇者 · 試玩版（第 1 章第 1 關）
 // 角色／骷髏模型：KayKit (Kay Lousberg) CC0；史萊姆、菇菇、場景為程式生成原創造型
 import * as THREE from 'three';
-import { GLTFLoader } from './lib/GLTFLoader.js?v=20261206c';
+import { GLTFLoader } from './lib/GLTFLoader.js?v=20261206d';
 import * as SkeletonUtils from './lib/SkeletonUtils.js';
-import * as P from './progress.js?v=20261206c';
-import { buildWorld as buildStageWorld, STAR_TEX } from './world.js?v=20261206c';
-import { BUILD } from './monsters.js?v=20261206c';
+import * as P from './progress.js?v=20261206d';
+import { buildWorld as buildStageWorld, STAR_TEX } from './world.js?v=20261206d';
+import { BUILD } from './monsters.js?v=20261206d';
 
 // ================= 平衡數值（之後 100 關都從這裡調） =================
 const CLASSES = {
@@ -365,6 +365,7 @@ let waveIdx = -1, waveDelay = 0, timeLeft = TIME_LIMIT, kills = 0, stats = {};
 const input = { mx: 0, mz: 0, atk: false, atkPressed: false, dodge: false, block: false, summon: false, skill: [false, false, false, false, false], skillAge: [0, 0, 0, 0, 0] };
 const SUMMON_DUR = 10;           // 召喚夥伴持續秒數（短暫救援）
 const SUMMON_CD = 180;           // 召喚冷卻秒數（3 分鐘）
+const SUMMON_REGEN = 0.02;       // 召喚法師在場時每秒回血比例
 const SUMMON_ATK = 1.7;          // 夥伴攻擊加成（只會普攻、場上只有約 9 秒，所以加乘）
 
 // 法師翅膀頭環（原創）：額前細環＋寶石，兩側各一組往上後方翹的羽翼；章節換顏色、稀有度換寶石色、套數越高羽毛越多越大
@@ -743,6 +744,11 @@ function updateAlly(dt) {
     ally.a.update(dt); updateAura(ally, dt);
     if (ally.life <= 0) dismissAlly(true);
     return;
+  }
+  // 召喚法師：補完血後，在場期間每秒再回主角 2% 生命
+  if (ally.key === 'mage' && ally.supportDone && player.hp < player.maxHp) {
+    ally.regAcc = (ally.regAcc || 0) + dt;
+    if (ally.regAcc >= 1) { ally.regAcc -= 1; heal(Math.round(player.maxHp * SUMMON_REGEN)); rise(player.pos, '#8dff9c', 5, 0.9, 'plus'); }
   }
   switch (ally.state) {
     case 'intro':
