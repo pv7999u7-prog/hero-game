@@ -1,11 +1,11 @@
 // 星光勇者 · 試玩版（第 1 章第 1 關）
 // 角色／骷髏模型：KayKit (Kay Lousberg) CC0；史萊姆、菇菇、場景為程式生成原創造型
 import * as THREE from 'three';
-import { GLTFLoader } from './lib/GLTFLoader.js?v=20261206h';
+import { GLTFLoader } from './lib/GLTFLoader.js?v=20261206i';
 import * as SkeletonUtils from './lib/SkeletonUtils.js';
-import * as P from './progress.js?v=20261206h';
-import { buildWorld as buildStageWorld, STAR_TEX } from './world.js?v=20261206h';
-import { BUILD } from './monsters.js?v=20261206h';
+import * as P from './progress.js?v=20261206i';
+import { buildWorld as buildStageWorld, STAR_TEX } from './world.js?v=20261206i';
+import { BUILD } from './monsters.js?v=20261206i';
 
 // ================= 平衡數值（之後 100 關都從這裡調） =================
 const CLASSES = {
@@ -873,6 +873,7 @@ function eAnim(e, k, o) { if (!e.actor) return; const t = e.anims; const name = 
 function spawnEnemy(type, pos, elite = false) {
   const d = ENEMY[type], sc = stageScale, eh = (elite ? 6 : 1) * (cls === 'knight' && d.knightMul ? d.knightMul : 1);   // knightMul：劍士近戰比較吃虧的 Boss 稍微放水
   const e = { type, d, elite, boss: false, big: !!d.big || elite, hp: Math.round(d.hp * sc.hp * eh), maxHp: Math.round(d.hp * sc.hp * eh), atk: Math.round(d.atk * sc.atk * (elite ? 1.25 : 1) * (cls === 'knight' && d.knightMul ? d.knightMul : 1)), def: Math.round(d.def * sc.def), speed: d.speed, radius: d.radius * (elite ? 1.3 : 1),
+    moves: elite ? [...new Set([...d.moves.filter(m => m !== 'summonOnly'), 'slam', 'charge'])] : d.moves,   // 菁英多會重擊、衝撞
     state: 'spawn', st: 0, cd: rand(0.5, 1.5), stun: 0, slow: 0, alive: true, tele: null, sq: 0, lean: 0, lift: 0 };
   const size = (d.scale || 1) * (elite ? 1.35 : 1);
   if (d.build) {
@@ -1022,6 +1023,8 @@ function killEnemy(e) {
   } else { e.deadT = 0; }
 }
 // 怪打玩家
+const STUN_MOVES = ['slam', 'charge', 'hop'];
+const STUN = { elite: 0.25, boss: 0.3, enraged: 0.1, eliteT: 0.8, bossT: 1.0, imm: 4 };
 function hurtPlayer(src, mult) {
   const p = player;
   if (p.state === 'dead' || state !== 'play') return;
@@ -1056,7 +1059,14 @@ function hurtPlayer(src, mult) {
     p.a.flash('#ff4060', 0.15);
     shake = Math.max(shake, 0.25);
     p.iframe = 0.5;
-    if (p.state !== 'skill' && p.state !== 'dodge') { setState('hit'); p.dur = 0.35; p.a.play(p.c.anim.hit, { loop: false, speed: 1.6 }); }
+    // 菁英／Boss 的重攻擊有機率暈眩（格擋、閃避、無敵時不會；暈過後 4 秒內不會再暈）
+    const heavy = src && (src.boss || src.elite) && (STUN_MOVES.includes(src.state) || (src.boss && src.state === 'swing'));
+    const sc = heavy ? (src.state === 'swing' ? 0.15 : src.boss ? STUN.boss : STUN.elite) + (src.enraged ? STUN.enraged : 0) : 0;
+    if (sc && p.state !== 'skill' && p.stunImm <= 0 && Math.random() < sc) {
+      setState('hit'); p.dur = src.boss ? STUN.bossT : STUN.eliteT; p.stunImm = STUN.imm; p.iframe = p.dur * 0.6;
+      p.a.play(p.c.anim.hit, { loop: false, speed: 0.9 }); floatText('暈眩！', p.pos, 'info');
+      ring(p.pos, '#ffe066', 1.4, p.dur); burst(new THREE.Vector3(p.pos.x, 2.6, p.pos.z), '#ffe066', 12, 2, 1.2);
+    } else if (p.state !== 'skill' && p.state !== 'dodge') { setState('hit'); p.dur = 0.35; p.a.play(p.c.anim.hit, { loop: false, speed: 1.6 }); }
   }
   if (p.hp <= 0) { p.hp = 0; setState('dead'); dismissAlly(true); p.a.play(p.c.anim.death, { loop: false }); later(1.8, () => endGame(false)); }
 }
@@ -1636,7 +1646,7 @@ function updatePlayer(dt) {
   if (!Number.isFinite(p.pos.x) || !Number.isFinite(p.pos.z)) { const g = p.safePos || { x: 0, z: 0 }; p.pos.x = g.x; p.pos.z = g.z; p.a.root.position.y = 0; if (p.state === 'skill') backToIdle(); }
   else p.safePos = { x: p.pos.x, z: p.pos.z };
   if (!Number.isFinite(p.facing)) p.facing = 0;
-  p.iframe = Math.max(0, p.iframe - dt); p.dodgeCd = Math.max(0, p.dodgeCd - dt);
+  p.iframe = Math.max(0, p.iframe - dt); p.stunImm = Math.max(0, (p.stunImm || 0) - dt); p.dodgeCd = Math.max(0, p.dodgeCd - dt);
   p.buff = Math.max(0, p.buff - dt); p.guard = Math.max(0, p.guard - dt);
   if (p.regen > 0) { p.regen -= dt; p.regenAcc = (p.regenAcc || 0) + dt; if (p.regenAcc >= 1) { p.regenAcc = 0; heal(Math.round(p.maxHp * 0.04)); } }
   p.cds = p.cds.map(c => Math.max(0, c - dt));
@@ -1765,6 +1775,7 @@ function updateEnemy(e, dt) {
     if (e.phase === 0 && e.hp < e.maxHp * 0.6) { e.phase = 1; summon(e); }
     if (e.phase === 1 && e.hp < e.maxHp * 0.3) { e.phase = 2; e.enraged = true; summon(e); banner(`${d.name}狂暴了！`, 1.4); }
   }
+  if (e.elite && !e.enraged && e.hp < e.maxHp * 0.5) { e.enraged = true; banner(`${d.name}（精英）狂暴了！`, 1.2); ring(e.pos, '#ff7a6a', 3, 0.5); }
   const big = e.big, enr = e.enraged ? 0.72 : 1;
   const reach = big ? e.radius + 1.5 : 1.7;
   switch (e.state) {
@@ -1870,7 +1881,7 @@ function pose(e) {      // 程式生成怪的動作：壓扁／伸長、前傾�
   e.body.position.y = e.lift + f; e.body.rotation.x = e.lean; e.body.rotation.z = 0;
 }
 function clearTele(e) { if (e.tele) { e.tele.dead = true; e.tele = null; } }
-function done(e, cd) { e.state = 'chase'; e.st = 0; e.sub = 0; e.hitDone = false; e.root.position.y = 0; e.cd = cd; }
+function done(e, cd) { if (e.elite) cd *= 0.75; e.state = 'chase'; e.st = 0; e.sub = 0; e.hitDone = false; e.root.position.y = 0; e.cd = cd; }
 function pickMove(e, dist, reach) {
   const d = e.d, big = e.big;
   const ok = {
@@ -1878,7 +1889,7 @@ function pickMove(e, dist, reach) {
     shot: dist < 11, volley: dist < 14, nova: dist < 12, slam: big ? dist > 3.5 && dist < 11 : dist > 2.2 && dist < 7,
     summonOnly: e.boss && enemies.filter(o => o.alive && !o.boss).length < 3,
   };
-  const c = d.moves.filter(m => ok[m]);
+  const c = (e.moves || d.moves).filter(m => ok[m]);
   if (!c.length) return;
   startMove(e, c[Math.floor(Math.random() * c.length)]);
 }
