@@ -93,7 +93,7 @@ const ENEMY = {
   twinMoon: { name: '雙子護法・月', hp: 2900, atk: 38, def: 8, speed: 2.8, radius: 1.0, kay: 'Mage', scale: 1.3, tint: ['#8ab0ff', 0.45, '#5a2fa0'], show: ['1H_Wand', 'Spellbook', 'Mage_Hat', 'Mage_Cape'], big: true, kite: true, moves: ['volley', 'nova'], shot: 'star', summon: 'golem' },
   dragon:   { name: '混沌星龍', hp: 8500, atk: 46, def: 10, knightMul: 0.97, speed: 2.6, radius: 2.2, build: 'dragon', scale: 0.72, big: true, moves: ['volley', 'nova', 'charge', 'slam', 'swing'], shot: 'dark', summon: 'wisp' },
 };
-// 每章：三種小怪（a 衝前排、b 遠程或輔助、c 最強）＋中 Boss（第 7、14 關）＋章 Boss（第 20 關）
+// 每章：三種小怪（a 衝前排、b 遠程或輔助、c 最強）＋中 Boss（第 8、16 關）＋章 Boss（第 24 關）
 const CHAPTER_MON = [null,
   { a: 'slime', b: 'mushroom', c: 'minion', mid: ['general', 'slimeKing'], boss: 'grassKing' },
   { a: 'sprite', b: 'bee', c: 'snail', mid: ['beeCaptain', 'treeGuard'], boss: 'queenTree' },
@@ -102,10 +102,10 @@ const CHAPTER_MON = [null,
   { a: 'golem', b: 'wisp', c: 'darkKnight', mid: ['darkLord', ['twinSun', 'twinMoon']], boss: 'dragon' },
 ];
 function stageWaves(stage) {
-  const ch = P.chapterOf(stage), m = CHAPTER_MON[ch], rel = (stage - 1) % 20 + 1;
+  const ch = P.chapterOf(stage), m = CHAPTER_MON[ch], rel = P.relOf(stage);
   const W = [{ [m.a]: 6 }, { [m.a]: 6, [m.b]: 2 }, { [m.a]: 4, [m.b]: 4 }, { [m.a]: 4, [m.c]: 3 }, { [m.b]: 3, [m.c]: 4 }];
   if (!P.isBossStage(stage)) return [...W, { elite: 1, [m.c]: 2 }];
-  const b = rel === 20 ? m.boss : m.mid[rel === 7 ? 0 : 1];
+  const b = rel === 24 ? m.boss : m.mid[rel === 8 ? 0 : 1];
   const last = {}; (Array.isArray(b) ? b : [b]).forEach(k => (last[k] = 1)); last.boss = true;
   return [W[1], W[3], last];      // Boss 關：只打 2 波小怪就見 Boss，時間留給 Boss 戰
 }
@@ -362,7 +362,7 @@ let state = 'loading';
 let sv = P.load();            // 存檔（null＝還沒選職業）
 let player, cls, ally = null, enemies = [], projectiles = [], pickups = [];
 let lootDrops = [], lootCollected = [], lootCollecting = false, lastLootPos = null, pausePrevState = 'play';
-let waveIdx = -1, waveDelay = 0, timeLeft = TIME_LIMIT, kills = 0, stats = {};
+let waveIdx = -1, waveDelay = 0, stageTime = TIME_LIMIT, timeLeft = TIME_LIMIT, kills = 0, stats = {};
 const input = { mx: 0, mz: 0, atk: false, atkPressed: false, dodge: false, block: false, summon: false, potion: false, skill: [false, false, false, false, false], skillAge: [0, 0, 0, 0, 0] };
 const SUMMON_DUR = 10;           // 召喚夥伴持續秒數（短暫救援）
 const SUMMON_CD = 180;           // 召喚冷卻秒數（3 分鐘）
@@ -2192,7 +2192,7 @@ function loop() {
       if (timeLeft <= 0) { timeLeft = 0; endGame(false, true); }
       if (!TEST && state === 'play') {
         sv.battleUsed += dt;
-        if (graceLeft < 0 && P.battleLeft(sv) <= 0) { graceLeft = P.DAY.grace; banner('今天的戰鬥時間到了！再給你 2 分鐘打完這關', 2.5); }
+        if (graceLeft < 0 && P.battleLeft(sv) <= 0 && !bossMain) { graceLeft = P.DAY.grace; banner('今天的戰鬥時間到了！再給你 2 分鐘打完這關', 2.5); }
         if (graceLeft >= 0) { graceLeft -= dt; if (graceLeft <= 0) endGame(false, 'day'); }
       }
       if (window.__bot) window.__bot(window.__game, dt);
@@ -2253,7 +2253,7 @@ function startGame(key) {      // 測試入口：沒有存檔就建一個
   if (!sv || sv.cls !== key) sv = P.newSave(key);
   startStage();
 }
-let mode = 'main', graceLeft = -1, saveT = 0;   // main 主線／practice 練功
+let mode = 'main', graceLeft = -1, saveT = 0, bossMain = false;   // bossMain：主線 Boss 戰（有自己的 12 分鐘，不被每天的時間切掉）   // main 主線／practice 練功
 async function startStage(opts = {}) {
   const st = opts.stage || sv.stage;
   const need = [CLASSES[sv.cls].model, 'HeroHead', ...chapterModels(P.chapterOf(st))];
@@ -2265,13 +2265,15 @@ function startStageNow(opts = {}) {
   if (!TEST) {
     P.rollDay(sv);
     if (P.battleLeft(sv) <= 0) { toast('今天的戰鬥時間用完了'); return; }
-    if (!opts.practice && sv.tickets < 1) { toast('沒有主線券了，可以先練功'); return; }
+    if (!opts.practice) { const ms = P.mainStatus(sv); if (!ms.ok) { toast(MAIN_WHY[ms.why] || '現在不能打主線'); return; } }
   }
   cleanup(); $('camp').classList.add('hidden');
   mode = opts.practice ? 'practice' : 'main'; graceLeft = -1;
   const key = sv.cls; cls = key; curStage = opts.stage || sv.stage;
   stageScale = P.stageScaleFor(sv, curStage, mode === 'practice');   // 怪物強度＝保底強度 × 跟著孩子強度微調
   const boss = P.isBossStage(curStage);
+  bossMain = boss && mode === 'main';
+  if (bossMain && !TEST) { sv.bossTry = sv.day; P.save(sv); }   // 一進 Boss 關就算今天挑戰過了（中途關掉也算）
   setWorld(curStage, boss);
   curWaves = stageWaves(curStage);
   player = newPlayer(key);
@@ -2287,7 +2289,7 @@ function startStageNow(opts = {}) {
   $('title').classList.add('hidden'); $('result').classList.add('hidden');
   $('hud').classList.remove('hidden'); $('btns').classList.remove('hidden');
   $('lootbar').classList.add('hidden'); $('loot-alert').classList.add('hidden');
-  window.__hpLog = []; window.__dmgLog = {}; timeLeft = TIME_LIMIT; kills = 0; stats = { start: performance.now() };
+  window.__hpLog = []; window.__dmgLog = {}; timeLeft = stageTime = bossMain ? P.DAY.bossTime : TIME_LIMIT; kills = 0; stats = { start: performance.now() };
   state = 'play';
   waveIdx = -1; waveDelay = 0;
   const ch = P.chapterOf(curStage);
@@ -2318,7 +2320,7 @@ function endGame(win, timeout = false) {
   lootCollecting = false;
   $('lootbar').classList.add('hidden'); $('loot-alert').classList.add('hidden'); $('btns').classList.remove('hidden');
   dismissAlly(false);
-  const secs = Math.round(TIME_LIMIT - timeLeft);
+  const secs = Math.round(stageTime - timeLeft);
   const mm = `${Math.floor(secs / 60)} 分 ${secs % 60} 秒`;
   if (win) { player.a.play(player.c.anim.win, { loop: true }); banner('過關！', 2); }
   // 發獎勵（測試模式 ?test 不寫存檔）
@@ -2338,7 +2340,7 @@ function endGame(win, timeout = false) {
       P.recordFarm(curStage, sv);
       if (extraDrops.length) sv.practiceLootUsed = (sv.practiceLootUsed || 0) + 1;
     }
-    if (!practice) { sv.stage = Math.min(P.STAGES, curStage + 1); sv.fails = 0; sv.cleared = Math.max(sv.cleared, curStage); if (!TEST && !P.isBossStage(curStage)) sv.tickets = Math.max(0, sv.tickets - 1); }
+    if (!practice) { sv.stage = Math.min(P.STAGES, curStage + 1); sv.fails = 0; sv.cleared = Math.max(sv.cleared, curStage); }
   } else if (!practice) sv.fails = (sv.fails || 0) + 1;
   if (!TEST && !P.save(sv)) banner('⚠️ 存檔失敗（儲存空間不足？）', 3);
   later(win ? 2.2 : 0.6, () => {
@@ -2356,7 +2358,8 @@ function endGame(win, timeout = false) {
     if (!win && !practice) lines.push(`<small>再挑戰同一關會有「祝福 +${Math.min(5, sv.fails) * 10}%」幫你變強</small>`);
     if (noFailPay) lines.push('<small>（沒過關的安慰獎一天只領一次）</small>');
     if (practice) lines.push('<small>練功：經驗、遊戲幣一半，不會推進主線</small>');
-    if (win && !practice && P.isBossStage(curStage)) lines.push('<b style="color:#f0a020">打倒 Boss！主線券不扣，可以再挑戰下一關</b>');
+    if (!win && bossMain) lines.push('<b style="color:#f0a020">Boss 一天只能挑戰一次，明天帶著祝福再來！今天可以去無盡練功</b>');
+    if (win && !practice && !TEST) { const k = P.behind(sv); lines.push(k > 0 ? `<b style="color:#f0729f">還落後 ${k} 關，有時間可以繼續追進度！</b>` : sv.cleared < P.STAGES ? '<b style="color:#49c96d">今天的進度完成了！剩下的時間可以無盡練功</b>' : ''); }
     if (!TEST && P.battleLeft(sv) <= 0) lines.push(`<b style="color:#f0729f">今天的戰鬥時間用完了，回營地整理裝備吧（營地還有 ${Math.ceil(P.campLeft(sv) / 60)} 分鐘）</b>`);
     $('rbody').innerHTML = lines.join('<br>');
     $('result').classList.remove('hidden');
@@ -2495,21 +2498,34 @@ function autoSort() {
   refreshCampPlayer(); toast(n || w || sk ? `整理好了！${n ? `配了 ${n} 點` : ''}${sk ? `　技能升了 ${sk} 級` : ''}${w ? `　換了 ${w} 件裝備` : ''}` : '已經是最好的了');
 }
 const mmss = (t) => `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, '0')}`;
+const MAIN_WHY = {
+  done: '全部 120 關都通關了！可以挑戰 Boss 或無盡練功',
+  date: 'iPad 的日期好像被改過，請家長檢查日期',
+  cap: '今天的進度已經完成了，不能超前喔！可以無盡練功',
+  bossTried: 'Boss 今天已經挑戰過了，明天再來（會有祝福）',
+  bossTime: 'Boss 戰需要 9 分鐘以上，今天時間不夠，明天一開始就來打',
+  time: '今天的戰鬥時間用完了',
+};
 let practiceStage = 0;
-function renderDaily() {     // 營地右下：主線券、今日剩餘時間、出發／練功按鈕
+function renderDaily() {     // 營地右下：進度、今日剩餘時間、出發／練功按鈕
   if (!sv) return;
-  if (!TEST && P.rollDay(sv)) { P.save(sv); toast('新的一天！拿到 1 張主線券'); }
-  const bl = TEST ? P.DAY.battle : P.battleLeft(sv), cl = TEST ? P.DAY.camp : P.campLeft(sv), tk = TEST ? 9 : sv.tickets;
-  $('daily').innerHTML = `<span>🎫 主線券 <b>${tk}</b></span><span class="${bl < 60 ? 'warn' : ''}">⚔️ 戰鬥 <b>${mmss(bl)}</b></span><span class="${cl < 60 ? 'warn' : ''}">🛒 營地 <b>${mmss(cl)}</b></span>`;
+  if (!TEST && P.rollDay(sv)) { P.save(sv); const k = P.behind(sv); toast(k > 1 ? `新的一天！你落後 ${k - 1} 關，今天可以補進度` : '新的一天！'); }
+  const bl = TEST ? P.DAY.battle : P.battleLeft(sv), cl = TEST ? P.DAY.camp : P.campLeft(sv);
+  const cap = TEST ? P.STAGES : P.progressCap(sv), lag = TEST ? 0 : Math.max(0, cap - sv.cleared - 1);
+  const ms = TEST ? { ok: sv.cleared < P.STAGES } : P.mainStatus(sv);
+  const prog = sv.cleared >= P.STAGES ? '🏆 全破' : `📍 可打到第 <b>${Math.max(cap, 0)}</b> 關`;
+  $('daily').innerHTML = `<span>${prog}${lag ? `　<b class="warn">落後 ${lag} 關</b>` : ''}</span><span class="${bl < 60 ? 'warn' : ''}">⚔️ 戰鬥 <b>${mmss(bl)}</b></span><span class="${cl < 60 ? 'warn' : ''}">🛒 營地 <b>${mmss(cl)}</b></span>`
+    + (!TEST && P.trial(sv) ? `<small>（試玩期：${sv.startDate.slice(5).replace('-', '/')} 開學後正式開始）</small>` : '');
   const go = $('b-go');
-  go.disabled = bl <= 0 || tk < 1;
-  go.textContent = bl <= 0 ? '今天的戰鬥時間用完了' : tk < 1 ? '主線券用完了（明天再來）' : `出發！第 ${sv.stage} 關`;
-  const tr = $('train');
+  go.disabled = !ms.ok;
+  go.textContent = ms.ok ? `出發！第 ${sv.stage} 關${P.isBossStage(sv.stage) ? ' 👑 Boss' : ''}` : (MAIN_WHY[ms.why] || '').split(/[，！]/)[0];
+  // 練功：主線打不了（進度追上、Boss 今天打過、時間不夠打 Boss）才開
+  const tr = $('train'), canTrain = sv.cleared >= 1 && !ms.ok && ms.why !== 'date' && bl > 0;
   tr.classList.toggle('hidden', sv.cleared < 1);
   if (sv.cleared >= 1) {
     practiceStage = Math.min(Math.max(1, practiceStage || sv.cleared), sv.cleared);
     $('t-stage').textContent = `第 ${practiceStage} 關${P.isBossStage(practiceStage) ? ' 👑' : ''}`;
-    $('b-train').disabled = bl <= 0;
+    $('b-train').disabled = !canTrain;
   }
   $('camp').classList.toggle('locked', cl <= 0);
 }

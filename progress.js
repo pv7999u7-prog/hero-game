@@ -1,20 +1,23 @@
 // 星光勇者 · 成長系統（等級、能力、技能等級、裝備、商店、存檔）— 純資料與公式，不碰畫面
 export const MAX_LV = 50;
 export const STAT_PER_LV = 3;
-export const STAGES = 100;
+export const STAGES = 120;          // 一學期（含週末 140 天）一天一關 → 5 章 × 24 關
+export const CH_LEN = 24;
 export const CHAPTER_NAMES = ['微光草原', '糖霜森林', '晶鹽沙海', '雪絨高地', '星塵要塞'];
-export const BOSS_STAGES = { 7: '中Boss', 14: '中Boss', 20: '章Boss' };   // 每章相對關數
-export const chapterOf = (stage) => Math.min(5, Math.ceil(stage / 20));
-export const isBossStage = (stage) => !!BOSS_STAGES[((stage - 1) % 20) + 1];
+export const BOSS_STAGES = { 8: '中Boss', 16: '中Boss', 24: '章Boss' };   // 每章相對關數
+export const relOf = (stage) => ((stage - 1) % CH_LEN) + 1;
+export const chapterOf = (stage) => Math.min(5, Math.ceil(stage / CH_LEN));
+export const isBossStage = (stage) => !!BOSS_STAGES[relOf(stage)];
 
 // ---- 等級 ----
 export const expNeed = (lv) => Math.round(50 + 18 * lv + 0.9 * lv * lv);   // 練功＋主線，約期末才到 Lv50
 export function stageReward(stage, win) {
   const boss = isBossStage(stage);
-  const exp = Math.round((80 + stage * 6) * (boss ? 1.5 : 1) * (win ? 1 : 0.6));
-  const coins = Math.round((50 + stage * 4) * (boss ? 1.5 : 1) * (win ? 1 : 0.5));
+  // 120 關版：整學期總經驗、總金幣跟舊的 100 關版差不多（每關少一點、關數多一點）
+  const exp = Math.round((67 + stage * 4.2) * (boss ? 1.5 : 1) * (win ? 1 : 0.6));
+  const coins = Math.round((42 + stage * 2.8) * (boss ? 1.5 : 1) * (win ? 1 : 0.5));
   const stones = win ? (boss ? 4 : 1 + (Math.random() < 0.5 ? 1 : 0)) : 1;   // 沒過關只給 1 顆，避免故意輸來刷石頭
-  const sp = win && (boss || (stage - 1) % 20 + 1 === 10) ? 1 : 0;   // 技能點：每章 3 隻 Boss＋第 10 關（全學期 20 點，加開局 2 點）
+  const sp = win && (boss || relOf(stage) === 12) ? 1 : 0;   // 技能點：每章 3 隻 Boss＋第 12 關（全學期 20 點，加開局 2 點）
   return { exp, coins, stones, sp };
 }
 
@@ -209,7 +212,7 @@ export function calcStats(sv) {
     for (const k of ['hp', 'atk', 'def']) if (m[k]) out[k] *= m[k];
     for (const k of ['crit', 'skill', 'cdr']) if (m[k]) out[k] += m[k];
     out.cdr = Math.min(40, out.cdr); }
-  // 保底祝福：同一關連續失敗，每次 +10%（最多 +30%）
+  // 保底祝福：同一關連續失敗，每次 +10%（最多 +50%）
   const bless = 1 + 0.1 * Math.min(5, sv.fails || 0);
   out.bless = bless;
   out.hp = Math.round(out.hp * bless); out.atk = Math.round(out.atk * bless); out.def = Math.round(out.def * bless);
@@ -243,13 +246,13 @@ export const refSkillMul = (stage, cls) => skillMul({ cls, sl: refSkills(stage, 
 function refPlayer(stage, cls) {
   const lv = refLevel(stage);
   const pts = (lv - 1) * STAT_PER_LV, main = Math.round(pts * 0.6), vit = pts - main;
-  const set = chapterOf(stage), rel = (stage - 1) % 20 + 1, eq = {}, eq0 = {};
-  for (const slot of SLOTS) { eq[slot] = { slot, set, rarity: 0, plus: Math.min(3, Math.floor((rel - 1) / 5)) }; eq0[slot] = { slot, set: set - 1, rarity: 0, plus: 3 }; }
+  const set = chapterOf(stage), rel = relOf(stage), eq = {}, eq0 = {};
+  for (const slot of SLOTS) { eq[slot] = { slot, set, rarity: 0, plus: Math.min(3, Math.floor((rel - 1) / 6)) }; eq0[slot] = { slot, set: set - 1, rarity: 0, plus: 3 }; }
   const base = { cls, level: lv, stats: { str: cls === 'knight' ? main : 0, int: cls === 'mage' ? main : 0, vit, agi: 0 }, fails: 0 };
   const now = calcStats({ ...base, equip: eq });
-  if (set === 1 || rel > 5) return now;
-  // 換章前 5 關：還穿著上一章 +3 的裝備，慢慢換新 → 怪物強度平滑上升，不會一進新章就暴增
-  const old = calcStats({ ...base, equip: eq0 }), k = (rel - 1) / 5, out = {};
+  if (set === 1 || rel > 6) return now;
+  // 換章前 6 關：還穿著上一章 +3 的裝備，慢慢換新 → 怪物強度平滑上升，不會一進新章就暴增
+  const old = calcStats({ ...base, equip: eq0 }), k = (rel - 1) / 6, out = {};
   for (const key in now) out[key] = old[key] + (now[key] - old[key]) * k;
   return out;
 }
@@ -259,7 +262,7 @@ const REF1 = BASE;   // 怪物原始數值是照「沒裝備的 1 級角色」�
 export function refSave(stage, cls) {   // 測試用：保底玩家的存檔
   let lv = 1, exp = 0;
   for (let s = 1; s < stage; s++) { exp += stageReward(s, true).exp; while (lv < MAX_LV && exp >= expNeed(lv)) { exp -= expNeed(lv); lv++; } }
-  const pts = (lv - 1) * STAT_PER_LV, main = Math.round(pts * 0.6), set = chapterOf(stage), plus = Math.min(3, Math.floor(((stage - 1) % 20) / 5));
+  const pts = (lv - 1) * STAT_PER_LV, main = Math.round(pts * 0.6), set = chapterOf(stage), plus = Math.min(3, Math.floor((relOf(stage) - 1) / 6));
   const sv = newSave(cls); sv.level = lv; sv.stage = stage; sv.skillPts = 0; sv.sl = refSkills(stage, cls, lv);
   sv.stats = { str: cls === 'knight' ? main : 0, int: cls === 'mage' ? main : 0, vit: pts - main, agi: 0 };
   for (const slot of SLOTS) sv.equip[slot] = makeItem(slot, set, 0, plus);
@@ -268,7 +271,7 @@ export function refSave(stage, cls) {   // 測試用：保底玩家的存檔
 export function enemyScale(stage) {
   // 怪物原始數值是照「沒裝備的 1 級角色」調的。這裡讓「保底玩家」在每一關：
   //  打倒怪物要的刀數不變（怪物血量）、被打幾下會倒不變（怪物攻擊），兩個職業取比較弱的那個。
-  const A0 = 30, D0 = 4, extra = 1 + 0.0015 * (stage - 1);
+  const A0 = 30, D0 = 4, extra = 1 + 0.00125 * (stage - 1);
   let hp = Infinity, atk = Infinity;
   const defS = Math.sqrt(refPlayer(stage, 'knight').atk / BASE.knight.atk);
   for (const cls of ['knight', 'mage']) {
@@ -304,7 +307,8 @@ export function newSave(cls) {
   return {
     v: 1, cls, level: 1, exp: 0, statPts: 0, stats: { str: 0, int: 0, vit: 0, agi: 0 },
     skillPts: 2, sl: {}, coins: 100, stones: 3, potions: 0, stage: 1, fails: 0, cleared: 0,
-    day: '', tickets: 0, battleUsed: 0, campUsed: 0, failPaid: false, stoneBuy: 0, practiceLootUsed: 0, farm: {}, adv: null, advT: 0,
+    born: today(), startDate: SEMESTER_START, noWeekend: false, capAdj: 0, bossTry: '', bonus: null, dateWarn: '',
+    day: '', battleUsed: 0, campUsed: 0, failPaid: false, stoneBuy: 0, practiceLootUsed: 0, farm: {}, adv: null, advT: 0,
     equip: { weapon: makeItem('weapon', 1, 0, 0, true), armor: makeItem('armor', 1, 0, 0, true), off: makeItem('off', 1, 0, 0, true), acc: makeItem('acc', 1, 0, 0, true) },
     bag: [], log: [],
   };
@@ -327,21 +331,57 @@ export function load() {
     return sv;
   } catch { return null; }
 }
-// ---- 每天的時間與主線券 ----
-// 每天：打怪 10 分鐘＋營地（買裝備、強化、配點）5 分鐘，主線券 1 張（最多存 2 張，請假可以補）
-export const DAY = { battle: 600, camp: 300, grace: 120, maxTickets: 3, stonePrice: 300, stoneLimit: 3 };
-export function today() { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; }
-// 換日：時間重算＋發一張券。日期只往前走（把 iPad 日期調回去不會重置）
-// TODO 接上每日任務 App 後改成「完成複習才發券」
+// ---- 每天的時間與進度上限 ----
+// 每天：打怪 10 分鐘＋營地（買裝備、強化、配點）5 分鐘
+// 進度上限：開學第 N 天最多打到第 N 關（不能超前）。漏掉的天數可以在同一天的 10 分鐘內補打；
+// 打到上限後就只能玩「無盡練功」。Boss 關一天只能挑戰一次（輸了明天有祝福再來）。
+export const SEMESTER_START = '2027-02-11';   // 下學期開學日（家長專區可改）
+export const DAY = { battle: 600, camp: 300, grace: 120, bossNeed: 540, bossTime: 720, stageTime: 600, stonePrice: 300, stoneLimit: 3 };
+const pad = (n) => String(n).padStart(2, '0');
+const ymd = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+export function today() { return ymd(new Date()); }
+const parse = (s) => { const [y, m, d] = s.split('-').map(Number); return new Date(y, m - 1, d); };
+// 從 a 到 b（含兩端）有幾天；noWeekend 時只算週一到週五
+export function daysBetween(a, b, noWeekend = false) {
+  const A = parse(a), B = parse(b);
+  if (B < A) return 0;
+  if (!noWeekend) return Math.round((B - A) / 864e5) + 1;
+  let n = 0; for (const d = new Date(A); d <= B; d.setDate(d.getDate() + 1)) { const w = d.getDay(); if (w && w < 6) n++; }
+  return n;
+}
+// 開學前是「試玩期」：從建立存檔那天開始算（開學那天請家長在家長專區重新開始）
+export const trial = (sv) => (sv.day || today()) < (sv.startDate || SEMESTER_START);
+export function progressCap(sv) {
+  const d = sv.day || today();
+  const from = trial(sv) ? (sv.born || d) : (sv.startDate || SEMESTER_START);
+  return Math.max(0, Math.min(STAGES, daysBetween(from, d, sv.noWeekend) + (sv.capAdj || 0)));
+}
+export const behind = (sv) => Math.max(0, progressCap(sv) - sv.cleared);   // 還有幾關可以補（含今天這關）
+// 現在能不能打主線、不能的原因
+export function mainStatus(sv) {
+  if (sv.cleared >= STAGES) return { ok: false, why: 'done' };
+  if (sv.dateWarn) return { ok: false, why: 'date' };
+  if (sv.stage > progressCap(sv)) return { ok: false, why: 'cap' };
+  if (isBossStage(sv.stage)) {
+    if (sv.bossTry === sv.day) return { ok: false, why: 'bossTried' };
+    if (battleLeft(sv) < DAY.bossNeed) return { ok: false, why: 'bossTime' };
+  }
+  if (battleLeft(sv) <= 0) return { ok: false, why: 'time' };
+  return { ok: true };
+}
+// 換日：時間重算。日期只往前走（把 iPad 日期調回去不會重置，還會鎖住主線請家長看）
 export function rollDay(sv) {
   const t = today();
-  if (t <= (sv.day || '')) return false;
+  if (sv.day && t < sv.day) { sv.dateWarn = t; return false; }
+  sv.dateWarn = '';
+  if (t === sv.day) return false;
   sv.day = t; sv.battleUsed = 0; sv.campUsed = 0; sv.failPaid = false; sv.stoneBuy = 0; sv.practiceLootUsed = 0; sv.farm = {};
-  sv.tickets = Math.min(DAY.maxTickets, (sv.tickets || 0) + 1);
+  if (sv.bonus && sv.bonus.day !== t) sv.bonus = null;
   return true;
 }
-export const battleLeft = (sv) => Math.max(0, DAY.battle - (sv.battleUsed || 0));
-export const campLeft = (sv) => Math.max(0, DAY.camp - (sv.campUsed || 0));
+const bonusOf = (sv, k) => (sv.bonus && sv.bonus.day === sv.day ? sv.bonus[k] || 0 : 0);   // 家長加開的補課時間
+export const battleLeft = (sv) => Math.max(0, DAY.battle + bonusOf(sv, 'battle') - (sv.battleUsed || 0));
+export const campLeft = (sv) => Math.max(0, DAY.camp + bonusOf(sv, 'camp') - (sv.campUsed || 0));
 export function save(sv) { try { localStorage.setItem(KEY, JSON.stringify(sv)); return true; } catch { return false; } }
 export function wipe() { localStorage.removeItem(KEY); }
 export function addExp(sv, n) {

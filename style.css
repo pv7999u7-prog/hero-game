@@ -175,7 +175,7 @@ html,body{margin:0;height:100%;overflow:hidden;background:#9fd8ff;font-family:-a
 /* 每日時間與主線券 */
 #today{position:absolute;left:calc(18px + env(safe-area-inset-left));top:calc(68px + env(safe-area-inset-top));font-weight:800;font-size:15px;color:#fff;text-shadow:0 2px 4px rgba(0,0,0,.5)}
 #today.warn{color:#ffb0c8}
-#daily{display:flex;justify-content:space-between;gap:6px;margin:8px 0;background:rgba(255,255,255,.85);color:#4a3b6b;border-radius:14px;padding:7px 10px;font-weight:700;font-size:14px}
+#daily{display:flex;flex-wrap:wrap;justify-content:space-between;gap:6px;margin:8px 0;background:rgba(255,255,255,.85);color:#4a3b6b;border-radius:14px;padding:7px 10px;font-weight:700;font-size:14px}
 #daily .warn b{color:#e0335a}
 #b-go:disabled{filter:grayscale(.8);opacity:.75;font-size:18px}
 #train{display:flex;align-items:center;gap:6px;margin-top:8px;background:rgba(255,255,255,.85);border-radius:14px;padding:6px 8px;color:#4a3b6b;font-weight:800}
@@ -255,3 +255,4 @@ html,body{margin:0;height:100%;overflow:hidden;background:#9fd8ff;font-family:-a
   .shop-name{font-size:13px}
   .shop-buy{padding:6px 8px;font-size:12px}
 }
+#daily small{flex-basis:100%;font-weight:400;font-size:11px;opacity:.8}
