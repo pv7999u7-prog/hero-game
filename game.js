@@ -1,11 +1,11 @@
 // 星光勇者 · 試玩版（第 1 章第 1 關）
 // 角色／骷髏模型：KayKit (Kay Lousberg) CC0；史萊姆、菇菇、場景為程式生成原創造型
 import * as THREE from 'three';
-import { GLTFLoader } from './lib/GLTFLoader.js?v=20261206i';
+import { GLTFLoader } from './lib/GLTFLoader.js?v=20261206j';
 import * as SkeletonUtils from './lib/SkeletonUtils.js';
-import * as P from './progress.js?v=20261206i';
-import { buildWorld as buildStageWorld, STAR_TEX } from './world.js?v=20261206i';
-import { BUILD } from './monsters.js?v=20261206i';
+import * as P from './progress.js?v=20261206j';
+import { buildWorld as buildStageWorld, STAR_TEX } from './world.js?v=20261206j';
+import { BUILD } from './monsters.js?v=20261206j';
 
 // ================= 平衡數值（之後 100 關都從這裡調） =================
 const CLASSES = {
@@ -112,6 +112,10 @@ function stageWaves(stage) {
   return [{ [A]: 6, [B]: 2 }, { [A]: 5, [B]: 4 }, { [A]: 4, [C]: 3 }, { [B]: 3, [C]: 4 }, { elite: 1, [C]: 2 }, last];
 }
 const BOSS_HP = 1.8;
+const CH_DIFF = [1.15, 1.15, 1.2, 1.2, 1.25];   // 第 1～5 章怪物血量、攻擊整體加成（孩子會打，2026-12-07 調高）
+// 新手適應期：第 1～12 關從 +0% 慢慢升到 +15%；第 1 章精英攻擊打 85 折（1 級法師血少，精英波最容易倒）
+const chDiff = (st) => st <= 12 ? 1 + (CH_DIFF[0] - 1) * (st - 1) / 11 : CH_DIFF[P.chapterOf(st) - 1];
+const ROOKIE_ELITE_ATK = 0.85;
 // 一般關稍微難一點：血量後面章節多一點（後期孩子技能多、清怪快），攻擊前幾關不加（新手）
 const stageHard = (st) => ({ hp: 1.05 + 0.05 * (P.chapterOf(st) - 1), atk: 1 + 0.05 * Math.min(1, (st - 1) / 12) });
 const bossHp = (st) => BOSS_HP * (1 + 0.05 * (P.chapterOf(st) - 1));   // 一般關小怪加強、Boss 血量倍率（關卡長度用機器人測過）
@@ -872,7 +876,7 @@ const KAY_ANIM = {
 function eAnim(e, k, o) { if (!e.actor) return; const t = e.anims; const name = t[k + (e.big ? 'Big' : '')] || t[k]; if (k === 'swing' && (e.big || e.d.blade || e.d.show)) return e.actor.play(t.swingArmed, o); return e.actor.play(name, o); }
 function spawnEnemy(type, pos, elite = false) {
   const d = ENEMY[type], sc = stageScale, eh = (elite ? 6 : 1) * (cls === 'knight' && d.knightMul ? d.knightMul : 1);   // knightMul：劍士近戰比較吃虧的 Boss 稍微放水
-  const e = { type, d, elite, boss: false, big: !!d.big || elite, hp: Math.round(d.hp * sc.hp * eh), maxHp: Math.round(d.hp * sc.hp * eh), atk: Math.round(d.atk * sc.atk * (elite ? 1.25 : 1) * (cls === 'knight' && d.knightMul ? d.knightMul : 1)), def: Math.round(d.def * sc.def), speed: d.speed, radius: d.radius * (elite ? 1.3 : 1),
+  const e = { type, d, elite, boss: false, big: !!d.big || elite, hp: Math.round(d.hp * sc.hp * eh), maxHp: Math.round(d.hp * sc.hp * eh), atk: Math.round(d.atk * sc.atk * (elite ? 1.25 * (P.chapterOf(curStage) === 1 ? ROOKIE_ELITE_ATK : 1) : 1) * (cls === 'knight' && d.knightMul ? d.knightMul : 1)), def: Math.round(d.def * sc.def), speed: d.speed, radius: d.radius * (elite ? 1.3 : 1),
     moves: elite ? [...new Set([...d.moves.filter(m => m !== 'summonOnly'), 'slam', 'charge'])] : d.moves,   // 菁英多會重擊、衝撞
     state: 'spawn', st: 0, cd: rand(0.5, 1.5), stun: 0, slow: 0, alive: true, tele: null, sq: 0, lean: 0, lift: 0 };
   const size = (d.scale || 1) * (elite ? 1.35 : 1);
@@ -1061,7 +1065,7 @@ function hurtPlayer(src, mult) {
     p.iframe = 0.5;
     // 菁英／Boss 的重攻擊有機率暈眩（格擋、閃避、無敵時不會；暈過後 4 秒內不會再暈）
     const heavy = src && (src.boss || src.elite) && (STUN_MOVES.includes(src.state) || (src.boss && src.state === 'swing'));
-    const sc = heavy ? (src.state === 'swing' ? 0.15 : src.boss ? STUN.boss : STUN.elite) + (src.enraged ? STUN.enraged : 0) : 0;
+    const sc = (heavy ? (src.state === 'swing' ? 0.15 : src.boss ? STUN.boss : STUN.elite) + (src.enraged ? STUN.enraged : 0) : 0) * (p.key === 'mage' && src && src.state === 'charge' ? 0.5 : 1);   // 法師血少、遠程，被衝撞暈眩機率減半
     if (sc && p.state !== 'skill' && p.stunImm <= 0 && Math.random() < sc) {
       setState('hit'); p.dur = src.boss ? STUN.bossT : STUN.eliteT; p.stunImm = STUN.imm; p.iframe = p.dur * 0.6;
       p.a.play(p.c.anim.hit, { loop: false, speed: 0.9 }); floatText('暈眩！', p.pos, 'info');
@@ -2327,6 +2331,7 @@ function startStageNow(opts = {}) {
   stageScale = P.stageScaleFor(sv, mode === 'challenge' ? P.STAGES : curStage, mode !== 'main');
   if (mode === 'challenge') { const k = P.CHALLENGE[chalStar - 1]; stageScale.hp *= k.hp; stageScale.atk *= k.atk; }   // 全破後 Boss 挑戰：用最終關強度×星級   // 怪物強度＝保底強度 × 跟著孩子強度微調
   const boss = mode !== 'endless' && P.isBossStage(curStage);
+  { const k = chDiff(mode === 'challenge' ? P.STAGES : curStage); stageScale.hp *= k; stageScale.atk *= k; }   // 各章整體難度（小怪、精英、Boss 都套）
   if (!boss && mode === 'main') { const h = stageHard(curStage); stageScale.hp *= h.hp; stageScale.atk *= h.atk; }   // 一般關稍微難一點
   bossMain = boss && mode === 'main'; bossLong = bossMain || mode === 'challenge';
   if (bossMain && !TEST) { sv.bossTry = sv.day; P.save(sv); }   // 一進 Boss 關就算今天挑戰過了（中途關掉也算）
@@ -2411,6 +2416,7 @@ function endGame(win, timeout = false) {
     const fmtDrop = (it) => `<span class="item ${P.RARITY_CLS[it.rarity]}">${P.RARITY_NAME[it.rarity]}・${P.itemName(it, sv.cls)}</span>`;
     if (drop) lines.push(`<div class="drop-sec">過關掉落：<div class="drop-list">${fmtDrop(drop)}</div></div>`);
     if (extraDrops.length) lines.push(`<div class="drop-sec">${P.isBossStage(curStage) ? 'Boss ' : '精英'}額外掉落：<div class="drop-list">${extraDrops.map(fmtDrop).join('')}</div></div>`);
+    if (!win && (sv.potions || 0) < P.POTION.maxCarry && sv.coins >= P.potionPrice(sv.stage)) lines.push('<b style="color:#f0729f">🧪 小提醒：回營地「商店」買血罐，打不過時喝一瓶回 30% 血！</b>');
     if (!win && !practice) lines.push(`<small>再挑戰同一關會有「祝福 +${Math.min(5, sv.fails) * 10}%」幫你變強</small>`);
     if (noFailPay) lines.push('<small>（沒過關的安慰獎一天只領一次）</small>');
     if (practice) lines.push(`<small>Boss 挑戰 ${'★'.repeat(chalStar)}：獎勵 ×${P.CHALLENGE[chalStar - 1].rw}${win ? '，已記錄星級' : ''}</small>`);
