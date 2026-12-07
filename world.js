@@ -123,7 +123,7 @@ export function buildWorld(scene, stage, ARENA, isBoss) {
       m.position.set(c.x, rr(2.5, 4.5), c.z); m.scale.y = 1.6; m.userData.y0 = m.position.y; m.userData.ph = R() * 7; return add(m);
     });
     anim.push((t) => crystals.forEach(m => { m.position.y = m.userData.y0 + Math.sin(t * 1.3 + m.userData.ph) * 0.35; m.rotation.y = t * 0.6 + m.userData.ph; }));
-    const ringO = add(new THREE.Mesh(new THREE.TorusGeometry(6, 0.12, 6, 48), glow('#ffd36a', 0.6))); ringO.position.set(0, 14, -30);
+    const ringO = add(new THREE.Mesh(new THREE.TorusGeometry(6, 0.12, 6, 48), glow('#ffd36a', 0.6))); ringO.position.set(0, 16, -30);
     const ringI = add(new THREE.Mesh(new THREE.TorusGeometry(4.5, 0.1, 6, 48), glow('#8fd8ff', 0.6))); ringI.position.copy(ringO.position);
     anim.push((t) => { ringO.rotation.set(t * 0.3, t * 0.2, 0); ringI.rotation.set(-t * 0.25, 0, t * 0.35); });
   }

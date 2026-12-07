@@ -15,7 +15,7 @@ export function stageReward(stage, win) {
   const boss = isBossStage(stage);
   // 120 關版：整學期總經驗、總金幣跟舊的 100 關版差不多（每關少一點、關數多一點）
   const exp = Math.round((67 + stage * 4.2) * (boss ? 1.5 : 1) * (win ? 1 : 0.6));
-  const coins = Math.round((42 + stage * 2.8) * (boss ? 1.5 : 1) * (win ? 1 : 0.5));
+  const coins = Math.round((42 + stage * 2.8) * 1.2 * (boss ? 1.5 : 1) * (win ? 1 : 0.5));
   const stones = win ? (boss ? 4 : 1 + (Math.random() < 0.5 ? 1 : 0)) : 1;   // 沒過關只給 1 顆，避免故意輸來刷石頭
   const sp = win && (boss || relOf(stage) === 12) ? 1 : 0;   // 技能點：每章 3 隻 Boss＋第 12 關（全學期 20 點，加開局 2 點）
   return { exp, coins, stones, sp };
@@ -63,7 +63,7 @@ export const skillMul = (sv) => { const ids = SKILL_IDS[sv.cls]; return 1 + 0.5 
 
 // ---- 裝備：每章一套（外觀不同），稀有度影響數值，強化 +N 影響數值與發光 ----
 export const SLOTS = ['weapon', 'armor', 'off', 'acc'];
-export const SLOT_NAME = { weapon: '武器', armor: '防具', off: '副手', acc: '飾品' };
+export const SLOT_NAME = { weapon: '武器', armor: '防具', off: '副手', acc: '飾品', wing: '翅膀' };
 export const RARITY_NAME = ['普通', '精良', '稀有', '傳說'];
 export const RARITY_CLS = ['r-white', 'r-blue', 'r-purple', 'r-gold'];
 export const SET_NAME = ['見習', '森林守衛', '沙海', '霜晶', '星耀'];
@@ -87,6 +87,67 @@ export const sellPrice = (it) => it.starter && !it.plus ? 0 : Math.round(itemPri
 // 強化：+1～+6 一定成功；+7 以上會失敗（失敗不掉級，只花掉材料）
 export const enhanceRate = (plus) => [1, 1, 1, 1, 1, 1, 1, 0.85, 0.75, 0.65, 0.55, 0.45, 0.4][plus + 1] ?? 0;
 export const enhanceCost = (it) => ({ stones: 1 + Math.floor(it.plus / 3), coins: Math.round(25 * it.set * (it.plus + 1)) });
+
+// ---- 翅膀（第 5 欄位 'wing'：首通第 2 章 Boss 第 48 關發放，隨機 2 條不重複詞條，可花金幣重洗）----
+export const WING_STAGE = 48;
+export const WING_AFFIXES = {
+  dmg:   { name: '傷害',     min: 3,   max: 7,   step: 1,   unit: '%',   avg: 5 },
+  aspd:  { name: '攻速',     min: 6,   max: 14,  step: 1,   unit: '%',   avg: 10 },
+  def:   { name: '防禦',     min: 6,   max: 14,  step: 1,   unit: '%',   avg: 10 },
+  crit:  { name: '爆擊',     min: 5,   max: 10,  step: 1,   unit: '%',   avg: 7.5 },
+  regen: { name: '每秒回血', min: 0.2, max: 0.5, step: 0.1, unit: '%',   avg: 0.35 },
+  hp:    { name: '生命',     min: 6,   max: 12,  step: 1,   unit: '%',   avg: 9 },
+};
+export const WING_REROLL = { base: 600, step: 100, cap: 1200 };   // 600 起、同日每次 +100（上限 1200），每日重置
+export const wingRerollCost = (sv) => Math.min(WING_REROLL.cap, WING_REROLL.base + WING_REROLL.step * ((sv && sv.wingRerolls) || 0));
+
+// ---- 外觀換色：髮色（創角免費、商城 300 金幣）與翅膀染色（商城 500 金幣）----
+export const HAIR_DYE_PRICE = 300;
+export const WING_DYE_PRICE = 500;
+export const HAIR_COLORS = {
+  sky:      { id: 'sky',      name: '天空藍', swatch: '#4ea2f2', pal: ['#1c4f9c', '#4ea2f2', '#bfe4ff'] },
+  lavender: { id: 'lavender', name: '薰衣紫', swatch: '#b9a8ec', pal: ['#7d72b0', '#cfc5f0', '#ffffff'] },
+  sakura:   { id: 'sakura',   name: '櫻花粉', swatch: '#ff9ac2', pal: ['#b84a7c', '#ff9ac2', '#ffe4f0'] },
+  honey:    { id: 'honey',    name: '蜂蜜金', swatch: '#f7be45', pal: ['#b37416', '#f7be45', '#fff2b8'] },
+  mint:     { id: 'mint',     name: '薄荷綠', swatch: '#5cd9ae', pal: ['#1f7a5e', '#5cd9ae', '#d4fff0'] },
+  coral:    { id: 'coral',    name: '蜜桃橘', swatch: '#ff8e66', pal: ['#b54524', '#ff8e66', '#ffdfd0'] },
+  cocoa:    { id: 'cocoa',    name: '可可棕', swatch: '#9e6b4f', pal: ['#4f2d1c', '#9e6b4f', '#e8c4ab'] },
+  midnight: { id: 'midnight', name: '星空黑', swatch: '#495270', pal: ['#1a1e2e', '#495270', '#a6b2d6'] },
+};
+export const HAIR_COLOR_LIST = Object.values(HAIR_COLORS);
+export const defaultHairColor = (cls) => (cls === 'mage' ? 'lavender' : 'sky');
+
+export const WING_COLORS = {
+  ice:      { id: 'ice',      name: '冰藍', swatch: '#6ecbff', pane: '#a8ecff', paneEm: '#38b6ff', deep: '#6ecbff', deepEm: '#1e8cff', frame: '#e4f8ff', frameEm: '#7ad8ff', vein: '#c8f4ff', shard: '#dff8ff', shardEm: '#5ac8ff', glow: '#78dcff' },
+  sakura:   { id: 'sakura',   name: '粉櫻', swatch: '#ff8ec4', pane: '#ffc4e2', paneEm: '#ff5ca8', deep: '#ff84bd', deepEm: '#e03888', frame: '#fff0f7', frameEm: '#ffa6d2', vein: '#ffe0f0', shard: '#ffe8f4', shardEm: '#ff72b8', glow: '#ff8ec8' },
+  emerald:  { id: 'emerald',  name: '翠綠', swatch: '#5ae09a', pane: '#a8ffd0', paneEm: '#28cc78', deep: '#5ae09a', deepEm: '#16a35e', frame: '#e6fff2', frameEm: '#78f0b2', vein: '#ccffe6', shard: '#e0fff0', shardEm: '#42df8e', glow: '#68eba6' },
+  amethyst: { id: 'amethyst', name: '紫晶', swatch: '#b57aff', pane: '#dec2ff', paneEm: '#8f48ff', deep: '#b070ff', deepEm: '#6c2be0', frame: '#f5ecff', frameEm: '#c79aff', vein: '#ebd9ff', shard: '#f0e4ff', shardEm: '#a460ff', glow: '#ba80ff' },
+  gold:     { id: 'gold',     name: '金陽', swatch: '#ffc947', pane: '#ffea9c', paneEm: '#ff9d1c', deep: '#ffc445', deepEm: '#e07800', frame: '#fff9e0', frameEm: '#ffd875', vein: '#fff2bf', shard: '#fff6d6', shardEm: '#ffb52e', glow: '#ffd05c' },
+  night:    { id: 'night',    name: '暗夜', swatch: '#4b3d8f', pane: '#52429c', paneEm: '#3b2085', deep: '#281f54', deepEm: '#5a28b8', frame: '#a698e6', frameEm: '#7552d9', vein: '#b49cff', shard: '#7c63d6', shardEm: '#6a3be0', glow: '#7a52ff' },
+};
+export const WING_COLOR_LIST = Object.values(WING_COLORS);
+export function rollWingAffixes() {
+  const keys = Object.keys(WING_AFFIXES);
+  for (let i = keys.length - 1; i > 0; i--) { const j = (Math.random() * (i + 1)) | 0; [keys[i], keys[j]] = [keys[j], keys[i]]; }
+  return keys.slice(0, 2).map(k => {
+    const a = WING_AFFIXES[k], steps = Math.round((a.max - a.min) / a.step);
+    const v = +(a.min + Math.floor(Math.random() * (steps + 1)) * a.step).toFixed(2);
+    return { k, v };
+  });
+}
+export function makeWing(affixes = null) {
+  return { id: ++uid, slot: 'wing', name: '冰晶之翼', affixes: affixes ? affixes.map(x => ({ ...x })) : rollWingAffixes() };
+}
+export function makeAvgWing() {
+  // 平衡測試用平均值翅膀：傷害 +5%（攻）、生命 +9%（防），合計約強化整體戰力 9%
+  return makeWing([{ k: 'dmg', v: WING_AFFIXES.dmg.avg }, { k: 'hp', v: WING_AFFIXES.hp.avg }]);
+}
+export function formatWingAffix(a) {
+  const d = WING_AFFIXES[a.k];
+  if (!d) return '';
+  return a.k === 'regen' ? `${d.name} ${a.v}${d.unit}` : `${d.name} +${a.v}${d.unit}`;
+}
+export const wingAffixText = (w) => (w && Array.isArray(w.affixes) ? w.affixes.map(formatWingAffix).filter(Boolean).join('・') : '');
 
 // ---- 掉落 ----
 let uid = 1;
@@ -183,7 +244,7 @@ export const POTION = {
   maxCarry: 3,
   healPct: 0.30,
   cd: 30,
-  prices: [80, 160, 260, 380, 520],   // 第 1～5 章單瓶價格
+  prices: [80, 130, 190, 250, 320],   // 第 1～5 章單瓶價格
 };
 export const potionPrice = (stage) => POTION.prices[chapterOf(stage) - 1] ?? POTION.prices[0];
 export function shopItems(stage) {
@@ -229,6 +290,7 @@ export function calcStats(sv) {
   const out = {
     hp: b.hp + 18 * L + 14 * st.vit, atk: b.atk + 0.6 * L, def: b.def + 0.5 * L + 0.4 * st.vit,
     crit: 10 + 0.5 * st.agi, cdr: Math.min(30, 0.5 * st.agi), skill: st.int * 1,
+    dmgPct: 0, aspd: 0, regen: 0,
   };
   out.atk += sv.cls === 'knight' ? 2 * st.str + st.int : st.str + 2 * st.int;
   for (const slot of SLOTS) {
@@ -241,6 +303,17 @@ export function calcStats(sv) {
     for (const k of ['hp', 'atk', 'def']) if (m[k]) out[k] *= m[k];
     for (const k of ['crit', 'skill', 'cdr']) if (m[k]) out[k] += m[k];
     out.cdr = Math.min(40, out.cdr); }
+  const wing = sv.equip && sv.equip.wing;
+  if (wing && Array.isArray(wing.affixes)) {
+    for (const { k, v } of wing.affixes) {
+      if (k === 'hp') out.hp *= 1 + v / 100;
+      else if (k === 'def') out.def *= 1 + v / 100;
+      else if (k === 'crit') out.crit += v;
+      else if (k === 'dmg') out.dmgPct += v;
+      else if (k === 'aspd') out.aspd += v;
+      else if (k === 'regen') out.regen += v;
+    }
+  }
   // 保底祝福：同一關連續失敗，每次 +10%（最多 +50%）
   const bless = 1 + 0.1 * Math.min(5, sv.fails || 0);
   out.bless = bless;
@@ -299,6 +372,7 @@ export function refSave(stage, cls) {   // 測試用：保底玩家的存檔
   const sv = newSave(cls); sv.level = lv; sv.stage = stage; sv.skillPts = 0; sv.sl = refSkills(stage, cls, lv);
   sv.stats = { str: cls === 'knight' ? main : 0, int: cls === 'mage' ? main : 0, vit: pts - main, agi: 0 };
   for (const slot of SLOTS) sv.equip[slot] = makeItem(slot, set, 0, plus);
+  if (stage > WING_STAGE) { sv.equip.wing = makeAvgWing(); sv.wingGot = true; }
   return sv;
 }
 export function enemyScale(stage) {
@@ -336,13 +410,15 @@ export function stageScaleFor(sv, stage, practice = false) {
 
 // ---- 存檔 ----
 const KEY = 'hero-save-v1';
-export function newSave(cls) {
+export function newSave(cls, hairColor = '') {
   return {
     v: 1, cls, level: 1, exp: 0, statPts: 0, stats: { str: 0, int: 0, vit: 0, agi: 0 },
     skillPts: 2, sl: {}, coins: 100, stones: 3, potions: 0, stage: 1, fails: 0, cleared: 0,
     born: today(), startDate: SEMESTER_START, noWeekend: false, capAdj: 0, bossTry: '', bonus: null, dateWarn: '', endless: null, bestWave: 0,
-    day: '', battleUsed: 0, campUsed: 0, failPaid: false, stoneBuy: 0, practiceLootUsed: 0, farm: {}, adv: null, advT: 0,
-    equip: { weapon: makeItem('weapon', 1, 0, 0, true), armor: makeItem('armor', 1, 0, 0, true), off: makeItem('off', 1, 0, 0, true), acc: makeItem('acc', 1, 0, 0, true) },
+    day: '', battleUsed: 0, campUsed: 0, failPaid: false, stoneBuy: 0, wingGot: false, wingRerolls: 0, practiceLootUsed: 0, farm: {}, adv: null, advT: 0,
+    hairColor: HAIR_COLORS[hairColor] ? hairColor : defaultHairColor(cls),
+    wingColor: 'ice',
+    equip: { weapon: makeItem('weapon', 1, 0, 0, true), armor: makeItem('armor', 1, 0, 0, true), off: makeItem('off', 1, 0, 0, true), acc: makeItem('acc', 1, 0, 0, true), wing: null },
     bag: [], log: [],
   };
 }
@@ -357,6 +433,10 @@ export function load() {
       sl: s.sl || {},
       bag: Array.isArray(s.bag) ? s.bag : [],
       potions: Math.max(0, Math.min(POTION.maxCarry, Number(s.potions) || 0)),
+      wingGot: Boolean(s.wingGot || (s.equip && s.equip.wing)),
+      wingRerolls: Math.max(0, Number(s.wingRerolls) || 0),
+      hairColor: s.hairColor && HAIR_COLORS[s.hairColor] ? s.hairColor : defaultHairColor(s.cls),
+      wingColor: s.wingColor && WING_COLORS[s.wingColor] ? s.wingColor : 'ice',
       farm: s.farm && typeof s.farm === 'object' && !Array.isArray(s.farm) ? { ...s.farm } : {},
     };
     // 物品編號接續最大值，避免撞號
@@ -408,7 +488,7 @@ export function rollDay(sv) {
   if (sv.day && t < sv.day) { sv.dateWarn = t; return false; }
   sv.dateWarn = '';
   if (t === sv.day) return false;
-  sv.day = t; sv.battleUsed = 0; sv.campUsed = 0; sv.failPaid = false; sv.stoneBuy = 0; sv.practiceLootUsed = 0; sv.farm = {};
+  sv.day = t; sv.battleUsed = 0; sv.campUsed = 0; sv.failPaid = false; sv.stoneBuy = 0; sv.wingRerolls = 0; sv.practiceLootUsed = 0; sv.farm = {};
   if (sv.bonus && sv.bonus.day !== t) sv.bonus = null;
   return true;
 }
@@ -433,6 +513,6 @@ export function changeClass(sv, cls) {
   sv.adv = null; sv.advT = 0;
   sv.cls = cls; sv.statPts = (sv.level - 1) * STAT_PER_LV; sv.stats = { str: 0, int: 0, vit: 0, agi: 0 };
   sv.skillPts += spent; sv.sl = {}; sv.coins += refund; sv.bag = [];
-  sv.equip = { weapon: makeItem('weapon', 1, 0, 0, true), armor: makeItem('armor', 1, 0, 0, true), off: makeItem('off', 1, 0, 0, true), acc: null };
+  sv.equip = { weapon: makeItem('weapon', 1, 0, 0, true), armor: makeItem('armor', 1, 0, 0, true), off: makeItem('off', 1, 0, 0, true), acc: null, wing: sv.equip.wing || null };
   return refund;
 }
