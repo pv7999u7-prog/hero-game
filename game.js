@@ -1,11 +1,11 @@
 // 星光勇者 · 試玩版（第 1 章第 1 關）
 // 角色／骷髏模型：KayKit (Kay Lousberg) CC0；史萊姆、菇菇、場景為程式生成原創造型
 import * as THREE from 'three';
-import { GLTFLoader } from './lib/GLTFLoader.js?v=20261206j';
+import { GLTFLoader } from './lib/GLTFLoader.js?v=20261206k';
 import * as SkeletonUtils from './lib/SkeletonUtils.js';
-import * as P from './progress.js?v=20261206j';
-import { buildWorld as buildStageWorld, STAR_TEX } from './world.js?v=20261206j';
-import { BUILD } from './monsters.js?v=20261206j';
+import * as P from './progress.js?v=20261206k';
+import { buildWorld as buildStageWorld, STAR_TEX } from './world.js?v=20261206k';
+import { BUILD } from './monsters.js?v=20261206k';
 
 // ================= 平衡數值（之後 100 關都從這裡調） =================
 const CLASSES = {
@@ -30,7 +30,7 @@ const CLASSES = {
     skills: [
       { id: 'fire', name: '火焰<br>爆裂', cd: 5 },
       { id: 'nova', name: '冰霜<br>新星', cd: 9 },
-      { id: 'heal', name: '治癒<br>之光', cd: 18 },
+      { id: 'heal', name: '治癒<br>之光', cd: 15 },
       { id: 'blink', name: '閃現', cd: 6 },
       { id: 'storm', name: '星隕<br>風暴', cd: 45, ult: true },
     ],
