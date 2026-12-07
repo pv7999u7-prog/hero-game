@@ -1,11 +1,11 @@
 // 星光勇者 · 試玩版（第 1 章第 1 關）
 // 角色／骷髏模型：KayKit (Kay Lousberg) CC0；史萊姆、菇菇、場景為程式生成原創造型
 import * as THREE from 'three';
-import { GLTFLoader } from './lib/GLTFLoader.js?v=20261206k';
+import { GLTFLoader } from './lib/GLTFLoader.js?v=20261207a';
 import * as SkeletonUtils from './lib/SkeletonUtils.js';
-import * as P from './progress.js?v=20261206k';
-import { buildWorld as buildStageWorld, STAR_TEX } from './world.js?v=20261206k';
-import { BUILD } from './monsters.js?v=20261206k';
+import * as P from './progress.js?v=20261207a';
+import { buildWorld as buildStageWorld, STAR_TEX } from './world.js?v=20261207a';
+import { BUILD } from './monsters.js?v=20261207a';
 
 // ================= 平衡數值（之後 100 關都從這裡調） =================
 const CLASSES = {
@@ -43,7 +43,7 @@ const LOOK = {
   knight: {
     weapon: [['1H_Sword', 1], ['1H_Sword', 1.1], ['1H_Sword', 1.2], ['1H_Sword', 1.3], ['2H_Sword', 1.1]],
     off: ['Round_Shield', 'Rectangle_Shield', 'Badge_Shield', 'Spike_Shield', 'Spike_Shield'],
-    armor: [[], [], ['Knight_Cape'], ['Knight_Cape'], ['Knight_Cape']],   // 頭盔改成程式做的尖角戰盔（helm）
+    armor: [[], [], ['Knight_Cape'], ['Knight_Cape'], ['Knight_Cape']],   // 頭飾改成翅膀頭環（circlet 銀藍劍士版）
   },
   mage: {
     weapon: [['1H_Wand', 1.1], ['2H_Staff', 1], ['2H_Staff', 1.1], ['2H_Staff', 1.2], ['2H_Staff', 1.3]],
@@ -379,17 +379,25 @@ const SUMMON_CD = 180;           // 召喚冷卻秒數（3 分鐘）
 const SUMMON_REGEN = 0.02;       // 召喚法師在場時每秒回血比例
 const SUMMON_ATK = 1.7;          // 夥伴攻擊加成（只會普攻、場上只有約 9 秒，所以加乘）
 
-// 法師翅膀頭環（原創）：額前細環＋寶石，兩側各一組往上後方翹的羽翼；章節換顏色、稀有度換寶石色、套數越高羽毛越多越大
+// 翅膀頭環（原創）：額前細環＋寶石，兩側各一組往上後方翹的羽翼；章節換顏色、稀有度換寶石色、套數越高羽毛越多越大；劍士版配色偏銀／藍
 const FEATHER = (() => { const sh = new THREE.Shape(); sh.moveTo(0, 0); sh.quadraticCurveTo(0.26, 0.35, 0.1, 1.0); sh.quadraticCurveTo(0.0, 0.55, -0.14, 0.28); sh.quadraticCurveTo(-0.1, 0.08, 0, 0);
   return new THREE.ExtrudeGeometry(sh, { depth: 0.035, bevelEnabled: false }); })();
-function circlet(set, rarity) {
+function circlet(set, rarity, cls = 'mage') {
   const g = new THREE.Group(); g.name = 'circlet';
-  const main = new THREE.Color(set === 1 ? '#9fd0ff' : SET_COL[set - 1]).lerp(new THREE.Color('#ffffff'), 0.15);
-  const deep = main.clone().multiplyScalar(0.55), gemC = rarity > 0 ? RARITY_COL[rarity] : '#ff7ab8';
-  const mat = (c, em = 0.12) => new THREE.MeshStandardMaterial({ color: c, roughness: 0.45, metalness: 0.35, emissive: c, emissiveIntensity: em });
-  const band = new THREE.Mesh(new THREE.TorusGeometry(0.57, 0.035, 6, 40, Math.PI * 1.15), mat('#f3e6b8', 0.15));
+  const isKnight = cls === 'knight';
+  const main = isKnight
+    ? new THREE.Color(set === 1 ? '#d8ecff' : SET_COL[set - 1]).lerp(new THREE.Color('#e6f2ff'), 0.25)
+    : new THREE.Color(set === 1 ? '#9fd0ff' : SET_COL[set - 1]).lerp(new THREE.Color('#ffffff'), 0.15);
+  const deep = isKnight
+    ? main.clone().lerp(new THREE.Color('#3b6aa8'), 0.48)
+    : main.clone().multiplyScalar(0.55);
+  const bandC = isKnight ? '#dce8f8' : '#f3e6b8';
+  const gemC = rarity > 0 ? RARITY_COL[rarity] : (isKnight ? '#68d8ff' : '#ff7ab8');
+  const mat = (c, em = 0.12, met = isKnight ? 0.5 : 0.35, rough = isKnight ? 0.35 : 0.45) =>
+    new THREE.MeshStandardMaterial({ color: c, roughness: rough, metalness: met, emissive: c, emissiveIntensity: em });
+  const band = new THREE.Mesh(new THREE.TorusGeometry(0.57, 0.035, 6, 40, Math.PI * 1.15), mat(bandC, 0.16));
   band.rotation.set(Math.PI / 2, 0, -Math.PI * 0.075); band.position.set(0, 0.63, 0.0); g.add(band);
-  const gem = new THREE.Mesh(new THREE.OctahedronGeometry(0.075), mat(gemC, 0.5)); gem.scale.set(0.8, 1.2, 0.6); gem.position.set(0, 0.66, 0.58); g.add(gem);
+  const gem = new THREE.Mesh(new THREE.OctahedronGeometry(0.075), mat(gemC, 0.55, 0.25, 0.25)); gem.scale.set(0.8, 1.2, 0.6); gem.position.set(0, 0.66, 0.58); g.add(gem);
   const n = set >= 4 ? 4 : set >= 2 ? 3 : 2, size = 0.55 + 0.07 * set;
   [-1, 1].forEach(sd => {
     const wing = new THREE.Group(); wing.position.set(sd * 0.56, 0.66, -0.06);
@@ -399,7 +407,7 @@ function circlet(set, rarity) {
       const k = 1 - i * 0.16; f.scale.set(sd * size * k * 1.1, size * k, 1);
       f.rotation.z = -sd * (i * 0.32); f.position.set(sd * 0.02 * i, -0.04 * i, -0.04 * i); wing.add(f);
     }
-    const nub = new THREE.Mesh(new THREE.SphereGeometry(0.07, 10, 8), mat('#f3e6b8', 0.15)); wing.add(nub);
+    const nub = new THREE.Mesh(new THREE.SphereGeometry(0.07, 10, 8), mat(bandC, 0.16)); wing.add(nub);
     g.add(wing);
   });
   return g;
@@ -488,17 +496,15 @@ function applyGear(a, key, equip) {
   const wName = w ? L.weapon[w.set - 1][0] : null, oName = of ? L.off[of.set - 1] : null, aNames = ar ? L.armor[ar.set - 1] : [];
   a.show([wName, oName, ...aNames].filter(Boolean));
   applyCute(a, key);
-  if (key === 'knight') {
-    const head = a.model.getObjectByName('head'), old = head && head.getObjectByName('helm');
-    if (old) head.remove(old);
-    const ht = head && head.getObjectByName('hairtop'), hl = head && head.getObjectByName('hairlow'), helm = !!(ar && ar.set >= 2);
-    if (ht) ht.visible = !helm; if (hl) hl.visible = helm;
-    if (head && helm) { const h = knightHelm(ar.set, ar.rarity), F = assets.HeroHead ? HEAD_FIT : { hs: 1, hy: 0, hz: 0 }; h.scale.setScalar(F.hs); h.position.set(0, F.hy, F.hz); head.add(h); }
-  }
-  if (key === 'mage') {
-    const head = a.model.getObjectByName('head'), old = head && head.getObjectByName('circlet');
-    if (old) head.remove(old);
-    if (head) { const c = circlet(ar ? ar.set : 1, ar ? ar.rarity : 0), F = assets.HeroHead ? HEAD_FIT : { cs: 1, cy: 0, cz: 0 }; c.scale.setScalar(F.cs); c.position.set(0, F.cy, F.cz); head.add(c); }
+  if (key === 'knight' || key === 'mage') {
+    const head = a.model.getObjectByName('head');
+    if (head) {
+      for (const nm of ['helm', 'circlet']) { const old = head.getObjectByName(nm); if (old) head.remove(old); }
+      const ht = head.getObjectByName('hairtop'), hl = head.getObjectByName('hairlow');
+      if (ht) ht.visible = true; if (hl) hl.visible = false;
+      const c = circlet(ar ? ar.set : 1, ar ? ar.rarity : 0, key), F = assets.HeroHead ? HEAD_FIT : { cs: 1, cy: 0, cz: 0 };
+      c.scale.setScalar(F.cs); c.position.set(0, F.cy, F.cz); head.add(c);
+    }
   }
   const tintOf = (it) => new THREE.Color(SET_COL[it.set - 1]);
   const glowParts = [], armorParts = [];
@@ -2571,10 +2577,22 @@ const itemScore = (it) => { if (!it) return 0; const s = P.itemStats(it, sv.cls)
 function autoSort() {
   const main = sv.cls === 'knight' ? 'str' : 'int'; let n = 0, w = 0;
   while (sv.statPts > 0) { const tot = sv.stats[main] + sv.stats.vit; sv.stats[main] <= tot * 0.6 ? sv.stats[main]++ : sv.stats.vit++; sv.statPts--; n++; }
-  for (const it of [...sv.bag].sort((a, b) => itemScore(b) - itemScore(a))) {
-    const old = sv.equip[it.slot];
-    const test = { ...it, plus: Math.max(it.plus, P.inheritPlus(old, it)) };
-    if (itemScore(test) > itemScore(old)) { if (test.plus > it.plus) { it.plus = test.plus; old.plus = 0; } sv.bag.splice(sv.bag.indexOf(it), 1); if (old) sv.bag.push(old); sv.equip[it.slot] = it; w++; }
+  for (const slot of P.SLOTS) {
+    const old = sv.equip[slot];
+    let best = null, bestPlus = 0, bestScore = itemScore(old);
+    for (const it of sv.bag) {
+      if (it.slot !== slot) continue;
+      const plus = Math.max(it.plus, P.inheritPlus(old, it));
+      const sc = itemScore({ ...it, plus });
+      if (sc > bestScore) { best = it; bestPlus = plus; bestScore = sc; }
+    }
+    if (best) {
+      if (bestPlus > best.plus) { best.plus = bestPlus; old.plus = 0; }
+      sv.bag.splice(sv.bag.indexOf(best), 1);
+      if (old) sv.bag.push(old);
+      sv.equip[slot] = best;
+      w++;
+    }
   }
   const sk = P.autoSkills(sv);
   refreshCampPlayer(); toast(n || w || sk ? `整理好了！${n ? `配了 ${n} 點` : ''}${sk ? `　技能升了 ${sk} 級` : ''}${w ? `　換了 ${w} 件裝備` : ''}` : '已經是最好的了');
@@ -2648,7 +2666,12 @@ function campAction(act, k, n) {
   else if (act === 'wear') {
     const idx = sv.bag.findIndex(x => x.id === +k), it = sv.bag[idx]; if (idx < 0) return;
     const old = sv.equip[it.slot], ip = P.inheritPlus(old, it);
-    if (ip && confirm(`要把舊${P.SLOT_NAME[it.slot]}的強化 +${old.plus} 傳承給新裝備嗎？\n新裝備會變成 +${ip}（舊的變回 +0）`)) { it.plus = ip; old.plus = 0; }
+    if (ip) {
+      const msg = it.rarity > old.rarity
+        ? `要把舊${P.SLOT_NAME[it.slot]}的 +${old.plus} 完整轉移到${P.RARITY_NAME[it.rarity]}裝備上嗎？\n（稀有度更高，強化不會減少；舊的變回 +0）`
+        : `要把舊${P.SLOT_NAME[it.slot]}的強化 +${old.plus} 傳承給新裝備嗎？\n新裝備會變成 +${ip}（舊的變回 +0）`;
+      if (confirm(msg)) { it.plus = ip; old.plus = 0; }
+    }
     sv.bag.splice(idx, 1); if (old) sv.bag.push(old); sv.equip[it.slot] = it; refreshCampPlayer();
   }
   else if (act === 'sell') {

@@ -285,8 +285,12 @@ function refPlayer(stage, cls) {
   for (const key in now) out[key] = old[key] + (now[key] - old[key]) * k;
   return out;
 }
-// 強化傳承：換上同部位的新裝備時，舊裝備的強化 -1 轉給新裝備
-export const inheritPlus = (oldIt, newIt) => (oldIt && oldIt.plus - 1 > newIt.plus ? oldIt.plus - 1 : 0);
+// 強化傳承：換上同部位的新裝備時，若新裝備稀有度更高可完整轉移強化值；否則舊裝備強化 -1 轉給新裝備
+export function inheritPlus(oldIt, newIt) {
+  if (!oldIt || !newIt) return 0;
+  const target = newIt.rarity > oldIt.rarity ? oldIt.plus : oldIt.plus - 1;
+  return target > newIt.plus ? target : 0;
+}
 const REF1 = BASE;   // 怪物原始數值是照「沒裝備的 1 級角色」調的
 export function refSave(stage, cls) {   // 測試用：保底玩家的存檔
   let lv = 1, exp = 0;
