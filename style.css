@@ -614,3 +614,8 @@ html,body{margin:0;height:100%;overflow:hidden;-webkit-text-size-adjust:100%;tex
 #rotate-hint{position:fixed;inset:0;z-index:60;align-items:center;justify-content:center;flex-direction:column;gap:14px;background:rgba(70,50,120,.88);color:#fff;font-size:20px;font-weight:900;text-align:center;padding:24px}
 #rotate-hint .rh-ic{font-size:64px;animation:rh-turn 1.6s ease-in-out infinite}
 @keyframes rh-turn{0%,20%{transform:rotate(0)}50%,80%{transform:rotate(-90deg)}100%{transform:rotate(0)}}
+
+/* 營地回標題按鈕 */
+#camp.camp2 .c2-top-r{display:flex;align-items:center;gap:8px;pointer-events:none}
+#camp.camp2 #c2-home{pointer-events:auto;border:2px solid #fff;border-radius:99px;width:44px;height:44px;font-size:20px;background:rgba(255,255,255,.92);box-shadow:0 3px 0 #c9bde0,0 6px 14px rgba(40,20,90,.22);cursor:pointer;padding:0}
+@media (max-height:500px){#camp.camp2 #c2-home{width:34px;height:34px;font-size:16px}}
