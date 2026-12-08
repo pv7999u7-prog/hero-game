@@ -1,11 +1,11 @@
 // 星光勇者 · 試玩版（第 1 章第 1 關）
 // 角色／骷髏模型：KayKit (Kay Lousberg) CC0；史萊姆、菇菇、場景為程式生成原創造型
 import * as THREE from 'three';
-import { GLTFLoader } from './lib/GLTFLoader.js?v=20261208a';
+import { GLTFLoader } from './lib/GLTFLoader.js?v=20261208b';
 import * as SkeletonUtils from './lib/SkeletonUtils.js';
-import * as P from './progress.js?v=20261208a';
-import { buildWorld as buildStageWorld, STAR_TEX } from './world.js?v=20261208a';
-import { BUILD } from './monsters.js?v=20261208a';
+import * as P from './progress.js?v=20261208b';
+import { buildWorld as buildStageWorld, STAR_TEX } from './world.js?v=20261208b';
+import { BUILD } from './monsters.js?v=20261208b';
 
 // ================= 平衡數值（之後 100 關都從這裡調） =================
 const CLASSES = {
@@ -112,7 +112,7 @@ function stageWaves(stage) {
   return [{ [A]: 6, [B]: 2 }, { [A]: 5, [B]: 4 }, { [A]: 4, [C]: 3 }, { [B]: 3, [C]: 4 }, { elite: 1, [C]: 2 }, last];
 }
 const BOSS_HP = 1.8;
-const CH_DIFF = [1.15, 1.15, 1.26, 1.28, 1.33];   // 第 1～5 章怪物血量、攻擊整體加成（第 3～5 章配合翅膀強度調高約 5～7%）
+const CH_DIFF = [1.15, 1.19, 1.29, 1.34, 1.40];   // 第 1～5 章怪物血量、攻擊整體加成（配合寵物、翅膀、召喚改版與翅膀覺醒調整）
 // 新手適應期：第 1～12 關從 +0% 慢慢升到 +15%；第 1 章精英攻擊打 85 折（1 級法師血少，精英波最容易倒）
 const chDiff = (st) => st <= 12 ? 1 + (CH_DIFF[0] - 1) * (st - 1) / 11 : CH_DIFF[P.chapterOf(st) - 1];
 const ROOKIE_ELITE_ATK = 0.85;
@@ -399,6 +399,7 @@ function circlet(set, rarity, cls = 'mage') {
   band.rotation.set(Math.PI / 2, 0, -Math.PI * 0.075); band.position.set(0, 0.63, 0.0); g.add(band);
   const gem = new THREE.Mesh(new THREE.OctahedronGeometry(0.075), mat(gemC, 0.55, 0.25, 0.25)); gem.scale.set(0.8, 1.2, 0.6); gem.position.set(0, 0.66, 0.58); g.add(gem);
   const n = set >= 4 ? 4 : set >= 2 ? 3 : 2, size = 0.55 + 0.07 * set;
+  if (isKnight) { g.add(knightBadge(set, main, deep, bandC, gemC, mat)); return g; }
   [-1, 1].forEach(sd => {
     const wing = new THREE.Group(); wing.position.set(sd * 0.56, 0.66, -0.06);
     wing.rotation.set(-0.3, sd * 0.2, -sd * 0.12);            // 往上、往後、往外翹
@@ -411,6 +412,30 @@ function circlet(set, rarity, cls = 'mage') {
     g.add(wing);
   });
   return g;
+}
+// 劍士單邊徽飾（原創）：只裝在角色右側，盾形徽章底座＋向上後方展開的劍刃形晶片，比法師羽翼更大更醒目；套數越高刃片越多越長
+const BLADE = (() => { const sh = new THREE.Shape(); sh.moveTo(0, 0); sh.lineTo(0.13, 0.14); sh.lineTo(0.09, 0.8); sh.lineTo(0, 1.0); sh.lineTo(-0.09, 0.8); sh.lineTo(-0.13, 0.14); sh.lineTo(0, 0);
+  return new THREE.ExtrudeGeometry(sh, { depth: 0.04, bevelEnabled: true, bevelSize: 0.012, bevelThickness: 0.012, bevelSegments: 1 }); })();
+const SHIELD = (() => { const sh = new THREE.Shape(); sh.moveTo(0, -0.2); sh.quadraticCurveTo(0.17, -0.08, 0.16, 0.14); sh.lineTo(-0.16, 0.14); sh.quadraticCurveTo(-0.17, -0.08, 0, -0.2);
+  return new THREE.ExtrudeGeometry(sh, { depth: 0.05, bevelEnabled: true, bevelSize: 0.015, bevelThickness: 0.015, bevelSegments: 1 }); })();
+function knightBadge(set, main, deep, bandC, gemC, mat) {
+  const sd = -1;                                   // 角色自己的右側（模型面向 +z）
+  const b = new THREE.Group(); b.position.set(sd * 0.66, 0.7, 0.12); b.rotation.set(-0.1, sd * 0.95, sd * 0.12); b.scale.setScalar(1.25);
+  const plate = new THREE.Mesh(SHIELD, mat(bandC, 0.22, 0.6, 0.3)); plate.scale.setScalar(1.15); b.add(plate);
+  const inner = new THREE.Mesh(SHIELD, mat(deep, 0.25)); inner.scale.set(0.8, 0.8, 1); inner.position.z = 0.035; b.add(inner);
+  const gem = new THREE.Mesh(new THREE.OctahedronGeometry(0.075), mat(gemC, 0.7, 0.25, 0.2)); gem.scale.set(0.8, 1.15, 0.6); gem.position.set(0, -0.01, 0.1); b.add(gem);
+  const n = set >= 4 ? 5 : set >= 2 ? 4 : 3, len = 0.42 + 0.06 * set;
+  const fan = new THREE.Group(); fan.position.set(-0.04, 0.1, -0.02); fan.rotation.y = 0.35; b.add(fan);   // 刃片往外後方扇形展開
+  for (let i = 0; i < n; i++) {
+    const t = n === 1 ? 0 : i / (n - 1) - 0.5;       // -0.5 ～ 0.5
+    const f = new THREE.Mesh(BLADE, mat(i % 2 ? deep : main, i === Math.floor(n / 2) ? 0.55 : 0.3, 0.7, 0.25));
+    const k = 1 - Math.abs(t) * 0.55; f.scale.set(0.9, len * k, 1);
+    f.rotation.z = -t * 1.0 + 1.05;                  // 扇形展開、整體往外倒
+    f.position.z = -0.03 * Math.abs(t * 4); fan.add(f);
+  }
+  const tip = new THREE.Mesh(new THREE.OctahedronGeometry(0.05), mat(gemC, 0.8, 0.2, 0.2));
+  tip.position.set(-Math.sin(1.05) * len, Math.cos(1.05) * len, 0); fan.add(tip);
+  return b;
 }
 // 劍士尖角戰盔（原創）：暗色金屬盔＋章節色描邊，頭頂刃狀頂冠、兩側後掠尖角、護頰、後頸護片；章節越後面頂冠越高、尖角越多
 const CREST = (() => { const sh = new THREE.Shape(); sh.moveTo(-0.32, 0); sh.quadraticCurveTo(-0.1, 0.25, -0.05, 0.75); sh.lineTo(0.02, 1.0); sh.quadraticCurveTo(0.12, 0.45, 0.34, 0); sh.lineTo(-0.32, 0);
@@ -496,10 +521,11 @@ function applyCute(a, key) {
   }
   head.add(heroHead(key));
 }
-// 原創半透明冰晶翅膀：多面體晶刃扇翼＋雙層尾羽＋中央冰晶扣飾＋浮動冰稜，會緩慢搧動（支援染色；+12 時加亮發光）
-function makeIceWings(colorId = 'ice', boost = false) {
+// 原創半透明冰晶翅膀：多面體晶刃扇翼＋雙層尾羽＋中央冰晶扣飾＋浮動冰稜，會緩慢搧動（支援染色；+12 時加亮；第 96 關覺醒大幅進化）
+function makeIceWings(colorId = 'ice', boost = false, awakened = false) {
   const wc = P.WING_COLORS[colorId] || P.WING_COLORS.ice;
   const root = new THREE.Group(); root.name = 'iceWings';
+  const hi = boost || awakened;
   const makeBladeGeo = (len, wid, thick = 0.042) => {
     const sh = new THREE.Shape();
     sh.moveTo(0, 0);
@@ -516,38 +542,58 @@ function makeIceWings(colorId = 'ice', boost = false) {
   };
   const paneCol = new THREE.Color(wc.pane);
   const deepCol = new THREE.Color(wc.deep);
-  if (boost) { paneCol.lerp(new THREE.Color('#ffffff'), 0.22); deepCol.lerp(new THREE.Color('#ffffff'), 0.16); }
+  if (hi) { paneCol.lerp(new THREE.Color('#ffffff'), boost && awakened ? 0.28 : 0.20); deepCol.lerp(new THREE.Color('#ffffff'), boost && awakened ? 0.20 : 0.14); }
   const paneMat = new THREE.MeshStandardMaterial({
-    color: paneCol, emissive: wc.paneEm, emissiveIntensity: boost ? 0.92 : 0.52,
-    roughness: 0.12, metalness: 0.18, transparent: true, opacity: boost ? 0.76 : 0.64,
+    color: paneCol, emissive: wc.paneEm, emissiveIntensity: awakened ? (boost ? 1.18 : 0.92) : (boost ? 0.92 : 0.52),
+    roughness: 0.10, metalness: 0.22, transparent: true, opacity: awakened ? 0.78 : (boost ? 0.76 : 0.64),
     side: THREE.DoubleSide, depthWrite: false,
   });
   const deepMat = new THREE.MeshStandardMaterial({
-    color: deepCol, emissive: wc.deepEm, emissiveIntensity: boost ? 0.84 : 0.48,
-    roughness: 0.16, metalness: 0.24, transparent: true, opacity: boost ? 0.82 : 0.74,
+    color: deepCol, emissive: wc.deepEm, emissiveIntensity: awakened ? (boost ? 1.05 : 0.82) : (boost ? 0.84 : 0.48),
+    roughness: 0.14, metalness: 0.28, transparent: true, opacity: awakened ? 0.86 : (boost ? 0.82 : 0.74),
     side: THREE.DoubleSide, depthWrite: false,
   });
   const frameMat = new THREE.MeshStandardMaterial({
-    color: wc.frame, emissive: wc.frameEm, emissiveIntensity: boost ? 1.08 : 0.68,
-    roughness: 0.18, metalness: 0.55,
+    color: wc.frame, emissive: wc.frameEm, emissiveIntensity: awakened ? (boost ? 1.32 : 1.05) : (boost ? 1.08 : 0.68),
+    roughness: 0.15, metalness: 0.62,
   });
-  const veinMat = addMat(wc.vein, boost ? 0.95 : 0.72);
+  const veinMat = addMat(wc.vein, awakened ? 0.96 : (boost ? 0.95 : 0.72));
   const shardMat = new THREE.MeshStandardMaterial({
-    color: wc.shard, emissive: wc.shardEm, emissiveIntensity: boost ? 1.30 : 0.85,
-    roughness: 0.1, metalness: 0.2, transparent: true, opacity: boost ? 0.94 : 0.82,
+    color: wc.shard, emissive: wc.shardEm, emissiveIntensity: awakened ? (boost ? 1.55 : 1.25) : (boost ? 1.30 : 0.85),
+    roughness: 0.08, metalness: 0.22, transparent: true, opacity: hi ? 0.95 : 0.82,
   });
 
-  // 背後中央冰晶扣飾與柔光核心
+  // 背後中央冰晶扣飾與柔光核心（覺醒時升級為雙星晶核＋旋轉光環）
   const clasp = new THREE.Group();
   clasp.position.set(0, 0.05, -0.29);
-  const coreRing = new THREE.Mesh(new THREE.TorusGeometry(0.13, 0.022, 6, 6), frameMat);
+  const coreRing = new THREE.Mesh(new THREE.TorusGeometry(awakened ? 0.17 : 0.13, awakened ? 0.026 : 0.022, 6, 6), frameMat);
   clasp.add(coreRing);
-  const core = new THREE.Mesh(new THREE.OctahedronGeometry(0.10), shardMat);
-  core.scale.set(0.78, 1.5, 0.58); clasp.add(core);
+  const core = new THREE.Mesh(new THREE.OctahedronGeometry(awakened ? 0.125 : 0.10), shardMat);
+  core.scale.set(0.78, 1.55, 0.58); clasp.add(core);
+  let crestRing = null;
+  if (awakened) {
+    const core2 = new THREE.Mesh(new THREE.OctahedronGeometry(0.105), shardMat);
+    core2.rotation.z = Math.PI / 4; core2.scale.set(1.25, 0.68, 0.65); core.add(core2);
+    crestRing = new THREE.Group();
+    const outerHalo = new THREE.Mesh(new THREE.TorusGeometry(0.32, 0.015, 6, 36), addMat(wc.vein, 0.78));
+    crestRing.add(outerHalo);
+    for (let i = 0; i < 6; i++) {
+      const a = i * Math.PI / 3;
+      const spk = new THREE.Mesh(new THREE.OctahedronGeometry(0.036), shardMat);
+      spk.scale.set(0.6, 1.6, 0.6);
+      spk.position.set(Math.cos(a) * 0.32, Math.sin(a) * 0.32, 0);
+      spk.rotation.z = a - Math.PI / 2;
+      crestRing.add(spk);
+    }
+    crestRing.position.z = -0.04;
+    clasp.add(crestRing);
+  }
   const glowSp = new THREE.Sprite(new THREE.SpriteMaterial({
-    map: GLOW_TEX, color: wc.glow, blending: THREE.AdditiveBlending, transparent: true, depthWrite: false, opacity: boost ? 0.56 : 0.36,
+    map: GLOW_TEX, color: wc.glow, blending: THREE.AdditiveBlending, transparent: true, depthWrite: false,
+    opacity: awakened ? (boost ? 0.68 : 0.52) : (boost ? 0.56 : 0.36),
   }));
-  glowSp.scale.setScalar(boost ? 2.05 : 1.5); glowSp.position.z = -0.05; clasp.add(glowSp);
+  glowSp.scale.setScalar(awakened ? (boost ? 2.85 : 2.35) : (boost ? 2.05 : 1.5));
+  glowSp.position.z = -0.06; clasp.add(glowSp);
   root.add(clasp);
 
   const pivots = [], shards = [], glows = [glowSp], tipStars = [];
@@ -562,88 +608,200 @@ function makeIceWings(colorId = 'ice', boost = false) {
   [-1, 1].forEach(sd => {
     const piv = new THREE.Group();
     piv.position.set(sd * 0.13, 0.07, -0.30);
-    piv.rotation.y = sd * 0.36;
+    piv.rotation.y = sd * (awakened ? 0.32 : 0.36);
 
-    // 主翼骨（兩段折線冰稜框）
-    const p0 = new THREE.Vector3(0, 0, 0);
-    const p1 = new THREE.Vector3(sd * 0.54, 0.48, -0.07);
-    const p2 = new THREE.Vector3(sd * 1.22, 0.78, -0.18);
-    addRod(piv, p0, p1, 0.036, 0.028);
-    addRod(piv, p1, p2, 0.028, 0.014);
-    const joint = new THREE.Mesh(new THREE.OctahedronGeometry(0.068), shardMat);
-    joint.position.copy(p1); joint.scale.set(0.9, 1.35, 0.75); piv.add(joint);
+    if (!awakened) {
+      // 主翼骨（兩段折線冰稜框）
+      const p0 = new THREE.Vector3(0, 0, 0);
+      const p1 = new THREE.Vector3(sd * 0.54, 0.48, -0.07);
+      const p2 = new THREE.Vector3(sd * 1.22, 0.78, -0.18);
+      addRod(piv, p0, p1, 0.036, 0.028);
+      addRod(piv, p1, p2, 0.028, 0.014);
+      const joint = new THREE.Mesh(new THREE.OctahedronGeometry(0.068), shardMat);
+      joint.position.copy(p1); joint.scale.set(0.9, 1.35, 0.75); piv.add(joint);
 
-    // 上層主冰晶扇刃（5 片層疊長晶刃，向外上方展開，正反兩面皆有晶脈發光）
-    const upper = [
-      { ax: 0.94, ay: 0.62, az: -0.13, len: 1.18, wid: 0.25, ang: -1.04, mat: paneMat },
-      { ax: 0.75, ay: 0.52, az: -0.10, len: 1.08, wid: 0.24, ang: -1.25, mat: deepMat },
-      { ax: 0.56, ay: 0.41, az: -0.08, len: 0.96, wid: 0.22, ang: -1.48, mat: paneMat },
-      { ax: 0.38, ay: 0.28, az: -0.05, len: 0.82, wid: 0.20, ang: -1.72, mat: deepMat },
-      { ax: 0.21, ay: 0.14, az: -0.03, len: 0.66, wid: 0.18, ang: -1.95, mat: paneMat },
-    ];
-    upper.forEach((b, idx) => {
-      const grp = new THREE.Group();
-      grp.position.set(sd * b.ax, b.ay, b.az - idx * 0.008);
-      grp.rotation.z = sd * b.ang;
-      grp.rotation.y = -sd * (0.08 + idx * 0.03);
-      const blade = new THREE.Mesh(makeBladeGeo(b.len, b.wid, 0.04), b.mat);
-      grp.add(blade);
-      const vein = new THREE.Mesh(makeBladeGeo(b.len * 0.78, b.wid * 0.28, 0.046), veinMat);
-      vein.position.set(0, b.len * 0.08, 0); grp.add(vein);
-      piv.add(grp);
-    });
+      // 上層主冰晶扇刃（5 片層疊長晶刃，向外上方展開，正反兩面皆有晶脈發光）
+      const upper = [
+        { ax: 0.94, ay: 0.62, az: -0.13, len: 1.18, wid: 0.25, ang: -1.04, mat: paneMat },
+        { ax: 0.75, ay: 0.52, az: -0.10, len: 1.08, wid: 0.24, ang: -1.25, mat: deepMat },
+        { ax: 0.56, ay: 0.41, az: -0.08, len: 0.96, wid: 0.22, ang: -1.48, mat: paneMat },
+        { ax: 0.38, ay: 0.28, az: -0.05, len: 0.82, wid: 0.20, ang: -1.72, mat: deepMat },
+        { ax: 0.21, ay: 0.14, az: -0.03, len: 0.66, wid: 0.18, ang: -1.95, mat: paneMat },
+      ];
+      upper.forEach((b, idx) => {
+        const grp = new THREE.Group();
+        grp.position.set(sd * b.ax, b.ay, b.az - idx * 0.008);
+        grp.rotation.z = sd * b.ang;
+        grp.rotation.y = -sd * (0.08 + idx * 0.03);
+        const blade = new THREE.Mesh(makeBladeGeo(b.len, b.wid, 0.04), b.mat);
+        grp.add(blade);
+        const vein = new THREE.Mesh(makeBladeGeo(b.len * 0.78, b.wid * 0.28, 0.046), veinMat);
+        vein.position.set(0, b.len * 0.08, 0); grp.add(vein);
+        piv.add(grp);
+      });
 
-    // 下層燕尾冰晶羽（3 片向下外展開的修長晶刃）
-    const lower = [
-      { ax: 0.24, ay: -0.03, az: -0.03, len: 0.82, wid: 0.20, ang: -2.14, mat: deepMat },
-      { ax: 0.16, ay: -0.09, az: -0.02, len: 0.68, wid: 0.17, ang: -2.42, mat: paneMat },
-      { ax: 0.08, ay: -0.13, az: -0.01, len: 0.52, wid: 0.14, ang: -2.70, mat: deepMat },
-    ];
-    lower.forEach((b, idx) => {
-      const grp = new THREE.Group();
-      grp.position.set(sd * b.ax, b.ay, b.az - idx * 0.008);
-      grp.rotation.z = sd * b.ang;
-      grp.rotation.y = -sd * 0.06;
-      const blade = new THREE.Mesh(makeBladeGeo(b.len, b.wid, 0.034), b.mat);
-      grp.add(blade);
-      const vein = new THREE.Mesh(makeBladeGeo(b.len * 0.74, b.wid * 0.26, 0.04), veinMat);
-      vein.position.set(0, b.len * 0.08, 0); grp.add(vein);
-      piv.add(grp);
-    });
+      // 下層燕尾冰晶羽（3 片向下外展開的修長晶刃）
+      const lower = [
+        { ax: 0.24, ay: -0.03, az: -0.03, len: 0.82, wid: 0.20, ang: -2.14, mat: deepMat },
+        { ax: 0.16, ay: -0.09, az: -0.02, len: 0.68, wid: 0.17, ang: -2.42, mat: paneMat },
+        { ax: 0.08, ay: -0.13, az: -0.01, len: 0.52, wid: 0.14, ang: -2.70, mat: deepMat },
+      ];
+      lower.forEach((b, idx) => {
+        const grp = new THREE.Group();
+        grp.position.set(sd * b.ax, b.ay, b.az - idx * 0.008);
+        grp.rotation.z = sd * b.ang;
+        grp.rotation.y = -sd * 0.06;
+        const blade = new THREE.Mesh(makeBladeGeo(b.len, b.wid, 0.034), b.mat);
+        grp.add(blade);
+        const vein = new THREE.Mesh(makeBladeGeo(b.len * 0.74, b.wid * 0.26, 0.04), veinMat);
+        vein.position.set(0, b.len * 0.08, 0); grp.add(vein);
+        piv.add(grp);
+      });
 
-    // 翼尖浮動小冰晶（2 顆緩慢上下漂浮自轉）
-    [[1.42, 0.96, -0.22, 0.058], [1.14, 0.16, -0.18, 0.044]].forEach(([x, y, z, r]) => {
-      const sh = new THREE.Mesh(new THREE.OctahedronGeometry(r), shardMat);
-      sh.scale.set(0.68, 1.55, 0.68);
-      sh.position.set(sd * x, y, z);
-      sh.userData.y0 = y;
-      piv.add(sh);
-      shards.push(sh);
-    });
+      // 翼尖浮動小冰晶（2 顆緩慢上下漂浮自轉）
+      [[1.42, 0.96, -0.22, 0.058], [1.14, 0.16, -0.18, 0.044]].forEach(([x, y, z, r]) => {
+        const sh = new THREE.Mesh(new THREE.OctahedronGeometry(r), shardMat);
+        sh.scale.set(0.68, 1.55, 0.68);
+        sh.position.set(sd * x, y, z);
+        sh.userData.y0 = y;
+        piv.add(sh);
+        shards.push(sh);
+      });
 
-    // +12 加亮發光：每側翼面柔光暈＋翼尖星芒點綴
-    if (boost) {
-      const wg = new THREE.Sprite(new THREE.SpriteMaterial({
-        map: GLOW_TEX, color: wc.glow, blending: THREE.AdditiveBlending, transparent: true, depthWrite: false, opacity: 0.30,
+      // +12 加亮發光：每側翼面柔光暈＋翼尖星芒點綴
+      if (boost) {
+        const wg = new THREE.Sprite(new THREE.SpriteMaterial({
+          map: GLOW_TEX, color: wc.glow, blending: THREE.AdditiveBlending, transparent: true, depthWrite: false, opacity: 0.30,
+        }));
+        wg.position.set(sd * 0.68, 0.36, -0.10);
+        wg.scale.setScalar(1.55);
+        piv.add(wg);
+        glows.push(wg);
+        const st = new THREE.Sprite(new THREE.SpriteMaterial({
+          map: STAR_TEX, color: '#ffffff', blending: THREE.AdditiveBlending, transparent: true, depthWrite: false, opacity: 0.72,
+        }));
+        st.position.set(sd * 1.42, 0.96, -0.22);
+        st.scale.setScalar(0.45);
+        piv.add(st);
+        tipStars.push(st);
+      }
+    } else {
+      // ==== 覺醒・冰晶之翼（更大、雙弧主骨＋三層重疊星穹晶羽＋發光星芒＋環繞棱晶） ====
+      const p0 = new THREE.Vector3(0, 0, 0);
+      const p1 = new THREE.Vector3(sd * 0.66, 0.64, -0.09);
+      const p2 = new THREE.Vector3(sd * 1.54, 1.12, -0.24);
+      const q1 = new THREE.Vector3(sd * 0.54, 0.16, -0.09);
+      const q2 = new THREE.Vector3(sd * 1.16, 0.24, -0.18);
+      addRod(piv, p0, p1, 0.044, 0.034);
+      addRod(piv, p1, p2, 0.034, 0.016);
+      addRod(piv, p0, q1, 0.028, 0.022);
+      addRod(piv, q1, q2, 0.022, 0.012);
+      addRod(piv, p1, q1, 0.020, 0.016);
+      // 翼骨關節大星晶
+      [[p1, 0.095], [p2, 0.072], [q1, 0.064]].forEach(([pt, sz]) => {
+        const j = new THREE.Mesh(new THREE.OctahedronGeometry(sz), shardMat);
+        j.position.copy(pt); j.scale.set(0.85, 1.45, 0.75); piv.add(j);
+      });
+
+      // 上層 7 片修長星穹主晶刃（向上外大幅展翼）
+      const upperAw = [
+        { ax: 1.24, ay: 0.92, az: -0.19, len: 1.56, wid: 0.30, ang: -0.84, mat: paneMat },
+        { ax: 1.04, ay: 0.80, az: -0.16, len: 1.44, wid: 0.29, ang: -1.04, mat: deepMat },
+        { ax: 0.84, ay: 0.66, az: -0.13, len: 1.32, wid: 0.27, ang: -1.25, mat: paneMat },
+        { ax: 0.65, ay: 0.52, az: -0.10, len: 1.18, wid: 0.25, ang: -1.46, mat: deepMat },
+        { ax: 0.47, ay: 0.38, az: -0.07, len: 1.04, wid: 0.23, ang: -1.67, mat: paneMat },
+        { ax: 0.31, ay: 0.23, az: -0.05, len: 0.88, wid: 0.21, ang: -1.88, mat: deepMat },
+        { ax: 0.18, ay: 0.11, az: -0.03, len: 0.72, wid: 0.19, ang: -2.06, mat: paneMat },
+      ];
+      upperAw.forEach((b, idx) => {
+        const grp = new THREE.Group();
+        grp.position.set(sd * b.ax, b.ay, b.az - idx * 0.008);
+        grp.rotation.z = sd * b.ang;
+        grp.rotation.y = -sd * (0.08 + idx * 0.025);
+        const blade = new THREE.Mesh(makeBladeGeo(b.len, b.wid, 0.048), b.mat);
+        grp.add(blade);
+        const vein = new THREE.Mesh(makeBladeGeo(b.len * 0.84, b.wid * 0.32, 0.056), veinMat);
+        vein.position.set(0, b.len * 0.07, 0); grp.add(vein);
+        piv.add(grp);
+      });
+
+      // 中層 3 片立體疊羽（微前後角度增加正面與背面立體感）
+      const midAw = [
+        { ax: 0.74, ay: 0.44, az: -0.02, len: 0.96, wid: 0.22, ang: -1.32, mat: shardMat },
+        { ax: 0.50, ay: 0.27, az: -0.01, len: 0.84, wid: 0.20, ang: -1.58, mat: paneMat },
+        { ax: 0.28, ay: 0.10, az: 0.00,  len: 0.70, wid: 0.18, ang: -1.86, mat: shardMat },
+      ];
+      midAw.forEach((b, idx) => {
+        const grp = new THREE.Group();
+        grp.position.set(sd * b.ax, b.ay, b.az);
+        grp.rotation.z = sd * b.ang;
+        grp.rotation.y = sd * (0.14 - idx * 0.02);
+        const blade = new THREE.Mesh(makeBladeGeo(b.len, b.wid, 0.036), b.mat);
+        grp.add(blade);
+        piv.add(grp);
+      });
+
+      // 下層 4 片華麗燕尾長晶羽
+      const lowerAw = [
+        { ax: 0.38, ay: -0.02, az: -0.06, len: 1.12, wid: 0.24, ang: -2.14, mat: deepMat },
+        { ax: 0.27, ay: -0.08, az: -0.05, len: 0.96, wid: 0.21, ang: -2.36, mat: paneMat },
+        { ax: 0.17, ay: -0.14, az: -0.04, len: 0.80, wid: 0.18, ang: -2.58, mat: deepMat },
+        { ax: 0.08, ay: -0.18, az: -0.02, len: 0.62, wid: 0.15, ang: -2.80, mat: paneMat },
+      ];
+      lowerAw.forEach((b, idx) => {
+        const grp = new THREE.Group();
+        grp.position.set(sd * b.ax, b.ay, b.az - idx * 0.008);
+        grp.rotation.z = sd * b.ang;
+        grp.rotation.y = -sd * 0.06;
+        const blade = new THREE.Mesh(makeBladeGeo(b.len, b.wid, 0.038), b.mat);
+        grp.add(blade);
+        const vein = new THREE.Mesh(makeBladeGeo(b.len * 0.78, b.wid * 0.28, 0.046), veinMat);
+        vein.position.set(0, b.len * 0.08, 0); grp.add(vein);
+        piv.add(grp);
+      });
+
+      // 4 顆浮動星晶棱柱
+      [[1.88, 1.38, -0.28, 0.075], [1.62, 0.56, -0.24, 0.060], [1.34, -0.06, -0.20, 0.052], [0.84, -0.62, -0.14, 0.046]].forEach(([x, y, z, r]) => {
+        const sh = new THREE.Mesh(new THREE.OctahedronGeometry(r), shardMat);
+        sh.scale.set(0.65, 1.65, 0.65);
+        sh.position.set(sd * x, y, z);
+        sh.userData.y0 = y;
+        piv.add(sh);
+        shards.push(sh);
+      });
+
+      // 覺醒必備光暈＋雙翼尖星芒（+12 再疊亮）
+      const wg1 = new THREE.Sprite(new THREE.SpriteMaterial({
+        map: GLOW_TEX, color: wc.glow, blending: THREE.AdditiveBlending, transparent: true, depthWrite: false, opacity: boost ? 0.44 : 0.34,
       }));
-      wg.position.set(sd * 0.68, 0.36, -0.10);
-      wg.scale.setScalar(1.55);
-      piv.add(wg);
-      glows.push(wg);
-      const st = new THREE.Sprite(new THREE.SpriteMaterial({
-        map: STAR_TEX, color: '#ffffff', blending: THREE.AdditiveBlending, transparent: true, depthWrite: false, opacity: 0.72,
+      wg1.position.set(sd * 0.88, 0.54, -0.14);
+      wg1.scale.setScalar(boost ? 2.35 : 2.0);
+      piv.add(wg1); glows.push(wg1);
+      const wg2 = new THREE.Sprite(new THREE.SpriteMaterial({
+        map: GLOW_TEX, color: wc.vein, blending: THREE.AdditiveBlending, transparent: true, depthWrite: false, opacity: boost ? 0.34 : 0.24,
       }));
-      st.position.set(sd * 1.42, 0.96, -0.22);
-      st.scale.setScalar(0.45);
-      piv.add(st);
-      tipStars.push(st);
+      wg2.position.set(sd * 0.56, -0.22, -0.08);
+      wg2.scale.setScalar(1.35);
+      piv.add(wg2); glows.push(wg2);
+      [[1.88, 1.38, -0.28, boost ? 0.68 : 0.56], [1.34, -0.06, -0.20, boost ? 0.50 : 0.40]].forEach(([x, y, z, sc]) => {
+        const st = new THREE.Sprite(new THREE.SpriteMaterial({
+          map: STAR_TEX, color: '#ffffff', blending: THREE.AdditiveBlending, transparent: true, depthWrite: false, opacity: 0.82,
+        }));
+        st.position.set(sd * x, y, z);
+        st.scale.setScalar(sc);
+        st.userData.base = sc;
+        piv.add(st);
+        tipStars.push(st);
+      });
     }
 
     root.add(piv);
     pivots.push(piv);
   });
+  // 覺醒前略縮小、覺醒後再放大，讓前後差異更明顯
+  root.scale.setScalar(awakened ? 1.18 : 0.88);
 
-  return { group: root, ctrl: { left: pivots[0], right: pivots[1], core, shards, mats: [paneMat, deepMat], boost, glows, tipStars } };
+  return { group: root, ctrl: { left: pivots[0], right: pivots[1], core, crestRing, shards, mats: [paneMat, deepMat], boost, awakened, glows, tipStars, col: wc.glow } };
 }
 function applyGear(a, key, equip, lookOpts = {}) {
   const L = LOOK[key], w = equip.weapon, ar = equip.armor, of = equip.off;
@@ -736,7 +894,7 @@ function applyGear(a, key, equip, lookOpts = {}) {
     if (oldW && oldW.parent) oldW.parent.remove(oldW);
     if (hasWing) {
       const mount = a.model.getObjectByName('chest') || a.root;
-      const iw = makeIceWings((lookOpts && lookOpts.wingColor) || 'ice', plus >= 12);
+      const iw = makeIceWings((lookOpts && lookOpts.wingColor) || 'ice', plus >= 12, !!(equip.wing && equip.wing.awakened));
       if (mount === a.root) iw.group.position.set(0, 1.05, 0);
       mount.add(iw.group);
       g.iceWings = iw.ctrl;
@@ -1240,32 +1398,44 @@ function updateGlow(a, dt) {
   g.t += dt;
   if (g.iceWings) {
     const W = g.iceWings;
-    const flap = Math.sin(g.t * 2.1), lift = Math.sin(g.t * 2.1 - 0.6);
-    W.left.rotation.y = -(0.34 + flap * 0.22);
-    W.right.rotation.y = 0.34 + flap * 0.22;
+    const spd = W.awakened ? 1.85 : 2.1;
+    const flap = Math.sin(g.t * spd), lift = Math.sin(g.t * spd - 0.6);
+    const baseY = W.awakened ? 0.30 : 0.34, ampY = W.awakened ? 0.25 : 0.22;
+    W.left.rotation.y = -(baseY + flap * ampY);
+    W.right.rotation.y = baseY + flap * ampY;
     W.left.rotation.z = -(0.04 + lift * 0.05);
     W.right.rotation.z = 0.04 + lift * 0.05;
-    const shim = W.boost
-      ? (0.86 + 0.30 * Math.sin(g.t * 3.0))
-      : (0.45 + 0.22 * Math.sin(g.t * 2.8));
+    const shim = W.awakened
+      ? ((W.boost ? 1.06 : 0.84) + 0.28 * Math.sin(g.t * 3.0))
+      : W.boost
+        ? (0.86 + 0.30 * Math.sin(g.t * 3.0))
+        : (0.45 + 0.22 * Math.sin(g.t * 2.8));
     W.mats.forEach(m => { m.emissiveIntensity = shim; });
-    if (W.boost && W.glows) {
+    if ((W.boost || W.awakened) && W.glows) {
       const p = 0.5 + 0.5 * Math.sin(g.t * 3.2);
       W.glows.forEach((sp, i) => {
-        sp.material.opacity = i === 0 ? (0.46 + 0.18 * p) : (0.24 + 0.12 * p);
+        const hi = W.awakened ? (W.boost ? 0.10 : 0.04) : 0;
+        sp.material.opacity = i === 0 ? (0.46 + hi + 0.18 * p) : (0.24 + hi * 0.6 + 0.12 * p);
       });
       W.tipStars.forEach((st, i) => {
+        const base = st.userData.base || 0.45;
         const tw = Math.max(0, Math.sin(g.t * 3.0 + i * 1.6));
-        st.scale.setScalar(0.30 + 0.30 * tw);
-        st.material.opacity = 0.35 + 0.58 * tw;
+        st.scale.setScalar(base * (0.65 + 0.65 * tw));
+        st.material.opacity = 0.38 + 0.58 * tw;
         st.material.rotation = g.t * 1.4 + i;
       });
     }
     if (W.core) W.core.rotation.y = g.t * 1.4;
+    if (W.crestRing) W.crestRing.rotation.z = g.t * 0.9;
     W.shards.forEach((s, i) => {
       s.position.y = s.userData.y0 + Math.sin(g.t * 2.6 + i * 1.7) * 0.06;
       s.rotation.y = g.t * 2.2 + i;
     });
+    if (W.awakened && Math.random() < 5 * dt) {
+      const side = Math.random() < 0.5 ? -1 : 1;
+      _wp.set(a.root.position.x + side * rand(0.4, 1.4), rand(0.9, 2.2), a.root.position.z + rand(-0.6, 0.2));
+      burst(_wp, Math.random() < 0.35 ? '#ffffff' : (W.col || '#8ce6ff'), 1, 0.55, 1.1, -1.2);
+    }
   }
   if (g.lookFx) {
     const fx = g.lookFx;
@@ -1374,14 +1544,479 @@ function newPlayer(key) {
     adv: at ? sv.adv : '', advT: at, aura, starCd: 0,
     a, c, key, bubble, hp: st.hp, maxHp: st.hp, atk: st.atk, def: st.def, crit: st.crit, cdr: st.cdr, skillBonus: st.skill, bless: st.bless,
     dmgPct: st.dmgPct || 0, aspd: st.aspd || 0, wingRegen: st.regen || 0, wingRegenAcc: 0, wingRegenTicks: 0, wingRegenShown: 0,
-    sl: Object.fromEntries(c.skills.map(k => [k.id, sv.sl[k.id] || 1])), regen: 0, guard: 0,
+    sl: Object.fromEntries(c.skills.map(k => [k.id, sv.sl[k.id] || 1])), regen: 0, guard: 0, petShield: false, petGuard: 0,
     pos: a.root.position, facing: 0, state: 'idle', st: 0, dur: 0,
     combo: 0, queued: false, hitDone: false, iframe: 0, blockT: 0, dodgeCd: 0,
     cds: [0, 0, 0, 0, 0], summonCd: 0, potionCd: 0, potionWarnT: 0, buff: 0, dashDir: null, hitSet: null,
   };
 }
 
-// ================= 20 級夥伴召喚 =================
+// ================= 原創低多邊形寵物夥伴（飛行繞行／地面跑跳跟隨，營地與戰鬥皆顯示） =================
+let petObj = null;
+function makePetModel(petId) {
+  const root = new THREE.Group(); root.name = 'pet_' + petId;
+  const body = new THREE.Group(); root.add(body);
+  const sh = blobShadow(0.68); sh.position.y = 0.02; root.add(sh);
+  const std = (col, em = '#000000', emI = 0, rough = 0.45, metal = 0.08, op = 1) => new THREE.MeshStandardMaterial({
+    color: col, emissive: em, emissiveIntensity: emI, roughness: rough, metalness: metal,
+    transparent: op < 1, opacity: op,
+  });
+  const eyeM = std('#1d1830', '#000000', 0, 0.15, 0.1);
+  const hiM = std('#ffffff', '#ffffff', 0.6, 0.1, 0);
+  const blushM = std('#ff8db8', '#ff6ea6', 0.25, 0.5, 0);
+  const addCuteFace = (parent, z, y, sep = 0.09, r = 0.042, withBlush = true) => {
+    [-1, 1].forEach(sd => {
+      const e = new THREE.Mesh(new THREE.SphereGeometry(r, 10, 8), eyeM);
+      e.position.set(sd * sep, y, z); e.scale.set(0.9, 1.12, 0.7); parent.add(e);
+      const h = new THREE.Mesh(new THREE.SphereGeometry(r * 0.38, 8, 6), hiM);
+      h.position.set(sd * (sep - r * 0.25), y + r * 0.35, z + r * 0.55); parent.add(h);
+      if (withBlush) {
+        const bl = new THREE.Mesh(new THREE.SphereGeometry(r * 0.8, 8, 6), blushM);
+        bl.position.set(sd * (sep + r * 1.15), y - r * 0.65, z - r * 0.1);
+        bl.scale.set(1.2, 0.55, 0.4); parent.add(bl);
+      }
+    });
+  };
+  const parts = { leftWing: null, rightWing: null, legs: [], tail: null, haloRing: null, orbs: [], glow: null, shieldRing: null, head: null };
+
+  if (petId === 'starling') {
+    // 小星靈：暖金星核小精靈＋頭頂星冠＋半透明仙女小翼＋拖尾星光珠
+    const core = new THREE.Mesh(new THREE.SphereGeometry(0.26, 14, 12), std('#fff4c4', '#ffd24d', 0.48, 0.25, 0.1));
+    core.scale.set(1.04, 0.96, 1.0); body.add(core);
+    addCuteFace(body, 0.23, 0.02, 0.088, 0.040, true);
+    // 頭頂五角小星冠
+    const crown = new THREE.Group(); crown.position.set(0, 0.32, 0);
+    const goldM = std('#ffe169', '#ffae24', 0.55, 0.2, 0.4);
+    crown.add(new THREE.Mesh(new THREE.OctahedronGeometry(0.08), goldM));
+    for (let i = 0; i < 5; i++) {
+      const a = i * (Math.PI * 2 / 5);
+      const tip = new THREE.Mesh(new THREE.ConeGeometry(0.036, 0.11, 5), goldM);
+      tip.position.set(Math.cos(a) * 0.075, 0.02, Math.sin(a) * 0.075);
+      tip.rotation.z = -Math.cos(a) * 0.85; tip.rotation.x = Math.sin(a) * 0.85;
+      crown.add(tip);
+    }
+    body.add(crown);
+    // 雙層透明小星翼
+    const wingM = std('#dff8ff', '#ffe27a', 0.65, 0.15, 0.1, 0.78);
+    [-1, 1].forEach(sd => {
+      const w = new THREE.Group(); w.position.set(sd * 0.20, 0.06, -0.10);
+      const u = new THREE.Mesh(new THREE.SphereGeometry(0.18, 10, 8), wingM);
+      u.scale.set(1.35, 0.62, 0.16); u.position.set(sd * 0.17, 0.07, -0.02); u.rotation.z = sd * 0.35; w.add(u);
+      const lo = new THREE.Mesh(new THREE.SphereGeometry(0.12, 8, 6), wingM);
+      lo.scale.set(1.15, 0.52, 0.15); lo.position.set(sd * 0.12, -0.07, -0.02); lo.rotation.z = -sd * 0.3; w.add(lo);
+      body.add(w);
+      if (sd < 0) parts.leftWing = w; else parts.rightWing = w;
+    });
+    // 環繞小星珠
+    const orbM = std('#fff6a8', '#ffcc33', 0.9, 0.1, 0);
+    for (let i = 0; i < 2; i++) {
+      const o = new THREE.Mesh(new THREE.OctahedronGeometry(0.055), orbM);
+      o.userData.ang = i * Math.PI;
+      body.add(o); parts.orbs.push(o);
+    }
+    const gl = new THREE.Sprite(new THREE.SpriteMaterial({ map: GLOW_TEX, color: '#ffe57a', blending: THREE.AdditiveBlending, transparent: true, depthWrite: false, opacity: 0.55 }));
+    gl.scale.setScalar(1.15); body.add(gl); parts.glow = gl;
+  } else if (petId === 'emberfox') {
+    // 尾火小狐：橘白相間圓耳小靈狐＋蓬鬆漸層火焰大尾
+    const furM = std('#ff8238', '#d9480f', 0.10, 0.58, 0.05);
+    const creamM = std('#fff2dc', '#ffe2b8', 0.06, 0.62, 0);
+    const darkM = std('#4a281d', '#000', 0, 0.55, 0);
+    const torso = new THREE.Mesh(new THREE.SphereGeometry(0.24, 12, 10), furM);
+    torso.scale.set(0.95, 0.85, 1.32); torso.position.set(0, 0.28, -0.04); body.add(torso);
+    const belly = new THREE.Mesh(new THREE.SphereGeometry(0.18, 10, 8), creamM);
+    belly.scale.set(0.92, 0.72, 1.05); belly.position.set(0, 0.24, 0.04); body.add(belly);
+    const head = new THREE.Group(); head.position.set(0, 0.50, 0.18); body.add(head); parts.head = head;
+    const skull = new THREE.Mesh(new THREE.SphereGeometry(0.23, 12, 10), furM);
+    skull.scale.set(1.12, 0.96, 1.02); head.add(skull);
+    const cheek = new THREE.Mesh(new THREE.SphereGeometry(0.18, 10, 8), creamM);
+    cheek.scale.set(1.16, 0.65, 0.82); cheek.position.set(0, -0.06, 0.07); head.add(cheek);
+    const snout = new THREE.Mesh(new THREE.ConeGeometry(0.09, 0.15, 8), creamM);
+    snout.rotation.x = Math.PI / 2; snout.position.set(0, -0.04, 0.22); head.add(snout);
+    const nose = new THREE.Mesh(new THREE.SphereGeometry(0.032, 8, 6), darkM);
+    nose.position.set(0, -0.025, 0.28); head.add(nose);
+    addCuteFace(head, 0.19, 0.03, 0.10, 0.038, true);
+    [-1, 1].forEach(sd => {
+      const ear = new THREE.Mesh(new THREE.ConeGeometry(0.09, 0.24, 5), furM);
+      ear.position.set(sd * 0.14, 0.22, -0.02); ear.rotation.z = -sd * 0.28; ear.rotation.x = 0.12; head.add(ear);
+      const inE = new THREE.Mesh(new THREE.ConeGeometry(0.05, 0.15, 5), creamM);
+      inE.position.set(sd * 0.14, 0.21, 0.02); inE.rotation.z = -sd * 0.28; inE.rotation.x = 0.12; head.add(inE);
+    });
+    // 4 隻小短腿
+    [[-0.12, 0.14], [0.12, 0.14], [-0.12, -0.18], [0.12, -0.18]].forEach(([x, z]) => {
+      const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.048, 0.042, 0.20, 8), darkM);
+      leg.position.set(x, 0.10, z); body.add(leg); parts.legs.push(leg);
+    });
+    // 蓬鬆火焰漸層大尾巴
+    const tail = new THREE.Group(); tail.position.set(0, 0.30, -0.30); body.add(tail); parts.tail = tail;
+    const t1 = new THREE.Mesh(new THREE.SphereGeometry(0.15, 10, 8), furM);
+    t1.scale.set(0.95, 0.95, 1.35); t1.position.set(0, 0.08, -0.12); tail.add(t1);
+    const t2 = new THREE.Mesh(new THREE.SphereGeometry(0.14, 10, 8), std('#ffb336', '#ff8014', 0.45, 0.35, 0));
+    t2.scale.set(0.88, 1.05, 1.25); t2.position.set(0, 0.20, -0.24); tail.add(t2);
+    const t3 = new THREE.Mesh(new THREE.ConeGeometry(0.10, 0.22, 7), std('#fff3a6', '#ffd038', 0.85, 0.2, 0));
+    t3.position.set(0, 0.34, -0.30); t3.rotation.x = -0.35; tail.add(t3);
+  } else if (petId === 'gearegg') {
+    // 機巧小蛋：薄荷銀藍圓蛋小機器人＋LED 微笑雙眼＋旋轉陀螺光環＋天線
+    const shellM = std('#eef9f7', '#8cf2e4', 0.14, 0.22, 0.32);
+    const mintM = std('#4dd6c4', '#26b8a6', 0.35, 0.22, 0.45);
+    const visorM = std('#1a2338', '#10182a', 0.2, 0.12, 0.5);
+    const ledM = std('#94fff4', '#40ffea', 1.25, 0.1, 0);
+    const egg = new THREE.Mesh(new THREE.SphereGeometry(0.27, 16, 14), shellM);
+    egg.scale.set(0.92, 1.12, 0.92); body.add(egg);
+    const cap = new THREE.Mesh(new THREE.SphereGeometry(0.24, 14, 10, 0, Math.PI * 2, 0, Math.PI * 0.42), mintM);
+    cap.scale.set(0.94, 1.12, 0.94); cap.position.y = 0.02; body.add(cap);
+    const visor = new THREE.Mesh(new THREE.CylinderGeometry(0.245, 0.252, 0.14, 16, 1, false, -0.85, 1.7), visorM);
+    visor.position.set(0, 0.04, 0.01); body.add(visor);
+    [-1, 1].forEach(sd => {
+      const led = new THREE.Mesh(new THREE.TorusGeometry(0.036, 0.012, 6, 10, Math.PI), ledM);
+      led.position.set(sd * 0.08, 0.035, 0.245); body.add(led);
+    });
+    // 頭頂小天線＋發光珠
+    const ant = new THREE.Mesh(new THREE.CylinderGeometry(0.014, 0.018, 0.15, 6), mintM);
+    ant.position.set(0, 0.36, 0); body.add(ant);
+    const antTip = new THREE.Mesh(new THREE.SphereGeometry(0.045, 8, 8), ledM);
+    antTip.position.set(0, 0.45, 0); body.add(antTip);
+    // 腰部旋轉陀螺光環
+    const haloRing = new THREE.Group(); haloRing.rotation.x = 0.28; body.add(haloRing); parts.haloRing = haloRing;
+    const ringM = new THREE.Mesh(new THREE.TorusGeometry(0.36, 0.022, 8, 24), std('#ffe28a', '#f0b840', 0.4, 0.25, 0.65));
+    ringM.rotation.x = Math.PI / 2; haloRing.add(ringM);
+    for (let i = 0; i < 4; i++) {
+      const a = i * Math.PI / 2;
+      const dot = new THREE.Mesh(new THREE.OctahedronGeometry(0.042), ledM);
+      dot.position.set(Math.cos(a) * 0.36, 0, Math.sin(a) * 0.36); haloRing.add(dot);
+    }
+    // 底部懸浮小噴焰
+    const jet = new THREE.Mesh(new THREE.ConeGeometry(0.09, 0.18, 8), std('#84fff2', '#2ce8d5', 1.0, 0.1, 0, 0.78));
+    jet.rotation.x = Math.PI; jet.position.set(0, -0.36, 0); body.add(jet);
+    // 護盾就緒光環（戰鬥中就緒時亮起）
+    const shieldRing = new THREE.Mesh(new THREE.TorusGeometry(0.45, 0.018, 6, 24), addMat('#7cf7ea', 0.85));
+    shieldRing.rotation.x = Math.PI / 2; shieldRing.visible = false; body.add(shieldRing); parts.shieldRing = shieldRing;
+  } else if (petId === 'cloudpuff') {
+    // 雲朵綿羊：雪白棉花雲團身體＋粉嫩垂耳＋金色小彎角＋軟綿四蹄
+    const woolM = std('#ffffff', '#ffe6f4', 0.14, 0.82, 0);
+    const pinkWoolM = std('#fff0f7', '#ffcce6', 0.14, 0.82, 0);
+    const faceM = std('#ffe3d4', '#ffcab0', 0.06, 0.62, 0);
+    const hornM = std('#ffd466', '#f0a624', 0.22, 0.3, 0.35);
+    const hoofM = std('#c9a28c', '#000', 0, 0.65, 0);
+    // 雲團身體（多顆圓球疊出蓬鬆感）
+    [[0, 0.34, 0, 0.26, woolM], [-0.14, 0.34, -0.06, 0.18, pinkWoolM], [0.14, 0.34, -0.06, 0.18, pinkWoolM],
+      [0, 0.44, -0.05, 0.20, woolM], [0, 0.34, -0.20, 0.19, woolM], [0, 0.32, 0.12, 0.18, woolM]].forEach(([x, y, z, r, m]) => {
+      const puff = new THREE.Mesh(new THREE.SphereGeometry(r, 11, 9), m);
+      puff.position.set(x, y, z); body.add(puff);
+    });
+    const head = new THREE.Group(); head.position.set(0, 0.44, 0.24); body.add(head); parts.head = head;
+    head.add(new THREE.Mesh(new THREE.SphereGeometry(0.17, 12, 10), faceM));
+    const topPoof = new THREE.Mesh(new THREE.SphereGeometry(0.14, 10, 8), woolM);
+    topPoof.scale.set(1.15, 0.78, 1.0); topPoof.position.set(0, 0.13, -0.01); head.add(topPoof);
+    addCuteFace(head, 0.15, 0.01, 0.075, 0.034, true);
+    [-1, 1].forEach(sd => {
+      const ear = new THREE.Mesh(new THREE.SphereGeometry(0.075, 8, 6), pinkWoolM);
+      ear.scale.set(1.35, 0.55, 0.55); ear.position.set(sd * 0.18, 0.01, -0.02); ear.rotation.z = -sd * 0.45; head.add(ear);
+      const horn = new THREE.Mesh(new THREE.TorusGeometry(0.052, 0.022, 6, 10, Math.PI * 1.15), hornM);
+      horn.position.set(sd * 0.11, 0.14, 0.01); horn.rotation.y = sd * 0.6; horn.rotation.z = sd * 0.4; head.add(horn);
+    });
+    [[-0.11, 0.12], [0.11, 0.12], [-0.11, -0.14], [0.11, -0.14]].forEach(([x, z]) => {
+      const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.044, 0.040, 0.18, 8), hoofM);
+      leg.position.set(x, 0.09, z); body.add(leg); parts.legs.push(leg);
+    });
+  } else if (petId === 'frostpen') {
+    // 霜晶企鵝：圓滾滾天藍白肚小企鵝＋亮黃圍巾＋冰晶頭飾＋擺動小鰭
+    const blueM = std('#5cbcf5', '#2a8ee0', 0.15, 0.38, 0.08);
+    const whiteM = std('#f7fcff', '#d6f2ff', 0.08, 0.52, 0);
+    const beakM = std('#ff9e36', '#e06c14', 0.15, 0.35, 0);
+    const scarfM = std('#ffd43b', '#f0a614', 0.2, 0.55, 0);
+    const iceM = std('#c8f4ff', '#68d4ff', 0.85, 0.1, 0.25, 0.9);
+    const torso = new THREE.Mesh(new THREE.SphereGeometry(0.27, 14, 12), blueM);
+    torso.scale.set(0.98, 1.24, 0.92); torso.position.set(0, 0.36, 0); body.add(torso);
+    const belly = new THREE.Mesh(new THREE.SphereGeometry(0.22, 12, 10), whiteM);
+    belly.scale.set(0.92, 1.12, 0.68); belly.position.set(0, 0.33, 0.11); body.add(belly);
+    const facePatch = new THREE.Mesh(new THREE.SphereGeometry(0.16, 10, 8), whiteM);
+    facePatch.scale.set(1.05, 0.78, 0.65); facePatch.position.set(0, 0.55, 0.12); body.add(facePatch);
+    addCuteFace(body, 0.22, 0.56, 0.082, 0.036, true);
+    const beak = new THREE.Mesh(new THREE.ConeGeometry(0.055, 0.12, 6), beakM);
+    beak.rotation.x = Math.PI / 2; beak.position.set(0, 0.51, 0.27); body.add(beak);
+    // 暖黃色圍巾＋飄帶
+    const scarf = new THREE.Mesh(new THREE.TorusGeometry(0.21, 0.05, 8, 16), scarfM);
+    scarf.rotation.x = Math.PI / 2; scarf.position.set(0, 0.44, 0.01); body.add(scarf);
+    const scarfTail = new THREE.Mesh(new THREE.BoxGeometry(0.075, 0.18, 0.035), scarfM);
+    scarfTail.position.set(0.14, 0.34, 0.14); scarfTail.rotation.z = 0.28; body.add(scarfTail);
+    // 頭頂小冰晶
+    const gem = new THREE.Mesh(new THREE.OctahedronGeometry(0.075), iceM);
+    gem.scale.set(0.8, 1.45, 0.8); gem.position.set(0, 0.76, 0.02); body.add(gem);
+    // 左右拍動小鰭
+    [-1, 1].forEach(sd => {
+      const fin = new THREE.Group(); fin.position.set(sd * 0.24, 0.42, 0);
+      const fm = new THREE.Mesh(new THREE.SphereGeometry(0.11, 8, 6), blueM);
+      fm.scale.set(0.45, 1.45, 0.75); fm.position.set(sd * 0.05, -0.09, 0); fm.rotation.z = sd * 0.32; fin.add(fm);
+      body.add(fin);
+      if (sd < 0) parts.leftWing = fin; else parts.rightWing = fin;
+    });
+    // 橘色小腳掌
+    [-0.10, 0.10].forEach(x => {
+      const foot = new THREE.Mesh(new THREE.SphereGeometry(0.075, 8, 6), beakM);
+      foot.scale.set(0.95, 0.42, 1.45); foot.position.set(x, 0.04, 0.07); body.add(foot); parts.legs.push(foot);
+    });
+  } else {
+    // stardrake 星輝幼龍：薰衣紫＋星金小角＋拍翼小龍翼＋星芒尾尖
+    const scaleM = std('#a476f5', '#6b36cc', 0.22, 0.34, 0.18);
+    const bellyM = std('#fff0c4', '#ffd87a', 0.18, 0.45, 0.08);
+    const hornM = std('#ffe078', '#f0a620', 0.42, 0.25, 0.45);
+    const wingM = std('#d8b8ff', '#a868ff', 0.55, 0.2, 0.15, 0.84);
+    const starM = std('#fff5a8', '#ffd24d', 1.15, 0.1, 0.2);
+    const torso = new THREE.Mesh(new THREE.SphereGeometry(0.22, 12, 10), scaleM);
+    torso.scale.set(0.92, 0.92, 1.25); body.add(torso);
+    const belly = new THREE.Mesh(new THREE.SphereGeometry(0.16, 10, 8), bellyM);
+    belly.scale.set(0.85, 0.8, 1.1); belly.position.set(0, -0.05, 0.06); body.add(belly);
+    const head = new THREE.Group(); head.position.set(0, 0.22, 0.22); body.add(head); parts.head = head;
+    const skull = new THREE.Mesh(new THREE.SphereGeometry(0.20, 12, 10), scaleM);
+    skull.scale.set(1.04, 0.94, 1.08); head.add(skull);
+    const snout = new THREE.Mesh(new THREE.SphereGeometry(0.11, 10, 8), scaleM);
+    snout.scale.set(1.05, 0.72, 1.1); snout.position.set(0, -0.03, 0.17); head.add(snout);
+    addCuteFace(head, 0.17, 0.03, 0.088, 0.038, true);
+    [-1, 1].forEach(sd => {
+      const horn = new THREE.Mesh(new THREE.ConeGeometry(0.044, 0.16, 6), hornM);
+      horn.position.set(sd * 0.11, 0.18, -0.03); horn.rotation.z = -sd * 0.35; horn.rotation.x = -0.22; head.add(horn);
+      const ear = new THREE.Mesh(new THREE.ConeGeometry(0.042, 0.13, 5), scaleM);
+      ear.position.set(sd * 0.18, 0.08, -0.05); ear.rotation.z = -sd * 1.1; head.add(ear);
+    });
+    // 小龍翼
+    [-1, 1].forEach(sd => {
+      const w = new THREE.Group(); w.position.set(sd * 0.17, 0.08, -0.04);
+      const mem = new THREE.Mesh(new THREE.ConeGeometry(0.24, 0.34, 4), wingM);
+      mem.rotation.z = -sd * 1.25; mem.rotation.y = sd * 0.35; mem.scale.set(1.0, 1.0, 0.18);
+      mem.position.set(sd * 0.20, 0.10, -0.04); w.add(mem);
+      const rib = new THREE.Mesh(new THREE.CylinderGeometry(0.016, 0.022, 0.32, 5), hornM);
+      rib.position.set(sd * 0.15, 0.14, -0.02); rib.rotation.z = -sd * 0.95; w.add(rib);
+      body.add(w);
+      if (sd < 0) parts.leftWing = w; else parts.rightWing = w;
+    });
+    // 長尾巴＋尾尖星鑽
+    const tail = new THREE.Group(); tail.position.set(0, -0.02, -0.24); body.add(tail); parts.tail = tail;
+    const t1 = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.085, 0.28, 7), scaleM);
+    t1.rotation.x = Math.PI / 2 - 0.25; t1.position.set(0, 0.02, -0.12); tail.add(t1);
+    const t2 = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.048, 0.24, 7), scaleM);
+    t2.rotation.x = Math.PI / 2 - 0.65; t2.position.set(0, 0.11, -0.30); tail.add(t2);
+    const stGem = new THREE.Mesh(new THREE.OctahedronGeometry(0.088), starM);
+    stGem.position.set(0, 0.21, -0.40); tail.add(stGem);
+    const gl = new THREE.Sprite(new THREE.SpriteMaterial({ map: GLOW_TEX, color: '#d49eff', blending: THREE.AdditiveBlending, transparent: true, depthWrite: false, opacity: 0.48 }));
+    gl.scale.setScalar(1.05); gl.position.set(0, 0.21, -0.40); tail.add(gl); parts.glow = gl;
+  }
+
+  return { root, body, shadow: sh, parts };
+}
+function disposePet(pt) {
+  if (!pt) return;
+  scene.remove(pt.root);
+  pt.root.traverse(o => {
+    if (o.isSprite) { o.material.dispose(); return; }
+    if (!o.isMesh || o.userData.shared) return;
+    o.geometry.dispose();
+    (Array.isArray(o.material) ? o.material : [o.material]).forEach(m => m.dispose());
+  });
+}
+function spawnPet(petId = sv && sv.activePet) {
+  disposePet(petObj); petObj = null;
+  if (!player || !petId || !P.PETS[petId]) return null;
+  const cfg = P.PETS[petId];
+  const m = makePetModel(petId);
+  const fly = cfg.move === 'fly';
+  const ox = 1.25, oz = 0.25;
+  m.root.position.set(player.pos.x + ox, 0, player.pos.z + oz);
+  m.body.position.y = fly ? 1.48 : 0;
+  scene.add(m.root);
+  petObj = {
+    id: petId, cfg, fly, root: m.root, body: m.body, shadow: m.shadow, parts: m.parts,
+    pos: m.root.position, t: 0, ang: 0.35, cd: cfg.id === 'gearegg' ? 1.5 : Math.min(3.5, cfg.cd || 5),
+    facing: 0, fetchTarget: null,
+  };
+  return petObj;
+}
+function shootPetBolt(pt, target) {
+  const from = new THREE.Vector3(pt.pos.x, pt.fly ? pt.body.position.y : 0.45, pt.pos.z);
+  const dir = new THREE.Vector3(target.pos.x - from.x, 0, target.pos.z - from.z).normalize();
+  const col = pt.cfg.shotCol || '#ffd478';
+  const k = {
+    core: SPORE.core, glow: SPORE.glow,
+    cm: new THREE.MeshBasicMaterial({ color: '#ffffff' }),
+    gm: new THREE.MeshBasicMaterial({ color: col, transparent: true, opacity: 0.65, depthWrite: false, blending: THREE.AdditiveBlending }),
+  };
+  const m = makeBall(k); m.scale.setScalar(0.85);
+  m.position.copy(from);
+  scene.add(m);
+  projectiles.push({
+    m, friendly: true, pet: true, v: dir.multiplyScalar(16), target,
+    life: 1.3, mult: pt.cfg.atkMul || 0.35, slow: pt.cfg.slow || 0, burn: pt.cfg.burn || 0, color: col, pierce: 0, hit: new Set(),
+  });
+  burst(from, col, 6, 3, 0.9);
+}
+function updatePet(dt) {
+  if (!petObj || !player) return;
+  const pt = petObj, cfg = pt.cfg, P2 = pt.parts;
+  pt.t += dt;
+
+  // 1. 營地／選寵物預覽／戰鬥中的跟隨與繞行移動
+  if (state === 'petpick') {
+    // 選寵物畫面：固定展示在主角右側前方，完整露出不遮擋
+    const tx = player.pos.x + 1.38, tz = player.pos.z + 0.25;
+    pt.pos.x += (tx - pt.pos.x) * Math.min(1, dt * 10);
+    pt.pos.z += (tz - pt.pos.z) * Math.min(1, dt * 10);
+    if (pt.fly) {
+      pt.body.position.y = 1.35 + Math.sin(pt.t * 3.2) * 0.14;
+      pt.body.rotation.y = Math.sin(pt.t * 1.4) * 0.35 - 0.18;
+    } else {
+      const hop = Math.abs(Math.sin(pt.t * 4.5));
+      pt.body.position.y = hop * 0.14;
+      pt.body.rotation.y = Math.sin(pt.t * 1.5) * 0.28 - 0.18;
+    }
+  } else if (state === 'camp') {
+    if (pt.fly) {
+      pt.ang += dt * 0.95;
+      const r = 1.52;
+      pt.pos.set(player.pos.x + Math.cos(pt.ang) * r, 0, player.pos.z + Math.sin(pt.ang) * r);
+      pt.body.position.y = 1.50 + Math.sin(pt.t * 3.4) * 0.15;
+      pt.body.rotation.y = Math.atan2(-Math.sin(pt.ang), Math.cos(pt.ang));
+    } else {
+      // 地面型在營地裡在主角右前方輕鬆蹦跳張望，面向鏡頭方便欣賞
+      const sw = Math.sin(pt.t * 0.9) * 0.16;
+      const tx = player.pos.x + 1.34 + sw, tz = player.pos.z + 0.42 + Math.cos(pt.t * 0.9) * 0.10;
+      pt.pos.x += (tx - pt.pos.x) * Math.min(1, dt * 6);
+      pt.pos.z += (tz - pt.pos.z) * Math.min(1, dt * 6);
+      const hop = Math.abs(Math.sin(pt.t * 4.8));
+      pt.body.position.y = hop * 0.12;
+      pt.body.rotation.y = -0.22 + Math.sin(pt.t * 1.4) * 0.24;
+    }
+  } else {
+    // 戰鬥／撿寶／結算期間
+    let moving = false;
+    // 自動撿花目標（尾火小狐／星輝幼龍）
+    let fetchPos = null;
+    if (cfg.pickup && (state === 'play' || state === 'loot')) {
+      let bestD = 10;
+      for (const k of pickups) {
+        const d = Math.hypot(k.g.position.x - player.pos.x, k.g.position.z - player.pos.z);
+        if (d < bestD) { bestD = d; fetchPos = k.g.position; }
+      }
+      if (!fetchPos && state === 'loot') {
+        let bestL = 7.5;
+        for (const ld of lootDrops) {
+          if (ld.collected || !ld.ready) continue;
+          const d = Math.hypot(ld.pos.x - player.pos.x, ld.pos.z - player.pos.z);
+          if (d < bestL) { bestL = d; fetchPos = ld.pos; }
+        }
+      }
+    }
+    if (fetchPos) {
+      const dx = fetchPos.x - pt.pos.x, dz = fetchPos.z - pt.pos.z, d = Math.hypot(dx, dz) || 0.001;
+      const spd = 10.5 * dt;
+      pt.pos.x += dx / d * Math.min(d, spd);
+      pt.pos.z += dz / d * Math.min(d, spd);
+      pt.body.rotation.y = Math.atan2(dx, dz);
+      pt.body.position.y = pt.fly ? (1.15 + Math.sin(pt.t * 5) * 0.14) : Math.abs(Math.sin(pt.t * 13)) * 0.24;
+      moving = true;
+    } else if (pt.fly) {
+      pt.ang += dt * 1.45;
+      const r = 1.38;
+      const tx = player.pos.x + Math.cos(pt.ang) * r, tz = player.pos.z + Math.sin(pt.ang) * r;
+      const dx = tx - pt.pos.x, dz = tz - pt.pos.z;
+      pt.pos.x += dx * Math.min(1, dt * 6.5);
+      pt.pos.z += dz * Math.min(1, dt * 6.5);
+      pt.body.position.y = 1.45 + Math.sin(pt.t * 3.6) * 0.16;
+      pt.body.rotation.y = Math.atan2(-Math.sin(pt.ang), Math.cos(pt.ang));
+    } else {
+      // 地面型：跟在主角斜後方小跑跳
+      const sideAng = player.facing - Math.PI * 0.65;
+      const tx = player.pos.x + Math.sin(sideAng) * 1.35, tz = player.pos.z + Math.cos(sideAng) * 1.35;
+      const dx = tx - pt.pos.x, dz = tz - pt.pos.z, d = Math.hypot(dx, dz);
+      if (d > 0.28) {
+        const spd = Math.max(player.c.speed * 1.18, d * 4.2) * dt;
+        pt.pos.x += dx / d * Math.min(d, spd);
+        pt.pos.z += dz / d * Math.min(d, spd);
+        pt.body.rotation.y = Math.atan2(dx, dz);
+        pt.body.position.y = Math.abs(Math.sin(pt.t * 11)) * 0.22;
+        moving = true;
+      } else {
+        pt.body.position.y = Math.abs(Math.sin(pt.t * 4.2)) * 0.07;
+        pt.body.rotation.y = player.facing;
+      }
+    }
+    // 2. 寵物戰鬥主動能力（僅戰鬥中且主角存活）
+    if (state === 'play' && player.state !== 'dead') {
+      if (cfg.id === 'starling') {
+        pt.cd -= dt;
+        if (pt.cd <= 0 && player.hp < player.maxHp) {
+          pt.cd = cfg.cd;
+          const gain = Math.max(1, Math.round(player.maxHp * cfg.healPct));
+          player.hp = Math.min(player.maxHp, player.hp + gain);
+          floatText('✨+' + gain, player.pos, 'heal');
+          ring(player.pos, '#ffe078', 2.0, 0.38);
+          burst(new THREE.Vector3(pt.pos.x, pt.body.position.y, pt.pos.z), '#ffe88a', 8, 3, 1.0);
+        }
+      } else if (cfg.id === 'gearegg') {
+        if (!player.petShield) {
+          pt.cd -= dt;
+          if (pt.cd <= 0) {
+            player.petShield = true;
+            ring(player.pos, '#64e8d8', 1.8, 0.35);
+          }
+        }
+        if (P2.shieldRing) { P2.shieldRing.visible = !!player.petShield; P2.shieldRing.rotation.z = pt.t * 2.5; }
+      } else if (cfg.id === 'cloudpuff') {
+        pt.cd -= dt;
+        if (pt.cd <= 0) {
+          pt.cd = cfg.cd;
+          player.petGuard = cfg.guardDur;
+          ring(player.pos, '#ffd6ec', 2.3, 0.45);
+          burst(new THREE.Vector3(player.pos.x, 1.0, player.pos.z), '#ffffff', 10, 3.2, 1.1);
+        }
+      } else if (cfg.atkMul) {
+        pt.cd -= dt;
+        if (pt.cd <= 0) {
+          const t = nearestEnemyFrom(pt.pos, 11.8);
+          if (t) {
+            pt.cd = cfg.cd;
+            pt.body.rotation.y = Math.atan2(t.pos.x - pt.pos.x, t.pos.z - pt.pos.z);
+            shootPetBolt(pt, t);
+          }
+        }
+      }
+    } else if (P2.shieldRing) {
+      P2.shieldRing.visible = false;
+    }
+    // 移動擺動腿部速度
+    pt._moving = moving;
+  }
+
+  // 3. 通用可愛局部動畫（翅膀拍動／小腿邁步／尾巴搖擺／陀螺環／光珠）
+  const flap = Math.sin(pt.t * (pt.fly ? 12 : 7.5));
+  if (P2.leftWing && P2.rightWing) {
+    if (pt.id === 'frostpen') {
+      P2.leftWing.rotation.z = 0.25 + flap * 0.28;
+      P2.rightWing.rotation.z = -(0.25 + flap * 0.28);
+    } else {
+      P2.leftWing.rotation.y = -0.35 - flap * 0.55;
+      P2.rightWing.rotation.y = 0.35 + flap * 0.55;
+    }
+  }
+  if (P2.legs.length) {
+    const amp = pt._moving || state === 'camp' ? 0.55 : 0.16;
+    const freq = pt._moving ? 14 : 6;
+    P2.legs.forEach((leg, i) => { leg.rotation.x = Math.sin(pt.t * freq + (i % 2 ? Math.PI : 0)) * amp; });
+  }
+  if (P2.tail) {
+    P2.tail.rotation.y = Math.sin(pt.t * 6.5) * 0.35;
+    P2.tail.rotation.x = Math.sin(pt.t * 3.5) * 0.12;
+  }
+  if (P2.haloRing) { P2.haloRing.rotation.y = pt.t * 2.4; }
+  if (P2.orbs.length) {
+    P2.orbs.forEach((o, i) => {
+      const a = o.userData.ang + pt.t * 2.8;
+      o.position.set(Math.cos(a) * 0.42, Math.sin(pt.t * 4 + i * 2) * 0.12, Math.sin(a) * 0.42);
+      o.rotation.y = pt.t * 3;
+    });
+  }
+  if (P2.glow) { P2.glow.material.opacity = 0.42 + 0.18 * Math.sin(pt.t * 4); }
+}
+
+// ================= 第 3 章結束（第 72 關首通）夥伴召喚 =================
 function disposeAlly(al) {
   if (!al) return;
   scene.remove(al.a.root); al.a.mixer.stopAllAction(); al.a.mixer.uncacheRoot(al.a.model);
@@ -1433,7 +2068,7 @@ function shootAllyBolt(al, target) {
 }
 function castSummon() {
   if (!player || state !== 'play' || player.state === 'dead') return false;
-  if (!sv || sv.level < P.SUMMON_LV || player.summonCd > 0 || ally) return false;
+  if (!sv || !P.canSummon(sv) || player.summonCd > 0 || ally) return false;
   const st = P.summonStats(sv, curStage), c = CLASSES[st.cls];
   if (!assets[c.model]) return false;
   player.summonCd = SUMMON_CD;
@@ -1726,6 +2361,7 @@ function damageEnemy(e, mult, opts = {}) {
   if (e.actor) e.actor.flash(); else { e.flashT = 0.1; e.mats.forEach(m => m.emissive && m.emissive.set('#ffffff')); }
   if (opts.stun) e.stun = Math.max(e.stun, opts.stun);
   if (opts.slow) e.slow = Math.max(e.slow, opts.slow);
+  if (opts.burn) { e.burnT = 3; e.burnMul = opts.burn; e.burnAcc = e.burnAcc || 0; }   // 尾火小狐：燒傷 3 秒、每秒扣血
   if (opts.freeze) e.frozen = true;
   // 擊退（Boss 不吃）
   // 出招中（蓄力／攻擊）普攻打不退、打不斷；技能才擊退。精英只退一點
@@ -1781,6 +2417,15 @@ function hurtPlayer(src, mult) {
     }
     let { d } = calcDmg(src ? src.atk : 30, mult, p.def, 5);
     if (p.guard > 0) d = Math.max(1, Math.round(d * 0.7));
+    if (p.petGuard > 0) d = Math.max(1, Math.round(d * 0.85));
+    if (p.petShield) {
+      p.petShield = false;
+      if (petObj && petObj.id === 'gearegg') petObj.cd = petObj.cfg.cd;
+      d = Math.max(1, Math.round(d * 0.5));
+      floatText('🥚 護盾減傷！', p.pos, 'info');
+      ring(p.pos, '#64e8d8', 2.4, 0.35);
+      burst(new THREE.Vector3(p.pos.x, 1.1, p.pos.z), '#84fff2', 12, 4.5);
+    }
     if (p.adv === 'paladin' && p.advT >= 2) d = Math.max(1, Math.round(d * 0.9));
     p.hp -= d; floatText(d, p.pos, 'hurt');
     if (window.__dmgLog) { const k = (src ? src.type : '?') + (mult > 1.5 ? '-slam' : ''); window.__dmgLog[k] = (window.__dmgLog[k] || 0) + d; }
@@ -2376,7 +3021,7 @@ function updatePlayer(dt) {
   else p.safePos = { x: p.pos.x, z: p.pos.z };
   if (!Number.isFinite(p.facing)) p.facing = 0;
   p.iframe = Math.max(0, p.iframe - dt); p.stunImm = Math.max(0, (p.stunImm || 0) - dt); p.dodgeCd = Math.max(0, p.dodgeCd - dt);
-  p.buff = Math.max(0, p.buff - dt); p.guard = Math.max(0, p.guard - dt);
+  p.buff = Math.max(0, p.buff - dt); p.guard = Math.max(0, p.guard - dt); p.petGuard = Math.max(0, (p.petGuard || 0) - dt);
   if (p.regen > 0) { p.regen -= dt; p.regenAcc = (p.regenAcc || 0) + dt; if (p.regenAcc >= 1) { p.regenAcc = 0; heal(Math.round(p.maxHp * 0.04)); } }
   if (state === 'play' && p.wingRegen > 0 && p.hp > 0 && p.hp < p.maxHp) {
     p.wingRegenAcc = (p.wingRegenAcc || 0) + dt;
@@ -2497,6 +3142,10 @@ function updateEnemy(e, dt) {
   const dist = Math.hypot(p.x - e.pos.x, p.z - e.pos.z);
   const sp = e.speed * (e.slow > 0 ? 0.5 : 1) * (e.enraged ? 1.3 : 1);
   e.slow = Math.max(0, e.slow - dt);
+  if (e.burnT > 0) {
+    e.burnT -= dt; e.burnAcc += dt;
+    if (e.burnAcc >= 1) { e.burnAcc -= 1; damageEnemy(e, e.burnMul, { color: '#ff7a3a', kb: 0 }); if (!e.alive) return; }
+  }
   e.cd -= dt;
   e.sq = 0; e.lean = 0; e.lift = 0;
 
@@ -2711,6 +3360,10 @@ function updateProjectiles(dt) {
             damageEnemyByAlly(e, b.ally, b.mult, { color: b.color, kb: 0.25 }); flash(b.m.position.clone(), '#9fe8ff', 0.8, 0.2); burst(b.m.position, '#bff4ff', 6, 3.5, 1.1);
             gone = true; break;
           }
+          if (b.pet) {
+            damageEnemy(e, b.mult, { color: b.color, kb: 0.15, slow: b.slow || 0, burn: b.burn || 0 }); flash(b.m.position.clone(), b.color || '#ffe078', 0.7, 0.18); burst(b.m.position, b.color || '#ffe078', 6, 3.2, 1.0);
+            gone = true; break;
+          }
           damageEnemy(e, b.mult, { color: b.color, kb: 0.4 }); flash(b.m.position.clone(), '#9fe8ff', 0.9, 0.2); burst(b.m.position, '#bff4ff', 8, 4, 1.2);
           if (player.adv === 'elem') {   // 元素大法師：普攻小爆炸
             const c = b.m.position.clone().setY(0); flash(c.clone().setY(0.8), '#ff9a3d', 1.7, 0.25); ring(c, '#ffb066', 1.9, 0.3);
@@ -2741,9 +3394,12 @@ function spawnFlower() {
   scene.add(g); pickups.push({ g, t: 0 });
 }
 function updatePickups(dt) {
+  const petPick = petObj && petObj.cfg.pickup;
   for (let i = pickups.length - 1; i >= 0; i--) {
     const k = pickups[i]; k.t += dt; k.g.rotation.y += dt * 2; k.g.position.y = 0.5 + Math.sin(k.t * 3) * 0.15;
-    if (Math.hypot(player.pos.x - k.g.position.x, player.pos.z - k.g.position.z) < 1.2) {
+    const hitP = Math.hypot(player.pos.x - k.g.position.x, player.pos.z - k.g.position.z) < 1.2;
+    const hitPet = petPick && Math.hypot(petObj.pos.x - k.g.position.x, petObj.pos.z - k.g.position.z) < 1.35;
+    if (hitP || hitPet) {
       heal(Math.round(player.maxHp * 0.25)); burst(k.g.position, '#ffc2dc', 14, 4);
       scene.remove(k.g); pickups.splice(i, 1);
     }
@@ -2834,7 +3490,7 @@ function showLootAlert(items) {
 }
 function enterLootPhase() {
   if (state !== 'play') return;
-  const items = mode === 'challenge' ? P.rollFieldDrops(P.STAGES) : P.rollFieldDrops(curStage, false, sv);
+  const items = mode === 'challenge' ? P.rollFieldDrops(P.STAGES, false, sv, chalStar) : P.rollFieldDrops(curStage, false, sv);
   if (!items.length) { endGame(true); return; }
   state = 'loot'; lootCollecting = false;
   resetInput();
@@ -2907,8 +3563,11 @@ function updateLootDrops(dt) {
       d.pos.x += dx / dist * Math.min(dist, spd);
       d.pos.z += dz / dist * Math.min(dist, spd);
     } else if (d.ready) {
-      if (dist < 1.15) { collectLootDrop(d); lootDrops.splice(i, 1); continue; }
+      const petPick = petObj && petObj.cfg.pickup;
+      const petDist = petPick ? Math.hypot(petObj.pos.x - d.pos.x, petObj.pos.z - d.pos.z) : 99;
+      if (dist < 1.15 || petDist < 1.25) { collectLootDrop(d); lootDrops.splice(i, 1); continue; }
       if (dist < 1.7) { const spd = 9 * dt; d.pos.x += dx / dist * spd; d.pos.z += dz / dist * spd; }
+      else if (petPick && dist < 7.5) { const spd = 11 * dt; d.pos.x += dx / dist * spd; d.pos.z += dz / dist * spd; }
     }
     if (d.tag) {
       const [x, y, vis] = toScreen(tmpV.set(d.pos.x, d.gem.position.y + 0.85, d.pos.z).clone());
@@ -2968,7 +3627,7 @@ function loop() {
   requestAnimationFrame(loop);
   let dt = Math.min(clock.getDelta(), 1 / 20);
   const rawDt = dt;
-  if (state !== 'play' && state !== 'loot' && state !== 'ending' && state !== 'camp' && !(state === 'title' && CAMP2 && player)) dt = 0;
+  if (state !== 'play' && state !== 'loot' && state !== 'ending' && state !== 'camp' && state !== 'petpick' && !(state === 'title' && CAMP2 && player)) dt = 0;
   let frozen = false;
   if (hitstop > 0 && state === 'play') { hitstop -= dt; frozen = true; }
   if (world) world.update(rawDt, camera.position.x, camera.position.z - 12);
@@ -2978,6 +3637,7 @@ function loop() {
   if (state === 'camp' && (renderDaily.t = (renderDaily.t || 0) + rawDt) > 0.5) { renderDaily.t = 0; renderDaily(); }
   if (player && !frozen) for (let sub = 0; sub < SPEED; sub++) {
     if (state === 'camp') { if (!CAMP2) player.a.root.rotation.y += dt * 0.35; if (!TEST) sv.campUsed += dt; }
+    else if (state === 'petpick') { player.a.root.rotation.y = 0.25 + Math.sin(clock.elapsedTime * 0.6) * 0.10; }
     else if (state === 'title') { if (!titleRotDrag) player.a.root.rotation.y += dt * 0.42; }
     else if (state === 'play') {
       timeLeft -= dt;
@@ -3023,10 +3683,14 @@ function loop() {
       enemies.forEach(e => updateEnemy(e, dt));
     }
     updateTimers(dt);
-    player.a.update(dt); updateGlow(player.a, dt); updateAura(player, dt);
+    player.a.update(dt); updateGlow(player.a, dt); updateAura(player, dt); updatePet(dt);
     updateSparks(dt); updateRings(dt); updateTeles(dt); updateFx(dt); updateFxLight(dt);
   }
-  if (player && state === 'camp') {
+  if (player && state === 'petpick') {
+    const dist = 9.8;
+    camera.position.set(0.32, 1.45, dist);
+    camera.lookAt(0.32, -0.58, 0);
+  } else if (player && state === 'camp') {
     const aspect = innerWidth / innerHeight;
     if (CAMP2) {
       const short = innerHeight < 500;
@@ -3074,12 +3738,12 @@ let mode = 'main', graceLeft = -1, saveT = 0, bossMain = false, bossLong = false
 async function startStage(opts = {}) {
   const st = opts.endless ? P.endlessStage(sv) : opts.stage || sv.stage;
   const need = [CLASSES[sv.cls].model, 'HeroHead', ...chapterModels(P.chapterOf(st))];
-  if (sv.level >= P.SUMMON_LV) need.push(CLASSES[sv.cls === 'knight' ? 'mage' : 'knight'].model);
+  if (P.canSummon(sv)) need.push(CLASSES[sv.cls === 'knight' ? 'mage' : 'knight'].model);
   if (!(await ensureModels(need, '下載這一章的怪物中…'))) return;
   startStageNow(opts);
 }
 function startStageNow(opts = {}) {
-  if (!TEST) {
+  if (!TEST && !opts.demo) {
     P.rollDay(sv);
     if (P.battleLeft(sv) <= 0) { toast('今天的戰鬥時間用完了'); return; }
     if (opts.endless) { const ms = P.mainStatus(sv); if (ms.ok) { toast('先打今天的主線關卡，打完才能無盡練功'); return; } if (ms.why === 'date') { toast(MAIN_WHY.date); return; } }
@@ -3101,15 +3765,16 @@ function startStageNow(opts = {}) {
   endlessBase = { ...stageScale }; endlessFinal = false; endlessGot = { waves: 0, exp: 0, coins: 0, ups: 0, ms: [], lv: sv.level };
   player = newPlayer(key);
   player.a.play(player.c.anim.idle);
+  spawnPet();
   camera.position.copy(player.pos).add(CAM_OFF);
   $('pname').textContent = `Lv.${sv.level} ${P.advName(sv)}` + (player.bless > 1 ? `　祝福 +${Math.round((player.bless - 1) * 100)}%` : '');
   player.c.skills.forEach((sk, i) => { $('b-s' + (i + 1)).querySelector('span').innerHTML = sk.name; });
   $('b-guard').querySelector('span').innerHTML = key === 'mage' ? '閃避<br>護盾' : '閃避<br>格擋';
   const sb = $('b-s6');
-  sb.classList.toggle('hidden', sv.level < P.SUMMON_LV);
+  sb.classList.toggle('hidden', !P.canSummon(sv));
   sb.classList.remove('active');
   sb.querySelector('span').innerHTML = key === 'knight' ? '召喚<br>法師' : '召喚<br>劍士';
-  $('title').classList.add('hidden'); $('result').classList.add('hidden');
+  $('title').classList.add('hidden'); $('result').classList.add('hidden'); $('pet-pick').classList.add('hidden');
   $('hud').classList.remove('hidden'); $('btns').classList.remove('hidden');
   $('lootbar').classList.add('hidden'); $('loot-alert').classList.add('hidden');
   window.__hpLog = []; window.__dmgLog = {}; timeLeft = stageTime = bossLong ? P.DAY.bossTime : mode === 'endless' ? (TEST ? (window.__endlessT || TIME_LIMIT) : P.battleLeft(sv)) : TIME_LIMIT; kills = 0; stats = { start: performance.now() };
@@ -3134,6 +3799,7 @@ function cleanup() {
   lootDrops.forEach(d => disposeLootDrop(d)); lootDrops = []; lootCollected = []; lootCollecting = false; lastLootPos = null;
   $('lootbar').classList.add('hidden'); $('loot-alert').classList.add('hidden'); $('btns').classList.remove('hidden');
   disposeAlly(ally); ally = null;
+  disposePet(petObj); petObj = null;
   disposePlayer(player);
 }
 function endGame(win, timeout = false) {
@@ -3158,13 +3824,16 @@ function endGame(win, timeout = false) {
   if (!win) { if (sv.failPaid && !TEST) { rw.exp = rw.coins = rw.stones = 0; noFailPay = true; } sv.failPaid = true; }
   const ups = P.addExp(sv, rw.exp);
   sv.coins += rw.coins; sv.stones += rw.stones; sv.skillPts += rw.sp;
-  let drop = null, gotWing = null;
+  let drop = null, gotWing = null, gotPetUnlock = false, gotSummon = false, gotAwaken = null;
   const extraDrops = win ? lootCollected.slice() : [];
   if (win) {
-    drop = P.rollDrop(practice ? P.STAGES : curStage); sv.bag.push(drop);
+    drop = P.rollDrop(practice ? P.STAGES : curStage, false, practice ? chalStar : 0); sv.bag.push(drop);
     for (const it of extraDrops) sv.bag.push(it);
     if (!practice) {
+      if (curStage === P.PET_STAGE && !sv.petPicked) { sv.petPickPending = true; gotPetUnlock = true; }
       if (curStage === P.WING_STAGE && !sv.wingGot) { gotWing = P.makeWing(); sv.equip.wing = gotWing; sv.wingGot = true; }
+      if (curStage === P.SUMMON_STAGE && !sv.summonGot) { sv.summonGot = true; gotSummon = true; }
+      if (curStage === P.WING_AWAKEN_STAGE && !sv.wingAwakened) { gotAwaken = P.awakenWing(sv); }
       sv.stage = Math.min(P.STAGES, curStage + 1); sv.fails = 0; sv.cleared = Math.max(sv.cleared, curStage);
     }
   } else if (!practice) sv.fails = (sv.fails || 0) + 1;
@@ -3178,17 +3847,22 @@ function endGame(win, timeout = false) {
     if (ups) lines.push(`<b style="color:#f0729f">升級！Lv.${lvBefore} → Lv.${sv.level}（能力點 +${ups * P.STAT_PER_LV}）</b>`);
     if (ups && P.ADV_LV.some(L => lvBefore < L && sv.level >= L) && P.canAdv(sv)) lines.push(`<b style="color:#f0a020">⭐ 可以${P.advTier(sv) ? '二轉' : '轉職'}了！回營地「${CAMP2 ? '數值' : '角色'}」頁選擇</b>`);
     const fmtDrop = (it) => `<span class="item ${P.RARITY_CLS[it.rarity]}">${P.RARITY_NAME[it.rarity]}・${P.itemName(it, sv.cls)}</span>`;
+    if (gotPetUnlock) lines.push(`<div class="drop-sec"><b style="color:#ec5d94">🐾 第 1 章通關獎勵！可以選擇一隻寵物夥伴！</b><br><small>點擊下方按鈕挑選陪你冒險的可愛小夥伴</small></div>`);
     if (gotWing) lines.push(`<div class="drop-sec"><b style="color:#1b8be0">🪽 獲得翅膀！冰晶之翼（已裝備）</b><div class="drop-list"><span class="item wing-tag">${P.wingAffixText(gotWing)}</span></div><small>可到營地「裝備」頁花金幣洗詞條</small></div>`);
+    if (gotSummon) lines.push(`<div class="drop-sec"><b style="color:#1a96e8">✨ 學會召喚夥伴！</b><br><small>戰鬥中可召喚另一職業並肩作戰（夥伴等級＝主角等級 − ${P.SUMMON_LV_DIFF}）</small></div>`);
+    if (gotAwaken) lines.push(`<div class="drop-sec"><b style="color:#8a3fd6">🌟 翅膀覺醒！冰晶之翼進化為「${gotAwaken.name}」！</b><div class="drop-list"><span class="item wing-tag awakened">${P.wingAffixText(gotAwaken)}</span></div><small>外觀大幅華麗進化・增加第 3 條詞條且數值全面強化</small></div>`);
     if (drop) lines.push(`<div class="drop-sec">過關掉落：<div class="drop-list">${fmtDrop(drop)}</div></div>`);
     if (extraDrops.length) lines.push(`<div class="drop-sec">${P.isBossStage(curStage) ? 'Boss ' : '精英'}額外掉落：<div class="drop-list">${extraDrops.map(fmtDrop).join('')}</div></div>`);
     if (!win && (sv.potions || 0) < P.POTION.maxCarry && sv.coins >= P.potionPrice(sv.stage)) lines.push(`<b style="color:#f0729f">🧪 小提醒：回營地「${CAMP2 ? '商城' : '商店'}」買血罐，打不過時喝一瓶回 30% 血！</b>`);
     if (!win && !practice) lines.push(`<small>再挑戰同一關會有「祝福 +${Math.min(5, sv.fails) * 10}%」幫你變強</small>`);
     if (noFailPay) lines.push('<small>（沒過關的安慰獎一天只領一次）</small>');
-    if (practice) lines.push(`<small>Boss 挑戰 ${'★'.repeat(chalStar)}：獎勵 ×${P.CHALLENGE[chalStar - 1].rw}${win ? '，已記錄星級' : ''}</small>`);
+    if (practice) lines.push(`<small>Boss 挑戰 ${'★'.repeat(chalStar)}：獎勵 ×${P.CHALLENGE[chalStar - 1].rw}・傳說掉率 ${P.CHALLENGE_DROP_RARITY.clear[chalStar][3]}%${win ? '，已記錄星級' : ''}</small>`);
     if (!win && bossMain) lines.push('<b style="color:#f0a020">Boss 一天只能挑戰一次，明天帶著祝福再來！今天可以去無盡練功</b>');
     if (win && !practice && !TEST) { const k = P.behind(sv); lines.push(k > 0 ? `<b style="color:#f0729f">還落後 ${k} 關，有時間可以繼續追進度！</b>` : sv.cleared < P.STAGES ? '<b style="color:#49c96d">今天的進度完成了！剩下的時間可以無盡練功</b>' : ''); }
     if (!TEST && P.battleLeft(sv) <= 0) lines.push(`<b style="color:#f0729f">今天的戰鬥時間用完了，回營地整理裝備吧（營地還有 ${Math.ceil(P.campLeft(sv) / 60)} 分鐘）</b>`);
     $('rbody').innerHTML = lines.join('<br>');
+    if (demoBak) lines.push('<small>（家長試玩：不會存檔、不影響孩子的進度）</small>');
+    $('again').textContent = demoBak ? '回家長專區' : (gotPetUnlock || (sv && sv.petPickPending && !sv.petPicked)) ? '🐾 選擇寵物夥伴！' : '回營地';
     $('result').classList.remove('hidden');
   });
 }
@@ -3227,9 +3901,10 @@ async function openCamp() {
   openCampNow();
 }
 function openCampNow() {
+  if (!TEST && sv && sv.petPickPending && !sv.petPicked) { openPetPickNow(); return; }
   cleanup(); player = null;
   if (!TEST) { P.rollDay(sv); P.save(sv); }
-  $('title').classList.add('hidden'); $('result').classList.add('hidden'); $('hud').classList.add('hidden');
+  $('title').classList.add('hidden'); $('result').classList.add('hidden'); $('hud').classList.add('hidden'); $('pet-pick').classList.add('hidden');
   camp2ShopOpen = false; camp2InspectId = null;
   $('camp').classList.toggle('camp2', CAMP2);
   $('camp2-ui').classList.toggle('hidden', !CAMP2);
@@ -3238,8 +3913,10 @@ function openCampNow() {
 }
 function refreshCampPlayer(keepRot = false) {
   const prevRot = keepRot && player ? player.a.root.rotation.y : (CAMP2 ? 0.36 : 0.5);
+  disposePet(petObj); petObj = null;
   disposePlayer(player);
   player = newPlayer(sv.cls); player.pos.set(0, 0, 0); player.a.root.rotation.y = prevRot; player.a.play(player.c.anim.idle);
+  spawnPet();
 }
 function toast(t, ms = 1400) { const el = $('toast'); el.innerHTML = t; el.classList.add('show'); clearTimeout(toast.h); toast.h = setTimeout(() => el.classList.remove('show'), ms); }
 function inheritHintText(oldIt, newIt) {
@@ -3305,12 +3982,22 @@ function renderCamp() {
     }
     const wing = sv.equip.wing;
     if (wing) {
+      const aw = !!wing.awakened, cnt = aw ? 3 : 2;
       const wCost = P.wingRerollCost(sv), canRoll = sv.coins >= wCost;
-      const chips = (wing.affixes || []).map(a => `<span class="wing-chip">${P.formatWingAffix(a)}</span>`).join('');
-      h += `<div class="row wing-row"><div class="grow"><b><span class="wing-tag">翅膀</span> 🪽 ${wing.name || '冰晶之翼'}</b><div class="wing-chips">${chips}</div><small>重抽 2 條不重複詞條（今日已洗 ${sv.wingRerolls || 0} 次・明天重置為 🪙${P.WING_REROLL.base}）</small></div>
+      const chips = (wing.affixes || []).map(a => `<span class="wing-chip ${aw ? 'aw' : ''}">${P.formatWingAffix(a)}</span>`).join('');
+      h += `<div class="row wing-row ${aw ? 'awakened' : ''}"><div class="grow"><b><span class="wing-tag ${aw ? 'awakened' : ''}">${aw ? '覺醒翅膀' : '翅膀'}</span> 🪽 ${wing.name || '冰晶之翼'}</b><div class="wing-chips">${chips}</div><small>重抽 ${cnt} 條不重複詞條（今日已洗 ${sv.wingRerolls || 0} 次・明天重置為 🪙${P.WING_REROLL.base}）</small></div>
         <button class="mini wing-btn" data-act="rerollWing" ${canRoll ? '' : 'disabled'}>🎲 洗詞條<br><small style="color:inherit">🪙${wCost}</small></button></div>`;
     } else {
       h += `<div class="row wing-row locked"><div class="grow"><b><span class="wing-tag">翅膀</span> 🪽 尚未獲得</b><small>首次打倒第 2 章 Boss（第 ${P.WING_STAGE} 關）即可獲得「冰晶之翼」</small></div></div>`;
+    }
+    const pet = P.activePetOf(sv), ownedPets = sv.pets || [];
+    if (pet) {
+      const pills = ownedPets.length > 1
+        ? `<div class="pet-switch-row">${ownedPets.map(id => { const p = P.PETS[id]; return `<button class="pet-pill ${id === pet.id ? 'on' : ''}" data-act="equipPet" data-k="${id}">${p.icon} ${p.name}</button>`; }).join('')}</div>`
+        : '';
+      h += `<div class="row pet-row"><div class="grow"><b><span class="pet-tag">寵物</span> ${pet.icon} ${pet.name} <small style="display:inline;color:#8a7aa8">(${pet.tag})</small></b><small>${pet.desc}</small>${pills}</div></div>`;
+    } else {
+      h += `<div class="row pet-row locked"><div class="grow"><b><span class="pet-tag">寵物</span> 🐾 尚未獲得</b><small>首次打倒第 1 章 Boss（第 ${P.PET_STAGE} 關）即可選擇一隻寵物夥伴</small></div></div>`;
     }
     h += `<div class="sec">背包（${sv.bag.length}）</div>`;
     if (!sv.bag.length) h += `<small style="color:#8a7aa8">過關會掉裝備，商店也買得到</small>`;
@@ -3324,6 +4011,20 @@ function renderCamp() {
     h += `<div class="shop-head"><div><div class="shop-title">🏪 ${P.SET_NAME[set - 1]}裝備商店 <span class="shop-ch">第 ${set} 章</span></div><small>商店提供普通與精良裝備；稀有、傳說裝備可由打怪掉落</small></div><div class="shop-coins">🪙 <b>${sv.coins}</b></div></div>`;
     h += `<div class="shop-stone"><div class="shop-ic gem">💎</div><div class="grow"><div class="shop-st-top"><b>強化石</b><span class="shop-stock ${left <= 0 ? 'out' : ''}">今日剩餘 ${left} / ${P.DAY.stoneLimit}</span></div><small>強化裝備必備素材，武器 +7 起開始發光！</small></div><button class="shop-buy ${canStone ? '' : 'poor'}" data-act="stone" ${canStone ? '' : 'disabled'}><span>🪙 ${P.DAY.stonePrice}</span><b>${left <= 0 ? '已售完' : canStone ? '購買' : '金幣不足'}</b></button></div>`;
     h += `<div class="shop-stone shop-pot"><div class="shop-ic pot">🧪</div><div class="grow"><div class="shop-st-top"><b>回復血罐</b><span class="shop-stock ${potFull ? 'out' : ''}">持有 ${pots} / ${P.POTION.maxCarry}</span></div><small>戰鬥中隨時喝下回復 ${Math.round(P.POTION.healPct * 100)}% 生命（冷卻 ${P.POTION.cd} 秒・最多帶 ${P.POTION.maxCarry} 瓶）</small></div><button class="shop-buy ${canPot ? '' : 'poor'}" data-act="potion" ${canPot ? '' : 'disabled'}><span>🪙 ${potPrice}</span><b>${potFull ? '已帶滿' : canPot ? '購買' : '金幣不足'}</b></button></div>`;
+    if (sv.petPicked) {
+      h += `<div class="sec">🐾 寵物夥伴商店</div><div class="shop-grid" style="margin-bottom:10px">`;
+      for (const p of P.PET_LIST) {
+        const own = (sv.pets || []).includes(p.id), act = sv.activePet === p.id, can = !own && sv.coins >= p.price;
+        h += `<div class="pet-scard ${act ? 'active' : own ? 'owned' : ''}">
+          <div class="pet-sc-top"><div class="pet-sc-ic" style="--pc:${p.color}">${p.icon}</div><div><div class="pet-sc-nm">${p.name}</div><span class="pet-sc-tag">${p.tag}</span></div></div>
+          <div class="pet-sc-desc">${p.desc}</div>
+          ${act ? `<button class="pet-sc-btn cur" disabled>✅ 出戰中</button>`
+            : own ? `<button class="pet-sc-btn use" data-act="equipPet" data-k="${p.id}">切換出戰</button>`
+            : `<button class="pet-sc-btn buy ${can ? '' : 'poor'}" data-act="buyPet" data-k="${p.id}" ${can ? '' : 'disabled'}><span>🪙 ${p.price}</span><b>${can ? '購買' : '不足'}</b></button>`}
+        </div>`;
+      }
+      h += `</div>`;
+    }
     h += `<div class="shop-grid">`;
     P.shopItems(sv.stage).forEach((it, i) => {
       const price = P.itemPrice(it), can = sv.coins >= price, st = P.itemStats(it, sv.cls);
@@ -3393,13 +4094,14 @@ function renderCamp2() {
     }
     const wing = sv.equip.wing;
     if (wing) {
+      const aw = !!wing.awakened;
       const wCost = P.wingRerollCost(sv), canRoll = sv.coins >= wCost;
       const wc = P.WING_COLORS[sv.wingColor] || P.WING_COLORS.ice;
-      const chips = (wing.affixes || []).map(a => `<span class="wing-chip">${P.formatWingAffix(a)}</span>`).join('');
-      h += `<div class="c2-eq-card wing" data-slot="wing">
+      const chips = (wing.affixes || []).map(a => `<span class="wing-chip ${aw ? 'aw' : ''}">${P.formatWingAffix(a)}</span>`).join('');
+      h += `<div class="c2-eq-card wing ${aw ? 'awakened' : ''}" data-slot="wing">
         <div class="c2-eq-ic wing-ic" style="--wc:${wc.swatch}">🪽</div>
         <div class="c2-eq-info">
-          <div class="c2-eq-top"><span class="wing-tag">翅膀</span><b>${wing.name || '冰晶之翼'}</b><span class="c2-wc-tag" style="--wc:${wc.swatch}">${wc.name}</span></div>
+          <div class="c2-eq-top"><span class="wing-tag ${aw ? 'awakened' : ''}">${aw ? '覺醒' : '翅膀'}</span><b>${wing.name || '冰晶之翼'}</b><span class="c2-wc-tag" style="--wc:${wc.swatch}">${wc.name}</span></div>
           <div class="wing-chips c2-wchips">${chips}</div>
         </div>
         <button class="mini wing-btn c2-enh-btn" data-act="rerollWing" ${canRoll ? '' : 'disabled'}>🎲 洗詞條<small>🪙${wCost}</small></button>
@@ -3408,6 +4110,25 @@ function renderCamp2() {
       h += `<div class="c2-eq-card wing locked" data-slot="wing">
         <div class="c2-eq-ic">🔒</div>
         <div class="c2-eq-info"><div class="c2-eq-top"><span class="wing-tag">翅膀</span><b>尚未獲得</b></div><small>通關第 2 章 Boss（第 ${P.WING_STAGE} 關）解鎖</small></div>
+      </div>`;
+    }
+    const pet = P.activePetOf(sv), ownedPets = sv.pets || [];
+    if (pet) {
+      const pills = ownedPets.length > 1
+        ? `<div class="pet-switch-row">${ownedPets.map(id => { const p = P.PETS[id]; return `<button class="pet-pill ${id === pet.id ? 'on' : ''}" data-act="equipPet" data-k="${id}">${p.icon}${p.name}</button>`; }).join('')}</div>`
+        : '';
+      h += `<div class="c2-eq-card pet" data-slot="pet">
+        <div class="c2-eq-ic pet-ic" style="--pc:${pet.color}">${pet.icon}</div>
+        <div class="c2-eq-info">
+          <div class="c2-eq-top"><span class="pet-tag">寵物</span><b>${pet.name}</b><span class="c2-wc-tag" style="--wc:${pet.color}">${pet.move === 'fly' ? '飛行' : '奔跑'}</span></div>
+          <div class="pet-desc">${pet.desc}</div>
+          ${pills}
+        </div>
+      </div>`;
+    } else {
+      h += `<div class="c2-eq-card pet locked" data-slot="pet">
+        <div class="c2-eq-ic">🐾</div>
+        <div class="c2-eq-info"><div class="c2-eq-top"><span class="pet-tag">寵物</span><b>尚未獲得</b></div><small>通關第 1 章 Boss（第 ${P.PET_STAGE} 關）3 選 1</small></div>
       </div>`;
     }
   } else if (camp2Tab === 'stat') {
@@ -3550,6 +4271,25 @@ function renderCamp2Shop() {
     </div>
   </div>`;
 
+  // 寵物夥伴商店
+  h += `<div class="c2-sh-sec">🐾 寵物夥伴商店 <small>收集不同可愛小夥伴，可在營地自由切換出戰（一次帶 1 隻）</small></div>`;
+  if (!sv.petPicked) {
+    h += `<div class="pet-shop-lock">🔒 首次打倒第 1 章 Boss（第 ${P.PET_STAGE} 關）免費領取第一隻寵物後，即可在此購買更多小夥伴！</div>`;
+  } else {
+    h += `<div class="c2-pet-grid">`;
+    for (const p of P.PET_LIST) {
+      const own = (sv.pets || []).includes(p.id), act = sv.activePet === p.id, can = !own && sv.coins >= p.price;
+      h += `<div class="pet-scard ${act ? 'active' : own ? 'owned' : ''}">
+        <div class="pet-sc-top"><div class="pet-sc-ic" style="--pc:${p.color}">${p.icon}</div><div><div class="pet-sc-nm">${p.name}</div><span class="pet-sc-tag">${p.tag}</span></div></div>
+        <div class="pet-sc-desc">${p.desc}</div>
+        ${act ? `<button class="pet-sc-btn cur" disabled>✅ 出戰中</button>`
+          : own ? `<button class="pet-sc-btn use" data-act="equipPet" data-k="${p.id}">切換出戰</button>`
+          : `<button class="pet-sc-btn buy ${can ? '' : 'poor'}" data-act="buyPet" data-k="${p.id}" ${can ? '' : 'disabled'}><span>🪙 ${p.price}</span><b>${can ? '購買' : '不足'}</b></button>`}
+      </div>`;
+    }
+    h += `</div>`;
+  }
+
   // 本章裝備
   h += `<div class="c2-sh-sec">⚔️ ${P.SET_NAME[set - 1]}裝備商店 <small>普通與精良裝備（稀有／傳說由打怪掉落）</small></div>`;
   h += `<div class="shop-grid c2-shop-grid">`;
@@ -3656,7 +4396,7 @@ function renderDaily() {     // 營地右下：進度、今日剩餘時間、出
 }
 function campAction(act, k, n) {
   const C = CLASSES[sv.cls];
-  if (!TEST && P.campLeft(sv) <= 0 && act !== 'wear' && act !== 'auto') { toast('今天的營地時間用完了'); return; }
+  if (!TEST && P.campLeft(sv) <= 0 && act !== 'wear' && act !== 'auto' && act !== 'equipPet') { toast('今天的營地時間用完了'); return; }
   if (act === 'stat') { const m = Math.min(+n, sv.statPts); sv.stats[k] += m; sv.statPts -= m; }
   else if (act === 'resetstat') { sv.statPts += Object.values(sv.stats).reduce((a, b) => a + b, 0); sv.stats = { str: 0, int: 0, vit: 0, agi: 0 }; }
   else if (act === 'adv' || act === 'adv2') {
@@ -3727,13 +4467,30 @@ function campAction(act, k, n) {
   }
   else if (act === 'rerollWing') {
     const w = sv.equip.wing; if (!w) return;
+    const aw = !!w.awakened, cnt = aw ? 3 : 2;
     const cost = P.wingRerollCost(sv); if (sv.coins < cost) return;
     const nextCost = Math.min(P.WING_REROLL.cap, P.WING_REROLL.base + P.WING_REROLL.step * ((sv.wingRerolls || 0) + 1));
-    if (!confirm(`花 🪙${cost} 重洗「${w.name || '冰晶之翼'}」的 2 條詞條嗎？\n目前詞條：${P.wingAffixText(w)}\n（兩條都會重抽；下次費用 🪙${nextCost}，明天重置為 🪙${P.WING_REROLL.base}）`)) return;
+    if (!confirm(`花 🪙${cost} 重洗「${w.name || '冰晶之翼'}」的 ${cnt} 條詞條嗎？\n目前詞條：${P.wingAffixText(w)}\n（${aw ? '三條' : '兩條'}都會重抽；下次費用 🪙${nextCost}，明天重置為 🪙${P.WING_REROLL.base}）`)) return;
     sv.coins -= cost; sv.wingRerolls = (sv.wingRerolls || 0) + 1;
-    w.affixes = P.rollWingAffixes();
+    w.affixes = P.rollWingAffixes(aw);
     toast(`🪽 ${P.wingAffixText(w)}`);
-    flare(new THREE.Vector3(0, 1.3, 0), '#7fd8ff', 6, 0.6); rise(new THREE.Vector3(0, 0.2, 0), '#bff4ff', 20, 1.2);
+    flare(new THREE.Vector3(0, 1.3, 0), aw ? '#c58cff' : '#7fd8ff', 6, 0.6); rise(new THREE.Vector3(0, 0.2, 0), aw ? '#e8ccff' : '#bff4ff', 20, 1.2);
+  }
+  else if (act === 'equipPet') {
+    const p = P.PETS[k]; if (!p || !(sv.pets || []).includes(k)) return;
+    sv.activePet = k;
+    spawnPet(k);
+    toast(`${p.icon} 換成「${p.name}」陪你出戰！`);
+    rise(new THREE.Vector3(1.1, 0.4, 0.2), p.color, 16, 0.9);
+  }
+  else if (act === 'buyPet') {
+    const p = P.PETS[k]; if (!p || !sv.petPicked || (sv.pets || []).includes(k) || sv.coins < p.price) return;
+    if (!confirm(`花 🪙${p.price} 購買寵物「${p.name}」嗎？\n能力：${p.desc}\n（購買後會立刻跟隨出戰，之後也能在營地自由切換）`)) return;
+    sv.coins -= p.price;
+    sv.pets = sv.pets || []; sv.pets.push(k); sv.activePet = k;
+    spawnPet(k);
+    toast(`${p.icon} 歡迎新夥伴「${p.name}」加入！`);
+    flare(new THREE.Vector3(1.1, 1.0, 0.2), p.color, 5, 0.6); rise(new THREE.Vector3(1.1, 0.2, 0.2), p.color, 22, 1.1);
   }
   else if (act === 'auto') autoSort();
   else if (act === 'buy') {
@@ -3751,7 +4508,7 @@ const bossTitle = (st) => { const w = stageWaves(st).at(-1); return Object.keys(
 $('c-prev').addEventListener('click', () => { chalIdx = (chalIdx + BOSS_LIST.length - 1) % BOSS_LIST.length; renderDaily(); });
 $('c-next').addEventListener('click', () => { chalIdx = (chalIdx + 1) % BOSS_LIST.length; renderDaily(); });
 $('c-star').addEventListener('click', () => { chalPick = chalPick % 3 + 1; renderDaily(); });
-$('b-chal').addEventListener('click', () => { const k = P.CHALLENGE[chalPick - 1]; if (confirm(`挑戰 ${bossTitle(BOSS_LIST[chalIdx])} ${'★'.repeat(chalPick)}？\n怪物血量 ×${k.hp}、攻擊 ×${k.atk}，獎勵 ×${k.rw}`)) startStage({ challenge: true, stage: BOSS_LIST[chalIdx], star: chalPick }); });
+$('b-chal').addEventListener('click', () => { const k = P.CHALLENGE[chalPick - 1], leg = P.CHALLENGE_DROP_RARITY.clear[chalPick][3]; if (confirm(`挑戰 ${bossTitle(BOSS_LIST[chalIdx])} ${'★'.repeat(chalPick)}？\n怪物血量 ×${k.hp}、攻擊 ×${k.atk}，獎勵 ×${k.rw}，傳說裝備掉率 ${leg}%`)) startStage({ challenge: true, stage: BOSS_LIST[chalIdx], star: chalPick }); });
 $('cbody').addEventListener('click', (ev) => { const b = ev.target.closest('button[data-act]'); if (b && !b.disabled) campAction(b.dataset.act, b.dataset.k, b.dataset.n); });
 $('ctabs').addEventListener('click', (ev) => { const b = ev.target.closest('button'); if (b) { campTab = b.dataset.t; renderCamp(); } });
 $('b-go').addEventListener('click', () => startStage());
@@ -3979,7 +4736,7 @@ function renderClassInfo(key) {
 function showTitle() {
   cleanup(); player = null; state = 'title'; pickedCls = null; titleRotDrag = null; titlePreviewSeq++;
   const want3d = CAMP2 && !sv;
-  $('camp').classList.add('hidden'); $('hud').classList.add('hidden'); $('result').classList.add('hidden'); $('title').classList.remove('hidden');
+  $('camp').classList.add('hidden'); $('hud').classList.add('hidden'); $('result').classList.add('hidden'); $('pet-pick').classList.add('hidden'); $('title').classList.remove('hidden');
   $('title').classList.toggle('camp2-title', CAMP2);
   $('title').classList.toggle('has-3d', want3d);
   $('title-3d').classList.toggle('hidden', !want3d);
@@ -3991,6 +4748,30 @@ function showTitle() {
   if (want3d) { setWorld(1, false); renderClassInfo('knight'); }
 }
 $('b-cont').addEventListener('click', () => openCamp());
+// ================= 家長試玩關卡：用該關的「參考角色」（等級、裝備、寵物、翅膀、召喚都照進度）直接打，不存檔 =================
+let demoBak = null, demoCls = '';
+function demoHtml() {
+  const rows = P.CHAPTER_NAMES.map((nm, i) => {
+    const b = i * P.CH_LEN, btn = (st, t) => `<button class="mini${P.isBossStage(st) ? '' : ' alt'}" data-p="demo" data-st="${st}">${t}</button>`;
+    return `<div class="demo-row"><b>第 ${i + 1} 章</b>${btn(b + 1, `第 ${b + 1} 關`)}${btn(b + 8, `Boss ${b + 8}`)}${btn(b + 16, `Boss ${b + 16}`)}${btn(b + 24, `👑 ${b + 24}`)}</div>`;
+  }).join('');
+  return `<div class="pdemo"><div class="prow"><span>🎮 家長試玩關卡<small>用該關一般孩子的等級與裝備直接開打，不存檔、不影響孩子的進度</small></span><select id="p-demo-cls">${[['knight', '劍士'], ['mage', '法師']].map(([v, t]) => `<option value="${v}" ${(demoCls || sv.cls) === v ? 'selected' : ''}>${t}</option>`).join('')}</select></div>${rows}</div>`;
+}
+async function startDemo(stage, key) {
+  if (demoBak) return;
+  demoBak = sv; P.setSaveLock(true);
+  sv = P.refSave(stage, key); sv.pin = demoBak.pin; sv.potions = 3;
+  $('parent').classList.add('hidden');
+  await startStage({ stage, demo: true });
+  if (state !== 'play') endDemo();
+}
+function endDemo() {
+  if (!demoBak) return;
+  cleanup(); player = null;
+  sv = demoBak; demoBak = null; P.setSaveLock(false);
+  $('hud').classList.add('hidden'); $('result').classList.add('hidden'); $('pause').classList.add('hidden');
+  showTitle(); renderParent(); $('parent').classList.remove('hidden');
+}
 // ================= 家長專區（4 位數密碼；忘記密碼用萬用碼 27140） =================
 const MASTER_PIN = '27140';
 function parentLogin() {
@@ -4023,11 +4804,13 @@ function renderParent() {
   <div class="prow"><span>讓 Boss 今天再挑戰一次<small>Boss 一天只能打一次；特殊情況可以重開</small></span><button class="mini" data-p="boss" ${sv.bossTry === sv.day ? '' : 'disabled'}>重開</button></div>
   ${sv.dateWarn ? '<div class="prow"><span>日期改回來了，用現在的日期繼續</span><button class="mini" data-p="date">確認</button></div>' : ''}
   <div class="prow"><span>更改家長密碼</span><button class="mini" data-p="pin">更改</button></div>
+  ${demoHtml()}
   <small>今天是星期${wk[new Date().getDay()]}。主線狀態：${ms.ok ? '可以打' : MAIN_WHY[ms.why]}</small>`;
 }
 $('b-parent').addEventListener('click', () => { if (!parentLogin()) return; renderParent(); $('parent').classList.remove('hidden'); });
 $('p-close').addEventListener('click', () => { $('parent').classList.add('hidden'); if (!TEST) P.save(sv); showTitle(); });
 $('pbody').addEventListener('change', (ev) => {
+  if (ev.target.id === 'p-demo-cls') { demoCls = ev.target.value; return; }
   if (ev.target.id === 'p-start' && /^\d{4}-\d\d-\d\d$/.test(ev.target.value)) sv.startDate = ev.target.value;
   if (ev.target.id === 'p-wk') sv.noWeekend = ev.target.checked;
   if (!TEST) P.save(sv); renderParent();
@@ -4040,6 +4823,7 @@ $('pbody').addEventListener('click', (ev) => {
   if (k === 'bonus' && confirm('今天加開一次補課（多 10 分鐘戰鬥＋5 分鐘營地）？')) { sv.battleUsed = Math.min(sv.battleUsed || 0, P.DAY.battle); sv.campUsed = Math.min(sv.campUsed || 0, P.DAY.camp); sv.bonus = { day: sv.day, battle: P.DAY.battle, camp: P.DAY.camp }; }
   if (k === 'boss') sv.bossTry = '';
   if (k === 'date' && confirm(`以現在 iPad 的日期（${P.today()}）繼續？`)) { sv.day = P.today(); sv.dateWarn = ''; if (sv.bossTry > sv.day) sv.bossTry = ''; if (sv.endless && sv.endless.day > sv.day) sv.endless = null; if (sv.bonus && sv.bonus.day > sv.day) sv.bonus = null; }
+  if (k === 'demo') { startDemo(+b.dataset.st, $('p-demo-cls').value); return; }
   if (k === 'pin') { const old = sv.pin; sv.pin = ''; if (!parentLogin()) sv.pin = old; }
   if (!TEST) P.save(sv); renderParent();
 });
@@ -4178,12 +4962,78 @@ $('cls-info').addEventListener('click', (ev) => {
 $('b-collect').addEventListener('click', () => collectAllLoot());
 $('pausebtn').addEventListener('click', () => { if (state === 'play' || state === 'loot') { pausePrevState = state; state = 'paused'; resetInput(); $('pause').classList.remove('hidden'); } });
 $('resume').addEventListener('click', () => { state = pausePrevState; $('pause').classList.add('hidden'); clock.getDelta(); });
-$('quit').addEventListener('click', () => { $('pause').classList.add('hidden'); openCamp(); });
-$('again').addEventListener('click', () => { $('result').classList.add('hidden'); if (TEST) { sv = null; showTitle(); } else openCamp(); });
+$('quit').addEventListener('click', () => { $('pause').classList.add('hidden'); if (demoBak) { endDemo(); return; } openCamp(); });
+// ================= 第 1 章結束：選寵物夥伴畫面 =================
+let pickedStarterPet = P.STARTER_PETS[0].id;
+function renderPetPick() {
+  const cur = P.PETS[pickedStarterPet] || P.STARTER_PETS[0];
+  pickedStarterPet = cur.id;
+  $('pp-badge').innerHTML = `<span>${cur.icon} ${cur.name}</span><span class="pp-type">${cur.move === 'fly' ? '飛行環繞型' : '地面奔跑型'}</span>`;
+  $('pp-cards').innerHTML = P.STARTER_PETS.map(p => `
+    <button type="button" class="pp-card ${p.id === cur.id ? 'sel' : ''}" data-pet="${p.id}">
+      <div class="pp-ic" style="--pc:${p.color}">${p.icon}</div>
+      <b>${p.name}</b>
+      <span class="pp-tag">${p.tag}</span>
+      <div class="pp-desc">${p.desc}</div>
+    </button>
+  `).join('');
+  $('pp-confirm').textContent = `${cur.icon} 就決定是你了！帶著「${cur.name}」出發`;
+}
+function selectPickPet(petId) {
+  if (!P.PETS[petId]) return;
+  pickedStarterPet = petId;
+  renderPetPick();
+  if (player) {
+    spawnPet(petId);
+    const p = P.PETS[petId];
+    burst(new THREE.Vector3(player.pos.x + 1.18, p.move === 'fly' ? 1.32 : 0.4, player.pos.z + 0.32), p.color, 14, 4, 1.1);
+  }
+}
+async function openPetPick() {
+  if (!sv) return;
+  if (!(await ensureModels([CLASSES[sv.cls].model, 'HeroHead'], '準備寵物夥伴中…'))) return;
+  openPetPickNow();
+}
+function openPetPickNow() {
+  cleanup(); player = null;
+  $('title').classList.add('hidden'); $('result').classList.add('hidden'); $('hud').classList.add('hidden'); $('camp').classList.add('hidden');
+  state = 'petpick';
+  setWorld(1, false);
+  player = newPlayer(sv.cls);
+  player.pos.set(-0.42, 0, 0);
+  player.a.root.rotation.y = 0.25;
+  player.a.play(player.c.anim.idle);
+  pickedStarterPet = P.STARTER_PETS[0].id;
+  spawnPet(pickedStarterPet);
+  renderPetPick();
+  $('pet-pick').classList.remove('hidden');
+}
+$('pp-cards').addEventListener('click', (ev) => {
+  const c = ev.target.closest('.pp-card[data-pet]');
+  if (c) selectPickPet(c.dataset.pet);
+});
+$('pp-confirm').addEventListener('click', () => {
+  const p = P.PETS[pickedStarterPet]; if (!p || !sv) return;
+  sv.pets = sv.pets || [];
+  if (!sv.pets.includes(p.id)) sv.pets.push(p.id);
+  sv.activePet = p.id;
+  sv.petPicked = true;
+  sv.petPickPending = false;
+  if (!TEST) P.save(sv);
+  $('pet-pick').classList.add('hidden');
+  openCamp().then(() => toast(`${p.icon} 「${p.name}」成為你的冒險夥伴了！`, 2200));
+});
+
+$('again').addEventListener('click', () => {
+  $('result').classList.add('hidden');
+  if (demoBak) { endDemo(); return; }
+  if (sv && sv.petPickPending && !sv.petPicked) { openPetPick(); return; }
+  if (TEST) { sv = null; showTitle(); } else openCamp();
+});
 document.addEventListener('visibilitychange', () => { if (document.hidden && (state === 'play' || state === 'loot')) { pausePrevState = state; state = 'paused'; resetInput(); $('pause').classList.remove('hidden'); } });
 
 // 測試用：網址加 ?test 可用 window.__game 查狀態
-window.__game = { P, CAMP2, setSave: (x) => { sv = x; }, get sv() { return sv; }, openCamp, startStage, tab: (t) => { if (CAMP2) { camp2Tab = t === 'char' ? 'stat' : t; renderCamp(); } else { campTab = t; renderCamp(); } }, setCamp2Shop: (v) => { camp2ShopOpen = !!v; if (CAMP2) renderCamp(); }, setCamp2Inspect: (id) => { camp2InspectId = id; if (CAMP2) renderCamp(); }, campAction, refreshCampPlayer, renderClassInfo, showTitle, updateTitlePreview, inheritHintText, teles, get projectiles() { return projectiles; }, get player() { return player; }, get ally() { return ally; }, castSummon, usePotion, startUltStorm, SUMMON_DUR, SUMMON_CD, get enemies() { return enemies; }, get lootDrops() { return lootDrops; }, get lootCollected() { return lootCollected; }, get timeLeft() { return timeLeft; }, get stageTime() { return stageTime; }, get curStage() { return curStage; }, get waveIdx() { return waveIdx; }, get graceLeft() { return graceLeft; }, setGraceLeft: (v) => { graceLeft = v; }, collectAllLoot, get state() { return state; }, input, startGame, get wave() { return waveIdx; }, jump: (i) => { enemies.forEach(e => { disposeEnemy(e); e.bar && e.bar.remove(); }); enemies.length = 0; startWave(i); }, ENEMY, stageWaves, endGame, renderDaily };
+window.__game = { P, CAMP2, setSave: (x) => { sv = x; }, get sv() { return sv; }, openCamp, openPetPick, selectPickPet, spawnPet, get pet() { return petObj; }, startStage, tab: (t) => { if (CAMP2) { camp2Tab = t === 'char' ? 'stat' : t; renderCamp(); } else { campTab = t; renderCamp(); } }, setCamp2Shop: (v) => { camp2ShopOpen = !!v; if (CAMP2) renderCamp(); }, setCamp2Inspect: (id) => { camp2InspectId = id; if (CAMP2) renderCamp(); }, campAction, refreshCampPlayer, renderClassInfo, showTitle, updateTitlePreview, inheritHintText, teles, get projectiles() { return projectiles; }, get player() { return player; }, get ally() { return ally; }, castSummon, usePotion, startUltStorm, SUMMON_DUR, SUMMON_CD, get enemies() { return enemies; }, get lootDrops() { return lootDrops; }, get lootCollected() { return lootCollected; }, get timeLeft() { return timeLeft; }, get stageTime() { return stageTime; }, get curStage() { return curStage; }, get waveIdx() { return waveIdx; }, get graceLeft() { return graceLeft; }, setGraceLeft: (v) => { graceLeft = v; }, collectAllLoot, get state() { return state; }, input, startGame, get wave() { return waveIdx; }, jump: (i) => { enemies.forEach(e => { disposeEnemy(e); e.bar && e.bar.remove(); }); enemies.length = 0; startWave(i); }, ENEMY, stageWaves, endGame, renderDaily };
 
 setWorld(sv ? sv.stage : 1, false);
 loop();

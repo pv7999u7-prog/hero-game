@@ -6,7 +6,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <title>星光勇者 · 試玩版</title>
-<link rel="stylesheet" href="style.css?v=20261208a">
+<link rel="stylesheet" href="style.css?v=20261208b">
 <script type="importmap">{"imports":{"three":"./lib/three.module.min.js"}}</script>
 </head>
 <body>
@@ -15,7 +15,7 @@
 <div id="edge"></div>
 
 <!-- 讀取中 -->
-<div id="loading" class="screen"><div class="logo">星光勇者</div><div class="bar"><i id="loadbar"></i></div><div id="loadtxt">準備冒險中…</div><div id="loadinfo" style="margin-top:10px;font-size:13px;opacity:.7">網頁版本 20261208a</div></div>
+<div id="loading" class="screen"><div class="logo">星光勇者</div><div class="bar"><i id="loadbar"></i></div><div id="loadtxt">準備冒險中…</div><div id="loadinfo" style="margin-top:10px;font-size:13px;opacity:.7">網頁版本 20261208b</div></div>
 
 <!-- 選職業 -->
 <div id="title" class="screen hidden">
@@ -117,12 +117,25 @@
 <div id="pause" class="screen hidden"><div class="panel"><h2>暫停</h2><button id="resume" class="btn">繼續</button><button id="quit" class="btn ghost">放棄回標題</button></div></div>
 <div id="result" class="screen hidden"><div class="panel"><h2 id="rtitle"></h2><div id="rbody"></div><button id="again" class="btn">回營地</button></div></div>
 
+<!-- 第 1 章通關：選一隻寵物夥伴 -->
+<div id="pet-pick" class="screen hidden">
+  <div id="pp-stage"><div id="pp-badge"></div></div>
+  <div class="pp-sheet">
+    <div class="pp-head">
+      <h2>🐾 選擇你的寵物夥伴！</h2>
+      <p>恭喜打倒第 1 章 Boss！挑一隻小夥伴陪你冒險（其他寵物之後也能在商城收集）</p>
+    </div>
+    <div id="pp-cards" class="pp-cards"></div>
+    <button id="pp-confirm" class="btn confirm-btn">就決定是你了！</button>
+  </div>
+</div>
+
 <script>
 // 開機保護：載入太久或出錯時顯示原因＋重新整理按鈕（避免 iPad 卡在載入畫面）
 (function () {
   function fresh() { location.replace(location.pathname + '?r=' + Date.now()); }
   // 自動更新：問伺服器最新版本，手上是舊版（被 Safari／主畫面暫存）就重新載入一次
-  var PAGE_V = '20261208a';
+  var PAGE_V = '20261208b';
   try {
     fetch('version.txt?t=' + Date.now(), { cache: 'no-store' }).then(function (r) { return r.ok ? r.text() : ''; }).then(function (v) {
       v = (v || '').trim();
@@ -141,6 +154,6 @@
   window.addEventListener('error', function (e) { window.__bootFail('載入出錯：' + (e && e.message ? e.message : '') ); });
 })();
 </script>
-<script type="module" src="game.js?v=20261208a" onerror="window.__bootFail('遊戲檔案下載失敗')"></script>
+<script type="module" src="game.js?v=20261208b" onerror="window.__bootFail('遊戲檔案下載失敗')"></script>
 </body>
 </html>

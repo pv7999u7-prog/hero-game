@@ -502,7 +502,7 @@ html,body{margin:0;height:100%;overflow:hidden;background:#9fd8ff;font-family:-a
 #camp.camp2 .c2-scard .shop-stats{min-height:20px}
 #camp.camp2 .c2-scard .shop-stats span{font-size:11px;padding:1px 6px}
 #camp.camp2 .c2-scard .shop-buy{padding:5px 8px;font-size:12px}
-#camp.camp2.locked #c2-left button:not([data-act="wear"]):not([data-act="auto"]):not([data-t]),
+#camp.camp2.locked #c2-left button:not([data-act="wear"]):not([data-act="auto"]):not([data-act="equipPet"]):not([data-t]),
 #camp.camp2.locked #c2-shop-modal button[data-act],
 #camp.camp2.locked #c2-item-pop button:not([data-act="wear"]):not([data-c2="closePop"]){opacity:.35;pointer-events:none}
 #camp.camp2.locked #c2-body::before{content:"今天的營地時間用完了，明天再來買裝備、強化（換穿裝備還可以）";display:block;background:#ffe3ec;color:#c0305a;border-radius:10px;padding:6px 8px;margin-bottom:7px;font-size:11.5px;font-weight:800}
@@ -536,3 +536,67 @@ html,body{margin:0;height:100%;overflow:hidden;background:#9fd8ff;font-family:-a
   #camp.camp2 .c2-sh-supplies,#camp.camp2 .c2-sh-dyes{grid-template-columns:1fr}
   #camp.camp2 .c2-shop-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
 }
+
+/* ================= 翅膀覺醒 & 寵物系統 UI ================= */
+.wing-tag.awakened{background:linear-gradient(135deg,#ffe59e,#c8b0ff 55%,#9eeeff);color:#4a237a;box-shadow:0 0 8px rgba(176,108,255,.35)}
+.wing-row.awakened,#camp.camp2 .c2-eq-card.wing.awakened{background:linear-gradient(135deg,#f8f0ff,#eefaff 55%,#fff9e6);border-color:#b07aff;box-shadow:0 4px 14px rgba(145,88,255,.26)}
+.wing-chip.aw{background:linear-gradient(135deg,#f3e6ff,#dff4ff);color:#5c24a8;border-color:#b88cff}
+
+.pet-tag{display:inline-block;padding:1px 7px;border-radius:8px;background:linear-gradient(135deg,#ffe4f0,#ffefcc);color:#b0406e;font-weight:900;font-size:11px}
+.pet-row{background:linear-gradient(135deg,#fff6fa,#fffbf0);border:2px solid #ffb3d0;box-shadow:0 3px 10px rgba(240,114,159,.14)}
+.pet-row.locked{background:#f7f5fb;border:1.5px dashed #cbbfe0;box-shadow:none;opacity:.85}
+#camp.camp2 .c2-eq-card.pet{background:linear-gradient(135deg,#fff7fb,#fffcf0);border-color:#ffa8cb}
+#camp.camp2 .c2-eq-card.pet.locked{background:#f7f5fb;border-style:dashed;border-color:#cbbfe0;opacity:.85}
+#camp.camp2 .c2-eq-ic.pet-ic{background:radial-gradient(circle at 30% 30%,#fff,color-mix(in srgb,var(--pc,#ff9fc6) 42%,#fff));box-shadow:0 0 8px color-mix(in srgb,var(--pc,#ff9fc6) 45%,transparent)}
+.pet-desc{font-size:11px;color:#6c568e;margin-top:2px;line-height:1.3}
+.pet-switch-row{display:flex;flex-wrap:wrap;gap:4px;margin-top:5px}
+.pet-pill{border:1.5px solid #e4d4f5;border-radius:99px;padding:2px 8px;font:inherit;font-size:11px;font-weight:800;background:#fff;color:#5a4580;cursor:pointer;transition:transform .1s,border-color .1s}
+.pet-pill.on{background:linear-gradient(180deg,#ff8cb8,#ec5d94);border-color:#e04b85;color:#fff}
+.pet-pill:active{transform:scale(.95)}
+
+/* 商城寵物區 */
+#camp.camp2 .c2-pet-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-bottom:12px}
+.pet-scard{display:flex;flex-direction:column;gap:5px;padding:9px 10px;border-radius:16px;background:linear-gradient(180deg,#fff,#fdf8ff);border:2px solid #e6dbf5;box-shadow:0 4px 12px rgba(80,60,120,.08)}
+.pet-scard.owned{border-color:#7fd4ff;background:linear-gradient(180deg,#f5fbff,#ffffff)}
+.pet-scard.active{border-color:#ff72a6;background:linear-gradient(180deg,#fff4f9,#fffdf5);box-shadow:0 4px 14px rgba(240,114,159,.22)}
+.pet-sc-top{display:flex;align-items:center;gap:8px}
+.pet-sc-ic{width:40px;height:40px;flex-shrink:0;border-radius:13px;display:flex;align-items:center;justify-content:center;font-size:23px;background:radial-gradient(circle at 30% 30%,#fff,color-mix(in srgb,var(--pc,#ff9fc6) 45%,#fff));box-shadow:0 0 8px color-mix(in srgb,var(--pc,#ff9fc6) 35%,transparent)}
+.pet-sc-nm{font-size:14px;font-weight:900;color:#3d2864;line-height:1.2}
+.pet-sc-tag{display:inline-block;margin-top:2px;font-size:10.5px;font-weight:800;padding:1px 7px;border-radius:99px;background:#f2ecfc;color:#6c52a3}
+.pet-sc-desc{font-size:11.5px;color:#5e4c80;line-height:1.35;flex:1}
+.pet-sc-btn{width:100%;border:0;border-radius:11px;padding:6px 10px;font:inherit;font-size:12.5px;font-weight:900;color:#fff;cursor:pointer;display:flex;align-items:center;justify-content:space-between;gap:6px}
+.pet-sc-btn.buy{background:linear-gradient(180deg,#ff94bd,#ec6096);box-shadow:0 3px 0 #c24274}
+.pet-sc-btn.buy.poor,.pet-sc-btn.buy:disabled{background:#e5e0ee;color:#a59ab8;box-shadow:0 2px 0 #d0c8de;cursor:default}
+.pet-sc-btn.use{justify-content:center;background:linear-gradient(180deg,#6bc4ff,#3496f0);box-shadow:0 3px 0 #216dc0}
+.pet-sc-btn.cur{justify-content:center;background:#e6f9ef;color:#1b8a52;border:1.5px solid #8ae0b2;box-shadow:none;cursor:default}
+.pet-shop-lock{padding:14px 12px;margin-bottom:12px;border-radius:16px;background:#f7f5fb;border:2px dashed #cfc4e6;text-align:center;color:#6f5f90;font-size:13px;font-weight:800}
+
+/* 第 1 章結束選寵物畫面（上方 3D 展示＋下方 3 選 1 卡片） */
+#pet-pick{background:linear-gradient(180deg,rgba(120,196,248,.05) 0%,rgba(120,196,248,.16) 44%,rgba(46,34,86,.62) 60%,rgba(42,30,78,.82) 100%);justify-content:flex-end;align-items:center;padding:12px 16px max(16px,env(safe-area-inset-bottom));z-index:25}
+#pp-stage{position:fixed;top:0;left:0;right:0;height:52vh;pointer-events:none;display:flex;align-items:flex-start;justify-content:center;padding-top:max(16px,env(safe-area-inset-top))}
+#pp-badge{padding:7px 18px;border-radius:99px;background:rgba(255,255,255,.94);color:#3d2864;font-size:15px;font-weight:900;box-shadow:0 6px 20px rgba(24,20,56,.22);border:2px solid #fff;display:flex;align-items:center;gap:8px}
+#pp-badge span.pp-type{font-size:12px;padding:2px 9px;border-radius:99px;background:#f1ebfc;color:#6c52a3}
+.pp-sheet{position:relative;z-index:2;width:min(820px,95vw);background:rgba(255,255,255,.97);color:#4a3b6b;border-radius:26px;padding:16px 20px 18px;box-shadow:0 16px 42px rgba(18,12,48,.36);border:3px solid rgba(255,255,255,.96);text-align:center}
+.pp-head h2{margin:0;font-size:clamp(22px,3.6vmin,28px);color:#3b2663}
+.pp-head p{margin:4px 0 12px;font-size:13.5px;font-weight:700;color:#786898}
+.pp-cards{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
+.pp-card{display:flex;flex-direction:column;align-items:center;gap:6px;padding:13px 12px;border-radius:20px;border:3px solid #e4dcf5;background:linear-gradient(180deg,#ffffff,#faf7ff);color:#4a3b6b;font:inherit;cursor:pointer;transition:transform .14s,border-color .14s,box-shadow .14s;text-align:center}
+.pp-card:hover{transform:translateY(-2px);border-color:#ffb0cf}
+.pp-card.sel{border-color:#ff6ea6;background:linear-gradient(180deg,#fff,#fff3f8);transform:translateY(-4px);box-shadow:0 8px 0 #f0729f,0 0 0 4px rgba(255,226,128,.72),0 14px 26px rgba(40,20,70,.2)}
+.pp-ic{width:54px;height:54px;border-radius:18px;display:flex;align-items:center;justify-content:center;font-size:32px;background:radial-gradient(circle at 30% 30%,#fff,color-mix(in srgb,var(--pc,#ff9fc6) 45%,#fff));box-shadow:0 4px 12px color-mix(in srgb,var(--pc,#ff9fc6) 35%,transparent)}
+.pp-card b{font-size:19px;color:#39245e}
+.pp-tag{font-size:11.5px;font-weight:900;padding:2px 10px;border-radius:99px;background:#f2ebfc;color:#6c52a3}
+.pp-card.sel .pp-tag{background:#ffe2ee;color:#c93872}
+.pp-desc{font-size:12.5px;font-weight:700;color:#5e4c80;line-height:1.45}
+#pp-confirm{margin-top:14px;max-width:420px;margin-left:auto;margin-right:auto}
+@media (max-width:680px){
+  #camp.camp2 .c2-pet-grid{grid-template-columns:1fr 1fr}
+  .pp-cards{grid-template-columns:1fr;gap:8px}
+  .pp-card{flex-direction:row;text-align:left;padding:10px}
+}
+/* 家長試玩關卡 */
+.ppanel .pdemo{margin-top:6px;padding-top:2px}
+.ppanel .pdemo select{font:inherit;font-weight:800;padding:6px 8px;border-radius:10px;border:2px solid #e4dcef}
+.ppanel .demo-row{display:flex;flex-wrap:wrap;align-items:center;gap:6px;padding:6px 0;border-bottom:1px dashed #eee6f5}
+.ppanel .demo-row b{min-width:58px;color:#5d4b82}
+.ppanel .demo-row .mini{padding:6px 9px;font-size:13px}

@@ -88,8 +88,9 @@ export const sellPrice = (it) => it.starter && !it.plus ? 0 : Math.round(itemPri
 export const enhanceRate = (plus) => [1, 1, 1, 1, 1, 1, 1, 0.85, 0.75, 0.65, 0.55, 0.45, 0.4][plus + 1] ?? 0;
 export const enhanceCost = (it) => ({ stones: 1 + Math.floor(it.plus / 3), coins: Math.round(25 * it.set * (it.plus + 1)) });
 
-// ---- 翅膀（第 5 欄位 'wing'：首通第 2 章 Boss 第 48 關發放，隨機 2 條不重複詞條，可花金幣重洗）----
+// ---- 翅膀（第 5 欄位 'wing'：首通第 2 章 Boss 第 48 關發放，隨機 2 條詞條；首通第 4 章 Boss 第 96 關覺醒成 3 條強化詞條）----
 export const WING_STAGE = 48;
+export const WING_AWAKEN_STAGE = 96;
 export const WING_AFFIXES = {
   dmg:   { name: '傷害',     min: 3,   max: 7,   step: 1,   unit: '%',   avg: 5 },
   aspd:  { name: '攻速',     min: 6,   max: 14,  step: 1,   unit: '%',   avg: 10 },
@@ -98,8 +99,31 @@ export const WING_AFFIXES = {
   regen: { name: '每秒回血', min: 0.2, max: 0.5, step: 0.1, unit: '%',   avg: 0.35 },
   hp:    { name: '生命',     min: 6,   max: 12,  step: 1,   unit: '%',   avg: 9 },
 };
+// 覺醒翅膀詞條範圍（比原本高約 30%，共 3 條不重複詞條）
+export const WING_AFFIXES_AWAKENED = {
+  dmg:   { name: '傷害',     min: 4,   max: 9,   step: 1,   unit: '%',   avg: 6.5 },
+  aspd:  { name: '攻速',     min: 8,   max: 18,  step: 1,   unit: '%',   avg: 13 },
+  def:   { name: '防禦',     min: 8,   max: 18,  step: 1,   unit: '%',   avg: 13 },
+  crit:  { name: '爆擊',     min: 7,   max: 13,  step: 1,   unit: '%',   avg: 10 },
+  regen: { name: '每秒回血', min: 0.3, max: 0.7, step: 0.1, unit: '%',   avg: 0.5 },
+  hp:    { name: '生命',     min: 8,   max: 16,  step: 1,   unit: '%',   avg: 12 },
+};
 export const WING_REROLL = { base: 600, step: 100, cap: 1200 };   // 600 起、同日每次 +100（上限 1200），每日重置
 export const wingRerollCost = (sv) => Math.min(WING_REROLL.cap, WING_REROLL.base + WING_REROLL.step * ((sv && sv.wingRerolls) || 0));
+
+// ---- 寵物夥伴（首通第 1 章 Boss 第 24 關免費 3 選 1；商城可再買其他隻，整體約 +3～5% 戰力）----
+export const PET_STAGE = 24;
+export const PETS = {
+  starling:  { id: 'starling',  name: '小星靈',   icon: '✨', move: 'fly',    starter: true,  price: 1800, color: '#ffe078', tag: '飛行・補血',       desc: '每 8 秒回復 2.5% 生命',                                 healPct: 0.025, cd: 8 },
+  emberfox:  { id: 'emberfox',  name: '尾火小狐', icon: '🦊', move: 'ground', starter: true,  price: 1800, color: '#ff8a4c', tag: '奔跑・攻速＆燒傷', desc: '攻速 +3%・每 4.5 秒噴小火球（35% 攻擊，再燒傷 3 秒）',     aspd: 3, burn: 0.08, atkMul: 0.35, cd: 4.5, shotCol: '#ff9642' },
+  gearegg:   { id: 'gearegg',   name: '機巧小蛋', icon: '🥚', move: 'fly',    starter: true,  price: 1800, color: '#64d8cb', tag: '懸浮・護盾＆爆擊', desc: '爆擊 +3%・每 18 秒微光護盾減免一次傷害 50%',             crit: 3, shieldMul: 0.5, cd: 18 },
+  cloudpuff: { id: 'cloudpuff', name: '雲朵綿羊', icon: '☁️', move: 'ground', starter: false, price: 2200, color: '#ffc2e0', tag: '奔跑・生命＆減傷', desc: '生命 +4%・每 12 秒展開雲霧減傷 15%（持續 4 秒）',         hpPct: 4, guardMul: 0.85, guardDur: 4, cd: 12 },
+  frostpen:  { id: 'frostpen',  name: '霜晶企鵝', icon: '🐧', move: 'ground', starter: false, price: 2800, color: '#78d2ff', tag: '奔跑・防禦＆緩速', desc: '防禦 +5%・每 5.5 秒丟冰珠（30% 攻擊並緩速 1.5 秒）',      defPct: 5, atkMul: 0.30, slow: 1.5, cd: 5.5, shotCol: '#8ce6ff' },
+  stardrake: { id: 'stardrake', name: '星輝幼龍', icon: '🐉', move: 'fly',    starter: false, price: 3500, color: '#b98cff', tag: '飛行・攻擊＆冷卻', desc: '攻擊 +2.5%・技能冷卻 -5%・每 6 秒射星光彈（35% 攻擊）',   atkPct: 2.5, cdr: 5, atkMul: 0.35, cd: 6, shotCol: '#d49eff' },
+};
+export const PET_LIST = Object.values(PETS);
+export const STARTER_PETS = PET_LIST.filter(p => p.starter);
+export const activePetOf = (sv) => (sv && sv.activePet && PETS[sv.activePet] ? PETS[sv.activePet] : null);
 
 // ---- 外觀換色：髮色（創角免費、商城 300 金幣）與翅膀染色（商城 500 金幣）----
 export const HAIR_DYE_PRICE = 300;
@@ -126,21 +150,59 @@ export const WING_COLORS = {
   night:    { id: 'night',    name: '暗夜', swatch: '#4b3d8f', pane: '#52429c', paneEm: '#3b2085', deep: '#281f54', deepEm: '#5a28b8', frame: '#a698e6', frameEm: '#7552d9', vein: '#b49cff', shard: '#7c63d6', shardEm: '#6a3be0', glow: '#7a52ff' },
 };
 export const WING_COLOR_LIST = Object.values(WING_COLORS);
-export function rollWingAffixes() {
-  const keys = Object.keys(WING_AFFIXES);
+function rollOneWingAffix(k, awakened = false) {
+  const tbl = awakened ? WING_AFFIXES_AWAKENED : WING_AFFIXES;
+  const a = tbl[k], steps = Math.round((a.max - a.min) / a.step);
+  const v = +(a.min + Math.floor(Math.random() * (steps + 1)) * a.step).toFixed(2);
+  return { k, v };
+}
+export function rollWingAffixes(awakened = false) {
+  const tbl = awakened ? WING_AFFIXES_AWAKENED : WING_AFFIXES;
+  const keys = Object.keys(tbl);
   for (let i = keys.length - 1; i > 0; i--) { const j = (Math.random() * (i + 1)) | 0; [keys[i], keys[j]] = [keys[j], keys[i]]; }
-  return keys.slice(0, 2).map(k => {
-    const a = WING_AFFIXES[k], steps = Math.round((a.max - a.min) / a.step);
-    const v = +(a.min + Math.floor(Math.random() * (steps + 1)) * a.step).toFixed(2);
-    return { k, v };
-  });
+  return keys.slice(0, awakened ? 3 : 2).map(k => rollOneWingAffix(k, awakened));
 }
-export function makeWing(affixes = null) {
-  return { id: ++uid, slot: 'wing', name: '冰晶之翼', affixes: affixes ? affixes.map(x => ({ ...x })) : rollWingAffixes() };
+export function makeWing(affixes = null, awakened = false) {
+  return {
+    id: ++uid, slot: 'wing',
+    name: awakened ? '覺醒・冰晶之翼' : '冰晶之翼',
+    awakened: !!awakened,
+    affixes: affixes ? affixes.map(x => ({ ...x })) : rollWingAffixes(awakened),
+  };
 }
-export function makeAvgWing() {
+export function awakenWing(sv) {
+  if (!sv.equip.wing) {
+    sv.equip.wing = makeWing(null, true);
+    sv.wingGot = true;
+    sv.wingAwakened = true;
+    return sv.equip.wing;
+  }
+  const w = sv.equip.wing;
+  const used = new Set(), upgraded = [];
+  for (const a of (w.affixes || [])) {
+    const d = WING_AFFIXES_AWAKENED[a.k];
+    if (!d || used.has(a.k)) continue;
+    used.add(a.k);
+    const scaled = Math.round((a.v * 1.3) / d.step) * d.step;
+    const v = +Math.max(d.min, Math.min(d.max, scaled)).toFixed(2);
+    upgraded.push({ k: a.k, v });
+  }
+  const rem = Object.keys(WING_AFFIXES_AWAKENED).filter(k => !used.has(k));
+  for (let i = rem.length - 1; i > 0; i--) { const j = (Math.random() * (i + 1)) | 0; [rem[i], rem[j]] = [rem[j], rem[i]]; }
+  while (upgraded.length < 3 && rem.length) upgraded.push(rollOneWingAffix(rem.pop(), true));
+  w.awakened = true;
+  w.name = '覺醒・冰晶之翼';
+  w.affixes = upgraded;
+  sv.wingAwakened = true;
+  return w;
+}
+export function makeAvgWing(awakened = false) {
+  if (awakened) {
+    // 平衡測試用平均值覺醒翅膀：傷害 +6%、生命 +12%、爆擊 +10%（3 條強化詞條）
+    return makeWing([{ k: 'dmg', v: 6 }, { k: 'hp', v: 12 }, { k: 'crit', v: 10 }], true);
+  }
   // 平衡測試用平均值翅膀：傷害 +5%（攻）、生命 +9%（防），合計約強化整體戰力 9%
-  return makeWing([{ k: 'dmg', v: WING_AFFIXES.dmg.avg }, { k: 'hp', v: WING_AFFIXES.hp.avg }]);
+  return makeWing([{ k: 'dmg', v: WING_AFFIXES.dmg.avg }, { k: 'hp', v: WING_AFFIXES.hp.avg }], false);
 }
 export function formatWingAffix(a) {
   const d = WING_AFFIXES[a.k];
@@ -152,8 +214,23 @@ export const wingAffixText = (w) => (w && Array.isArray(w.affixes) ? w.affixes.m
 // ---- 掉落 ----
 let uid = 1;
 export function makeItem(slot, set, rarity = 0, plus = 0, starter = false) { const it = { id: ++uid, slot, set, rarity, plus }; if (starter) it.starter = true; return it; }
-export function rollDrop(stage, practice = false) {
-  const boss = isBossStage(stage) && !practice, w = boss ? [0, 50, 40, 10] : [55, 33, 10, 2];   // 練功一律一般掉率（防刷 Boss）
+// 全破後 Boss 挑戰裝備稀有度權重表（普通 / 精良 / 稀有 / 傳說），依星級提高傳說掉率
+export const CHALLENGE_DROP_RARITY = {
+  clear: {
+    1: [0, 35, 45, 20],   // ★1：精良 35% / 稀有 45% / 傳說 20%
+    2: [0, 20, 50, 30],   // ★2：精良 20% / 稀有 50% / 傳說 30%
+    3: [0, 10, 50, 40],   // ★3：精良 10% / 稀有 50% / 傳說 40%
+  },
+  field: {
+    1: [0, 35, 45, 20],   // ★1：精良 35% / 稀有 45% / 傳說 20%
+    2: [0, 20, 50, 30],   // ★2：精良 20% / 稀有 50% / 傳說 30%
+    3: [0, 10, 50, 40],   // ★3：精良 10% / 稀有 50% / 傳說 40%
+  },
+};
+export function rollDrop(stage, practice = false, chalStar = 0) {
+  const star = chalStar ? Math.max(1, Math.min(3, Math.round(chalStar))) : 0;
+  const boss = isBossStage(stage) && !practice;
+  const w = star ? CHALLENGE_DROP_RARITY.clear[star] : (boss ? [0, 50, 40, 10] : [55, 33, 10, 2]);   // 練功一律一般掉率（防刷 Boss）
   let r = Math.random() * 100, rarity = 0; for (; rarity < 3; rarity++) { if ((r -= w[rarity]) < 0) break; }
   const slot = SLOTS[(Math.random() * 4) | 0];
   return makeItem(slot, chapterOf(stage), Math.min(3, rarity));
@@ -191,17 +268,18 @@ function rollWeightedRarity(w) {
   for (; rarity < 3; rarity++) { if ((r -= w[rarity]) < 0) break; }
   return Math.min(3, rarity);
 }
-export function rollFieldDrops(stage, practice = false, sv = null) {
+export function rollFieldDrops(stage, practice = false, sv = null, chalStar = 0) {
   const cfg = FIELD_DROP_CFG;
-  if (practice) {
+  const star = chalStar ? Math.max(1, Math.min(3, Math.round(chalStar))) : 0;
+  if (practice && !star) {
     if (!cfg.practiceEnabled) return [];
     if (cfg.practiceDailyLimit > 0 && sv && (sv.practiceLootUsed || 0) >= cfg.practiceDailyLimit) return [];
     const rate = farmDropRate(stage, sv);
     if (rate < 1 && Math.random() >= rate) return [];
   }
-  const boss = isBossStage(stage) && !(practice && cfg.practiceAsElite);
+  const boss = star > 0 || (isBossStage(stage) && !(practice && cfg.practiceAsElite));
   const count = rollWeightedCount(boss ? cfg.bossCount : cfg.eliteCount);
-  const w = boss ? cfg.bossRarity : cfg.eliteRarity;
+  const w = star ? CHALLENGE_DROP_RARITY.field[star] : (boss ? cfg.bossRarity : cfg.eliteRarity);
   const set = chapterOf(stage), out = [];
   for (let i = 0; i < count; i++) {
     const slot = SLOTS[(Math.random() * 4) | 0];
@@ -314,6 +392,15 @@ export function calcStats(sv) {
       else if (k === 'regen') out.regen += v;
     }
   }
+  const pet = activePetOf(sv);
+  if (pet) {
+    if (pet.hpPct) out.hp *= 1 + pet.hpPct / 100;
+    if (pet.atkPct) out.atk *= 1 + pet.atkPct / 100;
+    if (pet.defPct) out.def *= 1 + pet.defPct / 100;
+    if (pet.crit) out.crit += pet.crit;
+    if (pet.aspd) out.aspd += pet.aspd;
+    if (pet.cdr) out.cdr = Math.min(40, out.cdr + pet.cdr);
+  }
   // 保底祝福：同一關連續失敗，每次 +10%（最多 +50%）
   const bless = 1 + 0.1 * Math.min(5, sv.fails || 0);
   out.bless = bless;
@@ -321,11 +408,13 @@ export function calcStats(sv) {
   return out;
 }
 
-// ---- 20 級夥伴召喚：另一職業、等級 = 主角等級 - 20（最少 1）、目前章節普通裝 ----
-export const SUMMON_LV = 20;
+// ---- 第 3 章結束（第 72 關首通）解鎖夥伴召喚：另一職業、等級 = 主角等級 - 15（最少 1）、目前章節普通裝 ----
+export const SUMMON_STAGE = 72;
+export const SUMMON_LV_DIFF = 15;
+export const canSummon = (sv) => Boolean(sv && sv.summonGot);
 export function summonStats(sv, stage) {
   const cls = sv.cls === 'knight' ? 'mage' : 'knight';
-  const level = Math.max(1, sv.level - SUMMON_LV);
+  const level = Math.max(1, sv.level - SUMMON_LV_DIFF);
   const pts = (level - 1) * STAT_PER_LV, main = Math.round(pts * 0.6), vit = pts - main;
   const set = chapterOf(stage), equip = {};
   for (const slot of SLOTS) equip[slot] = { slot, set, rarity: 0, plus: 0 };
@@ -372,7 +461,10 @@ export function refSave(stage, cls) {   // 測試用：保底玩家的存檔
   const sv = newSave(cls); sv.level = lv; sv.stage = stage; sv.skillPts = 0; sv.sl = refSkills(stage, cls, lv);
   sv.stats = { str: cls === 'knight' ? main : 0, int: cls === 'mage' ? main : 0, vit: pts - main, agi: 0 };
   for (const slot of SLOTS) sv.equip[slot] = makeItem(slot, set, 0, plus);
-  if (stage > WING_STAGE) { sv.equip.wing = makeAvgWing(); sv.wingGot = true; }
+  if (stage > PET_STAGE) { sv.petPicked = true; sv.pets = ['starling']; sv.activePet = 'starling'; }
+  if (stage > WING_AWAKEN_STAGE) { sv.equip.wing = makeAvgWing(true); sv.wingGot = true; sv.wingAwakened = true; }
+  else if (stage > WING_STAGE) { sv.equip.wing = makeAvgWing(false); sv.wingGot = true; }
+  if (stage > SUMMON_STAGE) { sv.summonGot = true; }
   return sv;
 }
 export function enemyScale(stage) {
@@ -415,7 +507,8 @@ export function newSave(cls, hairColor = '') {
     v: 1, cls, level: 1, exp: 0, statPts: 0, stats: { str: 0, int: 0, vit: 0, agi: 0 },
     skillPts: 2, sl: {}, coins: 100, stones: 3, potions: 0, stage: 1, fails: 0, cleared: 0,
     born: today(), startDate: SEMESTER_START, noWeekend: false, capAdj: 0, bossTry: '', bonus: null, dateWarn: '', endless: null, bestWave: 0,
-    day: '', battleUsed: 0, campUsed: 0, failPaid: false, stoneBuy: 0, wingGot: false, wingRerolls: 0, practiceLootUsed: 0, farm: {}, adv: null, advT: 0,
+    day: '', battleUsed: 0, campUsed: 0, failPaid: false, stoneBuy: 0, wingGot: false, wingAwakened: false, wingRerolls: 0, practiceLootUsed: 0, farm: {}, adv: null, advT: 0,
+    pets: [], activePet: '', petPicked: false, petPickPending: false, summonGot: false,
     hairColor: HAIR_COLORS[hairColor] ? hairColor : defaultHairColor(cls),
     wingColor: 'ice',
     equip: { weapon: makeItem('weapon', 1, 0, 0, true), armor: makeItem('armor', 1, 0, 0, true), off: makeItem('off', 1, 0, 0, true), acc: makeItem('acc', 1, 0, 0, true), wing: null },
@@ -426,7 +519,12 @@ export function load() {
   try {
     const s = JSON.parse(localStorage.getItem(KEY));
     if (!s || s.v !== 1 || !['knight', 'mage'].includes(s.cls)) return null;
-    const d = newSave(s.cls), sv = {
+    const d = newSave(s.cls);
+    const pets = Array.isArray(s.pets) ? [...new Set(s.pets.filter(id => PETS[id]))] : [];
+    const activePet = s.activePet && pets.includes(s.activePet) ? s.activePet : (pets[0] || '');
+    const petPicked = Boolean(s.petPicked || pets.length > 0);
+    const wingAwakened = Boolean(s.wingAwakened || (s.equip && s.equip.wing && s.equip.wing.awakened));
+    const sv = {
       ...d, ...s,
       stats: { ...d.stats, ...s.stats },
       equip: { ...d.equip, ...s.equip },
@@ -434,11 +532,16 @@ export function load() {
       bag: Array.isArray(s.bag) ? s.bag : [],
       potions: Math.max(0, Math.min(POTION.maxCarry, Number(s.potions) || 0)),
       wingGot: Boolean(s.wingGot || (s.equip && s.equip.wing)),
+      wingAwakened,
       wingRerolls: Math.max(0, Number(s.wingRerolls) || 0),
+      pets, activePet, petPicked,
+      petPickPending: Boolean(s.petPickPending && !petPicked),
+      summonGot: Boolean(s.summonGot || (Number(s.cleared) || 0) >= SUMMON_STAGE),
       hairColor: s.hairColor && HAIR_COLORS[s.hairColor] ? s.hairColor : defaultHairColor(s.cls),
       wingColor: s.wingColor && WING_COLORS[s.wingColor] ? s.wingColor : 'ice',
       farm: s.farm && typeof s.farm === 'object' && !Array.isArray(s.farm) ? { ...s.farm } : {},
     };
+    if (sv.wingAwakened && sv.equip.wing) { sv.equip.wing.awakened = true; if (!sv.equip.wing.name || sv.equip.wing.name === '冰晶之翼') sv.equip.wing.name = '覺醒・冰晶之翼'; }
     // 物品編號接續最大值，避免撞號
     uid = Math.max(uid, ...sv.bag.map(i => i.id || 0), ...Object.values(sv.equip).filter(Boolean).map(i => i.id || 0));
     return sv;
@@ -495,7 +598,9 @@ export function rollDay(sv) {
 const bonusOf = (sv, k) => (sv.bonus && sv.bonus.day === sv.day ? sv.bonus[k] || 0 : 0);   // 家長加開的補課時間
 export const battleLeft = (sv) => Math.max(0, DAY.battle + bonusOf(sv, 'battle') - (sv.battleUsed || 0));
 export const campLeft = (sv) => Math.max(0, DAY.camp + bonusOf(sv, 'camp') - (sv.campUsed || 0));
-export function save(sv) { try { localStorage.setItem(KEY, JSON.stringify(sv)); return true; } catch { return false; } }
+let saveLock = false;   // 家長試玩關卡時鎖住存檔，避免參考角色蓋掉孩子的存檔
+export const setSaveLock = (v) => { saveLock = !!v; };
+export function save(sv) { if (saveLock) return true; try { localStorage.setItem(KEY, JSON.stringify(sv)); return true; } catch { return false; } }
 export function wipe() { localStorage.removeItem(KEY); }
 export function addExp(sv, n) {
   sv.exp += n; let ups = 0;
