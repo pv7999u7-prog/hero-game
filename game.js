@@ -1,11 +1,11 @@
 // 星光勇者 · 試玩版（第 1 章第 1 關）
 // 角色／骷髏模型：KayKit (Kay Lousberg) CC0；史萊姆、菇菇、場景為程式生成原創造型
 import * as THREE from 'three';
-import { GLTFLoader } from './lib/GLTFLoader.js?v=20261208f';
+import { GLTFLoader } from './lib/GLTFLoader.js?v=20261208g';
 import * as SkeletonUtils from './lib/SkeletonUtils.js';
-import * as P from './progress.js?v=20261208f';
-import { buildWorld as buildStageWorld, STAR_TEX } from './world.js?v=20261208f';
-import { BUILD } from './monsters.js?v=20261208f';
+import * as P from './progress.js?v=20261208g';
+import { buildWorld as buildStageWorld, STAR_TEX } from './world.js?v=20261208g';
+import { BUILD } from './monsters.js?v=20261208g';
 
 // ================= 平衡數值（之後 100 關都從這裡調） =================
 const CLASSES = {
@@ -112,8 +112,8 @@ function stageWaves(stage) {
   return [{ [A]: 6, [B]: 2 }, { [A]: 5, [B]: 4 }, { [A]: 4, [C]: 3 }, { [B]: 3, [C]: 4 }, { elite: 1, [C]: 2 }, last];
 }
 const BOSS_HP = 1.8;
-const CH_DIFF = [1.15, 1.19, 1.29, 1.34, 1.40];   // 第 1～5 章怪物血量、攻擊整體加成（配合寵物、翅膀、召喚改版與翅膀覺醒調整）
-// 新手適應期：第 1～12 關從 +0% 慢慢升到 +15%；第 1 章精英攻擊打 85 折（1 級法師血少，精英波最容易倒）
+const CH_DIFF = [1.08, 1.36, 1.38, 1.44, 1.52];   // 第 1～5 章怪物血量、攻擊整體加成（配合精良基準、傳說放大與寵物／翅膀／召喚調整）
+// 新手適應期：第 1～12 關從 +0% 慢慢升到 CH_DIFF[0]；第 1 章精英攻擊打 85 折（1 級法師血少，精英波最容易倒）
 const chDiff = (st) => st <= 12 ? 1 + (CH_DIFF[0] - 1) * (st - 1) / 11 : CH_DIFF[P.chapterOf(st) - 1];
 const ROOKIE_ELITE_ATK = 0.85;
 // 一般關稍微難一點：血量後面章節多一點（後期孩子技能多、清怪快），攻擊前幾關不加（新手）
@@ -2282,7 +2282,7 @@ function spawnEnemy(type, pos, elite = false, bossBig = false) {
   return e;
 }
 function makeBoss(e) {
-  const k = stageScale.boss || { hp: 1, atk: 1 };   // Boss 吃滿「跟著孩子強度微調」，小怪只吃一半
+  const k = stageScale.boss || { hp: 1, atk: 1 };   // 固定難度下皆為 1
   e.hp = e.maxHp = Math.round(e.maxHp * k.hp * bossHp(mode === 'challenge' ? P.STAGES : curStage)); e.atk = Math.round(e.atk * k.atk);
   e.boss = true; e.big = true; e.phase = 0;
   e.bar.className = 'ebar elite'; e.bar.innerHTML = `<b>★ ${e.d.name}</b><div><i></i></div>`;
@@ -3772,7 +3772,7 @@ function startStageNow(opts = {}) {
   mode = opts.endless ? 'endless' : opts.challenge ? 'challenge' : 'main'; chalStar = opts.star || 1; graceLeft = -1;
   const key = sv.cls; cls = key; curStage = mode === 'endless' ? P.endlessStage(sv) : opts.stage || sv.stage;
   stageScale = P.stageScaleFor(sv, mode === 'challenge' ? P.STAGES : curStage, mode !== 'main');
-  if (mode === 'challenge') { const k = P.CHALLENGE[chalStar - 1]; stageScale.hp *= k.hp; stageScale.atk *= k.atk; }   // 全破後 Boss 挑戰：用最終關強度×星級   // 怪物強度＝保底強度 × 跟著孩子強度微調
+  if (mode === 'challenge') { const k = P.CHALLENGE[chalStar - 1]; stageScale.hp *= k.hp; stageScale.atk *= k.atk; }   // 全破後 Boss 挑戰：用最終關強度×星級
   const boss = mode !== 'endless' && P.isBossStage(curStage);
   { const k = chDiff(mode === 'challenge' ? P.STAGES : curStage); stageScale.hp *= k; stageScale.atk *= k; }   // 各章整體難度（小怪、精英、Boss 都套）
   if (!boss && mode === 'main') { const h = stageHard(curStage); stageScale.hp *= h.hp; stageScale.atk *= h.atk; }   // 一般關稍微難一點
@@ -3940,7 +3940,9 @@ function toast(t, ms = 1400) { const el = $('toast'); el.innerHTML = t; el.class
 function inheritHintText(oldIt, newIt) {
   const ip = P.inheritPlus(oldIt, newIt);
   if (!ip) return '';
-  return newIt.rarity > oldIt.rarity ? `換上可完整轉移 +${ip}（稀有度更高）` : `換上可傳承 +${ip}`;
+  return newIt.set === oldIt.set
+    ? `同章換裝強化完整保留（+${ip}）`
+    : `${newIt.set > oldIt.set ? '換到新章' : '跨章'}裝備強化 -3（繼承 +${ip}）`;
 }
 const dots = (n, max) => '<span class="lvdots">' + Array.from({ length: max }, (_, i) => `<i class="${i < n ? 'on' : ''}"></i>`).join('') + '</span>';
 const fmtStats = (st) => Object.entries(st).map(([k, v]) => `${P.statLabel[k]} +${v}`).join('・');
@@ -4023,11 +4025,12 @@ function renderCamp() {
   } else if (campTab === 'shop') {
     const set = P.chapterOf(sv.stage);
     const left = P.DAY.stoneLimit - (sv.stoneBuy || 0);
-    const canStone = left > 0 && sv.coins >= P.DAY.stonePrice;
+    const stPrice = P.stonePrice(sv.stage);
+    const canStone = left > 0 && sv.coins >= stPrice;
     const pots = sv.potions || 0, potPrice = P.potionPrice(sv.stage), potFull = pots >= P.POTION.maxCarry, canPot = !potFull && sv.coins >= potPrice;
     const ICONS = { knight: { weapon: '⚔️', armor: '🛡️', off: '🔰', acc: '📿' }, mage: { weapon: '🪄', armor: '🧥', off: '📘', acc: '🔮' } };
     h += `<div class="shop-head"><div><div class="shop-title">🏪 ${P.SET_NAME[set - 1]}裝備商店 <span class="shop-ch">第 ${set} 章</span></div><small>商店提供普通與精良裝備；稀有、傳說裝備可由打怪掉落</small></div><div class="shop-coins">🪙 <b>${sv.coins}</b></div></div>`;
-    h += `<div class="shop-stone"><div class="shop-ic gem">💎</div><div class="grow"><div class="shop-st-top"><b>強化石</b><span class="shop-stock ${left <= 0 ? 'out' : ''}">今日剩餘 ${left} / ${P.DAY.stoneLimit}</span></div><small>強化裝備必備素材，武器 +7 起開始發光！</small></div><button class="shop-buy ${canStone ? '' : 'poor'}" data-act="stone" ${canStone ? '' : 'disabled'}><span>🪙 ${P.DAY.stonePrice}</span><b>${left <= 0 ? '已售完' : canStone ? '購買' : '金幣不足'}</b></button></div>`;
+    h += `<div class="shop-stone"><div class="shop-ic gem">💎</div><div class="grow"><div class="shop-st-top"><b>強化石</b><span class="shop-stock ${left <= 0 ? 'out' : ''}">今日剩餘 ${left} / ${P.DAY.stoneLimit}</span></div><small>強化裝備必備素材，武器 +7 起開始發光！</small></div><button class="shop-buy ${canStone ? '' : 'poor'}" data-act="stone" ${canStone ? '' : 'disabled'}><span>🪙 ${stPrice}</span><b>${left <= 0 ? '已售完' : canStone ? '購買' : '金幣不足'}</b></button></div>`;
     h += `<div class="shop-stone shop-pot"><div class="shop-ic pot">🧪</div><div class="grow"><div class="shop-st-top"><b>回復血罐</b><span class="shop-stock ${potFull ? 'out' : ''}">持有 ${pots} / ${P.POTION.maxCarry}</span></div><small>戰鬥中隨時喝下回復 ${Math.round(P.POTION.healPct * 100)}% 生命（冷卻 ${P.POTION.cd} 秒・最多帶 ${P.POTION.maxCarry} 瓶）</small></div><button class="shop-buy ${canPot ? '' : 'poor'}" data-act="potion" ${canPot ? '' : 'disabled'}><span>🪙 ${potPrice}</span><b>${potFull ? '已帶滿' : canPot ? '購買' : '金幣不足'}</b></button></div>`;
     if (sv.petPicked) {
       h += `<div class="sec">🐾 寵物夥伴商店</div><div class="shop-grid" style="margin-bottom:10px">`;
@@ -4237,7 +4240,8 @@ function renderCamp2() {
 function renderCamp2Shop() {
   const set = P.chapterOf(sv.stage), ic = SLOT_ICONS[sv.cls];
   const left = P.DAY.stoneLimit - (sv.stoneBuy || 0);
-  const canStone = left > 0 && sv.coins >= P.DAY.stonePrice;
+  const stPrice = P.stonePrice(sv.stage);
+  const canStone = left > 0 && sv.coins >= stPrice;
   const pots = sv.potions || 0, potPrice = P.potionPrice(sv.stage), potFull = pots >= P.POTION.maxCarry, canPot = !potFull && sv.coins >= potPrice;
   const curHair = sv.hairColor || P.defaultHairColor(sv.cls);
   const curWing = sv.wingColor || 'ice';
@@ -4251,7 +4255,7 @@ function renderCamp2Shop() {
     <div class="shop-stone c2-sup">
       <div class="shop-ic gem">💎</div>
       <div class="grow"><div class="shop-st-top"><b>強化石</b><span class="shop-stock ${left <= 0 ? 'out' : ''}">剩餘 ${left}/${P.DAY.stoneLimit}</span></div><small>強化裝備素材，武器 +7 起發光</small></div>
-      <button class="shop-buy ${canStone ? '' : 'poor'}" data-act="stone" ${canStone ? '' : 'disabled'}><span>🪙 ${P.DAY.stonePrice}</span><b>${left <= 0 ? '售完' : canStone ? '購買' : '不足'}</b></button>
+      <button class="shop-buy ${canStone ? '' : 'poor'}" data-act="stone" ${canStone ? '' : 'disabled'}><span>🪙 ${stPrice}</span><b>${left <= 0 ? '售完' : canStone ? '購買' : '不足'}</b></button>
     </div>
     <div class="shop-stone shop-pot c2-sup">
       <div class="shop-ic pot">🧪</div>
@@ -4442,9 +4446,9 @@ function campAction(act, k, n) {
     const idx = sv.bag.findIndex(x => x.id === +k), it = sv.bag[idx]; if (idx < 0) return;
     const old = sv.equip[it.slot], ip = P.inheritPlus(old, it);
     if (ip) {
-      const msg = it.rarity > old.rarity
-        ? `要把舊${P.SLOT_NAME[it.slot]}的 +${old.plus} 完整轉移到${P.RARITY_NAME[it.rarity]}裝備上嗎？\n（稀有度更高，強化不會減少；舊的變回 +0）`
-        : `要把舊${P.SLOT_NAME[it.slot]}的強化 +${old.plus} 傳承給新裝備嗎？\n新裝備會變成 +${ip}（舊的變回 +0）`;
+      const msg = it.set === old.set
+        ? `要把舊${P.SLOT_NAME[it.slot]}的 +${old.plus} 完整保留到新裝備上嗎？\n（同章換裝強化完整保留；舊的變回 +0）`
+        : `要把舊${P.SLOT_NAME[it.slot]}的強化 +${old.plus} 繼承給新裝備嗎？\n（${it.set > old.set ? '換到新章' : '跨章'}裝備強化 -3，新裝備會變成 +${ip}；舊的變回 +0）`;
       if (confirm(msg)) { it.plus = ip; old.plus = 0; }
     }
     sv.bag.splice(idx, 1); if (old) sv.bag.push(old); sv.equip[it.slot] = it; camp2InspectId = null; refreshCampPlayer(true); toast(`換上 ${P.itemName(it, sv.cls)}！`);
@@ -4473,9 +4477,10 @@ function campAction(act, k, n) {
     rise(new THREE.Vector3(0, 1.0, 0), col.swatch, 22, 1.1);
   }
   else if (act === 'stone') {
-    if ((sv.stoneBuy || 0) >= P.DAY.stoneLimit || sv.coins < P.DAY.stonePrice) return;
-    if (!confirm(`花 🪙${P.DAY.stonePrice} 買 1 顆強化石？`)) return;
-    sv.coins -= P.DAY.stonePrice; sv.stones++; sv.stoneBuy = (sv.stoneBuy || 0) + 1; toast('💎 強化石 +1');
+    const stPrice = P.stonePrice(sv.stage);
+    if ((sv.stoneBuy || 0) >= P.DAY.stoneLimit || sv.coins < stPrice) return;
+    if (!confirm(`花 🪙${stPrice} 買 1 顆強化石？`)) return;
+    sv.coins -= stPrice; sv.stones++; sv.stoneBuy = (sv.stoneBuy || 0) + 1; toast('💎 強化石 +1');
   }
   else if (act === 'potion') {
     const price = P.potionPrice(sv.stage);
@@ -4769,22 +4774,20 @@ function showTitle() {
 $('b-cont').addEventListener('click', () => openCamp());
 // ================= 家長試玩關卡：用該關的「參考角色」（等級、裝備、寵物、翅膀、召喚都照進度）直接打，不存檔 =================
 let demoBak = null, demoCls = '', demoTier = 'base';
-// 試玩角色強度：基本＝剛好跟上進度的保底孩子；一般＝稀有 +6、一轉；很強＝傳說 +9、二轉
-const DEMO_TIER = { base: { name: '基本', r: 0, plus: null, adv: 0 }, mid: { name: '一般', r: 2, plus: 6, adv: 1 }, strong: { name: '很強', r: 3, plus: 9, adv: 2 } };
+// 試玩角色強度：基準＝剛好能過；認真＝認真玩；滿裝＝全身傳說 +12
+const DEMO_TIER = { base: { name: '基準' }, mid: { name: '認真' }, max: { name: '滿裝' } };
 function demoHtml() {
   const rows = P.CHAPTER_NAMES.map((nm, i) => {
     const b = i * P.CH_LEN, btn = (st, t) => `<button class="mini${P.isBossStage(st) ? '' : ' alt'}" data-p="demo" data-st="${st}">${t}</button>`;
     return `<div class="demo-row"><b>第 ${i + 1} 章</b>${btn(b + 1, `第 ${b + 1} 關`)}${btn(b + 8, `Boss ${b + 8}`)}${btn(b + 16, `Boss ${b + 16}`)}${btn(b + 24, `👑 ${b + 24}`)}</div>`;
   }).join('');
-  return `<div class="pdemo"><div class="prow"><span>🎮 家長試玩關卡<small>照該關的等級直接開打，不存檔、不影響孩子的進度<br>基本＝普通裝備 +3、沒轉職｜一般＝稀有 +6、一轉｜很強＝傳說 +9、二轉</small></span><select id="p-demo-tier">${Object.entries(DEMO_TIER).map(([v, t]) => `<option value="${v}" ${demoTier === v ? 'selected' : ''}>${t.name}</option>`).join('')}</select> <select id="p-demo-cls">${[['knight', '劍士'], ['mage', '法師']].map(([v, t]) => `<option value="${v}" ${(demoCls || sv.cls) === v ? 'selected' : ''}>${t}</option>`).join('')}</select></div>${rows}</div>`;
+  return `<div class="pdemo"><div class="prow"><span>🎮 家長試玩關卡<small>照該關的等級與轉職進度直接開打，不存檔、不影響孩子的進度<br>基準＝全身稀有（後半傳武）｜認真＝2～3 件傳說、較高強化｜滿裝＝全身傳說 +12</small></span><select id="p-demo-tier">${Object.entries(DEMO_TIER).map(([v, t]) => `<option value="${v}" ${demoTier === v ? 'selected' : ''}>${t.name}</option>`).join('')}</select> <select id="p-demo-cls">${[['knight', '劍士'], ['mage', '法師']].map(([v, t]) => `<option value="${v}" ${(demoCls || sv.cls) === v ? 'selected' : ''}>${t}</option>`).join('')}</select></div>${rows}</div>`;
 }
 async function startDemo(stage, key) {
   if (demoBak) return;
   demoBak = sv; P.setSaveLock(true);
-  sv = P.refSave(stage, key); sv.pin = demoBak.pin; sv.potions = 3;
-  const T = DEMO_TIER[demoTier] || DEMO_TIER.base;
-  if (T.plus !== null) for (const slot of P.SLOTS) sv.equip[slot] = P.makeItem(slot, P.chapterOf(stage), T.r, T.plus);
-  if (T.adv && sv.level >= P.ADV_LV[0]) { sv.adv = Object.keys(P.ADV[key])[0]; sv.advT = T.adv >= 2 && sv.level >= P.ADV_LV[1] ? 2 : 1; }
+  const tier = DEMO_TIER[demoTier] ? demoTier : 'base';
+  sv = P.refProfile(stage, key, tier); sv.pin = demoBak.pin; sv.potions = 3;
   $('parent').classList.add('hidden');
   await startStage({ stage, demo: true });
   if (state !== 'play') endDemo();

@@ -16,7 +16,7 @@ export function stageReward(stage, win) {
   // 120 關版：整學期總經驗、總金幣跟舊的 100 關版差不多（每關少一點、關數多一點）
   const exp = Math.round((67 + stage * 4.2) * (boss ? 1.5 : 1) * (win ? 1 : 0.6));
   const coins = Math.round((42 + stage * 2.8) * 1.2 * (boss ? 1.5 : 1) * (win ? 1 : 0.5));
-  const stones = win ? (boss ? 4 : 1 + (Math.random() < 0.5 ? 1 : 0)) : 1;   // 沒過關只給 1 顆，避免故意輸來刷石頭
+  const stones = win ? (boss ? 4 : 1 + (Math.random() < 0.5 ? 1 : 0)) + (chapterOf(stage) === 1 ? 2 : 0) : 1;   // 第 1 章過關多送 2 顆；沒過關只給 1 顆，避免故意輸來刷石頭
   const sp = win && (boss || relOf(stage) === 12) ? 1 : 0;   // 技能點：每章 3 隻 Boss＋第 12 關（全學期 20 點，加開局 2 點）
   return { exp, coins, stones, sp };
 }
@@ -70,15 +70,16 @@ export const SET_NAME = ['見習', '森林守衛', '沙海', '霜晶', '星耀']
 const PIECE = { knight: { weapon: '劍', armor: '鎧甲', off: '盾', acc: '護符' }, mage: { weapon: '法杖', armor: '法袍', off: '魔法書', acc: '墜飾' } };
 export const MAX_PLUS = 12;
 export function itemName(it, cls) { return `${SET_NAME[it.set - 1]}${PIECE[cls][it.slot]}` + (it.plus ? ` +${it.plus}` : ''); }
+const RARITY_MUL = [1, 1.2, 1.45, 1.85];
 export function itemStats(it, cls) {
-  const m = (1 + 0.2 * it.rarity) * (1 + 0.07 * it.plus), s = it.set - 1;
+  const m = (RARITY_MUL[it.rarity] ?? 1) * (1 + 0.09 * it.plus), s = it.set - 1;
   switch (it.slot) {
-    case 'weapon': return { atk: Math.round([8, 18, 30, 44, 60][s] * m) };
-    case 'armor': return { hp: Math.round([60, 140, 240, 360, 500][s] * m), def: Math.round([3, 6, 10, 15, 21][s] * m) };
+    case 'weapon': return { atk: Math.round([8, 18, 30, 45, 68][s] * m) };
+    case 'armor': return { hp: Math.round([60, 140, 240, 368, 567][s] * m), def: Math.round([3, 6, 10, 15, 24][s] * m) };
     case 'off': return cls === 'knight'
-      ? { def: Math.round([4, 8, 13, 19, 26][s] * m), hp: Math.round([20, 45, 75, 110, 150][s] * m) }
-      : { atk: Math.round([3, 7, 12, 18, 25][s] * m), skill: Math.round([3, 5, 7, 9, 12][s] * (1 + 0.15 * it.rarity)) };
-    case 'acc': return { crit: +([2, 3, 4, 5, 6][s] + it.rarity * 1.5 + it.plus * 0.3).toFixed(1), atk: Math.round([2, 4, 7, 10, 14][s] * m) };
+      ? { def: Math.round([4, 8, 13, 19, 29][s] * m), hp: Math.round([20, 45, 75, 113, 170][s] * m) }
+      : { atk: Math.round([3, 7, 12, 18, 28][s] * m), skill: Math.round([3, 5, 7, 9, 12][s] * (1 + 0.15 * it.rarity)) };
+    case 'acc': return { crit: +([2, 3, 4, 5, 6][s] + it.rarity * 1.5 + it.plus * 0.3).toFixed(1), atk: Math.round([2, 4, 7, 10, 16][s] * m) };
   }
 }
 export const statLabel = { atk: '攻擊', hp: '生命', def: '防禦', crit: '爆擊%', skill: '技能傷害%' };
@@ -230,7 +231,7 @@ export const CHALLENGE_DROP_RARITY = {
 export function rollDrop(stage, practice = false, chalStar = 0) {
   const star = chalStar ? Math.max(1, Math.min(3, Math.round(chalStar))) : 0;
   const boss = isBossStage(stage) && !practice;
-  const w = star ? CHALLENGE_DROP_RARITY.clear[star] : (boss ? [0, 50, 40, 10] : [55, 33, 10, 2]);   // 練功一律一般掉率（防刷 Boss）
+  const w = star ? CHALLENGE_DROP_RARITY.clear[star] : (boss ? [0, 45, 40, 15] : [55, 32, 10, 3]);   // 練功一律一般掉率（防刷 Boss）
   let r = Math.random() * 100, rarity = 0; for (; rarity < 3; rarity++) { if ((r -= w[rarity]) < 0) break; }
   const slot = SLOTS[(Math.random() * 4) | 0];
   return makeItem(slot, chapterOf(stage), Math.min(3, rarity));
@@ -246,9 +247,9 @@ export const FIELD_DROP_CFG = {
   practiceDailyLimit: 0,
   farmDecay: 0.5,                 // 同一關今日重刷每次額外掉寶率減半（100% → 50% → 25%…）
   eliteCount: [[1, 90], [2, 8], [3, 2]],
-  eliteRarity: [50, 35, 12, 3],   // 普通 50 / 精良 35 / 稀有 12 / 傳說 3
+  eliteRarity: [50, 33.5, 12, 4.5], // 普通 50 / 精良 33.5 / 稀有 12 / 傳說 4.5
   bossCount: [[2, 85], [3, 15]],
-  bossRarity: [0, 55, 30, 15],    // Boss 不掉普通：精良 55 / 稀有 30 / 傳說 15
+  bossRarity: [0, 47.5, 30, 22.5],  // Boss 不掉普通：精良 47.5 / 稀有 30 / 傳說 22.5
 };
 export const farmCount = (stage, sv) => (sv && sv.farm && sv.farm[stage]) || 0;
 export const farmDropRate = (stage, sv) => Math.pow(FIELD_DROP_CFG.farmDecay, farmCount(stage, sv));
@@ -292,10 +293,10 @@ export function rollFieldDrops(stage, practice = false, sv = null, chalStar = 0)
 // 每過一波給一點經驗／金幣（一天最多約一關的 60%），第 10、15、20、25… 波有里程碑獎勵（每天每個一次），不推進主線
 export const ENDLESS = { capFrac: 0.6, perWave: 0.03, grow: 0.03, hpGrow: 0.05, atkGrow: 0.03, warn: 30, hardStop: 120 };
 export const ENDLESS_MS = {   // 里程碑：金幣是一關金幣的幾成＋一件裝備（稀有度權重 普通/精良/稀有/傳說）＋強化石
-  10: { coins: 0.1, rar: [40, 45, 13, 2], stones: 0 },
-  15: { coins: 0.15, rar: [0, 60, 32, 8], stones: 1 },
-  20: { coins: 0.2, rar: [0, 0, 80, 20], stones: 1 },
-  25: { coins: 0.25, rar: [0, 0, 60, 40], stones: 2 },
+  10: { coins: 0.1, rar: [40, 44, 13, 3], stones: 0 },
+  15: { coins: 0.15, rar: [0, 56, 32, 12], stones: 1 },
+  20: { coins: 0.2, rar: [0, 0, 70, 30], stones: 1 },
+  25: { coins: 0.25, rar: [0, 0, 40, 60], stones: 2 },
 };
 export const endlessStage = (sv) => Math.max(1, Math.min(STAGES, sv.cleared || 1));
 const eDay = (sv) => (sv.endless && sv.endless.day === sv.day ? sv.endless : (sv.endless = { day: sv.day, exp: 0, coins: 0, ms: [] }));
@@ -316,6 +317,10 @@ export function endlessMilestone(sv, n) {
 
 // ---- 全破後 Boss 挑戰：用第 120 關的強度，再依星級加強；不套「跟著孩子強度微調」----
 export const CHALLENGE = [{ hp: 1.2, atk: 1.15, rw: 1.5 }, { hp: 1.5, atk: 1.3, rw: 2 }, { hp: 2, atk: 1.5, rw: 3 }];
+
+// ---- 強化石價格：依章節上升 ----
+export const STONE_PRICES = [100, 150, 240, 340, 420];   // 第 1～5 章單顆強化石價格
+export const stonePrice = (stage) => STONE_PRICES[chapterOf(stage) - 1] ?? STONE_PRICES[0];
 
 // ---- 回復血罐（營地商店購買、戰鬥中喝；最多持有 3 瓶、回 30% 生命、冷卻 30 秒、價格隨章節上升）----
 export const POTION = {
@@ -422,54 +427,76 @@ export function summonStats(sv, stage) {
   return { cls, level, equip, ...st };
 }
 
-// ---- 怪物強度：依「每天只過一關、只買商店普通裝＋3」的保底玩家來算，確保勉強能過 ----
+// ---- 怪物強度（固定難度）：依「基準角色（base）」來算，確保基準剛好能過、認真玩穩過、滿裝輕鬆過 ----
+const REF_END_PLUS = { base: [7, 8, 9, 10, 10], mid: [9, 10, 11, 11, 12] };
 function refLevel(stage) {
   let lv = 1, exp = 0;
   for (let s = 1; s < stage; s++) { exp += stageReward(s, true).exp; while (lv < MAX_LV && exp >= expNeed(lv)) { exp -= expNeed(lv); lv++; } }
   return lv;
 }
-// 保底玩家的技能：開局點數＋到這關為止拿到的技能點，自動配
+// 參考角色的技能：開局點數＋到這關為止拿到的技能點，自動配
 function refSkills(stage, cls, lv) {
   let sp = 2; for (let s = 1; s < stage; s++) sp += stageReward(s, true).sp;
   const sv = { cls, level: lv, skillPts: sp, sl: {} }; autoSkills(sv); return sv.sl;
 }
 export const refSkillMul = (stage, cls) => skillMul({ cls, sl: refSkills(stage, cls, refLevel(stage)) });
-function refPlayer(stage, cls) {
+// 參考角色存檔：tier = 'base'（基準：剛好能過）／'mid'（認真玩）／'max'（滿裝）
+export function refProfile(stage, cls, tier = 'base') {
+  const tName = tier === 'mid' || tier === 'max' ? tier : 'base';
   const lv = refLevel(stage);
-  const pts = (lv - 1) * STAT_PER_LV, main = Math.round(pts * 0.6), vit = pts - main;
-  const set = chapterOf(stage), rel = relOf(stage), eq = {}, eq0 = {};
-  for (const slot of SLOTS) { eq[slot] = { slot, set, rarity: 0, plus: Math.min(3, Math.floor((rel - 1) / 6)) }; eq0[slot] = { slot, set: set - 1, rarity: 0, plus: 3 }; }
-  const base = { cls, level: lv, stats: { str: cls === 'knight' ? main : 0, int: cls === 'mage' ? main : 0, vit, agi: 0 }, fails: 0 };
-  const now = calcStats({ ...base, equip: eq });
-  if (set === 1 || rel > 6) return now;
-  // 換章前 6 關：還穿著上一章 +3 的裝備，慢慢換新 → 怪物強度平滑上升，不會一進新章就暴增
-  const old = calcStats({ ...base, equip: eq0 }), k = (rel - 1) / 6, out = {};
-  for (const key in now) out[key] = old[key] + (now[key] - old[key]) * k;
-  return out;
-}
-// 強化傳承：換上同部位的新裝備時，若新裝備稀有度更高可完整轉移強化值；否則舊裝備強化 -1 轉給新裝備
-export function inheritPlus(oldIt, newIt) {
-  if (!oldIt || !newIt) return 0;
-  const target = newIt.rarity > oldIt.rarity ? oldIt.plus : oldIt.plus - 1;
-  return target > newIt.plus ? target : 0;
-}
-const REF1 = BASE;   // 怪物原始數值是照「沒裝備的 1 級角色」調的
-export function refSave(stage, cls) {   // 測試用：保底玩家的存檔
-  let lv = 1, exp = 0;
-  for (let s = 1; s < stage; s++) { exp += stageReward(s, true).exp; while (lv < MAX_LV && exp >= expNeed(lv)) { exp -= expNeed(lv); lv++; } }
-  const pts = (lv - 1) * STAT_PER_LV, main = Math.round(pts * 0.6), set = chapterOf(stage), plus = Math.min(3, Math.floor((relOf(stage) - 1) / 6));
-  const sv = newSave(cls); sv.level = lv; sv.stage = stage; sv.skillPts = 0; sv.sl = refSkills(stage, cls, lv);
+  const pts = (lv - 1) * STAT_PER_LV, main = Math.round(pts * 0.6);
+  const c = chapterOf(stage), rel = relOf(stage), t = (rel - 1) / (CH_LEN - 1);
+  const sv = newSave(cls);
+  sv.level = lv; sv.stage = stage; sv.skillPts = 0; sv.sl = refSkills(stage, cls, lv);
   sv.stats = { str: cls === 'knight' ? main : 0, int: cls === 'mage' ? main : 0, vit: pts - main, agi: 0 };
-  for (const slot of SLOTS) sv.equip[slot] = makeItem(slot, set, 0, plus);
+  if (lv >= ADV_LV[0]) { sv.adv = Object.keys(ADV[cls])[0]; sv.advT = lv >= ADV_LV[1] ? 2 : 1; }
+  if (tName === 'max') {
+    for (const slot of SLOTS) sv.equip[slot] = makeItem(slot, c, 3, MAX_PLUS);
+  } else {
+    const ends = REF_END_PLUS[tName];
+    const prevEnd = c === 1 ? 3 : ends[c - 2];
+    const start = prevEnd - 3;
+    const plus = Math.round(start + (ends[c - 1] - start) * t);
+    const legs = tName === 'mid'
+      ? (c <= 3 ? ['weapon', 'acc'] : ['weapon', 'acc', 'off'])
+      : (rel >= 12 ? ['weapon'] : []);
+    for (const slot of SLOTS) sv.equip[slot] = makeItem(slot, c, legs.includes(slot) ? 3 : 2, plus);
+  }
   if (stage > PET_STAGE) { sv.petPicked = true; sv.pets = ['starling']; sv.activePet = 'starling'; }
   if (stage > WING_AWAKEN_STAGE) { sv.equip.wing = makeAvgWing(true); sv.wingGot = true; sv.wingAwakened = true; }
   else if (stage > WING_STAGE) { sv.equip.wing = makeAvgWing(false); sv.wingGot = true; }
   if (stage > SUMMON_STAGE) { sv.summonGot = true; }
   return sv;
 }
+function refPlayer(stage, cls) {
+  const sv = refProfile(stage, cls, 'base');
+  // 基準怪物強度只用精良（rarity=1）計算，避免被高稀有度放大，拉開滿裝與基準的差距
+  const eq = { wing: sv.equip.wing };
+  for (const slot of SLOTS) eq[slot] = { ...sv.equip[slot], rarity: 1 };
+  const now = calcStats({ ...sv, equip: eq });
+  const set = chapterOf(stage), rel = relOf(stage);
+  if (set === 1 || rel > 6) return now;
+  // 換章前 6 關：還穿著上一章終點的裝備，慢慢換新 → 怪物強度平滑上升，不會一進新章就暴增
+  const pPlus = REF_END_PLUS.base[set - 2];
+  const eq0 = { wing: sv.equip.wing };
+  for (const slot of SLOTS) eq0[slot] = { slot, set: set - 1, rarity: 1, plus: pPlus };
+  const old = calcStats({ ...sv, equip: eq0 }), k = (rel - 1) / 6, out = {};
+  for (const key in now) out[key] = old[key] + (now[key] - old[key]) * k;
+  return out;
+}
+// 強化值繼承：同章（同 set）裝備互換不論稀有度完整保留；不同章裝備強化 -3（最低 0）；僅在目標值大於新裝備原本強化時生效
+export function inheritPlus(oldIt, newIt) {
+  if (!oldIt || !newIt) return 0;
+  const target = newIt.set === oldIt.set ? oldIt.plus : Math.max(0, oldIt.plus - 3);
+  return target > newIt.plus ? target : 0;
+}
+const REF1 = BASE;   // 怪物原始數值是照「沒裝備的 1 級角色」調的
+export function refSave(stage, cls) {   // 測試與試玩用：基準（base）角色的存檔
+  return refProfile(stage, cls, 'base');
+}
 export function enemyScale(stage) {
-  // 怪物原始數值是照「沒裝備的 1 級角色」調的。這裡讓「保底玩家」在每一關：
-  //  打倒怪物要的刀數不變（怪物血量）、被打幾下會倒不變（怪物攻擊），兩個職業取比較弱的那個。
+  // 怪物原始數值是照「沒裝備的 1 級角色」調的。這裡改以基準（base）角色為怪物強度基準：
+  //  打倒怪物要的刀數比例（怪物血量）、被打幾下會倒（怪物攻擊），兩個職業取比較弱的那個。
   const A0 = 30, D0 = 4, extra = 1 + 0.00125 * (stage - 1);
   let hp = Infinity, atk = Infinity;
   const defS = Math.sqrt(refPlayer(stage, 'knight').atk / BASE.knight.atk);
@@ -482,22 +509,14 @@ export function enemyScale(stage) {
   return { hp: hp * extra, atk: atk * extra, def: defS };
 }
 
-// ---- 跟著孩子強度微調：比保底玩家強超過 15% 的部分，怪物補上一半（血最多 +40%、攻擊最多 +25%）----
-// 不算祝福、不算轉職（轉職就是要變強）；小怪只套一半、Boss 全套；練功不套
-// 勤勞的孩子還是比較輕鬆，但不會一路輾壓；強度普通的孩子幾乎不受影響
-export const ADAPT = { k: 0.5, free: 0.15, maxHp: 0.4, maxAtk: 0.25, mob: 0.5 };
-const dps = (s) => s.atk * (1 + 0.6 * s.crit / 100) * (1 + 0.5 * (s.skill || 0) / 100);
-const tough = (s) => s.hp * (1 + s.def / 60);
+// ---- 固定難度：已拿掉「跟著孩子強度微調」，保留函式介面皆回傳 1 ----
+export const ADAPT = { k: 0, free: 0, maxHp: 0, maxAtk: 0, mob: 0 };
 export function adaptScale(sv, stage) {
-  const me = calcStats({ ...sv, fails: 0, adv: null }), ref = refPlayer(stage, sv.cls);
-  const up = (r, mx) => 1 + Math.min(mx, ADAPT.k * Math.max(0, r - 1 - ADAPT.free));
-  return { hp: up(dps(me) * skillMul(sv) / (dps(ref) * refSkillMul(stage, sv.cls)), ADAPT.maxHp), atk: up(tough(me) / tough(ref), ADAPT.maxAtk) };
+  return { hp: 1, atk: 1 };
 }
 export function stageScaleFor(sv, stage, practice = false) {
   const b = enemyScale(stage);
-  if (practice) return { ...b, boss: { hp: 1, atk: 1 } };
-  const a = adaptScale(sv, stage), m = (x) => 1 + (x - 1) * ADAPT.mob;
-  return { ...b, hp: b.hp * m(a.hp), atk: b.atk * m(a.atk), boss: { hp: a.hp / m(a.hp), atk: a.atk / m(a.atk) }, adapt: a };
+  return { ...b, boss: { hp: 1, atk: 1 }, adapt: { hp: 1, atk: 1 } };
 }
 
 // ---- 存檔 ----
@@ -552,7 +571,7 @@ export function load() {
 // 進度上限：開學第 N 天最多打到第 N 關（不能超前）。漏掉的天數可以在同一天的 10 分鐘內補打；
 // 打到上限後就只能玩「無盡練功」。Boss 關一天只能挑戰一次（輸了明天有祝福再來）。
 export const SEMESTER_START = '2027-02-11';   // 下學期開學日（家長專區可改）
-export const DAY = { battle: 600, camp: 300, grace: 120, bossNeed: 540, bossTime: 720, stageTime: 600, stonePrice: 300, stoneLimit: 3 };
+export const DAY = { battle: 600, camp: 300, grace: 120, bossNeed: 540, bossTime: 720, stageTime: 600, stoneLimit: 3 };
 const pad = (n) => String(n).padStart(2, '0');
 const ymd = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
 export function today() { return ymd(new Date()); }
