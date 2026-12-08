@@ -1,11 +1,11 @@
 // 星光勇者 · 試玩版（第 1 章第 1 關）
 // 角色／骷髏模型：KayKit (Kay Lousberg) CC0；史萊姆、菇菇、場景為程式生成原創造型
 import * as THREE from 'three';
-import { GLTFLoader } from './lib/GLTFLoader.js?v=20261208d';
+import { GLTFLoader } from './lib/GLTFLoader.js?v=20261208e';
 import * as SkeletonUtils from './lib/SkeletonUtils.js';
-import * as P from './progress.js?v=20261208d';
-import { buildWorld as buildStageWorld, STAR_TEX } from './world.js?v=20261208d';
-import { BUILD } from './monsters.js?v=20261208d';
+import * as P from './progress.js?v=20261208e';
+import { buildWorld as buildStageWorld, STAR_TEX } from './world.js?v=20261208e';
+import { BUILD } from './monsters.js?v=20261208e';
 
 // ================= 平衡數值（之後 100 關都從這裡調） =================
 const CLASSES = {
@@ -132,6 +132,7 @@ renderer.setSize(innerWidth, innerHeight);
 const scene = new THREE.Scene();
 const camera = new THREE.PerspectiveCamera(40, innerWidth / innerHeight, 0.5, 120);
 const CAM_OFF = new THREE.Vector3(0, 11.5, 15);
+let camZoom = 1;
 const hemi = new THREE.HemisphereLight('#ffffff', '#6a6a8a', 2.2); scene.add(hemi);
 const sun = new THREE.DirectionalLight('#fff4dd', 2.2);
 sun.position.set(-8, 20, 10);
@@ -2242,12 +2243,13 @@ const KAY_ANIM = {
   hero: { run: 'Running_A', walk: 'Walking_A', idle: 'Idle', spawn: 'Jump_Land', spawnBig: 'Jump_Land', death: 'Death_A', deathBig: 'Death_B', swing: '1H_Melee_Attack_Slice_Diagonal', swingArmed: '2H_Melee_Attack_Chop', slam: '2H_Melee_Attack_Spin', shot: 'Spellcast_Shoot', cast: 'Spellcast_Long', summon: 'Spellcast_Raise', charge: 'Running_B' },
 };
 function eAnim(e, k, o) { if (!e.actor) return; const t = e.anims; const name = t[k + (e.big ? 'Big' : '')] || t[k]; if (k === 'swing' && (e.big || e.d.blade || e.d.show)) return e.actor.play(t.swingArmed, o); return e.actor.play(name, o); }
-function spawnEnemy(type, pos, elite = false) {
+const BOSS_SIZE = 2.4, BOSS_RAD = 1.6;   // Boss 外觀放大 2.4 倍才有魄力；碰撞半徑只放大 1.6 倍，攻擊範圍不會跟著暴增
+function spawnEnemy(type, pos, elite = false, bossBig = false) {
   const d = ENEMY[type], sc = stageScale, eh = (elite ? 6 : 1) * (cls === 'knight' && d.knightMul ? d.knightMul : 1);   // knightMul：劍士近戰比較吃虧的 Boss 稍微放水
-  const e = { type, d, elite, boss: false, big: !!d.big || elite, hp: Math.round(d.hp * sc.hp * eh), maxHp: Math.round(d.hp * sc.hp * eh), atk: Math.round(d.atk * sc.atk * (elite ? 1.25 * (P.chapterOf(curStage) === 1 ? ROOKIE_ELITE_ATK : 1) : 1) * (cls === 'knight' && d.knightMul ? d.knightMul : 1)), def: Math.round(d.def * sc.def), speed: d.speed, radius: d.radius * (elite ? 1.3 : 1),
+  const e = { type, d, elite, boss: false, big: !!d.big || elite, hp: Math.round(d.hp * sc.hp * eh), maxHp: Math.round(d.hp * sc.hp * eh), atk: Math.round(d.atk * sc.atk * (elite ? 1.25 * (P.chapterOf(curStage) === 1 ? ROOKIE_ELITE_ATK : 1) : 1) * (cls === 'knight' && d.knightMul ? d.knightMul : 1)), def: Math.round(d.def * sc.def), speed: d.speed, radius: d.radius * (elite ? 1.3 : 1) * (bossBig ? BOSS_RAD : 1),
     moves: elite ? [...new Set([...d.moves.filter(m => m !== 'summonOnly'), 'slam', 'charge'])] : d.moves,   // 菁英多會重擊、衝撞
     state: 'spawn', st: 0, cd: rand(0.5, 1.5), stun: 0, slow: 0, alive: true, tele: null, sq: 0, lean: 0, lift: 0 };
-  const size = (d.scale || 1) * (elite ? 1.35 : 1);
+  const size = (d.scale || 1) * (elite ? 1.35 : 1) * (bossBig ? BOSS_SIZE : 1);
   if (d.build) {
     const model = BUILD[d.build](); model.scale.multiplyScalar(size);
     e.body = new THREE.Group(); e.body.add(model);
@@ -2257,7 +2259,7 @@ function spawnEnemy(type, pos, elite = false) {
     e.root.updateMatrixWorld(true);
     const box = new THREE.Box3().setFromObject(model);
     e.height = box.max.y + 0.45; e.fly = !!d.fly;
-    e.root.add(blobShadow(Math.max(1.4, d.radius * 1.9 * (elite ? 1.3 : 1))));
+    e.root.add(blobShadow(Math.max(1.4, d.radius * 1.9 * (elite ? 1.3 : 1) * (bossBig ? BOSS_SIZE * 0.8 : 1))));
     e.root.scale.setScalar(0.01);
   } else {
     e.actor = new Actor(assets[d.kay], 1.05 * size); e.anims = KAY_ANIM[/Skeleton/.test(d.kay) ? 'skel' : 'hero'];
@@ -2334,7 +2336,7 @@ function startWave(i) {
         p = new THREE.Vector3(player.pos.x + Math.cos(a) * r, 0, player.pos.z + Math.sin(a) * r);
         const L = Math.hypot(p.x, p.z); if (L > ARENA - 1) p.multiplyScalar((ARENA - 1) / L);
       }
-      const e = type === 'elite' ? spawnEnemy(eliteType, p, true) : spawnEnemy(type, p);
+      const e = type === 'elite' ? spawnEnemy(eliteType, p, true) : spawnEnemy(type, p, false, isBoss);
       if (isBoss && type !== 'elite') makeBoss(e);
     }
   }
@@ -3726,7 +3728,11 @@ function loop() {
   } else if (player) {
     // 鏡頭跟隨＋震動
     const target = new THREE.Vector3(player.pos.x, 0, player.pos.z);
-    const want = target.clone().add(CAM_OFF);
+    // Boss 在場時鏡頭拉遠、往 Boss 方向偏一點，巨大 Boss 才放得進畫面
+    const bossOn = state === 'play' && enemies.find(e => e.boss && e.alive);
+    camZoom += ((bossOn ? 1.45 : 1) - camZoom) * Math.min(1, (dt || 0.016) * 1.5);
+    if (bossOn) { target.x += (bossOn.pos.x - target.x) * 0.25; target.z += (bossOn.pos.z - target.z) * 0.25; }
+    const want = target.clone().addScaledVector(CAM_OFF, camZoom);
     camera.position.lerp(want, 1 - Math.pow(0.001, dt || 0.016));
     if (shake > 0) { camera.position.x += rand(-1, 1) * shake * 0.4; camera.position.y += rand(-1, 1) * shake * 0.3; shake = Math.max(0, shake - dt * 1.5); }
     camera.lookAt(target.x, 1, target.z);
@@ -3776,7 +3782,7 @@ function startStageNow(opts = {}) {
   player = newPlayer(key);
   player.a.play(player.c.anim.idle);
   spawnPet();
-  camera.position.copy(player.pos).add(CAM_OFF);
+  camZoom = 1; camera.position.copy(player.pos).add(CAM_OFF);
   $('pname').textContent = `Lv.${sv.level} ${P.advName(sv)}` + (player.bless > 1 ? `　祝福 +${Math.round((player.bless - 1) * 100)}%` : '');
   player.c.skills.forEach((sk, i) => { $('b-s' + (i + 1)).querySelector('span').innerHTML = sk.name; });
   $('b-guard').querySelector('span').innerHTML = key === 'mage' ? '閃避<br>護盾' : '閃避<br>格擋';
@@ -4760,18 +4766,23 @@ function showTitle() {
 }
 $('b-cont').addEventListener('click', () => openCamp());
 // ================= 家長試玩關卡：用該關的「參考角色」（等級、裝備、寵物、翅膀、召喚都照進度）直接打，不存檔 =================
-let demoBak = null, demoCls = '';
+let demoBak = null, demoCls = '', demoTier = 'base';
+// 試玩角色強度：基本＝剛好跟上進度的保底孩子；一般＝稀有 +6、一轉；很強＝傳說 +9、二轉
+const DEMO_TIER = { base: { name: '基本', r: 0, plus: null, adv: 0 }, mid: { name: '一般', r: 2, plus: 6, adv: 1 }, strong: { name: '很強', r: 3, plus: 9, adv: 2 } };
 function demoHtml() {
   const rows = P.CHAPTER_NAMES.map((nm, i) => {
     const b = i * P.CH_LEN, btn = (st, t) => `<button class="mini${P.isBossStage(st) ? '' : ' alt'}" data-p="demo" data-st="${st}">${t}</button>`;
     return `<div class="demo-row"><b>第 ${i + 1} 章</b>${btn(b + 1, `第 ${b + 1} 關`)}${btn(b + 8, `Boss ${b + 8}`)}${btn(b + 16, `Boss ${b + 16}`)}${btn(b + 24, `👑 ${b + 24}`)}</div>`;
   }).join('');
-  return `<div class="pdemo"><div class="prow"><span>🎮 家長試玩關卡<small>用該關一般孩子的等級與裝備直接開打，不存檔、不影響孩子的進度</small></span><select id="p-demo-cls">${[['knight', '劍士'], ['mage', '法師']].map(([v, t]) => `<option value="${v}" ${(demoCls || sv.cls) === v ? 'selected' : ''}>${t}</option>`).join('')}</select></div>${rows}</div>`;
+  return `<div class="pdemo"><div class="prow"><span>🎮 家長試玩關卡<small>照該關的等級直接開打，不存檔、不影響孩子的進度<br>基本＝普通裝備 +3、沒轉職｜一般＝稀有 +6、一轉｜很強＝傳說 +9、二轉</small></span><select id="p-demo-tier">${Object.entries(DEMO_TIER).map(([v, t]) => `<option value="${v}" ${demoTier === v ? 'selected' : ''}>${t.name}</option>`).join('')}</select> <select id="p-demo-cls">${[['knight', '劍士'], ['mage', '法師']].map(([v, t]) => `<option value="${v}" ${(demoCls || sv.cls) === v ? 'selected' : ''}>${t}</option>`).join('')}</select></div>${rows}</div>`;
 }
 async function startDemo(stage, key) {
   if (demoBak) return;
   demoBak = sv; P.setSaveLock(true);
   sv = P.refSave(stage, key); sv.pin = demoBak.pin; sv.potions = 3;
+  const T = DEMO_TIER[demoTier] || DEMO_TIER.base;
+  if (T.plus !== null) for (const slot of P.SLOTS) sv.equip[slot] = P.makeItem(slot, P.chapterOf(stage), T.r, T.plus);
+  if (T.adv && sv.level >= P.ADV_LV[0]) { sv.adv = Object.keys(P.ADV[key])[0]; sv.advT = T.adv >= 2 && sv.level >= P.ADV_LV[1] ? 2 : 1; }
   $('parent').classList.add('hidden');
   await startStage({ stage, demo: true });
   if (state !== 'play') endDemo();
@@ -4822,6 +4833,7 @@ $('b-parent').addEventListener('click', () => { if (!parentLogin()) return; rend
 $('p-close').addEventListener('click', () => { $('parent').classList.add('hidden'); if (!TEST) P.save(sv); showTitle(); });
 $('pbody').addEventListener('change', (ev) => {
   if (ev.target.id === 'p-demo-cls') { demoCls = ev.target.value; return; }
+  if (ev.target.id === 'p-demo-tier') { demoTier = ev.target.value; return; }
   if (ev.target.id === 'p-start' && /^\d{4}-\d\d-\d\d$/.test(ev.target.value)) sv.startDate = ev.target.value;
   if (ev.target.id === 'p-wk') sv.noWeekend = ev.target.checked;
   if (!TEST) P.save(sv); renderParent();
