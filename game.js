@@ -1,11 +1,11 @@
 // 星光勇者 · 試玩版（第 1 章第 1 關）
 // 角色／骷髏模型：KayKit (Kay Lousberg) CC0；史萊姆、菇菇、場景為程式生成原創造型
 import * as THREE from 'three';
-import { GLTFLoader } from './lib/GLTFLoader.js?v=20261208g';
+import { GLTFLoader } from './lib/GLTFLoader.js?v=20261208h';
 import * as SkeletonUtils from './lib/SkeletonUtils.js';
-import * as P from './progress.js?v=20261208g';
-import { buildWorld as buildStageWorld, STAR_TEX } from './world.js?v=20261208g';
-import { BUILD } from './monsters.js?v=20261208g';
+import * as P from './progress.js?v=20261208h';
+import { buildWorld as buildStageWorld, STAR_TEX } from './world.js?v=20261208h';
+import { BUILD } from './monsters.js?v=20261208h';
 
 // ================= 平衡數值（之後 100 關都從這裡調） =================
 const CLASSES = {
@@ -91,7 +91,7 @@ const ENEMY = {
   darkLord: { name: '暗影騎士長', hp: 5200, atk: 40, def: 10, speed: 3.2, radius: 1.2, kay: 'Knight', scale: 1.4, tint: ['#1a1030', 0.75, '#a02f6a'], show: ['2H_Sword', 'Knight_Helmet', 'Knight_Cape'], big: true, moves: ['swing', 'charge', 'slam'], summon: 'darkKnight' },
   twinSun:  { name: '雙子護法・日', hp: 2900, atk: 38, def: 8, speed: 2.8, radius: 1.0, kay: 'Mage', scale: 1.3, tint: ['#ffcf8a', 0.45, '#ff7a3d'], show: ['2H_Staff', 'Mage_Hat', 'Mage_Cape'], big: true, kite: true, moves: ['volley', 'nova'], shot: 'fire', summon: 'wisp' },
   twinMoon: { name: '雙子護法・月', hp: 2900, atk: 38, def: 8, speed: 2.8, radius: 1.0, kay: 'Mage', scale: 1.3, tint: ['#8ab0ff', 0.45, '#5a2fa0'], show: ['1H_Wand', 'Spellbook', 'Mage_Hat', 'Mage_Cape'], big: true, kite: true, moves: ['volley', 'nova'], shot: 'star', summon: 'golem' },
-  dragon:   { name: '混沌星龍', hp: 8500, atk: 46, def: 10, knightMul: 0.97, speed: 2.6, radius: 2.2, build: 'dragon', scale: 0.72, big: true, moves: ['volley', 'nova', 'charge', 'slam', 'swing'], shot: 'dark', summon: 'wisp' },
+  dragon:   { name: '混沌星龍', hp: 8500, atk: 41, def: 10, knightMul: 0.97, speed: 2.6, radius: 2.2, build: 'dragon', scale: 0.72, big: true, moves: ['volley', 'nova', 'charge', 'slam', 'swing'], shot: 'dark', summon: 'wisp' },
 };
 // 每章：三種小怪（a 衝前排、b 遠程或輔助、c 最強）＋中 Boss（第 8、16 關）＋章 Boss（第 24 關）
 const CHAPTER_MON = [null,
@@ -112,13 +112,17 @@ function stageWaves(stage) {
   return [{ [A]: 6, [B]: 2 }, { [A]: 5, [B]: 4 }, { [A]: 4, [C]: 3 }, { [B]: 3, [C]: 4 }, { elite: 1, [C]: 2 }, last];
 }
 const BOSS_HP = 1.8;
-const CH_DIFF = [1.08, 1.36, 1.38, 1.44, 1.52];   // 第 1～5 章怪物血量、攻擊整體加成（配合精良基準、傳說放大與寵物／翅膀／召喚調整）
+const CH_DIFF = [1.08, 1.36, 1.48, 1.57, 1.66];       // 第 1～5 章怪物血量整體加成（第 1、2 章不動；第 3～5 章補償後期翅膀／二轉／召喚與裝備成長）
+const CH_DIFF_ATK = [1.08, 1.36, 1.44, 1.47, 1.50];   // 第 1～5 章怪物攻擊整體加成（第 1、2 章不動；第 3～5 章平滑上升避免後段法師被秒）
 // 新手適應期：第 1～12 關從 +0% 慢慢升到 CH_DIFF[0]；第 1 章精英攻擊打 85 折（1 級法師血少，精英波最容易倒）
 const chDiff = (st) => st <= 12 ? 1 + (CH_DIFF[0] - 1) * (st - 1) / 11 : CH_DIFF[P.chapterOf(st) - 1];
+const chDiffAtk = (st) => st <= 12 ? 1 + (CH_DIFF_ATK[0] - 1) * (st - 1) / 11 : CH_DIFF_ATK[P.chapterOf(st) - 1];
 const ROOKIE_ELITE_ATK = 0.85;
 // 一般關稍微難一點：血量後面章節多一點（後期孩子技能多、清怪快），攻擊前幾關不加（新手）
 const stageHard = (st) => ({ hp: 1.05 + 0.05 * (P.chapterOf(st) - 1), atk: 1 + 0.05 * Math.min(1, (st - 1) / 12) });
-const bossHp = (st) => BOSS_HP * (1 + 0.05 * (P.chapterOf(st) - 1));   // 一般關小怪加強、Boss 血量倍率（關卡長度用機器人測過）
+const BOSS_HP_CH = [1.00, 1.05, 1.13, 1.19, 1.25];    // 各章 Boss 血量倍率（乘上 BOSS_HP；第 1、2 章維持原值 1.00／1.05）
+const MAGE_BOSS_HP = [1, 1, 1.32, 1.48, 1.65];        // 第 3～5 章法師後期技能加成＋多段隕石對大型 Boss 輸出倍增，補強 Boss 血量
+const bossHp = (st) => BOSS_HP * (BOSS_HP_CH[P.chapterOf(st) - 1] ?? 1) * (cls === 'mage' ? (MAGE_BOSS_HP[P.chapterOf(st) - 1] ?? 1) : 1);
 const TIME_LIMIT = 600;          // 10 分鐘
 const ARENA = 20;                // 場地半徑
 const PERFECT_BLOCK = 0.3;       // 按下格擋後幾秒內被打到＝完美格擋
@@ -3774,7 +3778,7 @@ function startStageNow(opts = {}) {
   stageScale = P.stageScaleFor(sv, mode === 'challenge' ? P.STAGES : curStage, mode !== 'main');
   if (mode === 'challenge') { const k = P.CHALLENGE[chalStar - 1]; stageScale.hp *= k.hp; stageScale.atk *= k.atk; }   // 全破後 Boss 挑戰：用最終關強度×星級
   const boss = mode !== 'endless' && P.isBossStage(curStage);
-  { const k = chDiff(mode === 'challenge' ? P.STAGES : curStage); stageScale.hp *= k; stageScale.atk *= k; }   // 各章整體難度（小怪、精英、Boss 都套）
+  { const s = mode === 'challenge' ? P.STAGES : curStage; stageScale.hp *= chDiff(s); stageScale.atk *= chDiffAtk(s); }   // 各章整體難度（小怪、精英、Boss 都套）
   if (!boss && mode === 'main') { const h = stageHard(curStage); stageScale.hp *= h.hp; stageScale.atk *= h.atk; }   // 一般關稍微難一點
   bossMain = boss && mode === 'main'; bossLong = bossMain || mode === 'challenge';
   if (bossMain && !TEST) { sv.bossTry = sv.day; P.save(sv); }   // 一進 Boss 關就算今天挑戰過了（中途關掉也算）
