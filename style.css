@@ -1,5 +1,5 @@
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
-html,body{margin:0;height:100%;overflow:hidden;background:#9fd8ff;font-family:-apple-system,"PingFang TC","Noto Sans TC",sans-serif;touch-action:none;color:#fff}
+html,body{margin:0;height:100%;overflow:hidden;-webkit-text-size-adjust:100%;text-size-adjust:100%;background:#9fd8ff;font-family:-apple-system,"PingFang TC","Noto Sans TC",sans-serif;touch-action:none;color:#fff}
 #c{position:fixed;inset:0;width:100%;height:100%;display:block}
 .hidden{display:none!important}
 .screen{position:fixed;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;z-index:20;background:radial-gradient(circle at 50% 30%,#bfe9ff,#7cc4f5 60%,#5aa7e0);}
@@ -600,3 +600,17 @@ html,body{margin:0;height:100%;overflow:hidden;background:#9fd8ff;font-family:-a
 .ppanel .demo-row{display:flex;flex-wrap:wrap;align-items:center;gap:6px;padding:6px 0;border-bottom:1px dashed #eee6f5}
 .ppanel .demo-row b{min-width:58px;color:#5d4b82}
 .ppanel .demo-row .mini{padding:6px 9px;font-size:13px}
+
+/* iPhone 等矮螢幕橫向：標題頁內容太高時可以捲動，不要上下被切掉 */
+@media (max-height:500px){
+  #title.camp2-title.has-3d{overflow-y:auto;align-items:flex-start;justify-content:flex-start}
+  #title.camp2-title.has-3d .title-wrap{margin:0}
+}
+/* 手機直向時營地太擠：提示把手機橫過來 */
+#rotate-hint{display:none}
+@media (orientation:portrait) and (max-width:600px){
+  #camp.camp2:not(.hidden) ~ #rotate-hint{display:flex}
+}
+#rotate-hint{position:fixed;inset:0;z-index:60;align-items:center;justify-content:center;flex-direction:column;gap:14px;background:rgba(70,50,120,.88);color:#fff;font-size:20px;font-weight:900;text-align:center;padding:24px}
+#rotate-hint .rh-ic{font-size:64px;animation:rh-turn 1.6s ease-in-out infinite}
+@keyframes rh-turn{0%,20%{transform:rotate(0)}50%,80%{transform:rotate(-90deg)}100%{transform:rotate(0)}}

@@ -1,11 +1,11 @@
 // 星光勇者 · 試玩版（第 1 章第 1 關）
 // 角色／骷髏模型：KayKit (Kay Lousberg) CC0；史萊姆、菇菇、場景為程式生成原創造型
 import * as THREE from 'three';
-import { GLTFLoader } from './lib/GLTFLoader.js?v=20261208b';
+import { GLTFLoader } from './lib/GLTFLoader.js?v=20261208c';
 import * as SkeletonUtils from './lib/SkeletonUtils.js';
-import * as P from './progress.js?v=20261208b';
-import { buildWorld as buildStageWorld, STAR_TEX } from './world.js?v=20261208b';
-import { BUILD } from './monsters.js?v=20261208b';
+import * as P from './progress.js?v=20261208c';
+import { buildWorld as buildStageWorld, STAR_TEX } from './world.js?v=20261208c';
+import { BUILD } from './monsters.js?v=20261208c';
 
 // ================= 平衡數值（之後 100 關都從這裡調） =================
 const CLASSES = {
@@ -143,11 +143,21 @@ function lightFlash(pos, color, power = 40, life = 0.35) {
   fxLight.color.set(color); fxLight.position.set(pos.x, 2.2, pos.z); fxLight.intensity = power; fxLightPow = power; fxLightT = 0; fxLightMax = life;
 }
 function updateFxLight(dt) { if (fxLight.intensity <= 0) return; fxLightT += dt; fxLight.intensity = fxLightT >= fxLightMax ? 0 : fxLightPow * (1 - fxLightT / fxLightMax); }
-addEventListener('resize', () => {
-  renderer.setSize(innerWidth, innerHeight);
-  camera.aspect = innerWidth / innerHeight;
+// iPhone 轉向／網址列縮放時 innerWidth 可能晚一點才更新：多量幾次，確保畫面比例正確
+let fitW = 0, fitH = 0;
+function fitView() {
+  const w = innerWidth, h = innerHeight;
+  if (w === fitW && h === fitH) return;
+  fitW = w; fitH = h;
+  renderer.setSize(w, h);
+  camera.aspect = w / h;
   camera.updateProjectionMatrix();
-});
+}
+const refit = () => { fitView(); [100, 300, 700].forEach(t => setTimeout(fitView, t)); };
+addEventListener('resize', refit);
+addEventListener('orientationchange', refit);
+if (window.visualViewport) visualViewport.addEventListener('resize', refit);
+addEventListener('pageshow', refit);
 
 const rand = (a, b) => a + Math.random() * (b - a);
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
