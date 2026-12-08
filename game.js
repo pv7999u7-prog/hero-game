@@ -1,11 +1,11 @@
 // 星光勇者 · 試玩版（第 1 章第 1 關）
 // 角色／骷髏模型：KayKit (Kay Lousberg) CC0；史萊姆、菇菇、場景為程式生成原創造型
 import * as THREE from 'three';
-import { GLTFLoader } from './lib/GLTFLoader.js?v=20261208e';
+import { GLTFLoader } from './lib/GLTFLoader.js?v=20261208f';
 import * as SkeletonUtils from './lib/SkeletonUtils.js';
-import * as P from './progress.js?v=20261208e';
-import { buildWorld as buildStageWorld, STAR_TEX } from './world.js?v=20261208e';
-import { BUILD } from './monsters.js?v=20261208e';
+import * as P from './progress.js?v=20261208f';
+import { buildWorld as buildStageWorld, STAR_TEX } from './world.js?v=20261208f';
+import { BUILD } from './monsters.js?v=20261208f';
 
 // ================= 平衡數值（之後 100 關都從這裡調） =================
 const CLASSES = {
@@ -2358,8 +2358,10 @@ function calcDmg(atk, mult, def, critRate = 10) {
   return { d: Math.max(1, Math.round(d)), crit };
 }
 const ADV_SK = { paladin: ['bash', 'judge'], berserker: ['spin'], elem: ['fire', 'nova'] };   // 轉職強化的技能 +30%
+const SKILL_BOOST = 1.4, BASIC_MUL = 0.9;   // 技能傷害 ×1.4、普攻 ×0.9：放技能明顯比普攻痛
 function damageEnemy(e, mult, opts = {}) {
   if (!e.alive || e.state === 'spawn') return;
+  if (opts.skill) mult *= SKILL_BOOST; else if (opts.basic) mult *= BASIC_MUL;
   const sid = opts.sid || '';   // 技能編號由呼叫端傳入（延遲落下的技能也不會算錯）
   let am = 1;
   if (player.adv === 'berserker') am *= 1 + 0.3 * clamp(1 - player.hp / player.maxHp, 0, 1);   // 越受傷越猛
@@ -2368,7 +2370,7 @@ function damageEnemy(e, mult, opts = {}) {
   const atk = am * player.atk * (player.buff > 0 ? player.buffMul || 1.3 : 1) * (opts.skill ? 1 + player.skillBonus / 100 : 1);
   const { d, crit } = calcDmg(atk, mult, e.def, player.crit);
   e.hp -= d;
-  floatText(d, e.pos, crit ? 'crit' : '');
+  floatText(d, e.pos, (crit ? 'crit' : '') + (opts.skill ? ' skill' : ''));
   burst(new THREE.Vector3(e.pos.x, 1, e.pos.z), opts.color || '#fff6b0', crit ? 12 : 7, 5);
   if (e.actor) e.actor.flash(); else { e.flashT = 0.1; e.mats.forEach(m => m.emissive && m.emissive.set('#ffffff')); }
   if (opts.stun) e.stun = Math.max(e.stun, opts.stun);
@@ -2787,12 +2789,12 @@ function attackHit() {
       const dx = e.pos.x - p.pos.x, dz = e.pos.z - p.pos.z, d = Math.hypot(dx, dz);
       // 普攻範圍：正前方左右各 45 度（貼身的怪一定打得到）
       const front = (dx * f.x + dz * f.z) / (d || 1) > Math.cos(Math.PI / 4);
-      if (d < (third ? 3.4 : 3.0) + e.radius && (front || d < e.radius + 0.6)) { damageEnemy(e, p.mult); hit = true; }
+      if (d < (third ? 3.4 : 3.0) + e.radius && (front || d < e.radius + 0.6)) { damageEnemy(e, p.mult, { basic: true }); hit = true; }
     }
     if (third && p.adv === 'paladin' && p.advT >= 2) {   // 光輝聖騎士：第 3 刀放出聖光波
       const c = p.pos.clone().addScaledVector(f, 1.6);
       shockwave(c, '#ffe066', 3.6, 1.2, 0.4); ring(c, '#fff1a8', 3.4, 0.35); rays(c, '#ffe066', 8, 3.4, 0.35);
-      for (const e of near(c, 2.8)) damageEnemy(e, 0.6, { color: '#ffe066', kb: 0.4 });
+      for (const e of near(c, 2.8)) damageEnemy(e, 0.6, { color: '#ffe066', kb: 0.4, basic: true });
     }
     if (hit) shake = Math.max(shake, third ? 0.14 : 0.08);
   } else {
@@ -3376,10 +3378,10 @@ function updateProjectiles(dt) {
             damageEnemy(e, b.mult, { color: b.color, kb: 0.15, slow: b.slow || 0, burn: b.burn || 0 }); flash(b.m.position.clone(), b.color || '#ffe078', 0.7, 0.18); burst(b.m.position, b.color || '#ffe078', 6, 3.2, 1.0);
             gone = true; break;
           }
-          damageEnemy(e, b.mult, { color: b.color, kb: 0.4 }); flash(b.m.position.clone(), '#9fe8ff', 0.9, 0.2); burst(b.m.position, '#bff4ff', 8, 4, 1.2);
+          damageEnemy(e, b.mult, { color: b.color, kb: 0.4, basic: true }); flash(b.m.position.clone(), '#9fe8ff', 0.9, 0.2); burst(b.m.position, '#bff4ff', 8, 4, 1.2);
           if (player.adv === 'elem') {   // 元素大法師：普攻小爆炸
             const c = b.m.position.clone().setY(0); flash(c.clone().setY(0.8), '#ff9a3d', 1.7, 0.25); ring(c, '#ffb066', 1.9, 0.3);
-            for (const o of near(c, 1.8)) if (o !== e) damageEnemy(o, b.mult * 0.5, { color: '#ffb066', kb: 0.3 });
+            for (const o of near(c, 1.8)) if (o !== e) damageEnemy(o, b.mult * 0.5, { color: '#ffb066', kb: 0.3, basic: true });
           }
           if (b.pierce > 0) {   // 星辰祭司：穿透，轉向下一隻
             b.pierce--; b.hit.add(e);

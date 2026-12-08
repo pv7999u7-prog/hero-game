@@ -619,3 +619,7 @@ html,body{margin:0;height:100%;overflow:hidden;-webkit-text-size-adjust:100%;tex
 #camp.camp2 .c2-top-r{display:flex;align-items:center;gap:8px;pointer-events:none}
 #camp.camp2 #c2-home{pointer-events:auto;border:2px solid #fff;border-radius:99px;width:44px;height:44px;font-size:20px;background:rgba(255,255,255,.92);box-shadow:0 3px 0 #c9bde0,0 6px 14px rgba(40,20,90,.22);cursor:pointer;padding:0}
 @media (max-height:500px){#camp.camp2 #c2-home{width:34px;height:34px;font-size:16px}}
+
+/* 技能傷害數字：比普攻大、橘色外框 */
+.dmg.skill{font-size:30px;color:#fff3c4;text-shadow:0 2px 0 #d2541c,0 0 10px rgba(255,140,60,.75)}
+.dmg.crit.skill{font-size:38px;color:#ffe066}
