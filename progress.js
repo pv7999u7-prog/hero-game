@@ -24,7 +24,7 @@ export function stageReward(stage, win) {
 // ---- 能力（4 項）----
 export const STATS = {
   str: { name: '力量', desc: (k) => k === 'knight' ? '攻擊 +2' : '攻擊 +1' },
-  int: { name: '智慧', desc: (k) => k === 'mage' ? '攻擊 +2・技能傷害 +1%' : '攻擊 +1・技能傷害 +1%' },
+  int: { name: '智慧', desc: (k) => k === 'mage' ? '攻擊 +2・技能傷害 +1%（上限 35%）' : '攻擊 +1・技能傷害 +1%（上限 35%）' },
   vit: { name: '體力', desc: () => '生命 +14・防禦 +0.4' },
   agi: { name: '敏捷', desc: () => '爆擊 +0.5%・冷卻 -0.5%' },
 };
@@ -78,7 +78,7 @@ export function itemStats(it, cls) {
     case 'armor': return { hp: Math.round([60, 140, 240, 368, 567][s] * m), def: Math.round([3, 6, 10, 15, 24][s] * m) };
     case 'off': return cls === 'knight'
       ? { def: Math.round([4, 8, 13, 19, 29][s] * m), hp: Math.round([20, 45, 75, 113, 170][s] * m) }
-      : { atk: Math.round([3, 7, 12, 18, 28][s] * m), skill: Math.round([3, 5, 7, 9, 12][s] * (1 + 0.15 * it.rarity)) };
+      : { atk: Math.round([3, 7, 12, 16, 22][s] * m), skill: Math.round([3, 5, 7, 8, 10][s] * (1 + 0.15 * it.rarity)) };
     case 'acc': return { crit: +([2, 3, 4, 5, 6][s] + it.rarity * 1.5 + it.plus * 0.3).toFixed(1), atk: Math.round([2, 4, 7, 10, 16][s] * m) };
   }
 }
@@ -349,8 +349,8 @@ export const ADV = {
   },
   mage: {
     elem: { name: ['元素大法師', '元素賢者'], icon: '☄️', color: '#ff8a3d', tag: '爆發型：火焰冰霜更強、普攻會爆炸',
-      t: ['技能傷害 +10%｜火焰爆裂、冰霜新星傷害 +30%｜普攻命中小爆炸', '技能傷害 +20%｜火焰爆裂多一顆隕石｜冰霜新星冰凍更久'],
-      mul: [{ skill: 10 }, { skill: 20 }] },
+      t: ['技能傷害 +10%｜火焰爆裂、冰霜新星傷害 +30%｜普攻命中小爆炸', '技能傷害 +15%｜火焰爆裂多一顆隕石｜冰霜新星冰凍更久'],
+      mul: [{ skill: 10 }, { skill: 15 }] },
     star: { name: ['星辰祭司', '星辰大祭司'], icon: '🌟', color: '#c58cff', tag: '守護型：血厚、冷卻快、自動星盾',
       t: ['生命 +15%、冷卻 -8%｜治癒之光多回 10%｜普攻穿透 2 隻', '生命 +25%、冷卻 -12%｜每 10 秒自動星盾擋下一次沒格擋到的攻擊｜星隕風暴多 4 顆'],
       mul: [{ hp: 1.15, cdr: 8 }, { hp: 1.25, cdr: 12 }] },
@@ -372,7 +372,7 @@ export function calcStats(sv) {
   const b = BASE[sv.cls], L = sv.level - 1, st = sv.stats;
   const out = {
     hp: b.hp + 18 * L + 14 * st.vit, atk: b.atk + 0.6 * L, def: b.def + 0.5 * L + 0.4 * st.vit,
-    crit: 10 + 0.5 * st.agi, cdr: Math.min(30, 0.5 * st.agi), skill: st.int * 1,
+    crit: 10 + 0.5 * st.agi, cdr: Math.min(30, 0.5 * st.agi), skill: Math.min(35, st.int * 1),
     dmgPct: 0, aspd: 0, regen: 0,
   };
   out.atk += sv.cls === 'knight' ? 2 * st.str + st.int : st.str + 2 * st.int;

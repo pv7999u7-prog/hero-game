@@ -1,11 +1,11 @@
 // 星光勇者 · 試玩版（第 1 章第 1 關）
 // 角色／骷髏模型：KayKit (Kay Lousberg) CC0；史萊姆、菇菇、場景為程式生成原創造型
 import * as THREE from 'three';
-import { GLTFLoader } from './lib/GLTFLoader.js?v=20261208h';
+import { GLTFLoader } from './lib/GLTFLoader.js?v=20261208i';
 import * as SkeletonUtils from './lib/SkeletonUtils.js';
-import * as P from './progress.js?v=20261208h';
-import { buildWorld as buildStageWorld, STAR_TEX } from './world.js?v=20261208h';
-import { BUILD } from './monsters.js?v=20261208h';
+import * as P from './progress.js?v=20261208i';
+import { buildWorld as buildStageWorld, STAR_TEX } from './world.js?v=20261208i';
+import { BUILD } from './monsters.js?v=20261208i';
 
 // ================= 平衡數值（之後 100 關都從這裡調） =================
 const CLASSES = {
@@ -91,7 +91,7 @@ const ENEMY = {
   darkLord: { name: '暗影騎士長', hp: 5200, atk: 40, def: 10, speed: 3.2, radius: 1.2, kay: 'Knight', scale: 1.4, tint: ['#1a1030', 0.75, '#a02f6a'], show: ['2H_Sword', 'Knight_Helmet', 'Knight_Cape'], big: true, moves: ['swing', 'charge', 'slam'], summon: 'darkKnight' },
   twinSun:  { name: '雙子護法・日', hp: 2900, atk: 38, def: 8, speed: 2.8, radius: 1.0, kay: 'Mage', scale: 1.3, tint: ['#ffcf8a', 0.45, '#ff7a3d'], show: ['2H_Staff', 'Mage_Hat', 'Mage_Cape'], big: true, kite: true, moves: ['volley', 'nova'], shot: 'fire', summon: 'wisp' },
   twinMoon: { name: '雙子護法・月', hp: 2900, atk: 38, def: 8, speed: 2.8, radius: 1.0, kay: 'Mage', scale: 1.3, tint: ['#8ab0ff', 0.45, '#5a2fa0'], show: ['1H_Wand', 'Spellbook', 'Mage_Hat', 'Mage_Cape'], big: true, kite: true, moves: ['volley', 'nova'], shot: 'star', summon: 'golem' },
-  dragon:   { name: '混沌星龍', hp: 8500, atk: 41, def: 10, knightMul: 0.97, speed: 2.6, radius: 2.2, build: 'dragon', scale: 0.72, big: true, moves: ['volley', 'nova', 'charge', 'slam', 'swing'], shot: 'dark', summon: 'wisp' },
+  dragon:   { name: '混沌星龍', hp: 8500, atk: 41, def: 10, speed: 2.6, radius: 2.2, build: 'dragon', scale: 0.72, big: true, moves: ['volley', 'nova', 'charge', 'slam', 'swing'], shot: 'dark', summon: 'wisp' },
 };
 // 每章：三種小怪（a 衝前排、b 遠程或輔助、c 最強）＋中 Boss（第 8、16 關）＋章 Boss（第 24 關）
 const CHAPTER_MON = [null,
@@ -120,9 +120,8 @@ const chDiffAtk = (st) => st <= 12 ? 1 + (CH_DIFF_ATK[0] - 1) * (st - 1) / 11 : 
 const ROOKIE_ELITE_ATK = 0.85;
 // 一般關稍微難一點：血量後面章節多一點（後期孩子技能多、清怪快），攻擊前幾關不加（新手）
 const stageHard = (st) => ({ hp: 1.05 + 0.05 * (P.chapterOf(st) - 1), atk: 1 + 0.05 * Math.min(1, (st - 1) / 12) });
-const BOSS_HP_CH = [1.00, 1.05, 1.13, 1.19, 1.25];    // 各章 Boss 血量倍率（乘上 BOSS_HP；第 1、2 章維持原值 1.00／1.05）
-const MAGE_BOSS_HP = [1, 1, 1.32, 1.48, 1.65];        // 第 3～5 章法師後期技能加成＋多段隕石對大型 Boss 輸出倍增，補強 Boss 血量
-const bossHp = (st) => BOSS_HP * (BOSS_HP_CH[P.chapterOf(st) - 1] ?? 1) * (cls === 'mage' ? (MAGE_BOSS_HP[P.chapterOf(st) - 1] ?? 1) : 1);
+const BOSS_HP_CH = [1.00, 1.05, 1.13, 1.19, 1.25];    // 各章 Boss 血量倍率（乘上 BOSS_HP；兩職業相同）
+const bossHp = (st) => BOSS_HP * (BOSS_HP_CH[P.chapterOf(st) - 1] ?? 1);
 const TIME_LIMIT = 600;          // 10 分鐘
 const ARENA = 20;                // 場地半徑
 const PERFECT_BLOCK = 0.3;       // 按下格擋後幾秒內被打到＝完美格擋
@@ -2153,7 +2152,7 @@ function updateAlly(dt) {
       if (!ally.hitDone && ally.st >= ally.dur * 0.45) {
         ally.hitDone = true; ally.supportDone = true;
         if (ally.key === 'knight') {
-          const mul = +(1.35 + Math.min(0.10, (ally.level - 1) * 0.007)).toFixed(2);
+          const mul = +(1.20 + Math.min(0.10, (ally.level - 1) * 0.007)).toFixed(2);
           player.buff = Math.max(player.buff, SUMMON_DUR);
           player.buffMul = Math.max(player.buffMul || 1.2, mul);
           floatText(`戰吼！攻擊 +${Math.round((mul - 1) * 100)}%`, player.pos, 'info');
@@ -2249,8 +2248,8 @@ const KAY_ANIM = {
 function eAnim(e, k, o) { if (!e.actor) return; const t = e.anims; const name = t[k + (e.big ? 'Big' : '')] || t[k]; if (k === 'swing' && (e.big || e.d.blade || e.d.show)) return e.actor.play(t.swingArmed, o); return e.actor.play(name, o); }
 const BOSS_SIZE = 2.4, BOSS_RAD = 1.6;   // Boss 外觀放大 2.4 倍才有魄力；碰撞半徑只放大 1.6 倍，攻擊範圍不會跟著暴增
 function spawnEnemy(type, pos, elite = false, bossBig = false) {
-  const d = ENEMY[type], sc = stageScale, eh = (elite ? 6 : 1) * (cls === 'knight' && d.knightMul ? d.knightMul : 1);   // knightMul：劍士近戰比較吃虧的 Boss 稍微放水
-  const e = { type, d, elite, boss: false, big: !!d.big || elite, hp: Math.round(d.hp * sc.hp * eh), maxHp: Math.round(d.hp * sc.hp * eh), atk: Math.round(d.atk * sc.atk * (elite ? 1.25 * (P.chapterOf(curStage) === 1 ? ROOKIE_ELITE_ATK : 1) : 1) * (cls === 'knight' && d.knightMul ? d.knightMul : 1)), def: Math.round(d.def * sc.def), speed: d.speed, radius: d.radius * (elite ? 1.3 : 1) * (bossBig ? BOSS_RAD : 1),
+  const d = ENEMY[type], sc = stageScale, eh = elite ? 6 : 1;
+  const e = { type, d, elite, boss: false, big: !!d.big || elite, hp: Math.round(d.hp * sc.hp * eh), maxHp: Math.round(d.hp * sc.hp * eh), atk: Math.round(d.atk * sc.atk * (elite ? 1.25 * (P.chapterOf(curStage) === 1 ? ROOKIE_ELITE_ATK : 1) : 1)), def: Math.round(d.def * sc.def), speed: d.speed, radius: d.radius * (elite ? 1.3 : 1) * (bossBig ? BOSS_RAD : 1),
     moves: elite ? [...new Set([...d.moves.filter(m => m !== 'summonOnly'), 'slam', 'charge'])] : d.moves,   // 菁英多會重擊、衝撞
     state: 'spawn', st: 0, cd: rand(0.5, 1.5), stun: 0, slow: 0, alive: true, tele: null, sq: 0, lean: 0, lift: 0 };
   const size = (d.scale || 1) * (elite ? 1.35 : 1) * (bossBig ? BOSS_SIZE : 1);
@@ -2637,15 +2636,21 @@ function meteor(target, dur, blue = false, size = 1) {
     burst(o.position, blue ? (Math.random() < 0.5 ? '#7fc8ff' : '#ffffff') : (Math.random() < 0.5 ? '#ffb347' : '#ffe066'), n, 2 * size, 1.6 * size, 0);
   });
 }
-// 火焰爆裂落地
-function fireBoom(t, m, r, aw) {
+// 火焰爆裂落地：同一次施法多顆隕石重複命中同一目標時遞減，避免後期 3～4 顆全疊在大型 Boss 上爆發過高（Lv1～2 單顆與散怪清場不受影響）
+const FIRE_MULTI = [1, 0.42, 0.14, 0.10];
+function fireBoom(t, m, r, aw, hitCnt = null) {
   const c1 = aw ? '#5fb8ff' : '#ff9a3d', c2 = aw ? '#dff8ff' : '#ffe066', c3 = aw ? '#2f7fff' : '#ff7a2e';
   flash(t.clone().setY(0.8), c1, 3.2 * r, 0.4); flash(t.clone().setY(0.8), '#fff1a8', 1.6, 0.2);
   ring(t, c1, 3.4 * r); scorch(t, 2.4 * r, aw ? '#10204a' : '#3a2010');
   burst(t.clone().setY(0.6), c1, 40, 10, 2); burst(t.clone().setY(0.6), c2, 20, 7, 1.5); shake = Math.max(shake, 0.4);
   shockwave(t, c3, 4 * r, 1.6, 0.45); rays(t, c1, 10, 4.2 * r, 0.4); pillar(t, c3, { r: 1.1, h: 6, life: 0.6 });
   lightFlash(t, c1, 60, 0.45); stopFrame(0.05);
-  for (const e of near(t, 2.8 * r)) damageEnemy(e, 2.2 * m, { color: aw ? '#9fd8ff' : '#ffb066', kb: 1, skill: true, sid: 'fire' });
+  for (const e of near(t, 2.8 * r)) {
+    const c = hitCnt ? (hitCnt.get(e) || 0) : 0;
+    if (hitCnt) hitCnt.set(e, c + 1);
+    const k = FIRE_MULTI[c] ?? FIRE_MULTI[FIRE_MULTI.length - 1];
+    damageEnemy(e, 2.2 * m * k, { color: aw ? '#9fd8ff' : '#ffb066', kb: 1, skill: true, sid: 'fire' });
+  }
 }
 // 冰刺
 function iceSpikes(pos, r = 4) {
@@ -2738,8 +2743,10 @@ function holySword(target, dur) {
   g.add(blade, glow, guard, hilt);
   return addFx(g, dur, (o, k) => { o.position.set(target.x, 3.75 + (1 - k * k) * 18, target.z); o.rotation.y += 0.05; if (Math.random() < 0.8) burst(new THREE.Vector3(target.x + rand(-0.5, 0.5), o.position.y + rand(-3, 3), target.z), '#ffe066', 1, 1, 1.5, 0); });
 }
+// 星隕風暴各技能等級單顆倍率（Lv1～2 不動；Lv3/Lv5 顆數增至 14/18 顆時收斂單顆倍率並固定直擊半徑 2.0，避免對大型 Boss 疊加過高）
+const STORM_LV_MUL = [1, 1, 1, 0.78, 0.78, 0.55];
 function startUltStorm(center, lv = 1, extra = 0) {
-  const n = (lv >= 5 ? 18 : lv >= 3 ? 14 : 10) + extra, m = P.skillDmg(lv), aw = lv >= 5, sc = aw ? '#ffd04d' : '#c58cff', ms = aw ? 2.4 : lv >= 3 ? 1.8 : 1.3;
+  const n = (lv >= 5 ? 18 : lv >= 3 ? 14 : 10) + extra, m = P.skillDmg(lv) * (STORM_LV_MUL[lv] ?? 0.65), aw = lv >= 5, sc = aw ? '#ffd04d' : '#c58cff', ms = aw ? 2.4 : lv >= 3 ? 1.8 : 1.3;
   const R = 5 * P.skillRad(lv);   // 法陣範圍＝傷害範圍：圈內每顆星隕落地都會被波及，正中星隕再多一段傷害
   magicCircle(center, '#c58cff', R, 3.2); magicCircle(center, '#ffffff', R * 0.52, 3.2);
   const sky = magicCircle(center, '#c58cff', 4, 3.2); sky.position.y = 9; sky.userData.sky = true;
@@ -2755,7 +2762,7 @@ function startUltStorm(center, lv = 1, extra = 0) {
         flash(pt.clone().setY(0.7), aw ? '#ffe9a8' : '#d9a8ff', 2.6 * ms / 1.3, 0.35); ring(pt, sc, 3 * ms / 1.3, 0.4); scorch(pt, 2 * ms / 1.3, '#2a1040', 1.4);
         shockwave(pt, sc, 3, 1.2, 0.4); rays(pt, '#e3c2ff', 7, 3.2, 0.35); lightFlash(pt, '#c58cff', 35, 0.3);
         burst(pt.clone().setY(0.5), '#e3c2ff', 18, 7, 1.6); shake = Math.max(shake, 0.22);
-        const hit = new Set(near(pt, 2.0 * ms / 1.3));
+        const hit = new Set(near(pt, 2.0));
         for (const e of near(center, R)) damageEnemy(e, (hit.has(e) ? 0.85 : 0.25) * m, { color: aw ? '#ffe066' : '#e3c2ff', kb: hit.has(e) ? 0.6 : 0, slow: 1, skill: true, sid: 'storm' });
       });
     });
@@ -2994,8 +3001,8 @@ function skillTick() {
       rise(p.pos, '#ffe066', 26, 2); lightFlash(p.pos, '#ffd04d', 40, 0.5); shake = 0.2;
       break;
     case 'fire':
-      { const m = SD(), r = SR(), aw = AW();
-        p.fireTargets.forEach((t, k) => later(k * 0.15, () => { if (alive()) fireBoom(t, m, r, aw); })); }
+      { const m = SD(), r = SR(), aw = AW(), hitCnt = new Map();
+        p.fireTargets.forEach((t, k) => later(k * 0.15, () => { if (alive()) fireBoom(t, m, r, aw, hitCnt); })); }
       break;
     case 'nova':
       iceSpikes(p.pos, 4.2); ring(p.pos, '#9fe8ff', 4.6, 0.55); flash(new THREE.Vector3(p.pos.x, 0.6, p.pos.z), '#bff4ff', 2.0, 0.3);
