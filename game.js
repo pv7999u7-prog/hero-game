@@ -1,11 +1,11 @@
 // 星光勇者 · 試玩版（第 1 章第 1 關）
 // 角色／骷髏模型：KayKit (Kay Lousberg) CC0；史萊姆、菇菇、場景為程式生成原創造型
 import * as THREE from 'three';
-import { GLTFLoader } from './lib/GLTFLoader.js?v=20261208i';
+import { GLTFLoader } from './lib/GLTFLoader.js?v=20261208j';
 import * as SkeletonUtils from './lib/SkeletonUtils.js';
-import * as P from './progress.js?v=20261208i';
-import { buildWorld as buildStageWorld, STAR_TEX } from './world.js?v=20261208i';
-import { BUILD } from './monsters.js?v=20261208i';
+import * as P from './progress.js?v=20261208j';
+import { buildWorld as buildStageWorld, STAR_TEX } from './world.js?v=20261208j';
+import { BUILD } from './monsters.js?v=20261208j';
 
 // ================= 平衡數值（之後 100 關都從這裡調） =================
 const CLASSES = {
@@ -2775,11 +2775,19 @@ function doAttack() {
   const sp = 1 + (p.aspd || 0) / 100;
   p.lunge = 0;
   if (p.key === 'knight') {
-    const t = faceTarget(6);
-    if (t) { const d = Math.hypot(t.pos.x - p.pos.x, t.pos.z - p.pos.z); p.lunge = clamp(d - 1.8 - t.radius, 0, 2.2); }
+    const t = faceTarget(7.5);
+    const third = p.combo % 3 === 2;
+    if (t) {
+      const d = Math.hypot(t.pos.x - p.pos.x, t.pos.z - p.pos.z);
+      p.lunge = clamp(d - 1.6 - t.radius, 0, 2.6);
+      if (third && d > 1.7 + t.radius) p.lunge = Math.max(p.lunge, 0.7);
+    } else {
+      if (Math.hypot(input.mx, input.mz) > 0.15) p.facing = Math.atan2(input.mx, input.mz);
+      if (third) p.lunge = 0.7;
+    }
     const name = p.c.anim.combo[p.combo % 3];
-    p.dur = p.a.play(name, { loop: false, speed: 1.9 * sp, fade: 0.06 });
-    p.mult = [1, 1.1, 1.4][p.combo % 3];
+    p.dur = p.a.play(name, { loop: false, speed: 2.05 * sp, fade: 0.05 });
+    p.mult = [1, 1.1, 1.35][p.combo % 3];
   } else {
     faceTarget(13);
     p.dur = p.a.play('Spellcast_Shoot', { loop: false, speed: 2.0 * sp, fade: 0.06 });
@@ -2791,23 +2799,42 @@ function doAttack() {
 function attackHit() {
   const p = player;
   if (p.key === 'knight') {
-    const f = forward(); let hit = false;
+    const f = forward(); const hitSet = new Set();
     const third = p.combo % 3 === 2;
-    slashArc(p.pos, p.facing, { r1: third ? 3.9 : 3.3, arc: Math.PI / 2, color: gearTrail() || (third ? '#ffd04d' : '#9fd8ff'), tilt: [0.25, -0.25, 0][p.combo % 3] });
-    if (third) { const f0 = forward(); flare(new THREE.Vector3(p.pos.x + f0.x * 2, 1, p.pos.z + f0.z * 2), '#ffe066', 4, 0.25); }
+    slashArc(p.pos, p.facing, { r1: third ? 4.3 : 3.7, arc: Math.PI * 0.76, color: gearTrail() || (third ? '#ffd04d' : '#9fd8ff'), tilt: [0.25, -0.25, 0][p.combo % 3] });
+    if (third) { const f0 = forward(); flare(new THREE.Vector3(p.pos.x + f0.x * 2, 1, p.pos.z + f0.z * 2), '#ffe066', 4.5, 0.28); }
     for (const e of enemies) {
-      if (!e.alive) continue;
+      if (!e.alive || e.state === 'spawn') continue;
       const dx = e.pos.x - p.pos.x, dz = e.pos.z - p.pos.z, d = Math.hypot(dx, dz);
-      // 普攻範圍：正前方左右各 45 度（貼身的怪一定打得到）
-      const front = (dx * f.x + dz * f.z) / (d || 1) > Math.cos(Math.PI / 4);
-      if (d < (third ? 3.4 : 3.0) + e.radius && (front || d < e.radius + 0.6)) { damageEnemy(e, p.mult, { basic: true }); hit = true; }
+      // 普攻範圍：正前方左右各約 68 度（貼身 1.1m 內一定打得到）
+      const front = (dx * f.x + dz * f.z) / (d || 1) > Math.cos(Math.PI * 0.38);
+      if (d < (third ? 4.0 : 3.5) + e.radius && (front || d < e.radius + 1.1)) { damageEnemy(e, p.mult, { basic: true }); hitSet.add(e); }
     }
-    if (third && p.adv === 'paladin' && p.advT >= 2) {   // 光輝聖騎士：第 3 刀放出聖光波
-      const c = p.pos.clone().addScaledVector(f, 1.6);
-      shockwave(c, '#ffe066', 3.6, 1.2, 0.4); ring(c, '#fff1a8', 3.4, 0.35); rays(c, '#ffe066', 8, 3.4, 0.35);
-      for (const e of near(c, 2.8)) damageEnemy(e, 0.6, { color: '#ffe066', kb: 0.4, basic: true });
+    if (third) {
+      const c = p.pos.clone().addScaledVector(f, 1.5);
+      if (p.adv === 'paladin' && p.advT >= 2) {   // 光輝聖騎士：第 3 刀升級成大聖光波
+        shockwave(c, '#ffe066', 3.8, 1.3, 0.42); ring(c, '#fff1a8', 3.6, 0.36); rays(c, '#ffe066', 8, 3.6, 0.35);
+        for (const e of near(c, 3.2)) { damageEnemy(e, hitSet.has(e) ? 0.6 : 0.95, { color: '#ffe066', kb: 0.4, basic: true }); hitSet.add(e); }
+      } else {                                    // 全劍士第 3 刀小範圍震波
+        shockwave(c, '#ffd04d', 3.0, 0.9, 0.32); ring(c, '#ffe8a0', 2.8, 0.28);
+        for (const e of near(c, 2.8)) {
+          if (e.state === 'spawn') continue;
+          if (!hitSet.has(e)) { damageEnemy(e, 0.85, { color: '#ffe8a0', kb: 0.4, basic: true }); hitSet.add(e); }
+          else damageEnemy(e, 0.15, { color: '#ffe8a0', kb: 0.2, basic: true });
+        }
+      }
     }
-    if (hit) shake = Math.max(shake, third ? 0.14 : 0.08);
+    if (hitSet.size > 0) {
+      shake = Math.max(shake, third ? 0.14 : 0.08);
+      // 劍士普攻續航：只有第 3 刀命中時回血一次（3% 最大生命，第 1、2 刀不回）
+      if (third && p.hp > 0 && p.hp < p.maxHp) {
+        const gain = Math.max(1, Math.round(p.maxHp * 0.03));
+        const before = p.hp;
+        p.hp = Math.min(p.maxHp, p.hp + gain);
+        const real = Math.round(p.hp - before);
+        if (real > 0) floatText('+' + real, p.pos, 'heal');
+      }
+    }
   } else {
     const t = nearestEnemy(14);
     shootBolt(t);
@@ -2823,9 +2850,10 @@ function shootBolt(target) {
 
 // 技能瞄準：拖曳方向（螢幕）→ 世界方向；沒拖曳就用搖桿方向或目前面向
 const AIMED = { bash: 'line', fire: 'point', leap: 'point', blink: 'point', judge: 'point', storm: 'point' };
-const AOE_R = { fire: 2.8, leap: 2.2, blink: 0.9, judge: 4.5, storm: 5 };
-const RANGE = { leap: 8, blink: 8, judge: 8, storm: 10 };
-const SELF_R = { spin: 3.0, nova: 4.2, roar: 2.5, heal: 2.5 };
+const AOE_R = { fire: 2.8, leap: 3.8, blink: 0.9, judge: 4.5, storm: 5 };
+const RANGE = { leap: 9, blink: 8, judge: 8, storm: 10 };
+const SELF_R = { spin: 3.7, nova: 4.2, roar: 2.5, heal: 2.5 };
+const BASH_PATH_R = 2.6;
 let aimSkillId = '';
 function aimInfo(aim, id = '') {
   aimSkillId = id;
@@ -2856,14 +2884,15 @@ function castSkill(i, aim) {
     case 'spin':
       p.dur = p.a.play('2H_Melee_Attack_Spin', { loop: false, speed: 1.6 });
       p.spinTick = 0; p.fireSpin = p.adv === 'berserker' && p.advT >= 2;
-      magicCircle(p.pos, p.fireSpin ? '#ff5a3c' : AW() ? '#ffd04d' : '#9fd8ff', 2.6 * SR(), p.dur, p.pos);
+      magicCircle(p.pos, p.fireSpin ? '#ff5a3c' : AW() ? '#ffd04d' : '#9fd8ff', 3.0 * SR(), p.dur, p.pos);
       if (p.fireSpin) tornado(p.pos, p.dur + 0.25, SR(), 'fire'); else if (S3()) tornado(p.pos, p.dur + 0.25, SR(), AW()); else whirl(p.pos, p.dur);
       break;
-    case 'bash':
+    case 'bash': {
       p.facing = Math.atan2(dir.x, dir.z); p.a.root.rotation.y = p.facing;
-      p.dur = 0.45; p.a.play('Block_Attack', { loop: false, speed: 2 }); p.iframe = 0.5; p.hitSet = new Set();
-      slashArc(p.pos, p.facing, { r0: 0.6, r1: 2.4, arc: 1.8, color: '#9fd8ff', life: 0.3, y: 0.9 }); p.bashFrom = p.pos.clone(); flare(new THREE.Vector3(p.pos.x, 1, p.pos.z), '#bfe6ff', 3.5, 0.3);
+      p.dur = 0.45; p.a.play('Block_Attack', { loop: false, speed: 2 }); p.iframe = 0.5; p.hitSet = new Set(); p.bashWaveT = 0;
+      slashArc(p.pos, p.facing, { r0: 0.6, r1: BASH_PATH_R * SR(), arc: 2.2, color: '#9fd8ff', life: 0.28, y: 0.9 }); p.bashFrom = p.pos.clone(); flare(new THREE.Vector3(p.pos.x, 1, p.pos.z), '#bfe6ff', 3.5, 0.3);
       break;
+    }
     case 'roar':
       p.dur = p.a.play('Cheer', { loop: false, speed: 1.8 });
       magicCircle(p.pos, '#ffd04d', 2.4 * SR(), p.dur, p.pos); spiral(p.pos, '#ffe066', p.dur, 1.4, 3);
@@ -2927,11 +2956,11 @@ function skillTick() {
     if (!p.hitDone && kk >= 1) {
       p.hitDone = true; p.a.root.position.y = 0;
       if (p.skill === 'leap') {
-        ring(p.pos, '#ffffff', 3.6, 0.45); shockwave(p.pos, '#ffe8a0', 4, 1.4, 0.5); rays(p.pos, '#ffd04d', 10, 4.5, 0.5); flare(new THREE.Vector3(p.pos.x, 0.8, p.pos.z), '#ffd04d', 7, 0.4); scorch(p.pos, 1.8);
-        burst(new THREE.Vector3(p.pos.x, 0.3, p.pos.z), '#e8dcc8', 24, 6, 1.4); lightFlash(p.pos, '#fff1a8', 25, 0.25); shake = 0.3;
-        for (const e of near(p.pos, 2.2 * SR())) damageEnemy(e, 1.0 * SD(), { stun: 0.6, kb: 1.2, skill: true });
-        if (AW()) { const c = p.pos.clone(), m = SD(); later(0.35, () => { if (!alive()) return; shockwave(c, '#ffd04d', 5, 1.6, 0.45); ring(c, '#ffe066', 5, 0.45); rays(c, '#ffe066', 12, 5.5, 0.45); shake = Math.max(shake, 0.25);
-          for (const e of near(c, 4 * SR())) damageEnemy(e, 0.7 * m, { stun: 0.8, kb: 1.5, skill: true, color: '#ffe066' }); }); }
+        ring(p.pos, '#ffffff', 4.2 * SR(), 0.45); shockwave(p.pos, '#ffe8a0', 4.5 * SR(), 1.5, 0.5); rays(p.pos, '#ffd04d', 12, 4.8 * SR(), 0.5); flare(new THREE.Vector3(p.pos.x, 0.8, p.pos.z), '#ffd04d', 7.5, 0.4); scorch(p.pos, 2.6 * SR());
+        burst(new THREE.Vector3(p.pos.x, 0.3, p.pos.z), '#e8dcc8', 28, 6.5, 1.4); lightFlash(p.pos, '#fff1a8', 28, 0.28); shake = 0.32;
+        for (const e of near(p.pos, 3.8 * SR())) damageEnemy(e, 1.2 * SD(), { stun: 0.8, kb: 1.0, skill: true, sid: 'leap' });
+        if (AW()) { const c = p.pos.clone(), m = SD(), r = SR(); later(0.35, () => { if (!alive()) return; shockwave(c, '#ffd04d', 5.5 * r, 1.7, 0.45); ring(c, '#ffe066', 5.5 * r, 0.45); rays(c, '#ffe066', 12, 6 * r, 0.45); shake = Math.max(shake, 0.25);
+          for (const e of near(c, 4.8 * r)) damageEnemy(e, 0.7 * m, { stun: 0.8, kb: 1.4, skill: true, sid: 'leap', color: '#ffe066' }); }); }
       } else {
         flash(new THREE.Vector3(p.pos.x, 1, p.pos.z), '#fff1a8', 5, 0.45); pillar(p.pos, '#ffd04d', { r: 2.2, h: 12, life: 1.0 });
         ring(p.pos, '#ffd04d', 6, 0.5); ring(p.pos, '#ffffff', 4.5, 0.4); scorch(p.pos, 4, '#5a4010', 2.5);
@@ -2962,31 +2991,53 @@ function skillTick() {
   if (p.skill === 'storm') return;
   if (p.skill === 'bash') {
     const f = forward(); const sp = S3() ? 20 : 15;
+    const x0 = p.pos.x, z0 = p.pos.z;
     p.pos.x += f.x * sp * DT; p.pos.z += f.z * sp * DT;
+    const segDx = p.pos.x - x0, segDz = p.pos.z - z0, segL2 = segDx * segDx + segDz * segDz || 1e-6;
+    const pathR = BASH_PATH_R * SR();
+    if (p.st >= (p.bashWaveT || 0)) {
+      p.bashWaveT = p.st + 0.12;
+      slashArc(p.pos, p.facing, { r0: 0.7, r1: pathR, arc: 2.2, color: '#9fd8ff', life: 0.22, y: 0.9 });
+    }
     for (const e of enemies) {
-      if (!e.alive || p.hitSet.has(e)) continue;
-      if (Math.hypot(e.pos.x - p.pos.x, e.pos.z - p.pos.z) < 1.6 + e.radius) {
-        p.hitSet.add(e); damageEnemy(e, 1.3 * SD(), { stun: S3() ? 2 : 1.2, kb: 1.5, skill: true, sid: 'bash' });
-        flash(new THREE.Vector3(e.pos.x, 1, e.pos.z), '#bfe6ff', 1.5, 0.25); rays(e.pos, '#ffffff', 6, 2.2, 0.25, 0.9); shake = Math.max(shake, 0.22);
+      if (!e.alive || e.state === 'spawn' || p.hitSet.has(e)) continue;
+      const t = clamp(((e.pos.x - x0) * segDx + (e.pos.z - z0) * segDz) / segL2, 0, 1);
+      const cx = x0 + segDx * t, cz = z0 + segDz * t;
+      if (Math.hypot(e.pos.x - cx, e.pos.z - cz) < pathR + e.radius) {
+        p.hitSet.add(e); damageEnemy(e, 1.15 * SD(), { stun: S3() ? 2 : 1.2, kb: 1.6, skill: true, sid: 'bash' });
+        flash(new THREE.Vector3(e.pos.x, 1, e.pos.z), '#bfe6ff', 1.6, 0.25); rays(e.pos, '#ffffff', 6, 2.4, 0.25, 0.9); shake = Math.max(shake, 0.22);
       }
     }
     burst(new THREE.Vector3(p.pos.x, 0.3, p.pos.z), '#e8dcc8', 2, 2.5, 1);
-    if (!p.hitDone && p.st + DT >= p.dur) { p.hitDone = true; ring(p.pos, '#bfe6ff', 2.6, 0.3); shockwave(p.pos, '#bfe6ff', 2.6, 1.0, 0.3); afterimage(p.bashFrom, p.pos, '#9fd8ff', 5, 0.35);
-      if (AW()) { shockwave(p.pos, '#ffffff', 4.2, 1.8, 0.45); rays(p.pos, '#bfe6ff', 12, 4.5, 0.4); flare(p.pos.clone().setY(1), '#bfe6ff', 6, 0.35); shake = 0.3;
-        for (const e of near(p.pos, 3.2 * SR())) damageEnemy(e, 1.0 * SD(), { stun: 1.5, kb: 2, skill: true, sid: 'bash' }); } }
+    if (!p.hitDone && p.st + DT >= p.dur) {
+      p.hitDone = true; afterimage(p.bashFrom, p.pos, '#9fd8ff', 5, 0.35);
+      if (AW()) {
+        ring(p.pos, '#bfe6ff', 4.0 * SR(), 0.38); shockwave(p.pos, '#ffffff', 4.4 * SR(), 1.8, 0.45); rays(p.pos, '#bfe6ff', 12, 4.6 * SR(), 0.4); flare(p.pos.clone().setY(1), '#bfe6ff', 6, 0.35); shake = 0.3;
+        for (const e of near(p.pos, 3.8 * SR())) damageEnemy(e, (p.hitSet.has(e) ? 0.9 : 1.3) * SD(), { stun: 1.5, kb: 1.8, skill: true, sid: 'bash' });
+      } else {
+        ring(p.pos, '#bfe6ff', 3.0 * SR(), 0.32); shockwave(p.pos, '#bfe6ff', 3.2 * SR(), 1.2, 0.35); rays(p.pos, '#dff4ff', 8, 3.2 * SR(), 0.32); flare(p.pos.clone().setY(1), '#bfe6ff', 4.2, 0.28); shake = Math.max(shake, 0.24);
+        for (const e of near(p.pos, 2.8 * SR())) damageEnemy(e, (p.hitSet.has(e) ? 0.35 : 0.95) * SD(), { stun: 1.0, kb: 1.4, skill: true, sid: 'bash' });
+      }
+    }
     return;
   }
   if (p.skill === 'spin') {
-    // 旋風斬：轉兩圈打兩次
+    // 旋風斬：可邊轉邊移動，轉兩圈打兩次
+    const mLen = Math.hypot(input.mx, input.mz);
+    if (mLen > 0.15) {
+      const sp = p.c.speed * 0.8 * Math.min(1, mLen);
+      p.pos.x += input.mx / mLen * sp * DT; p.pos.z += input.mz / mLen * sp * DT;
+      p.facing = Math.atan2(input.mx, input.mz);
+    }
     const ticks = AW() ? [0.2, 0.4, 0.6, 0.8] : S3() ? [0.25, 0.5, 0.75] : [0.3, 0.6];
     if (p.spinTick < ticks.length && k >= ticks[p.spinTick]) {
       p.spinTick++;
       const sc = p.fireSpin ? '#ff7a2e' : AW() ? '#ffd04d' : '#9fd8ff';
       if (AW()) for (const e of near(p.pos, 6)) if (!e.boss) { const dx = p.pos.x - e.pos.x, dz = p.pos.z - e.pos.z, L = Math.hypot(dx, dz) || 1; e.pos.x += dx / L * Math.min(0.9, L - 1.2); e.pos.z += dz / L * Math.min(0.9, L - 1.2); }
-      ring(p.pos, '#ffffff', 4 * SR(), 0.3); shockwave(p.pos, AW() ? '#ffe066' : '#bfe9ff', 3.6 * SR(), 1.6, 0.3); slashArc(p.pos, p.facing + p.spinTick * 3, { r0: 1.2, r1: 3.4 * SR(), arc: 6.2, color: sc, life: 0.22 });
+      ring(p.pos, '#ffffff', 4.2 * SR(), 0.3); shockwave(p.pos, AW() ? '#ffe066' : '#bfe9ff', 4.0 * SR(), 1.6, 0.3); slashArc(p.pos, p.facing + p.spinTick * 3, { r0: 1.2, r1: 3.9 * SR(), arc: 6.2, color: sc, life: 0.22 });
       burst(new THREE.Vector3(p.pos.x, 1, p.pos.z), '#ffffff', 18, 7, 1.3); shake = 0.18;
-      if (p.fireSpin) { scorch(p.pos, 2.6, '#3a1408', 1.2); burst(new THREE.Vector3(p.pos.x, 0.8, p.pos.z), '#ff7a2e', 14, 6, 1.4); }
-      for (const e of near(p.pos, 3.2 * SR())) damageEnemy(e, 0.95 * SD() * (p.fireSpin ? 1.15 : 1), { kb: 0.9, skill: true, sid: 'spin', color: p.fireSpin ? '#ffb066' : AW() ? '#ffe066' : undefined });
+      if (p.fireSpin) { scorch(p.pos, 2.8, '#3a1408', 1.2); burst(new THREE.Vector3(p.pos.x, 0.8, p.pos.z), '#ff7a2e', 14, 6, 1.4); }
+      for (const e of near(p.pos, 3.7 * SR())) damageEnemy(e, 0.95 * SD() * (p.fireSpin ? 1.15 : 1), { kb: 0.25, skill: true, sid: 'spin', color: p.fireSpin ? '#ffb066' : AW() ? '#ffe066' : undefined });
     }
     return;
   }
@@ -2994,7 +3045,7 @@ function skillTick() {
   p.hitDone = true;
   switch (p.skill) {
     case 'roar':
-      heal(Math.round(p.maxHp * 0.25)); p.buff = S3() ? 12 : 8; p.buffMul = S3() ? 1.4 : 1.3; banner(AW() ? '攻擊提升＋受傷減少！' : '攻擊力提升！', 1);
+      heal(Math.round(p.maxHp * (S3() ? 0.35 : 0.30))); p.buff = S3() ? 12 : 8; p.buffMul = S3() ? 1.4 : 1.3; banner(AW() ? '攻擊提升＋受傷減少！' : '攻擊力提升！', 1);
       if (AW()) { p.guard = p.buff; const au = magicCircle(p.pos, '#ffd04d', 1.4, p.buff, p.pos); }
       pillar(p.pos, '#ffd04d', { r: 1.4, h: 10, life: 1.0 }); ring(p.pos, '#ffd04d', 6); ring(p.pos, '#fff1a8', 4, 0.6);
       shockwave(p.pos, '#ffd04d', 5, 1.8, 0.5); rays(p.pos, '#ffe066', 12, 5, 0.5); flare(new THREE.Vector3(p.pos.x, 1.5, p.pos.z), '#ffd04d', 7, 0.5);
@@ -3109,15 +3160,18 @@ function updatePlayer(dt) {
         if (p.state !== 'run') { p.state = 'run'; p.a.play(p.c.anim.run); }
       } else if (p.state !== 'idle') { p.state = 'idle'; p.a.play(p.c.anim.idle); }
       break;
-    case 'attack':
+    case 'attack': {
       if (input.atkPressed) p.queued = true;
-      if (p.lunge > 0 && p.st < p.dur * 0.35) { const f = forward(), m = Math.min(p.lunge, 9 * dt); p.pos.x += f.x * m; p.pos.z += f.z * m; p.lunge -= m; }
-      if (!p.hitDone && p.st > p.dur * 0.38) { p.hitDone = true; attackHit(); }
-      if (p.st >= p.dur * 0.75 && (p.queued || input.atk)) {
-        if (p.key === 'knight') p.combo = (p.combo + 1) % 3;
+      const isK = p.key === 'knight';
+      if (p.lunge > 0 && p.st < p.dur * 0.35) { const f = forward(), m = Math.min(p.lunge, (isK ? 13 : 9) * dt); p.pos.x += f.x * m; p.pos.z += f.z * m; p.lunge -= m; }
+      if (!p.hitDone && p.st > p.dur * (isK ? 0.34 : 0.38)) { p.hitDone = true; attackHit(); }
+      if (p.st >= p.dur * (isK ? 0.66 : 0.75) && (p.queued || input.atk)) {
+        if (isK) p.combo = (p.combo + 1) % 3;
         doAttack();
-      } else if (p.st >= p.dur * 0.9) backToIdle();
+      } else if (isK && p.st >= p.dur * 0.72 && moving && !p.queued && !input.atk) backToIdle();
+      else if (p.st >= p.dur * 0.9) backToIdle();
       break;
+    }
     case 'dodge': {
       const f = forward(), k = 1 - p.st / p.dur;
       p.pos.x += f.x * 16 * k * dt; p.pos.z += f.z * 16 * k * dt;
@@ -4907,31 +4961,91 @@ holdBtn('b-atk', () => { input.atk = true; input.atkPressed = true; }, () => (in
 holdBtn('b-guard', () => { if (Math.hypot(input.mx, input.mz) > 0.3) input.dodge = true; else input.block = true; }, () => (input.block = false));
 holdBtn('b-s6', () => { if (state === 'play') input.summon = true; });
 holdBtn('b-pot', () => { if (state === 'play') input.potion = true; });
-// 技能鍵：按住拖曳瞄準，放開施放；直接點一下＝朝搖桿方向／目前面向
+// 技能鍵：按住拖曳瞄準，放開施放；拖到「✕ 取消」圈或拖回原按鈕放開則取消、不進冷卻；點一下＝朝搖桿方向／目前面向
 let aiming = null;
+const skillCancelEl = $('skill-cancel');
+const skillCancelTxt = skillCancelEl ? skillCancelEl.querySelector('span') : null;
+function inCircleEl(el, x, y, pad = 0) {
+  if (!el || el.classList.contains('hidden')) return false;
+  const r = el.getBoundingClientRect();
+  if (r.width <= 0 || r.height <= 0) return false;
+  const cx = r.left + r.width * 0.5, cy = r.top + r.height * 0.5;
+  const rad = Math.max(r.width, r.height) * 0.5 + pad;
+  return Math.hypot(x - cx, y - cy) <= rad;
+}
+function syncCancelUI() {
+  const show = Boolean(aiming && player && state === 'play' && player.cds[aiming.i] <= 0 && aiming.showCancel);
+  if (skillCancelEl) {
+    skillCancelEl.classList.toggle('hidden', !show);
+    skillCancelEl.classList.toggle('active', Boolean(show && aiming.cancel));
+    if (skillCancelTxt) skillCancelTxt.textContent = (show && aiming.cancel) ? '放開取消' : '取消';
+  }
+  if (aiming && aiming.btn) aiming.btn.classList.toggle('canceling', Boolean(show && aiming.cancel));
+}
+function clearAiming() {
+  if (aiming) {
+    if (aiming.timer) clearTimeout(aiming.timer);
+    if (aiming.btn) aiming.btn.classList.remove('on', 'canceling');
+    aiming = null;
+  }
+  if (skillCancelEl) {
+    skillCancelEl.classList.add('hidden');
+    skillCancelEl.classList.remove('active');
+    if (skillCancelTxt) skillCancelTxt.textContent = '取消';
+  }
+}
+function checkAimCancel(x, y) {
+  if (!aiming) return;
+  const onBtn = inCircleEl(aiming.btn, x, y, 4);
+  if (!onBtn) aiming.leftBtn = true;
+  const onCancel = aiming.showCancel && inCircleEl(skillCancelEl, x, y, 12);
+  aiming.cancel = Boolean(onCancel || (aiming.leftBtn && onBtn));
+  syncCancelUI();
+}
 [0, 1, 2, 3, 4].forEach(i => {
   const b = $('b-s' + (i + 1));
   b.addEventListener('pointerdown', (e) => {
     e.preventDefault(); if (state !== 'play') return;
+    if (aiming) clearAiming();
     try { b.setPointerCapture(e.pointerId); } catch (_) {}
-    aiming = { i, pid: e.pointerId, sx: e.clientX, sy: e.clientY, dx: 0, dy: 0, len: 0 };
+    const a = { i, pid: e.pointerId, btn: b, sx: e.clientX, sy: e.clientY, cx: e.clientX, cy: e.clientY, dx: 0, dy: 0, len: 0, leftBtn: false, showCancel: false, cancel: false, timer: null };
+    aiming = a;
     b.classList.add('on');
+    a.timer = setTimeout(() => {
+      if (aiming !== a) return;
+      a.showCancel = true;
+      syncCancelUI();
+      checkAimCancel(a.cx, a.cy);
+    }, 120);
   });
   b.addEventListener('pointermove', (e) => {
     if (!aiming || aiming.pid !== e.pointerId) return;
+    aiming.cx = e.clientX; aiming.cy = e.clientY;
     aiming.dx = e.clientX - aiming.sx; aiming.dy = e.clientY - aiming.sy; aiming.len = Math.hypot(aiming.dx, aiming.dy);
+    if (!aiming.showCancel && aiming.len > 14) {
+      aiming.showCancel = true;
+      if (aiming.timer) { clearTimeout(aiming.timer); aiming.timer = null; }
+      syncCancelUI();
+    }
+    checkAimCancel(e.clientX, e.clientY);
   });
   const up = (e) => {
     if (!aiming || aiming.pid !== e.pointerId) return;
-    if (e.type === 'pointerup') input.skill[aiming.i] = { dx: aiming.dx, dy: aiming.dy, len: aiming.len };
-    aiming = null; b.classList.remove('on');
+    if (e.type === 'pointerup') {
+      aiming.cx = e.clientX; aiming.cy = e.clientY;
+      aiming.dx = e.clientX - aiming.sx; aiming.dy = e.clientY - aiming.sy; aiming.len = Math.hypot(aiming.dx, aiming.dy);
+      checkAimCancel(e.clientX, e.clientY);
+      if (!aiming.cancel) input.skill[aiming.i] = { dx: aiming.dx, dy: aiming.dy, len: aiming.len };
+    }
+    clearAiming();
   };
-  b.addEventListener('pointerup', up); b.addEventListener('pointercancel', up);
-  btnResets.push(() => { aiming = null; b.classList.remove('on'); });
+  b.addEventListener('pointerup', up); b.addEventListener('pointercancel', up); b.addEventListener('lostpointercapture', up);
+  btnResets.push(() => { clearAiming(); b.classList.remove('on', 'canceling'); });
 });
 const aimMat = new THREE.MeshBasicMaterial({ color: '#7fd4ff', transparent: true, opacity: 0.35, depthWrite: false });
 const aimLine = new THREE.Mesh((() => { const g = new THREE.PlaneGeometry(1.4, 1); g.rotateX(-Math.PI / 2); g.translate(0, 0.06, 0.5); return g; })(), aimMat);
-const aimRing = new THREE.Mesh(new THREE.RingGeometry(0.9, 1, 40), new THREE.MeshBasicMaterial({ color: '#7fd4ff', transparent: true, opacity: 0.6, depthWrite: false }));
+const aimRingMat = new THREE.MeshBasicMaterial({ color: '#7fd4ff', transparent: true, opacity: 0.6, depthWrite: false });
+const aimRing = new THREE.Mesh(new THREE.RingGeometry(0.9, 1, 40), aimRingMat);
 aimRing.rotation.x = -Math.PI / 2;
 const aimDot = new THREE.Mesh(new THREE.CircleGeometry(1, 40), aimMat);
 aimDot.rotation.x = -Math.PI / 2;
@@ -4939,12 +5053,22 @@ aimLine.visible = aimRing.visible = aimDot.visible = false;
 scene.add(aimLine, aimRing, aimDot);
 function updateAim() {
   aimLine.visible = aimRing.visible = aimDot.visible = false;
-  if (!aiming || !player || state !== 'play' || player.cds[aiming.i] > 0) return;
+  if (!aiming) return;
+  syncCancelUI();
+  if (!player || state !== 'play' || player.cds[aiming.i] > 0) return;
+  const cancel = Boolean(aiming.cancel);
+  aimMat.color.set(cancel ? '#9aa2ae' : '#7fd4ff');
+  aimMat.opacity = cancel ? 0.22 : 0.35;
+  aimRingMat.color.set(cancel ? '#b5bdc9' : '#7fd4ff');
+  aimRingMat.opacity = cancel ? 0.45 : 0.6;
   const id = player.c.skills[aiming.i].id, kind = AIMED[id];
   const { dir, target } = aimInfo(aiming, id);
   if (kind === 'line') {
     aimLine.visible = true; aimLine.position.set(player.pos.x, 0, player.pos.z);
-    aimLine.rotation.y = Math.atan2(dir.x, dir.z); aimLine.scale.set(1, 1, 6.75);
+    const slv = (player.sl && player.sl[id]) || 1;
+    const len = slv >= 3 ? 9 : 6.75;
+    const w = (BASH_PATH_R * P.skillRad(slv) * 2) / 1.4;
+    aimLine.rotation.y = Math.atan2(dir.x, dir.z); aimLine.scale.set(w, 1, len);
   } else if (kind === 'point') {
     aimLine.visible = aimRing.visible = aimDot.visible = true;
     const d = Math.hypot(target.x - player.pos.x, target.z - player.pos.z);
