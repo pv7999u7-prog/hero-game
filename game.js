@@ -1,11 +1,11 @@
 // 星光勇者 · 試玩版（第 1 章第 1 關）
 // 角色／骷髏模型：KayKit (Kay Lousberg) CC0；史萊姆、菇菇、場景為程式生成原創造型
 import * as THREE from 'three';
-import { GLTFLoader } from './lib/GLTFLoader.js?v=20261208j';
+import { GLTFLoader } from './lib/GLTFLoader.js?v=20261208k';
 import * as SkeletonUtils from './lib/SkeletonUtils.js';
-import * as P from './progress.js?v=20261208j';
-import { buildWorld as buildStageWorld, STAR_TEX } from './world.js?v=20261208j';
-import { BUILD } from './monsters.js?v=20261208j';
+import * as P from './progress.js?v=20261208k';
+import { buildWorld as buildStageWorld, STAR_TEX } from './world.js?v=20261208k';
+import { BUILD } from './monsters.js?v=20261208k';
 
 // ================= 平衡數值（之後 100 關都從這裡調） =================
 const CLASSES = {
@@ -2826,9 +2826,9 @@ function attackHit() {
     }
     if (hitSet.size > 0) {
       shake = Math.max(shake, third ? 0.14 : 0.08);
-      // 劍士普攻續航：只有第 3 刀命中時回血一次（3% 最大生命，第 1、2 刀不回）
+      // 劍士普攻續航：只有第 3 刀命中時回血一次（0.5% 最大生命，第 1、2 刀不回）
       if (third && p.hp > 0 && p.hp < p.maxHp) {
-        const gain = Math.max(1, Math.round(p.maxHp * 0.03));
+        const gain = Math.max(1, Math.round(p.maxHp * 0.005));
         const before = p.hp;
         p.hp = Math.min(p.maxHp, p.hp + gain);
         const real = Math.round(p.hp - before);
