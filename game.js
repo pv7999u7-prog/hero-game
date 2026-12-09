@@ -1,12 +1,12 @@
 // 星光勇者 · 試玩版（第 1 章第 1 關）
 // 角色／骷髏模型：KayKit (Kay Lousberg) CC0；史萊姆、菇菇、場景為程式生成原創造型
 import * as THREE from 'three';
-import { GLTFLoader } from './lib/GLTFLoader.js?v=20261208q';
+import { GLTFLoader } from './lib/GLTFLoader.js?v=20261208r';
 import * as SkeletonUtils from './lib/SkeletonUtils.js';
-import * as P from './progress.js?v=20261208q';
-import { buildWorld as buildStageWorld, STAR_TEX } from './world.js?v=20261208q';
-import { BUILD } from './monsters.js?v=20261208q';
-import * as AU from './audio.js?v=20261208q';
+import * as P from './progress.js?v=20261208r';
+import { buildWorld as buildStageWorld, STAR_TEX } from './world.js?v=20261208r';
+import { BUILD } from './monsters.js?v=20261208r';
+import * as AU from './audio.js?v=20261208r';
 
 // ================= 平衡數值（之後 100 關都從這裡調） =================
 const CLASSES = {
@@ -1692,6 +1692,7 @@ function newPlayer(key, xray = false) {
 
 // ================= 原創低多邊形寵物夥伴（飛行繞行／地面跑跳跟隨，營地與戰鬥皆顯示） =================
 let petObj = null;
+const PET_SCALE = 6, PET_D = 2.4, PET_CAMP = 1.5, PET_CAMP_D = 1.25;   // 戰鬥中寵物放大 6 倍、跟隨距離拉開；營地／選寵物鏡頭很近，只放大 1.5 倍才不會擋住主角
 function makePetModel(petId) {
   const root = new THREE.Group(); root.name = 'pet_' + petId;
   const body = new THREE.Group(); root.add(body);
@@ -1940,6 +1941,7 @@ function makePetModel(petId) {
     gl.scale.setScalar(1.05); gl.position.set(0, 0.21, -0.40); tail.add(gl); parts.glow = gl;
   }
 
+  sh.userData.base = sh.scale.x;
   return { root, body, shadow: sh, parts };
 }
 function disposePet(pt) {
@@ -1958,7 +1960,7 @@ function spawnPet(petId = sv && sv.activePet) {
   const cfg = P.PETS[petId];
   const m = makePetModel(petId);
   const fly = cfg.move === 'fly';
-  const ox = 1.25, oz = 0.25;
+  const ox = 1.25 * PET_D, oz = 0.25;
   m.root.position.set(player.pos.x + ox, 0, player.pos.z + oz);
   m.body.position.y = fly ? 1.48 : 0;
   scene.add(m.root);
@@ -1970,7 +1972,7 @@ function spawnPet(petId = sv && sv.activePet) {
   return petObj;
 }
 function shootPetBolt(pt, target) {
-  const from = new THREE.Vector3(pt.pos.x, pt.fly ? pt.body.position.y : 0.45, pt.pos.z);
+  const from = new THREE.Vector3(pt.pos.x, (pt.fly ? pt.body.position.y : 0) + 0.3 * PET_SCALE, pt.pos.z);
   const dir = new THREE.Vector3(target.pos.x - from.x, 0, target.pos.z - from.z).normalize();
   const col = pt.cfg.shotCol || '#ffd478';
   const k = {
@@ -1991,11 +1993,13 @@ function updatePet(dt) {
   if (!petObj || !player) return;
   const pt = petObj, cfg = pt.cfg, P2 = pt.parts;
   pt.t += dt;
+  const near = state === 'petpick' || state === 'camp', ps = near ? PET_CAMP : PET_SCALE;
+  if (pt.body.scale.x !== ps) { pt.body.scale.setScalar(ps); if (pt.shadow) pt.shadow.scale.setScalar((pt.shadow.userData.base || 1) * ps * 0.8); }
 
   // 1. 營地／選寵物預覽／戰鬥中的跟隨與繞行移動
   if (state === 'petpick') {
     // 選寵物畫面：固定展示在主角右側前方，完整露出不遮擋
-    const tx = player.pos.x + 1.38, tz = player.pos.z + 0.25;
+    const tx = player.pos.x + 1.38 * PET_CAMP_D, tz = player.pos.z + 0.25;
     pt.pos.x += (tx - pt.pos.x) * Math.min(1, dt * 10);
     pt.pos.z += (tz - pt.pos.z) * Math.min(1, dt * 10);
     if (pt.fly) {
@@ -2009,14 +2013,14 @@ function updatePet(dt) {
   } else if (state === 'camp') {
     if (pt.fly) {
       pt.ang += dt * 0.95;
-      const r = 1.52;
+      const r = 1.52 * PET_CAMP_D;
       pt.pos.set(player.pos.x + Math.cos(pt.ang) * r, 0, player.pos.z + Math.sin(pt.ang) * r);
       pt.body.position.y = 1.50 + Math.sin(pt.t * 3.4) * 0.15;
       pt.body.rotation.y = Math.atan2(-Math.sin(pt.ang), Math.cos(pt.ang));
     } else {
       // 地面型在營地裡在主角右前方輕鬆蹦跳張望，面向鏡頭方便欣賞
       const sw = Math.sin(pt.t * 0.9) * 0.16;
-      const tx = player.pos.x + 1.34 + sw, tz = player.pos.z + 0.42 + Math.cos(pt.t * 0.9) * 0.10;
+      const tx = player.pos.x + 1.34 * PET_CAMP_D + sw, tz = player.pos.z + 0.42 + Math.cos(pt.t * 0.9) * 0.10;
       pt.pos.x += (tx - pt.pos.x) * Math.min(1, dt * 6);
       pt.pos.z += (tz - pt.pos.z) * Math.min(1, dt * 6);
       const hop = Math.abs(Math.sin(pt.t * 4.8));
@@ -2053,7 +2057,7 @@ function updatePet(dt) {
       moving = true;
     } else if (pt.fly) {
       pt.ang += dt * 1.45;
-      const r = 1.38;
+      const r = 1.38 * PET_D;
       const tx = player.pos.x + Math.cos(pt.ang) * r, tz = player.pos.z + Math.sin(pt.ang) * r;
       const dx = tx - pt.pos.x, dz = tz - pt.pos.z;
       pt.pos.x += dx * Math.min(1, dt * 6.5);
@@ -2063,7 +2067,7 @@ function updatePet(dt) {
     } else {
       // 地面型：跟在主角斜後方小跑跳
       const sideAng = player.facing - Math.PI * 0.65;
-      const tx = player.pos.x + Math.sin(sideAng) * 1.35, tz = player.pos.z + Math.cos(sideAng) * 1.35;
+      const tx = player.pos.x + Math.sin(sideAng) * 1.35 * PET_D, tz = player.pos.z + Math.cos(sideAng) * 1.35 * PET_D;
       const dx = tx - pt.pos.x, dz = tz - pt.pos.z, d = Math.hypot(dx, dz);
       if (d > 0.28) {
         const spd = Math.max(player.c.speed * 1.18, d * 4.2) * dt;
