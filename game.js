@@ -1,12 +1,12 @@
 // 星光勇者 · 試玩版（第 1 章第 1 關）
 // 角色／骷髏模型：KayKit (Kay Lousberg) CC0；史萊姆、菇菇、場景為程式生成原創造型
 import * as THREE from 'three';
-import { GLTFLoader } from './lib/GLTFLoader.js?v=20261208o';
+import { GLTFLoader } from './lib/GLTFLoader.js?v=20261208p';
 import * as SkeletonUtils from './lib/SkeletonUtils.js';
-import * as P from './progress.js?v=20261208o';
-import { buildWorld as buildStageWorld, STAR_TEX } from './world.js?v=20261208o';
-import { BUILD } from './monsters.js?v=20261208o';
-import * as AU from './audio.js?v=20261208o';
+import * as P from './progress.js?v=20261208p';
+import { buildWorld as buildStageWorld, STAR_TEX } from './world.js?v=20261208p';
+import { BUILD } from './monsters.js?v=20261208p';
+import * as AU from './audio.js?v=20261208p';
 
 // ================= 平衡數值（之後 100 關都從這裡調） =================
 const CLASSES = {
@@ -5402,7 +5402,7 @@ function renderParent() {
   <div class="prow"><span>今天加一次補課<small>多 10 分鐘戰鬥＋5 分鐘營地，只在落後時能開（先補主線）</small></span><button class="mini" data-p="bonus" ${bonus || !lag ? 'disabled' : ''}>${bonus ? '今天已加開' : '加開'}</button></div>
   <div class="prow"><span>讓 Boss 今天再挑戰一次<small>Boss 一天只能打一次；特殊情況可以重開</small></span><button class="mini" data-p="boss" ${sv.bossTry === sv.day ? '' : 'disabled'}>重開</button></div>
   ${sv.dateWarn ? '<div class="prow"><span>日期改回來了，用現在的日期繼續</span><button class="mini" data-p="date">確認</button></div>' : ''}
-  <div class="prow"><span>今天複習分數：<b>${P.reviewInfo(sv) ? P.reviewInfo(sv).score + ' 分（小瑪莉 ' + P.reviewInfo(sv).used + '/' + P.reviewInfo(sv).spins + ' 次）' : '還沒複習'}</b><small>之後會由複習 App 自動填；${P.SLOT.pass} 分以上可玩小瑪莉 2 次，其他 1 次</small></span><span><input type="number" id="p-review" min="0" max="100" placeholder="分數" style="width:64px"> <button class="mini" data-p="review">給</button></span></div>
+  <div class="prow"><span>今天複習分數：<b>${P.reviewInfo(sv) ? P.reviewInfo(sv).score + ' 分（小瑪莉 ' + P.reviewInfo(sv).used + '/' + P.reviewInfo(sv).spins + ' 次）' : '還沒複習'}</b><small>之後會由複習 App 自動填；${P.SLOT.pass} 分以上可玩小瑪莉 2 次，其他 1 次</small></span><span><input type="number" id="p-review" inputmode="numeric" min="0" max="100" placeholder="分數" style="width:70px;font:inherit;padding:4px 6px;border-radius:8px;border:1px solid #cbbfe0"> <button class="mini" data-p="review">給</button></span></div>
   <div class="prow"><span>更改家長密碼</span><button class="mini" data-p="pin">更改</button></div>
   ${demoHtml()}
   <small>今天是星期${wk[new Date().getDay()]}。主線狀態：${ms.ok ? '可以打' : MAIN_WHY[ms.why]}</small>`;
@@ -5412,6 +5412,7 @@ $('p-close').addEventListener('click', () => { $('parent').classList.add('hidden
 $('pbody').addEventListener('change', (ev) => {
   if (ev.target.id === 'p-demo-cls') { demoCls = ev.target.value; return; }
   if (ev.target.id === 'p-demo-tier') { demoTier = ev.target.value; return; }
+  if (ev.target.id === 'p-review') return;   // 分數欄：打字時不要重畫（不然按「給」時分數會被清掉）
   if (ev.target.id === 'p-start' && /^\d{4}-\d\d-\d\d$/.test(ev.target.value)) sv.startDate = ev.target.value;
   if (ev.target.id === 'p-wk') sv.noWeekend = ev.target.checked;
   if (!TEST) P.save(sv); renderParent();
