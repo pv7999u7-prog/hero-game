@@ -640,3 +640,62 @@ export function changeClass(sv, cls) {
   sv.equip = { weapon: makeItem('weapon', 1, 0, 0, true), armor: makeItem('armor', 1, 0, 0, true), off: makeItem('off', 1, 0, 0, true), acc: null, wing: sv.equip.wing || null };
   return refund;
 }
+
+// ================= 複習獎勵「星光小瑪莉」 =================
+// 複習完才發：分數 ≥ pass 玩 2 次，否則 1 次（每天一次發放，同一天分數更高可補到 2 次）
+// 機率（權重合計 100）：小獎 80%（金幣／強化石／血罐／精良裝）、稀有裝 15%、傳說裝 3%、大獎 2%
+export const SLOT = {
+  pass: 90,
+  kinds: {
+    coin:   { w: 30, icon: '🪙', name: '金幣' },
+    coin3:  { w: 10, icon: '💰', name: '大把金幣' },
+    stone:  { w: 18, icon: '💎', name: '強化石' },
+    stone2: { w: 6,  icon: '💎💎', name: '強化石 ×2' },
+    potion: { w: 12, icon: '🧪', name: '回復血罐' },
+    gear1:  { w: 4,  icon: '🗡️', name: '精良裝備' },
+    gear2:  { w: 15, icon: '🛡️', name: '稀有裝備' },
+    gear3:  { w: 3,  icon: '👑', name: '傳說裝備' },
+    jackpot:{ w: 2,  icon: '🌟', name: '超級大獎' },
+  },
+  // 外圈 24 格（順時針，從左上角開始）
+  cells: ['jackpot', 'coin', 'stone', 'gear2', 'coin', 'potion', 'gear1',
+          'coin3', 'stone', 'coin', 'gear3', 'potion',
+          'coin', 'gear2', 'stone', 'coin3', 'coin', 'stone2', 'gear1',
+          'potion', 'gear2', 'coin', 'stone', 'gear3'],
+};
+const reviewToday = (sv) => (sv.review && sv.review.day === sv.day ? sv.review : null);
+export function grantReview(sv, score) {
+  rollDay(sv);
+  score = Math.max(0, Math.min(100, Math.round(+score || 0)));
+  const n = score >= SLOT.pass ? 2 : 1;
+  const r = reviewToday(sv) || (sv.review = { day: sv.day, score: 0, spins: 0, used: 0 });
+  r.score = Math.max(r.score, score); r.spins = Math.max(r.spins, n);
+  return r;
+}
+export const reviewInfo = (sv) => reviewToday(sv);
+export const spinsLeft = (sv) => { const r = reviewToday(sv); return r ? Math.max(0, r.spins - r.used) : 0; };
+// 抽一次：回傳 { idx: 停在第幾格, kind, text, item }，並直接把獎品放進存檔
+export function rollSlot(sv) {
+  const r = reviewToday(sv); if (!r || r.used >= r.spins) return null;
+  let x = Math.random() * 100, kind = 'coin';
+  for (const [k, v] of Object.entries(SLOT.kinds)) { if ((x -= v.w) < 0) { kind = k; break; } }
+  const idxs = SLOT.cells.map((c, i) => (c === kind ? i : -1)).filter(i => i >= 0);
+  const idx = idxs[(Math.random() * idxs.length) | 0];
+  const ch = chapterOf(sv.stage), base = stonePrice(sv.stage);
+  const gear = (rar) => { const it = makeItem(SLOTS[(Math.random() * 4) | 0], ch, rar); sv.bag.push(it); return it; };
+  let text = '', item = null;
+  if (kind === 'coin') { sv.coins += base; text = `🪙 金幣 +${base}`; }
+  else if (kind === 'coin3') { sv.coins += base * 3; text = `💰 金幣 +${base * 3}`; }
+  else if (kind === 'stone') { sv.stones += 1; text = '💎 強化石 +1'; }
+  else if (kind === 'stone2') { sv.stones += 2; text = '💎 強化石 +2'; }
+  else if (kind === 'potion') {
+    if ((sv.potions || 0) < POTION.maxCarry) { sv.potions = (sv.potions || 0) + 1; text = `🧪 回復血罐 +1（${sv.potions}/${POTION.maxCarry}）`; }
+    else { const c = potionPrice(sv.stage); sv.coins += c; text = `🧪 血罐已經帶滿了 → 換成 🪙${c}`; }
+  }
+  else if (kind === 'gear1') { item = gear(1); text = '精良裝備'; }
+  else if (kind === 'gear2') { item = gear(2); text = '稀有裝備'; }
+  else if (kind === 'gear3') { item = gear(3); text = '傳說裝備'; }
+  else if (kind === 'jackpot') { item = gear(3); sv.stones += 2; sv.coins += base * 2; text = `🌟 超級大獎！傳說裝備＋💎2＋🪙${base * 2}`; }
+  r.used++;
+  return { idx, kind, text, item };
+}

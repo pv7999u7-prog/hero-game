@@ -1,12 +1,12 @@
 // 星光勇者 · 試玩版（第 1 章第 1 關）
 // 角色／骷髏模型：KayKit (Kay Lousberg) CC0；史萊姆、菇菇、場景為程式生成原創造型
 import * as THREE from 'three';
-import { GLTFLoader } from './lib/GLTFLoader.js?v=20261208n';
+import { GLTFLoader } from './lib/GLTFLoader.js?v=20261208o';
 import * as SkeletonUtils from './lib/SkeletonUtils.js';
-import * as P from './progress.js?v=20261208n';
-import { buildWorld as buildStageWorld, STAR_TEX } from './world.js?v=20261208n';
-import { BUILD } from './monsters.js?v=20261208n';
-import * as AU from './audio.js?v=20261208n';
+import * as P from './progress.js?v=20261208o';
+import { buildWorld as buildStageWorld, STAR_TEX } from './world.js?v=20261208o';
+import { BUILD } from './monsters.js?v=20261208o';
+import * as AU from './audio.js?v=20261208o';
 
 // ================= 平衡數值（之後 100 關都從這裡調） =================
 const CLASSES = {
@@ -4497,6 +4497,8 @@ function openCampNow() {
   $('camp2-ui').classList.toggle('hidden', !CAMP2);
   const hint = $('c2-rot-hint'); if (hint) hint.classList.remove('fade');
   state = 'camp'; setWorld(sv.stage, P.isBossStage(sv.stage)); refreshCampPlayer(false); $('camp').classList.remove('hidden'); renderCamp();
+  applyPendingReview(); updateSlotBtn();
+  if (P.spinsLeft(sv) > 0 && !TEST) openSlot();   // 複習完先玩小瑪莉
 }
 function refreshCampPlayer(keepRot = false) {
   const prevRot = keepRot && player ? player.a.root.rotation.y : (CAMP2 ? 0.36 : 0.5);
@@ -5400,6 +5402,7 @@ function renderParent() {
   <div class="prow"><span>今天加一次補課<small>多 10 分鐘戰鬥＋5 分鐘營地，只在落後時能開（先補主線）</small></span><button class="mini" data-p="bonus" ${bonus || !lag ? 'disabled' : ''}>${bonus ? '今天已加開' : '加開'}</button></div>
   <div class="prow"><span>讓 Boss 今天再挑戰一次<small>Boss 一天只能打一次；特殊情況可以重開</small></span><button class="mini" data-p="boss" ${sv.bossTry === sv.day ? '' : 'disabled'}>重開</button></div>
   ${sv.dateWarn ? '<div class="prow"><span>日期改回來了，用現在的日期繼續</span><button class="mini" data-p="date">確認</button></div>' : ''}
+  <div class="prow"><span>今天複習分數：<b>${P.reviewInfo(sv) ? P.reviewInfo(sv).score + ' 分（小瑪莉 ' + P.reviewInfo(sv).used + '/' + P.reviewInfo(sv).spins + ' 次）' : '還沒複習'}</b><small>之後會由複習 App 自動填；${P.SLOT.pass} 分以上可玩小瑪莉 2 次，其他 1 次</small></span><span><input type="number" id="p-review" min="0" max="100" placeholder="分數" style="width:64px"> <button class="mini" data-p="review">給</button></span></div>
   <div class="prow"><span>更改家長密碼</span><button class="mini" data-p="pin">更改</button></div>
   ${demoHtml()}
   <small>今天是星期${wk[new Date().getDay()]}。主線狀態：${ms.ok ? '可以打' : MAIN_WHY[ms.why]}</small>`;
@@ -5422,6 +5425,7 @@ $('pbody').addEventListener('click', (ev) => {
   if (k === 'boss') sv.bossTry = '';
   if (k === 'date' && confirm(`以現在 iPad 的日期（${P.today()}）繼續？`)) { sv.day = P.today(); sv.dateWarn = ''; if (sv.bossTry > sv.day) sv.bossTry = ''; if (sv.endless && sv.endless.day > sv.day) sv.endless = null; if (sv.bonus && sv.bonus.day > sv.day) sv.bonus = null; }
   if (k === 'demo') { startDemo(+b.dataset.st, $('p-demo-cls').value); return; }
+  if (k === 'review') { const v = $('p-review').value; if (v === '' || isNaN(+v)) { alert('請輸入 0～100 的分數'); return; } const r = P.grantReview(sv, +v); alert(`已記錄今天複習 ${r.score} 分，可以玩小瑪莉 ${r.spins} 次（進營地就會出現）`); }
   if (k === 'pin') { const old = sv.pin; sv.pin = ''; if (!parentLogin()) sv.pin = old; }
   if (!TEST) P.save(sv); renderParent();
 });
@@ -5724,3 +5728,62 @@ document.addEventListener('click', (ev) => {
   syncAudioBtns();
 });
 syncAudioBtns();
+
+// ================= 複習獎勵：星光小瑪莉 =================
+// 分數來源：網址 ?review=分數、window.heroReview(分數)、同網域 postMessage({ type: 'heroReview', score })、家長專區手動輸入
+let pendingReview = null, slotBusy = false, slotPos = 0;
+{ const u = new URL(location.href), q = u.searchParams.get('review');
+  if (q !== null && q !== '' && !isNaN(+q)) { pendingReview = +q; u.searchParams.delete('review'); history.replaceState(null, '', u.pathname + u.search + u.hash); } }
+function applyPendingReview() { if (pendingReview === null || !sv) return; P.grantReview(sv, pendingReview); pendingReview = null; if (!TEST) P.save(sv); }
+window.heroReview = (score) => { pendingReview = +score || 0; if (!sv) return; applyPendingReview(); updateSlotBtn(); if (state === 'camp' && P.spinsLeft(sv) > 0) openSlot(); };
+addEventListener('message', (ev) => { if (ev.origin === location.origin && ev.data && ev.data.type === 'heroReview') window.heroReview(ev.data.score); });
+function updateSlotBtn() { const b = $('c2-slot'); if (!b) return; const n = sv ? P.spinsLeft(sv) : 0; b.classList.toggle('hidden', n <= 0); b.textContent = `🎰 小瑪莉 ×${n}`; }
+function buildSlot() {
+  const g = $('slot-grid'); if (g.dataset.ok) return; g.dataset.ok = '1';
+  const at = (i) => i < 7 ? [1, i + 1] : i < 12 ? [i - 5, 7] : i < 19 ? [7, 19 - i] : [25 - i, 1];   // 外圈 24 格（順時針）
+  P.SLOT.cells.forEach((k, i) => {
+    const c = document.createElement('div'), K = P.SLOT.kinds[k], [r, col] = at(i);
+    c.className = 'sc ' + k; c.style.gridRow = r; c.style.gridColumn = col;
+    c.innerHTML = `${K.icon}<small>${K.name}</small>`; g.appendChild(c);
+  });
+}
+function renderSlotInfo() {
+  const r = P.reviewInfo(sv), n = P.spinsLeft(sv);
+  $('slot-info').innerHTML = r ? `今天複習 <b>${r.score}</b> 分${r.score >= P.SLOT.pass ? `　🎉 ${P.SLOT.pass} 分以上，可以玩 2 次！` : `　（${P.SLOT.pass} 分以上可以玩 2 次）`}` : '複習完才能玩喔！';
+  $('slot-go').disabled = slotBusy || n <= 0; $('slot-go').textContent = n > 0 ? `開始！（還有 ${n} 次）` : '今天玩完了';
+  $('slot-close').disabled = slotBusy; updateSlotBtn();
+}
+function openSlot() {
+  if (!sv) return; buildSlot();
+  if (state === 'camp') state = 'slot';   // 玩小瑪莉不算營地時間
+  $('slot-res').innerHTML = ''; document.querySelectorAll('#slot-grid .sc').forEach(c => c.classList.remove('win'));
+  renderSlotInfo(); $('slot').classList.remove('hidden');
+}
+function closeSlot() { if (slotBusy) return; $('slot').classList.add('hidden'); if (state === 'slot') { state = 'camp'; renderCamp(); } updateSlotBtn(); }
+function spinSlot() {
+  if (slotBusy || !sv) return;
+  const res = P.rollSlot(sv); if (!res) return;
+  slotBusy = true; if (!TEST) P.save(sv); renderSlotInfo(); $('slot-res').innerHTML = '';
+  const cells = [...document.querySelectorAll('#slot-grid .sc')], N = cells.length;
+  const total = N * 3 + ((res.idx - slotPos + N) % N || N); let step = 0;
+  cells.forEach(c => c.classList.remove('on', 'win')); cells[slotPos].classList.add('on');
+  const tick = () => {
+    cells[slotPos].classList.remove('on'); slotPos = (slotPos + 1) % N; cells[slotPos].classList.add('on'); step++; AU.sfx('click');
+    if (step >= total) return finish();
+    const left = total - step;
+    setTimeout(tick, left < 12 ? 55 + (12 - left) * 38 : step < 10 ? 130 - step * 9 : 38);   // 慢 → 快 → 慢慢停
+  };
+  setTimeout(tick, 150);
+  function finish() {
+    cells[slotPos].classList.add('win'); slotBusy = false;
+    const k = res.kind, it = res.item;
+    AU.sfx(k === 'jackpot' ? 'bossKill' : k === 'gear3' ? 'loot3' : k === 'gear2' ? 'loot2' : k === 'gear1' ? 'loot1' : 'buy');
+    const itemTxt = it ? `<span class="item ${P.RARITY_CLS[it.rarity]}">${P.RARITY_NAME[it.rarity]}・${P.itemName(it, sv.cls)}</span>（已放進背包）` : '';
+    $('slot-res').innerHTML = `🎉 ${k === 'jackpot' ? res.text + '<br>' + itemTxt : it ? itemTxt : res.text}`;
+    if (!TEST) P.save(sv); renderSlotInfo();
+  }
+}
+$('slot-go').addEventListener('click', spinSlot);
+$('slot-close').addEventListener('click', closeSlot);
+$('c2-slot').addEventListener('click', () => { if (state === 'camp') openSlot(); });
+window.__game.openSlot = openSlot; window.__game.spinSlot = spinSlot;
