@@ -628,3 +628,11 @@ html,body{margin:0;height:100%;overflow:hidden;-webkit-text-size-adjust:100%;tex
 /* 技能傷害數字：比普攻大、橘色外框 */
 .dmg.skill{font-size:30px;color:#fff3c4;text-shadow:0 2px 0 #d2541c,0 0 10px rgba(255,140,60,.75)}
 .dmg.crit.skill{font-size:38px;color:#ffe066}
+
+/* 音樂／音效開關 */
+#camp.camp2 .c2-au{pointer-events:auto;border:2px solid #fff;border-radius:99px;width:44px;height:44px;font-size:19px;background:rgba(255,255,255,.92);box-shadow:0 3px 0 #c9bde0,0 6px 14px rgba(40,20,90,.22);cursor:pointer;padding:0}
+#camp.camp2 .c2-au.off{opacity:.45;filter:grayscale(1)}
+@media (max-height:500px){#camp.camp2 .c2-au{width:34px;height:34px;font-size:15px}}
+#pause .au-row{display:flex;gap:8px;justify-content:center;margin:6px 0}
+#pause .au-row .btn{flex:1;font-size:15px;padding:8px 6px}
+#pause .au-row .btn.off{opacity:.55}

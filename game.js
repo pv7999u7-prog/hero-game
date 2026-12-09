@@ -1,11 +1,12 @@
 // 星光勇者 · 試玩版（第 1 章第 1 關）
 // 角色／骷髏模型：KayKit (Kay Lousberg) CC0；史萊姆、菇菇、場景為程式生成原創造型
 import * as THREE from 'three';
-import { GLTFLoader } from './lib/GLTFLoader.js?v=20261208k';
+import { GLTFLoader } from './lib/GLTFLoader.js?v=20261208l';
 import * as SkeletonUtils from './lib/SkeletonUtils.js';
-import * as P from './progress.js?v=20261208k';
-import { buildWorld as buildStageWorld, STAR_TEX } from './world.js?v=20261208k';
-import { BUILD } from './monsters.js?v=20261208k';
+import * as P from './progress.js?v=20261208l';
+import { buildWorld as buildStageWorld, STAR_TEX } from './world.js?v=20261208l';
+import { BUILD } from './monsters.js?v=20261208l';
+import * as AU from './audio.js?v=20261208l';
 
 // ================= 平衡數值（之後 100 關都從這裡調） =================
 const CLASSES = {
@@ -2085,7 +2086,7 @@ function castSummon() {
   if (!sv || !P.canSummon(sv) || player.summonCd > 0 || ally) return false;
   const st = P.summonStats(sv, curStage), c = CLASSES[st.cls];
   if (!assets[c.model]) return false;
-  player.summonCd = SUMMON_CD;
+  player.summonCd = SUMMON_CD; AU.sfx('cast_summon');
   const ang = player.facing + Math.PI * 0.35;
   const pos = new THREE.Vector3(player.pos.x + Math.sin(ang) * 1.9, 0, player.pos.z + Math.cos(ang) * 1.9);
   const L = Math.hypot(pos.x, pos.z); if (L > ARENA - 1) pos.multiplyScalar((ARENA - 1) / L);
@@ -2328,6 +2329,7 @@ function startWave(i) {
   if (mode === 'endless') { $('wave').textContent = `♾️ 第 ${i + 1} 波`; banner(endlessFinal ? `最後一波！第 ${i + 1} 波` : `♾️ 第 ${i + 1} 波${isElite ? '・精英出現' : ''}`); }
   else { $('wave').textContent = isBoss ? 'Boss 戰' : isElite ? '精英戰' : `第 ${i + 1} 波 / ${curWaves.length - 1}`;
   banner(isBoss ? `Boss 來襲！${bossNames(w).length > 1 ? '雙子護法' : bossNames(w)[0]}` : isElite ? `精英來襲！${ENEMY[eliteType].name}` : `第 ${i + 1} 波`); }
+  if (isBoss) { AU.sfx('bossIntro'); AU.music('boss', P.chapterOf(curStage) - 1); } else { if (i > 0) AU.sfx('wave'); AU.music('battle', P.chapterOf(curStage) - 1); }
   let bi = 0;
   for (const [type, n] of Object.entries(w)) {
     if (type === 'boss') continue;
@@ -2373,7 +2375,7 @@ function damageEnemy(e, mult, opts = {}) {
   const atk = am * player.atk * (player.buff > 0 ? player.buffMul || 1.3 : 1) * (opts.skill ? 1 + player.skillBonus / 100 : 1);
   const { d, crit } = calcDmg(atk, mult, e.def, player.crit);
   e.hp -= d;
-  floatText(d, e.pos, (crit ? 'crit' : '') + (opts.skill ? ' skill' : ''));
+  floatText(d, e.pos, (crit ? 'crit' : '') + (opts.skill ? ' skill' : '')); AU.sfx(crit ? 'crit' : 'hit');
   burst(new THREE.Vector3(e.pos.x, 1, e.pos.z), opts.color || '#fff6b0', crit ? 12 : 7, 5);
   if (e.actor) e.actor.flash(); else { e.flashT = 0.1; e.mats.forEach(m => m.emissive && m.emissive.set('#ffffff')); }
   if (opts.stun) e.stun = Math.max(e.stun, opts.stun);
@@ -2396,7 +2398,7 @@ function killEnemy(e) {
   if (e.tele) e.tele.dead = true;
   e.bar && e.bar.remove();
   burst(new THREE.Vector3(e.pos.x, 0.8, e.pos.z), e.d.burst || '#ffd6e6', e.boss ? 40 : 18, e.boss ? 9 : 6, e.boss ? 2 : 1.4);
-  if (e.boss) { ring(e.pos, '#ffe066', 6, 0.7); shake = Math.max(shake, 0.4); }
+  if (e.boss) { ring(e.pos, '#ffe066', 6, 0.7); shake = Math.max(shake, 0.4); AU.sfx('bossKill'); } else AU.sfx('kill');
   if (e.tele) { e.tele.dead = true; e.tele = null; }
   if (e.actor) {
     eAnim(e, 'death', { loop: false });
@@ -2409,10 +2411,10 @@ const STUN = { elite: 0.25, boss: 0.3, enraged: 0.1, eliteT: 0.8, bossT: 1.0, im
 function hurtPlayer(src, mult) {
   const p = player;
   if (p.state === 'dead' || state !== 'play') return;
-  if (p.iframe > 0) { floatText('MISS', p.pos, 'info'); return; }
+  if (p.iframe > 0) { floatText('MISS', p.pos, 'info'); AU.sfx('miss'); return; }
   if (p.state === 'block') {
     if (p.st < PERFECT_BLOCK) {
-      floatText('完美格擋！', p.pos, 'info');
+      floatText('完美格擋！', p.pos, 'info'); AU.sfx('perfect');
       burst(new THREE.Vector3(p.pos.x, 1.2, p.pos.z), '#ffe066', 16, 6);
       ring(p.pos, '#ffe066', 3, 0.35);
       if (src) src.stun = Math.max(src.stun, src.boss ? 1.6 : 2);
@@ -2423,12 +2425,12 @@ function hurtPlayer(src, mult) {
       return;
     }
     const { d } = calcDmg(src ? src.atk : 30, mult * 0.25 * (p.adv === 'paladin' && p.advT >= 2 ? 0.9 : 1), p.def);
-    p.hp -= d; floatText(d, p.pos, 'hurt');
+    p.hp -= d; floatText(d, p.pos, 'hurt'); AU.sfx('block');
     p.a.play(p.c.anim.blockHit, { loop: false, speed: 1.4 });
     later(0.3, () => player && player.state === 'block' && player.a.play(player.c.anim.block));
   } else {
     if (p.adv === 'star' && p.advT >= 2 && p.starCd <= 0) {   // 星盾：每 10 秒自動擋一次
-      p.starCd = 10; p.iframe = 0.4; floatText('星盾！', p.pos, 'info');
+      p.starCd = 10; p.iframe = 0.4; floatText('星盾！', p.pos, 'info'); AU.sfx('block');
       ring(p.pos, '#d9b8ff', 2.6, 0.35); flash(new THREE.Vector3(p.pos.x, 1, p.pos.z), '#e3c2ff', 1.6, 0.3); burst(new THREE.Vector3(p.pos.x, 1.2, p.pos.z), '#e3c2ff', 14, 5);
       return;
     }
@@ -2444,7 +2446,7 @@ function hurtPlayer(src, mult) {
       burst(new THREE.Vector3(p.pos.x, 1.1, p.pos.z), '#84fff2', 12, 4.5);
     }
     if (p.adv === 'paladin' && p.advT >= 2) d = Math.max(1, Math.round(d * 0.9));
-    p.hp -= d; floatText(d, p.pos, 'hurt');
+    p.hp -= d; floatText(d, p.pos, 'hurt'); AU.sfx('hurt');
     if (window.__dmgLog) { const k = (src ? src.type : '?') + (mult > 1.5 ? '-slam' : ''); window.__dmgLog[k] = (window.__dmgLog[k] || 0) + d; }
     p.a.flash('#ff4060', 0.15);
     shake = Math.max(shake, 0.25);
@@ -2644,7 +2646,7 @@ function fireBoom(t, m, r, aw, hitCnt = null) {
   ring(t, c1, 3.4 * r); scorch(t, 2.4 * r, aw ? '#10204a' : '#3a2010');
   burst(t.clone().setY(0.6), c1, 40, 10, 2); burst(t.clone().setY(0.6), c2, 20, 7, 1.5); shake = Math.max(shake, 0.4);
   shockwave(t, c3, 4 * r, 1.6, 0.45); rays(t, c1, 10, 4.2 * r, 0.4); pillar(t, c3, { r: 1.1, h: 6, life: 0.6 });
-  lightFlash(t, c1, 60, 0.45); stopFrame(0.05);
+  lightFlash(t, c1, 60, 0.45); stopFrame(0.05); AU.sfx('boom');
   for (const e of near(t, 2.8 * r)) {
     const c = hitCnt ? (hitCnt.get(e) || 0) : 0;
     if (hitCnt) hitCnt.set(e, c + 1);
@@ -2760,7 +2762,7 @@ function startUltStorm(center, lv = 1, extra = 0) {
       later(0.5, () => {
         if (!alive()) return;
         flash(pt.clone().setY(0.7), aw ? '#ffe9a8' : '#d9a8ff', 2.6 * ms / 1.3, 0.35); ring(pt, sc, 3 * ms / 1.3, 0.4); scorch(pt, 2 * ms / 1.3, '#2a1040', 1.4);
-        shockwave(pt, sc, 3, 1.2, 0.4); rays(pt, '#e3c2ff', 7, 3.2, 0.35); lightFlash(pt, '#c58cff', 35, 0.3);
+        AU.sfx('thunder'); shockwave(pt, sc, 3, 1.2, 0.4); rays(pt, '#e3c2ff', 7, 3.2, 0.35); lightFlash(pt, '#c58cff', 35, 0.3);
         burst(pt.clone().setY(0.5), '#e3c2ff', 18, 7, 1.6); shake = Math.max(shake, 0.22);
         const hit = new Set(near(pt, 2.0));
         for (const e of near(center, R)) damageEnemy(e, (hit.has(e) ? 0.85 : 0.25) * m, { color: aw ? '#ffe066' : '#e3c2ff', kb: hit.has(e) ? 0.6 : 0, slow: 1, skill: true, sid: 'storm' });
@@ -2787,11 +2789,11 @@ function doAttack() {
     }
     const name = p.c.anim.combo[p.combo % 3];
     p.dur = p.a.play(name, { loop: false, speed: 2.05 * sp, fade: 0.05 });
-    p.mult = [1, 1.1, 1.35][p.combo % 3];
+    p.mult = [1, 1.1, 1.35][p.combo % 3]; AU.sfx(p.combo % 3 === 2 ? 'swing3' : 'swing', 0.06);
   } else {
     faceTarget(13);
     p.dur = p.a.play('Spellcast_Shoot', { loop: false, speed: 2.0 * sp, fade: 0.06 });
-    p.mult = 1;
+    p.mult = 1; AU.sfx('bolt', 0.08);
   }
   p.hitDone = false; p.queued = false;
   setState('attack');
@@ -2879,7 +2881,7 @@ function castSkill(i, aim) {
   const { dir, target } = aimInfo(aim, sk.id);
   const lvl = p.sl[sk.id] || 1;
   p.cds[i] = (sk.cd - ((sk.id === 'leap' || sk.id === 'blink') && lvl >= 3 ? 2 : 0)) * (1 - p.cdr / 100); p.skill = sk.id; p.hitDone = false; p.slv = lvl;
-  setState('skill');
+  setState('skill'); AU.sfx('cast_' + sk.id);
   switch (sk.id) {
     case 'spin':
       p.dur = p.a.play('2H_Melee_Attack_Spin', { loop: false, speed: 1.6 });
@@ -2958,7 +2960,7 @@ function skillTick() {
       if (p.skill === 'leap') {
         ring(p.pos, '#ffffff', 4.2 * SR(), 0.45); shockwave(p.pos, '#ffe8a0', 4.5 * SR(), 1.5, 0.5); rays(p.pos, '#ffd04d', 12, 4.8 * SR(), 0.5); flare(new THREE.Vector3(p.pos.x, 0.8, p.pos.z), '#ffd04d', 7.5, 0.4); scorch(p.pos, 2.6 * SR());
         burst(new THREE.Vector3(p.pos.x, 0.3, p.pos.z), '#e8dcc8', 28, 6.5, 1.4); lightFlash(p.pos, '#fff1a8', 28, 0.28); shake = 0.32;
-        for (const e of near(p.pos, 3.8 * SR())) damageEnemy(e, 1.2 * SD(), { stun: 0.8, kb: 1.0, skill: true, sid: 'leap' });
+        AU.sfx('boom'); for (const e of near(p.pos, 3.8 * SR())) damageEnemy(e, 1.2 * SD(), { stun: 0.8, kb: 1.0, skill: true, sid: 'leap' });
         if (AW()) { const c = p.pos.clone(), m = SD(), r = SR(); later(0.35, () => { if (!alive()) return; shockwave(c, '#ffd04d', 5.5 * r, 1.7, 0.45); ring(c, '#ffe066', 5.5 * r, 0.45); rays(c, '#ffe066', 12, 6 * r, 0.45); shake = Math.max(shake, 0.25);
           for (const e of near(c, 4.8 * r)) damageEnemy(e, 0.7 * m, { stun: 0.8, kb: 1.4, skill: true, sid: 'leap', color: '#ffe066' }); }); }
       } else {
@@ -2967,7 +2969,7 @@ function skillTick() {
         burst(new THREE.Vector3(p.pos.x, 0.5, p.pos.z), '#ffe066', 60, 11, 2); rise(p.pos, '#fff1a8', 30, 4.5); shake = 0.8; stopFrame(0.1); edgeFlash('#ffe066');
         shockwave(p.pos, '#ffd04d', 7, 2.2, 0.6); shockwave(p.pos, '#ffffff', 5, 1.2, 0.45); rays(p.pos, '#fff1a8', 16, 8, 0.6); beams(p.pos, '#ffe066', 10, 5, 0.9, 14);
         flare(new THREE.Vector3(p.pos.x, 2, p.pos.z), '#ffd04d', 16, 0.7); lightFlash(p.pos, '#ffd04d', 90, 0.8);
-        for (const e of near(p.pos, 4.5 * SR())) damageEnemy(e, 3.5 * SD(), { stun: 2, kb: 2, color: '#ffe066', skill: true, sid: 'judge' });
+        AU.sfx('bigBoom'); for (const e of near(p.pos, 4.5 * SR())) damageEnemy(e, 3.5 * SD(), { stun: 2, kb: 2, color: '#ffe066', skill: true, sid: 'judge' });
         if (p.extraSwords) p.extraSwords.forEach(t => { flash(t.clone().setY(1), '#fff1a8', 3, 0.4); pillar(t, '#ffd04d', { r: 1.4, h: 12, life: 0.9 }); shockwave(t, '#ffd04d', 4, 1.6, 0.5); rays(t, '#fff1a8', 10, 5, 0.5);
           for (const e of near(t, 3 * SR())) damageEnemy(e, 2.0 * SD(), { stun: 1.5, kb: 1.5, color: '#ffe066', skill: true, sid: 'judge' }); });
       }
@@ -3034,7 +3036,7 @@ function skillTick() {
       p.spinTick++;
       const sc = p.fireSpin ? '#ff7a2e' : AW() ? '#ffd04d' : '#9fd8ff';
       if (AW()) for (const e of near(p.pos, 6)) if (!e.boss) { const dx = p.pos.x - e.pos.x, dz = p.pos.z - e.pos.z, L = Math.hypot(dx, dz) || 1; e.pos.x += dx / L * Math.min(0.9, L - 1.2); e.pos.z += dz / L * Math.min(0.9, L - 1.2); }
-      ring(p.pos, '#ffffff', 4.2 * SR(), 0.3); shockwave(p.pos, AW() ? '#ffe066' : '#bfe9ff', 4.0 * SR(), 1.6, 0.3); slashArc(p.pos, p.facing + p.spinTick * 3, { r0: 1.2, r1: 3.9 * SR(), arc: 6.2, color: sc, life: 0.22 });
+      AU.sfx('swing3'); ring(p.pos, '#ffffff', 4.2 * SR(), 0.3); shockwave(p.pos, AW() ? '#ffe066' : '#bfe9ff', 4.0 * SR(), 1.6, 0.3); slashArc(p.pos, p.facing + p.spinTick * 3, { r0: 1.2, r1: 3.9 * SR(), arc: 6.2, color: sc, life: 0.22 });
       burst(new THREE.Vector3(p.pos.x, 1, p.pos.z), '#ffffff', 18, 7, 1.3); shake = 0.18;
       if (p.fireSpin) { scorch(p.pos, 2.8, '#3a1408', 1.2); burst(new THREE.Vector3(p.pos.x, 0.8, p.pos.z), '#ff7a2e', 14, 6, 1.4); }
       for (const e of near(p.pos, 3.7 * SR())) damageEnemy(e, 0.95 * SD() * (p.fireSpin ? 1.15 : 1), { kb: 0.25, skill: true, sid: 'spin', color: p.fireSpin ? '#ffb066' : AW() ? '#ffe066' : undefined });
@@ -3059,7 +3061,7 @@ function skillTick() {
       iceSpikes(p.pos, 4.2); ring(p.pos, '#9fe8ff', 4.6, 0.55); flash(new THREE.Vector3(p.pos.x, 0.6, p.pos.z), '#bff4ff', 2.0, 0.3);
       burst(new THREE.Vector3(p.pos.x, 0.5, p.pos.z), '#ffffff', 36, 8, 1.5); shake = 0.28;
       shockwave(p.pos, '#9fe8ff', 5, 1.6, 0.5); rays(p.pos, '#dff8ff', 12, 5, 0.45); rise(p.pos, '#dff8ff', 20, 4); lightFlash(p.pos, '#7fd4ff', 45, 0.5);
-      for (const e of near(p.pos, 4.2 * SR())) damageEnemy(e, 1.2 * SD(), { stun: (S3() ? 2.5 : 1.5) + (p.adv === 'elem' && p.advT >= 2 ? 1 : 0), slow: 3, color: '#bff4ff', kb: 0.8, freeze: true, skill: true, sid: 'nova' });
+      AU.sfx('ice'); for (const e of near(p.pos, 4.2 * SR())) damageEnemy(e, 1.2 * SD(), { stun: (S3() ? 2.5 : 1.5) + (p.adv === 'elem' && p.advT >= 2 ? 1 : 0), slow: 3, color: '#bff4ff', kb: 0.8, freeze: true, skill: true, sid: 'nova' });
       if (AW()) { const c = p.pos.clone(), m = SD(), r = SR(); later(0.5, () => { if (!alive()) return; iceSpikes(c, 6 * r); shockwave(c, '#7fd4ff', 6.5 * r, 2, 0.55); ring(c, '#ffffff', 6.5 * r, 0.5); lightFlash(c, '#7fd4ff', 45, 0.5); shake = Math.max(shake, 0.3);
         for (const e of near(c, 6 * r)) damageEnemy(e, 0.8 * m, { stun: 1.5, slow: 3, color: '#bff4ff', freeze: true, skill: true, sid: 'nova' }); }); }
       break;
@@ -3080,7 +3082,7 @@ function usePotion() {
   }
   sv.potions = Math.max(0, (sv.potions || 0) - 1);
   player.potionCd = P.POTION.cd;
-  heal(Math.round(player.maxHp * P.POTION.healPct));
+  heal(Math.round(player.maxHp * P.POTION.healPct)); AU.sfx('potion');
   ring(player.pos, '#ff7aa8', 2.8, 0.45);
   rise(player.pos, '#8dff9c', 16, 1.4, 'plus');
   flare(new THREE.Vector3(player.pos.x, 1.2, player.pos.z), '#ff9ec0', 5, 0.45);
@@ -3130,7 +3132,7 @@ function updatePlayer(dt) {
   if (!inLoot && input.dodge && p.dodgeCd <= 0 && p.state !== 'skill') {
     input.dodge = false;
     if (moving) p.facing = Math.atan2(input.mx, input.mz);
-    setState('dodge'); p.dur = 0.42; p.iframe = 0.38; p.dodgeCd = 0.9;
+    AU.sfx('dodge'); setState('dodge'); p.dur = 0.42; p.iframe = 0.38; p.dodgeCd = 0.9;
     p.a.play(p.c.anim.dodge, { loop: false, speed: 2.2, fade: 0.05 });
     burst(new THREE.Vector3(p.pos.x, 0.2, p.pos.z), '#ffffff', 5, 2);
   }
@@ -3545,7 +3547,7 @@ function collectLootDrop(d) {
   lootCollected.push(d.item);
   const r = d.item.rarity, col = RARITY_COL[r] || '#ffffff';
   const clsName = r === 3 ? 'legendary' : r === 2 ? 'rare' : 'info';
-  floatText(`${P.RARITY_NAME[r]}・${P.itemName(d.item, sv.cls)}`, player.pos, clsName);
+  floatText(`${P.RARITY_NAME[r]}・${P.itemName(d.item, sv.cls)}`, player.pos, clsName); AU.sfx('loot' + Math.min(3, r | 0));
   burst(new THREE.Vector3(d.pos.x, 0.9, d.pos.z), col, r >= 2 ? 22 : 12, 6, r >= 2 ? 1.4 : 1.1);
   if (r >= 2) ring(player.pos, col, 3.2, 0.4);
   disposeLootDrop(d);
@@ -3568,6 +3570,7 @@ function showLootAlert(items) {
   burst(new THREE.Vector3(pos.x, 1.0, pos.z), col, isLeg ? 45 : 28, 8, 1.6);
 }
 function enterLootPhase() {
+  AU.stopMusic();
   if (state !== 'play') return;
   const items = mode === 'challenge' ? P.rollFieldDrops(P.STAGES, false, sv, chalStar) : P.rollFieldDrops(curStage, false, sv);
   if (!items.length) { endGame(true); return; }
@@ -3894,6 +3897,7 @@ function endGame(win, timeout = false) {
   lootCollecting = false;
   $('lootbar').classList.add('hidden'); $('loot-alert').classList.add('hidden'); $('btns').classList.remove('hidden');
   dismissAlly(false);
+  AU.stopMusic(); AU.sfx(win ? 'win' : 'lose', 0.3);
   if (mode === 'endless') { endEndless(win, timeout); return; }
   const secs = Math.round(stageTime - timeLeft);
   const mm = `${Math.floor(secs / 60)} 分 ${secs % 60} 秒`;
@@ -3905,7 +3909,7 @@ function endGame(win, timeout = false) {
     if (win) { sv.bossStar = sv.bossStar || {}; sv.bossStar[curStage] = Math.max(sv.bossStar[curStage] || 0, chalStar); } }
   let noFailPay = false;
   if (!win) { if (sv.failPaid && !TEST) { rw.exp = rw.coins = rw.stones = 0; noFailPay = true; } sv.failPaid = true; }
-  const ups = P.addExp(sv, rw.exp);
+  const ups = P.addExp(sv, rw.exp); if (ups) AU.sfx('levelUp', win ? 2.2 : 0.8);
   sv.coins += rw.coins; sv.stones += rw.stones; sv.skillPts += rw.sp;
   let drop = null, gotWing = null, gotPetUnlock = false, gotSummon = false, gotAwaken = null;
   const extraDrops = win ? lootCollected.slice() : [];
@@ -3984,6 +3988,7 @@ async function openCamp() {
   openCampNow();
 }
 function openCampNow() {
+  AU.music('camp', sv ? P.chapterOf(Math.max(1, sv.stage || 1)) - 1 : 0);
   if (!TEST && sv && sv.petPickPending && !sv.petPicked) { openPetPickNow(); return; }
   cleanup(); player = null;
   if (!TEST) { P.rollDay(sv); P.save(sv); }
@@ -4504,8 +4509,8 @@ function campAction(act, k, n) {
     const it = sv.equip[k], c = P.enhanceCost(it);
     if (!confirm(`花 💎${c.stones} 強化石＋🪙${c.coins} 強化到 +${it.plus + 1}？（成功率 ${Math.round(P.enhanceRate(it.plus) * 100)}%，失敗不會掉等級）`)) return;
     sv.stones -= c.stones; sv.coins -= c.coins;
-    if (Math.random() < P.enhanceRate(it.plus)) { it.plus++; toast(`強化成功！+${it.plus}` + ([7, 9, 12].includes(it.plus) ? ' ✨' : '')); refreshCampPlayer(true); flare(new THREE.Vector3(0, 1.2, 0), '#ffe066', 6, 0.6); rise(new THREE.Vector3(0, 0, 0), '#ffe066', 20, 1); }
-    else toast('強化失敗…（等級沒變）');
+    if (Math.random() < P.enhanceRate(it.plus)) { it.plus++; toast(`強化成功！+${it.plus}` + ([7, 9, 12].includes(it.plus) ? ' ✨' : '')); refreshCampPlayer(true); flare(new THREE.Vector3(0, 1.2, 0), '#ffe066', 6, 0.6); rise(new THREE.Vector3(0, 0, 0), '#ffe066', 20, 1); AU.sfx('enhanceOk'); }
+    else { toast('強化失敗…（等級沒變）'); AU.sfx('enhanceFail'); }
   }
   else if (act === 'wear') {
     const idx = sv.bag.findIndex(x => x.id === +k), it = sv.bag[idx]; if (idx < 0) return;
@@ -4545,13 +4550,13 @@ function campAction(act, k, n) {
     const stPrice = P.stonePrice(sv.stage);
     if ((sv.stoneBuy || 0) >= P.DAY.stoneLimit || sv.coins < stPrice) return;
     if (!confirm(`花 🪙${stPrice} 買 1 顆強化石？`)) return;
-    sv.coins -= stPrice; sv.stones++; sv.stoneBuy = (sv.stoneBuy || 0) + 1; toast('💎 強化石 +1');
+    AU.sfx('buy'); sv.coins -= stPrice; sv.stones++; sv.stoneBuy = (sv.stoneBuy || 0) + 1; toast('💎 強化石 +1');
   }
   else if (act === 'potion') {
     const price = P.potionPrice(sv.stage);
     if ((sv.potions || 0) >= P.POTION.maxCarry || sv.coins < price) return;
     if (!confirm(`花 🪙${price} 買 1 瓶回復血罐？（補 ${Math.round(P.POTION.healPct * 100)}% 生命，最多帶 ${P.POTION.maxCarry} 瓶）`)) return;
-    sv.coins -= price; sv.potions = (sv.potions || 0) + 1; toast(`🧪 血罐 +1（${sv.potions}/${P.POTION.maxCarry}）`);
+    AU.sfx('buy'); sv.coins -= price; sv.potions = (sv.potions || 0) + 1; toast(`🧪 血罐 +1（${sv.potions}/${P.POTION.maxCarry}）`);
   }
   else if (act === 'rerollWing') {
     const w = sv.equip.wing; if (!w) return;
@@ -4574,7 +4579,7 @@ function campAction(act, k, n) {
   else if (act === 'buyPet') {
     const p = P.PETS[k]; if (!p || !sv.petPicked || (sv.pets || []).includes(k) || sv.coins < p.price) return;
     if (!confirm(`花 🪙${p.price} 購買寵物「${p.name}」嗎？\n能力：${p.desc}\n（購買後會立刻跟隨出戰，之後也能在營地自由切換）`)) return;
-    sv.coins -= p.price;
+    AU.sfx('buy'); sv.coins -= p.price;
     sv.pets = sv.pets || []; sv.pets.push(k); sv.activePet = k;
     spawnPet(k);
     toast(`${p.icon} 歡迎新夥伴「${p.name}」加入！`);
@@ -4584,7 +4589,7 @@ function campAction(act, k, n) {
   else if (act === 'buy') {
     const t = P.shopItems(sv.stage)[+k], price = P.itemPrice(t);
     if (!confirm(`花 🪙${price} 買 ${P.RARITY_NAME[t.rarity]}・${P.itemName(t, sv.cls)}？（會放進背包）`)) return;
-    sv.coins -= price; sv.bag.push(P.makeItem(t.slot, t.set, t.rarity)); toast('買到了！放進背包');
+    AU.sfx('buy'); sv.coins -= price; sv.bag.push(P.makeItem(t.slot, t.set, t.rarity)); toast('買到了！放進背包');
   }
   if (!TEST) P.save(sv);
   renderCamp();
@@ -4823,6 +4828,7 @@ function renderClassInfo(key) {
   }
 }
 function showTitle() {
+  AU.music('camp', 0);
   cleanup(); player = null; state = 'title'; pickedCls = null; titleRotDrag = null; titlePreviewSeq++;
   const want3d = CAMP2 && !sv;
   $('camp').classList.add('hidden'); $('hud').classList.add('hidden'); $('result').classList.add('hidden'); $('pet-pick').classList.add('hidden'); $('title').classList.remove('hidden');
@@ -5035,7 +5041,7 @@ function checkAimCancel(x, y) {
       aiming.cx = e.clientX; aiming.cy = e.clientY;
       aiming.dx = e.clientX - aiming.sx; aiming.dy = e.clientY - aiming.sy; aiming.len = Math.hypot(aiming.dx, aiming.dy);
       checkAimCancel(e.clientX, e.clientY);
-      if (!aiming.cancel) input.skill[aiming.i] = { dx: aiming.dx, dy: aiming.dy, len: aiming.len };
+      if (!aiming.cancel) input.skill[aiming.i] = { dx: aiming.dx, dy: aiming.dy, len: aiming.len }; else AU.sfx('cancel');
     }
     clearAiming();
   };
@@ -5123,8 +5129,8 @@ $('cls-info').addEventListener('click', (ev) => {
   sv = P.newSave(pickedCls, CAMP2 ? pickedHair : ''); P.save(sv); openCamp();
 });
 $('b-collect').addEventListener('click', () => collectAllLoot());
-$('pausebtn').addEventListener('click', () => { if (state === 'play' || state === 'loot') { pausePrevState = state; state = 'paused'; resetInput(); $('pause').classList.remove('hidden'); } });
-$('resume').addEventListener('click', () => { state = pausePrevState; $('pause').classList.add('hidden'); clock.getDelta(); });
+$('pausebtn').addEventListener('click', () => { if (state === 'play' || state === 'loot') { pausePrevState = state; state = 'paused'; resetInput(); $('pause').classList.remove('hidden'); AU.duck(true); } });
+$('resume').addEventListener('click', () => { AU.duck(false); state = pausePrevState; $('pause').classList.add('hidden'); clock.getDelta(); });
 $('quit').addEventListener('click', () => { $('pause').classList.add('hidden'); if (demoBak) { endDemo(); return; } openCamp(); });
 // ================= 第 1 章結束：選寵物夥伴畫面 =================
 let pickedStarterPet = P.STARTER_PETS[0].id;
@@ -5158,6 +5164,7 @@ async function openPetPick() {
   openPetPickNow();
 }
 function openPetPickNow() {
+  AU.music('camp', 0);
   cleanup(); player = null;
   $('title').classList.add('hidden'); $('result').classList.add('hidden'); $('hud').classList.add('hidden'); $('camp').classList.add('hidden');
   state = 'petpick';
@@ -5193,7 +5200,7 @@ $('again').addEventListener('click', () => {
   if (sv && sv.petPickPending && !sv.petPicked) { openPetPick(); return; }
   if (TEST) { sv = null; showTitle(); } else openCamp();
 });
-document.addEventListener('visibilitychange', () => { if (document.hidden && (state === 'play' || state === 'loot')) { pausePrevState = state; state = 'paused'; resetInput(); $('pause').classList.remove('hidden'); } });
+document.addEventListener('visibilitychange', () => { if (document.hidden && (state === 'play' || state === 'loot')) { pausePrevState = state; state = 'paused'; resetInput(); $('pause').classList.remove('hidden'); AU.duck(true); } });
 
 // 測試用：網址加 ?test 可用 window.__game 查狀態
 window.__game = { P, CAMP2, setSave: (x) => { sv = x; }, get sv() { return sv; }, openCamp, openPetPick, selectPickPet, spawnPet, get pet() { return petObj; }, startStage, tab: (t) => { if (CAMP2) { camp2Tab = t === 'char' ? 'stat' : t; renderCamp(); } else { campTab = t; renderCamp(); } }, setCamp2Shop: (v) => { camp2ShopOpen = !!v; if (CAMP2) renderCamp(); }, setCamp2Inspect: (id) => { camp2InspectId = id; if (CAMP2) renderCamp(); }, campAction, refreshCampPlayer, renderClassInfo, showTitle, updateTitlePreview, inheritHintText, teles, get projectiles() { return projectiles; }, get player() { return player; }, get ally() { return ally; }, castSummon, usePotion, startUltStorm, SUMMON_DUR, SUMMON_CD, get enemies() { return enemies; }, get lootDrops() { return lootDrops; }, get lootCollected() { return lootCollected; }, get timeLeft() { return timeLeft; }, get stageTime() { return stageTime; }, get curStage() { return curStage; }, get waveIdx() { return waveIdx; }, get graceLeft() { return graceLeft; }, setGraceLeft: (v) => { graceLeft = v; }, collectAllLoot, get state() { return state; }, input, startGame, get wave() { return waveIdx; }, jump: (i) => { enemies.forEach(e => { disposeEnemy(e); e.bar && e.bar.remove(); }); enemies.length = 0; startWave(i); }, ENEMY, stageWaves, endGame, renderDaily };
@@ -5205,3 +5212,16 @@ loadAll().then(() => {
   $('loading').classList.add('hidden'); showTitle();
   setTimeout(prefetchModels, 300);
 }).catch(err => { clearTimeout(window.__bootT); console.error(err); (window.__bootFail || ((m) => { $('loadtxt').textContent = m; }))('讀取失敗：' + err.message); });
+
+// ================= 音樂／音效開關（存在這台裝置） =================
+document.addEventListener('click', (ev) => { const b = ev.target.closest && ev.target.closest('button'); if (b && !b.closest('#btns, .au-music, .au-sfx') && !b.disabled) AU.sfx('click'); }, true);
+function syncAudioBtns() {
+  document.querySelectorAll('.au-music').forEach(b => { const on = AU.isMusicOn(); b.textContent = b.classList.contains('ico') ? '🎵' : on ? '🎵 音樂：開' : '🎵 音樂：關'; b.classList.toggle('off', !on); });
+  document.querySelectorAll('.au-sfx').forEach(b => { const on = AU.isSfxOn(); b.textContent = b.classList.contains('ico') ? (on ? '🔊' : '🔇') : on ? '🔊 音效：開' : '🔇 音效：關'; b.classList.toggle('off', !on); });
+}
+document.addEventListener('click', (ev) => {
+  const t = ev.target.closest && ev.target.closest('.au-music, .au-sfx'); if (!t) return;
+  if (t.classList.contains('au-music')) AU.setMusic(!AU.isMusicOn()); else AU.setSfx(!AU.isSfxOn());
+  syncAudioBtns();
+});
+syncAudioBtns();

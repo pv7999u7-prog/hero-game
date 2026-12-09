@@ -6,7 +6,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <title>星光勇者 · 試玩版</title>
-<link rel="stylesheet" href="style.css?v=20261208k">
+<link rel="stylesheet" href="style.css?v=20261208l">
 <script type="importmap">{"imports":{"three":"./lib/three.module.min.js"}}</script>
 </head>
 <body>
@@ -15,7 +15,7 @@
 <div id="edge"></div>
 
 <!-- 讀取中 -->
-<div id="loading" class="screen"><div class="logo">星光勇者</div><div class="bar"><i id="loadbar"></i></div><div id="loadtxt">準備冒險中…</div><div id="loadinfo" style="margin-top:10px;font-size:13px;opacity:.7">網頁版本 20261208k</div></div>
+<div id="loading" class="screen"><div class="logo">星光勇者</div><div class="bar"><i id="loadbar"></i></div><div id="loadtxt">準備冒險中…</div><div id="loadinfo" style="margin-top:10px;font-size:13px;opacity:.7">網頁版本 20261208l</div></div>
 
 <!-- 選職業 -->
 <div id="title" class="screen hidden">
@@ -86,7 +86,7 @@
     </div>
     <div id="c2-top">
       <div id="c2-res"></div>
-      <span class="c2-top-r"><button id="c2-home" title="回標題（家長專區在標題頁）">🏠</button><button id="c2-shop-btn">🏪 商城</button></span>
+      <span class="c2-top-r"><button id="c2-home" title="回標題（家長專區在標題頁）">🏠</button><button class="c2-au au-music ico" title="背景音樂開關">🎵</button><button class="c2-au au-sfx ico" title="音效開關">🔊</button><button id="c2-shop-btn">🏪 商城</button></span>
     </div>
     <div id="c2-bag">
       <div id="c2-bag-head"></div>
@@ -116,7 +116,7 @@
 <div id="parent" class="screen hidden"><div class="panel ppanel"><h2>👨‍👩‍👧 家長專區</h2><div id="pbody"></div><button id="p-close" class="btn">關閉</button></div></div>
 
 <!-- 暫停 / 結果 -->
-<div id="pause" class="screen hidden"><div class="panel"><h2>暫停</h2><button id="resume" class="btn">繼續</button><button id="quit" class="btn ghost">放棄回標題</button></div></div>
+<div id="pause" class="screen hidden"><div class="panel"><h2>暫停</h2><button id="resume" class="btn">繼續</button><div class="au-row"><button class="btn ghost au-music">🎵 音樂</button><button class="btn ghost au-sfx">🔊 音效</button></div><button id="quit" class="btn ghost">放棄回標題</button></div></div>
 <div id="result" class="screen hidden"><div class="panel"><h2 id="rtitle"></h2><div id="rbody"></div><button id="again" class="btn">回營地</button></div></div>
 
 <!-- 第 1 章通關：選一隻寵物夥伴 -->
@@ -137,7 +137,7 @@
 (function () {
   function fresh() { location.replace(location.pathname + '?r=' + Date.now()); }
   // 自動更新：問伺服器最新版本，手上是舊版（被 Safari／主畫面暫存）就重新載入一次
-  var PAGE_V = '20261208k';
+  var PAGE_V = '20261208l';
   try {
     fetch('version.txt?t=' + Date.now(), { cache: 'no-store' }).then(function (r) { return r.ok ? r.text() : ''; }).then(function (v) {
       v = (v || '').trim();
@@ -156,6 +156,6 @@
   window.addEventListener('error', function (e) { window.__bootFail('載入出錯：' + (e && e.message ? e.message : '') ); });
 })();
 </script>
-<script type="module" src="game.js?v=20261208k" onerror="window.__bootFail('遊戲檔案下載失敗')"></script>
+<script type="module" src="game.js?v=20261208l" onerror="window.__bootFail('遊戲檔案下載失敗')"></script>
 </body>
 </html>
