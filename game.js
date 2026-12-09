@@ -1,12 +1,12 @@
 // 星光勇者 · 試玩版（第 1 章第 1 關）
 // 角色／骷髏模型：KayKit (Kay Lousberg) CC0；史萊姆、菇菇、場景為程式生成原創造型
 import * as THREE from 'three';
-import { GLTFLoader } from './lib/GLTFLoader.js?v=20261208p';
+import { GLTFLoader } from './lib/GLTFLoader.js?v=20261208q';
 import * as SkeletonUtils from './lib/SkeletonUtils.js';
-import * as P from './progress.js?v=20261208p';
-import { buildWorld as buildStageWorld, STAR_TEX } from './world.js?v=20261208p';
-import { BUILD } from './monsters.js?v=20261208p';
-import * as AU from './audio.js?v=20261208p';
+import * as P from './progress.js?v=20261208q';
+import { buildWorld as buildStageWorld, STAR_TEX } from './world.js?v=20261208q';
+import { BUILD } from './monsters.js?v=20261208q';
+import * as AU from './audio.js?v=20261208q';
 
 // ================= 平衡數值（之後 100 關都從這裡調） =================
 const CLASSES = {
@@ -2371,6 +2371,25 @@ const KAY_ANIM = {
   hero: { run: 'Running_A', walk: 'Walking_A', idle: 'Idle', spawn: 'Jump_Land', spawnBig: 'Jump_Land', death: 'Death_A', deathBig: 'Death_B', swing: '1H_Melee_Attack_Slice_Diagonal', swingArmed: '2H_Melee_Attack_Chop', slam: '2H_Melee_Attack_Spin', shot: 'Spellcast_Shoot', cast: 'Spellcast_Long', summon: 'Spellcast_Raise', charge: 'Running_B' },
 };
 function eAnim(e, k, o) { if (!e.actor) return; const t = e.anims; const name = t[k + (e.big ? 'Big' : '')] || t[k]; if (k === 'swing' && (e.big || e.d.blade || e.d.show)) return e.actor.play(t.swingArmed, o); return e.actor.play(name, o); }
+// 全破後 Boss 挑戰：最終 Boss 依星級變大、換顏色、多新招
+const DRAGON_STAR = [null,
+  { name: '赤金雙頭龍', size: 1.12, flame: 'fire', extra: ['quake'], moves: '震波' },
+  { name: '蒼焰雙頭龍', size: 1.25, flame: 'blue', extra: ['quake', 'tail'], moves: '震波、甩尾' },
+  { name: '暗黑雙頭龍', size: 1.4, flame: 'dark', extra: ['quake', 'tail', 'meteorRain'], moves: '震波、甩尾、隕石雨' },
+];
+function recolorDragon(model, star) {
+  const hsl = {};
+  model.traverse(o => {
+    if (!o.isMesh || !o.material || !o.material.color) return;
+    const m = o.material; m.color.getHSL(hsl);
+    if (hsl.s < 0.15 || hsl.l > 0.92 || hsl.l < 0.08) return;   // 眼白、眼珠、牙齒不動
+    const warm = hsl.h < 0.1 || hsl.h > 0.9, yel = hsl.h >= 0.1 && hsl.h < 0.2;
+    if (star === 1) { if (warm) m.color.setHSL(0.045, Math.min(1, hsl.s * 1.05), Math.min(0.6, hsl.l * 1.05)); else if (yel) m.color.setHSL(0.13, 0.95, Math.min(0.7, hsl.l * 1.1)); }
+    else if (star === 2) { if (warm) m.color.setHSL(hsl.h > 0.9 ? 0.64 : 0.58, hsl.s * 0.85, hsl.l * 0.95); else if (yel) m.color.setHSL(0.52, 0.6, Math.min(0.82, hsl.l * 1.15)); }
+    else { if (warm) m.color.setHSL(0.74, 0.25, hsl.l * 0.3); else if (yel && m.emissive) { m.color.setHSL(0.78, 0.45, 0.35); m.emissive.set('#8a2aff'); m.emissiveIntensity = 0.45; } }
+  });
+}
+const FLAME = { fire: ['#ff3a0a', '#ffa030', ['#fff0a0', '#ffb04d', '#ff6a2a', '#ff3a1a']], blue: ['#1a5aff', '#8fe0ff', ['#e8fbff', '#9fe8ff', '#4fa8ff', '#2a6aff']], dark: ['#7a1aff', '#ff4ad0', ['#ffd0ff', '#ff6ae0', '#b04aff', '#6a1aff']] };
 const BOSS_SIZE = 2.4, BOSS_RAD = 1.6;   // Boss 外觀放大 2.4 倍才有魄力；碰撞半徑只放大 1.6 倍，攻擊範圍不會跟著暴增
 function spawnEnemy(type, pos, elite = false, bossBig = false) {
   const d = ENEMY[type], sc = stageScale, eh = elite ? 6 : 1, hpBump = bossBig ? 1 : DIFF_BUMP;
@@ -2379,7 +2398,9 @@ function spawnEnemy(type, pos, elite = false, bossBig = false) {
     state: 'spawn', st: 0, cd: rand(0.5, 1.5), stun: 0, slow: 0, alive: true, tele: null, sq: 0, lean: 0, lift: 0 };
   const size = (d.scale || 1) * (elite ? 1.35 : 1) * (bossBig ? BOSS_SIZE : 1);
   if (d.build) {
-    const model = BUILD[d.build](); model.scale.multiplyScalar(size);
+    const dStar = bossBig && type === 'dragon' && mode === 'challenge' ? DRAGON_STAR[chalStar] : null;
+    const model = BUILD[d.build](); model.scale.multiplyScalar(size * (dStar ? dStar.size : 1));
+    if (dStar) { recolorDragon(model, chalStar); e.star = chalStar; e.flame = dStar.flame; e.dispName = dStar.name; e.moves = [...d.moves, ...dStar.extra]; e.radius *= dStar.size; }
     e.body = new THREE.Group(); e.body.add(model);
     e.root = new THREE.Group(); e.root.add(e.body);
     e.mats = []; model.traverse(o => o.isMesh && o.material.emissive && e.mats.push(o.material));
@@ -2416,7 +2437,7 @@ function makeBoss(e) {
   const k = stageScale.boss || { hp: 1, atk: 1 };   // 固定難度下皆為 1
   e.hp = e.maxHp = Math.round(e.maxHp * k.hp * bossHp(mode === 'challenge' ? P.STAGES : curStage)); e.atk = Math.round(e.atk * k.atk);
   e.boss = true; e.big = true; e.phase = 0;
-  e.bar.className = 'ebar elite'; e.bar.innerHTML = `<b>★ ${e.d.name}</b><div><i></i></div>`;
+  e.bar.className = 'ebar elite'; e.bar.innerHTML = `<b>★ ${e.dispName || e.d.name}</b><div><i></i></div>`;
 }
 const bossNames = w => Object.keys(w).filter(k => ENEMY[k] && w.boss).map(k => ENEMY[k].name);
 
@@ -2455,7 +2476,7 @@ function startWave(i) {
   const eliteType = isElite && stageMon(curStage).C;
   if (mode === 'endless') { $('wave').textContent = `♾️ 第 ${i + 1} 波`; banner(endlessFinal ? `最後一波！第 ${i + 1} 波` : `♾️ 第 ${i + 1} 波${isElite ? '・精英出現' : ''}`); }
   else { $('wave').textContent = isBoss ? 'Boss 戰' : isElite ? '精英戰' : `第 ${i + 1} 波 / ${curWaves.length - 1}`;
-  banner(isBoss ? `Boss 來襲！${bossNames(w).length > 1 ? '雙子護法' : bossNames(w)[0]}` : isElite ? `精英來襲！${ENEMY[eliteType].name}` : `第 ${i + 1} 波`); }
+  banner(isBoss ? `Boss 來襲！${mode === 'challenge' && curStage === P.STAGES ? DRAGON_STAR[chalStar].name : bossNames(w).length > 1 ? '雙子護法' : bossNames(w)[0]}` : isElite ? `精英來襲！${ENEMY[eliteType].name}` : `第 ${i + 1} 波`); }
   if (isBoss) { AU.sfx('bossIntro'); AU.music('boss', P.chapterOf(curStage) - 1); } else { if (i > 0) AU.sfx('wave'); AU.music('battle', P.chapterOf(curStage) - 1); }
   let bi = 0;
   for (const [type, n] of Object.entries(w)) {
@@ -3510,7 +3531,7 @@ function pickMove(e, dist, reach) {
     summonOnly: e.boss && enemies.filter(o => o.alive && !o.boss).length < 3,
     lob: dist < 11, roll: dist > 2 && dist < 12, boom: dist < 2.4, spikes: dist < 10, burrow: dist > 3 && dist < 12, boomerang: dist < 10,
     grab: dist <= reach + 0.4, blink: dist > 3 && dist < 12, snowroll: dist > 2 && dist < 12, pulse: dist < 3.8, thrust3: dist > 1.8 && dist < 9, laser: dist < 9,
-    breath: dist < 11, sweep: dist < 11,
+    breath: dist < 11, sweep: dist < 11, quake: dist < 13, tail: dist < 7, meteorRain: dist < 15,
     mend: !!mendTarget(e), guardAlly: !!guardTarget(e),
     decoy: !d.decoy && e.age - (e.lastDecoy ?? -99) > 9 && enemies.filter(o => o.alive && o.d.decoy).length < 2,
   };
@@ -3604,10 +3625,10 @@ function lobHit(e, pt, L) {
   if (L.mult && Math.hypot(p.x - pt.x, p.z - pt.z) < L.r) hurtPlayer(e, L.mult);
   if (L.zone) addHazard(pt.x, pt.z, L.r * 1.05, L.zone === 'dust' ? 3 : 4.5, L.zone, e);
 }
-function fireJet(from, ang, n = 3) {   // 龍的火焰粒子
+function fireJet(from, ang, n = 3, fl = 'fire') {   // 龍的火焰粒子
   for (let i = 0; i < n && sparks.length < 320; i++) {
     const a = ang + rand(-0.17, 0.17), sp = rand(10, 14);
-    const m = new THREE.Sprite(new THREE.SpriteMaterial({ map: GLOW_TEX, color: ['#fff0a0', '#ffb04d', '#ff6a2a', '#ff3a1a'][Math.floor(rand(0, 4))], transparent: true, blending: THREE.AdditiveBlending, depthWrite: false }));
+    const m = new THREE.Sprite(new THREE.SpriteMaterial({ map: GLOW_TEX, color: FLAME[fl][2][Math.floor(rand(0, 4))], transparent: true, blending: THREE.AdditiveBlending, depthWrite: false }));
     m.position.copy(from); m.scale.setScalar(rand(1.1, 2.0));
     sparks.push({ m, grav: -2, v: new THREE.Vector3(Math.sin(a) * sp, rand(-2.2, 0.2), Math.cos(a) * sp), t: 0, life: rand(0.55, 0.75) });
     scene.add(m);
@@ -3616,7 +3637,7 @@ function fireJet(from, ang, n = 3) {   // 龍的火焰粒子
 function fireCone(e, key, getAng, life, st) {   // 從嘴巴噴出的火焰錐（半透明、會晃動）
   const g = new THREE.Group(), H = 10;
   const mk = (r, c, op) => { const geo = new THREE.ConeGeometry(r, H, 18, 1, true).translate(0, -H / 2, 0); const m = new THREE.Mesh(geo, addMat(c, op)); m.rotation.x = -Math.PI / 2 + 0.38; g.add(m); return m; };
-  const outer = mk(2.3, '#ff3a0a', 0.36), inner = mk(1.1, '#ffa030', 0.45);
+  const F = FLAME[e.flame || 'fire'], outer = mk(2.3, F[0], 0.36), inner = mk(1.1, F[1], 0.45);
   return addFx(g, life, (o, k) => {
     o.visible = e.alive && e.state === st; const mp = mouthPos(e, key); o.position.copy(mp); o.rotation.y = getAng();
     const f = Math.min(1, k * 6) * (k > 0.85 ? (1 - k) / 0.15 : 1), w = 0.9 + Math.sin(k * 60) * 0.08;
@@ -3844,13 +3865,64 @@ const XM = {
       if (e.st > 0.4) done(e, rand(2.8, 3.6));
     },
   },
+  quake: {   // 星級雙頭龍：跳起重踩，落地後震波一圈圈往外擴散（閃避或抓空檔穿過去）
+    start(e) { e.tele = telegraph(e.pos, 4.5, 0.9); banner('💥 震波！', 0.8); },
+    update(e, dt, p, dist, big, enr) {
+      if (e.sub === 0) {
+        const k = Math.min(1, e.st / 0.9); e.lift = Math.sin(k * Math.PI * 0.5) * 2.6 * (k < 0.85 ? 1 : (1 - k) / 0.15); e.sq = -0.2;
+        if (e.st < 0.9) return;
+        e.sub = 1; e.st = 0; e.lift = 0; clearTele(e); const c = e.pos.clone(), col = e.flame === 'blue' ? '#8fe0ff' : e.flame === 'dark' ? '#c58cff' : '#ffb04d';
+        shake = Math.max(shake, 0.5); AU.sfx('bigBoom'); burst(c.clone().setY(0.4), col, 30, 8, 1.5); scorch(c, 4.5);
+        if (Math.hypot(p.x - c.x, p.z - c.z) < 4.5) hurtPlayer(e, 1.5);
+        const n = e.star >= 3 ? 3 : e.star >= 2 ? 2 : 1;
+        for (let i = 0; i < n; i++) later(i * 0.75, () => {
+          if (!e.alive || state !== 'play') return; let hit = false;
+          const m = new THREE.Mesh(new THREE.RingGeometry(0.9, 1, 72), new THREE.MeshBasicMaterial({ color: col, transparent: true, opacity: 0.85, side: THREE.DoubleSide, depthWrite: false, blending: THREE.AdditiveBlending })); m.rotation.x = -Math.PI / 2; m.position.set(c.x, 0.12, c.z);
+          addFx(m, 1.5, (o, k) => {
+            const R = 4.5 + 10.5 * k; o.scale.setScalar(R); o.material.opacity = 0.85 * (1 - k * 0.6);
+            if (!hit && e.alive && state === 'play' && player && Math.abs(Math.hypot(player.pos.x - c.x, player.pos.z - c.z) - R) < 0.7) { hit = true; hurtPlayer(e, 1.0); }
+          });
+        });
+        return;
+      }
+      e.sq = 0.4 * Math.max(0, 1 - e.st / 0.5); if (e.st > 1.0) done(e, rand(2.0, 2.8) * enr);
+    },
+  },
+  tail: {   // 星級雙頭龍：轉身甩尾（打後方和兩側）
+    start(e) { e.back = e.ang + Math.PI; e.tele = telegraph(e.pos, 7, 0.8, { arc: Math.PI * 1.15, angle: e.back }); banner('🐉 甩尾！', 0.8); },
+    update(e, dt, p, dist, big, enr) {
+      if (e.st < 0.8) { e.root.rotation.y = e.ang - 0.5 * (e.st / 0.8); e.lean = -0.15; return; }
+      const k = Math.min(1, (e.st - 0.8) / 0.45); e.root.rotation.y = e.ang - 0.5 + Math.PI * 2 * k;
+      if (!e.hitDone) {
+        e.hitDone = true; clearTele(e); AU.sfx('swing3'); shake = Math.max(shake, 0.35);
+        slashArc(e.pos, e.back, { r0: 2, r1: 7, arc: 3.6, color: e.flame === 'blue' ? '#8fe0ff' : e.flame === 'dark' ? '#c58cff' : '#ffd04d', life: 0.35, y: 0.8 });
+        shockwave(e.pos, '#ffe8a0', 7, 1.2, 0.35);
+        if (inCone(e, p, 7, e.back, Math.PI * 0.575)) {
+          const hp0 = player.hp; hurtPlayer(e, 1.4);
+          if (player.hp < hp0 && player.state !== 'dead') { const dx = p.x - e.pos.x, dz = p.z - e.pos.z, L = Math.hypot(dx, dz) || 1; player.pos.x += dx / L * 2.5; player.pos.z += dz / L * 2.5; }
+        }
+      }
+      if (e.st > 1.5) { e.root.rotation.y = e.ang; done(e, rand(1.8, 2.6) * enr); }
+    },
+  },
+  meteorRain: {   // ★3 暗黑雙頭龍：隕石雨（地上預警圈，一顆顆落下）
+    start(e, p) {
+      banner('☄️ 隕石雨！', 0.9); eAnim(e, 'cast', { loop: false });
+      for (let i = 0; i < 7; i++) {
+        const a = rand(0, 7), r = i === 0 ? 0 : rand(2, 6), pt = new THREE.Vector3(p.x + Math.cos(a) * r, 0, p.z + Math.sin(a) * r), T = 1.2 + i * 0.18;
+        telegraph(pt, 1.8, T); meteor(pt, T, false, 1);
+        later(T, () => { if (!e.alive || state !== 'play') return; flash(pt.clone().setY(0.7), '#c58cff', 2.2, 0.3); ring(pt, '#ff6ae0', 2.4, 0.35); scorch(pt, 1.8, '#2a1040'); AU.sfx('boom'); if (Math.hypot(player.pos.x - pt.x, player.pos.z - pt.z) < 1.8) hurtPlayer(e, 1.2); });
+      }
+    },
+    update(e, dt, p, dist, big, enr) { e.lift = 0.4 * Math.sin(Math.min(1, e.st / 1.2) * Math.PI); if (e.st > 1.4) done(e, rand(2.4, 3.2) * enr); },
+  },
   breath: {   // 雙頭炎龍：兩個頭一起朝玩家噴火（扇形）
     start(e) { e.tele = telegraph(e.pos, 11, 1.0, { arc: Math.PI * 0.42, angle: e.ang }); e.root.rotation.y = e.ang; eAnim(e, 'cast', { loop: false }); banner('🔥 噴火！', 0.8); },
     update(e, dt, p, dist, big, enr) {
       e.root.rotation.y = e.ang; if (e.headL) e.headL.rotation.y = 0; if (e.headR) e.headR.rotation.y = 0;
       if (e.st < 1.0) { e.lean = -0.25 * e.st; return; }
       if (e.sub === 0) { e.sub = 1; clearTele(e); AU.sfx('cast_fire'); shake = Math.max(shake, 0.2); fireCone(e, 'mouthL', () => e.ang, 1.3, 'breath'); fireCone(e, 'mouthR', () => e.ang, 1.3, 'breath'); }
-      fireJet(mouthPos(e, 'mouthL'), e.ang, 2); fireJet(mouthPos(e, 'mouthR'), e.ang, 2);
+      fireJet(mouthPos(e, 'mouthL'), e.ang, 2, e.flame); fireJet(mouthPos(e, 'mouthR'), e.ang, 2, e.flame);
       if (Math.random() < 0.15) AU.sfx('boom');
       if (inCone(e, p, 11, e.ang, Math.PI * 0.21)) hitTick(e, 0.9);
       if (e.st > 2.3) done(e, rand(2.0, 2.8) * enr);
@@ -3868,7 +3940,7 @@ const XM = {
       if (e.sub === 0) { e.sub = 1; clearTele(e); AU.sfx('cast_fire'); fireCone(e, 'mouthL', () => e.aL, 1.6, 'sweep'); fireCone(e, 'mouthR', () => e.aR, 1.6, 'sweep'); }
       e.aL = aL; e.aR = aR;
       if (k < 1) {
-        fireJet(mouthPos(e, 'mouthL'), aL, 2); fireJet(mouthPos(e, 'mouthR'), aR, 2);
+        fireJet(mouthPos(e, 'mouthL'), aL, 2, e.flame); fireJet(mouthPos(e, 'mouthR'), aR, 2, e.flame);
         if (inCone(e, p, 11, aL, 0.2) || inCone(e, p, 11, aR, 0.2)) hitTick(e, 1.0);
       } else { if (e.headL) e.headL.rotation.y = 0; if (e.headR) e.headR.rotation.y = 0; }
       if (e.st > 3.0) done(e, rand(2.2, 3.0) * enr);
@@ -4400,7 +4472,7 @@ function endGame(win, timeout = false) {
   if (mode === 'endless') { endEndless(win, timeout); return; }
   const secs = Math.round(stageTime - timeLeft);
   const mm = `${Math.floor(secs / 60)} 分 ${secs % 60} 秒`;
-  if (win) { player.a.play(player.c.anim.win, { loop: true }); banner('過關！', 2); }
+  if (win) { player.a.play(player.c.anim.win, { loop: true }); banner(curStage === P.STAGES && mode === 'main' ? '🏆 恭喜破關！' : '過關！', 2); }
   // 發獎勵（測試模式 ?test 不寫存檔）
   const rw = P.stageReward(curStage, win), lvBefore = sv.level;
   const practice = mode === 'challenge';
@@ -4411,6 +4483,7 @@ function endGame(win, timeout = false) {
   const ups = P.addExp(sv, rw.exp); if (ups) AU.sfx('levelUp', win ? 2.2 : 0.8);
   sv.coins += rw.coins; sv.stones += rw.stones; sv.skillPts += rw.sp;
   let drop = null, gotWing = null, gotPetUnlock = false, gotSummon = false, gotAwaken = null;
+  const firstClear = win && !practice && !demoBak && curStage === P.STAGES && sv.cleared < P.STAGES;   // 第一次打倒最終 Boss
   const extraDrops = win ? lootCollected.slice() : [];
   if (win) {
     drop = P.rollDrop(practice ? P.STAGES : curStage, false, practice ? chalStar : 0); sv.bag.push(drop);
@@ -4427,12 +4500,13 @@ function endGame(win, timeout = false) {
   later(win ? 2.2 : 0.6, () => {
     state = 'result';
     $('hud').classList.add('hidden');
-    $('rtitle').textContent = win ? '🎉 過關！' : timeout === 'day' ? '⏰ 今天時間到' : (timeout ? '⏰ 時間到' : '💫 倒下了');
+    $('rtitle').textContent = firstClear ? '🏆 恭喜破關！' : win ? '🎉 過關！' : timeout === 'day' ? '⏰ 今天時間到' : (timeout ? '⏰ 時間到' : '💫 倒下了');
     const lines = [win ? `第 ${curStage} 關・用時 ${mm}・擊倒 ${kills} 隻・完美格擋 ${stats.perfect || 0} 次` : `第 ${curStage} 關・擊倒 ${kills} 隻・撐了 ${mm}`,
       `經驗 +${rw.exp}　遊戲幣 +${rw.coins}　強化石 ×${rw.stones}` + (rw.sp ? `　技能點 +${rw.sp}` : '')];
     if (ups) lines.push(`<b style="color:#f0729f">升級！Lv.${lvBefore} → Lv.${sv.level}（能力點 +${ups * P.STAT_PER_LV}）</b>`);
     if (ups && P.ADV_LV.some(L => lvBefore < L && sv.level >= L) && P.canAdv(sv)) lines.push(`<b style="color:#f0a020">⭐ 可以${P.advTier(sv) ? '二轉' : '轉職'}了！回營地「${CAMP2 ? '數值' : '角色'}」頁選擇</b>`);
     const fmtDrop = (it) => `<span class="item ${P.RARITY_CLS[it.rarity]}">${P.RARITY_NAME[it.rarity]}・${P.itemName(it, sv.cls)}</span>`;
+    if (firstClear) lines.unshift(`<div class="drop-sec" style="text-align:center"><b style="font-size:1.25em;color:#e0335a">🏆 你打倒了最終 Boss「雙頭炎龍」，完成星光勇者的冒險！</b><br>接下來可以在營地的「👑 Boss 挑戰」打 ★1～★3，收集更好的裝備：<br>★1 <b style="color:#e08a1a">赤金雙頭龍</b>（新招：震波）<br>★2 <b style="color:#1a7ae0">蒼焰雙頭龍</b>（震波、甩尾）<br>★3 <b style="color:#5a2aa0">暗黑雙頭龍</b>（震波、甩尾、隕石雨）<br><small>星級越高龍越大、越強，傳說裝備掉率也越高</small></div>`);
     if (gotPetUnlock) lines.push(`<div class="drop-sec"><b style="color:#ec5d94">🐾 第 1 章通關獎勵！可以選擇一隻寵物夥伴！</b><br><small>點擊下方按鈕挑選陪你冒險的可愛小夥伴</small></div>`);
     if (gotWing) lines.push(`<div class="drop-sec"><b style="color:#1b8be0">🪽 獲得翅膀！冰晶之翼（已裝備）</b><div class="drop-list"><span class="item wing-tag">${P.wingAffixText(gotWing)}</span></div><small>可到營地「裝備」頁花金幣洗詞條</small></div>`);
     if (gotSummon) lines.push(`<div class="drop-sec"><b style="color:#1a96e8">✨ 學會召喚夥伴！</b><br><small>戰鬥中可召喚另一職業並肩作戰（夥伴等級＝主角等級 − ${P.SUMMON_LV_DIFF}）</small></div>`);
@@ -4981,7 +5055,7 @@ function renderDaily() {     // 營地右下：進度、今日剩餘時間、出
   $('chal').classList.toggle('hidden', !done);
   if (done) {
     const st = BOSS_LIST[chalIdx], st0 = (sv.bossStar || {})[st] || 0;
-    $('c-name').innerHTML = `${bossTitle(st)}<small>${'★'.repeat(st0)}${'☆'.repeat(3 - st0)}</small>`;
+    $('c-name').innerHTML = `${st === P.STAGES ? DRAGON_STAR[chalPick].name : bossTitle(st)}<small>${'★'.repeat(st0)}${'☆'.repeat(3 - st0)}</small>`;
     $('c-star').textContent = '★'.repeat(chalPick);
     $('b-chal').disabled = bl < P.DAY.bossNeed;
   }
@@ -5102,7 +5176,7 @@ const bossTitle = (st) => { const w = stageWaves(st).at(-1); return Object.keys(
 $('c-prev').addEventListener('click', () => { chalIdx = (chalIdx + BOSS_LIST.length - 1) % BOSS_LIST.length; renderDaily(); });
 $('c-next').addEventListener('click', () => { chalIdx = (chalIdx + 1) % BOSS_LIST.length; renderDaily(); });
 $('c-star').addEventListener('click', () => { chalPick = chalPick % 3 + 1; renderDaily(); });
-$('b-chal').addEventListener('click', () => { const k = P.CHALLENGE[chalPick - 1], leg = P.CHALLENGE_DROP_RARITY.clear[chalPick][3]; if (confirm(`挑戰 ${bossTitle(BOSS_LIST[chalIdx])} ${'★'.repeat(chalPick)}？\n怪物血量 ×${k.hp}、攻擊 ×${k.atk}，獎勵 ×${k.rw}，傳說裝備掉率 ${leg}%`)) startStage({ challenge: true, stage: BOSS_LIST[chalIdx], star: chalPick }); });
+$('b-chal').addEventListener('click', () => { const k = P.CHALLENGE[chalPick - 1], leg = P.CHALLENGE_DROP_RARITY.clear[chalPick][3]; const st = BOSS_LIST[chalIdx], ds = st === P.STAGES ? DRAGON_STAR[chalPick] : null; if (confirm(`挑戰 ${ds ? ds.name : bossTitle(st)} ${'★'.repeat(chalPick)}？\n${ds ? `體型更大、新招式：${ds.moves}\n` : ''}怪物血量 ×${k.hp}、攻擊 ×${k.atk}，獎勵 ×${k.rw}，傳說裝備掉率 ${leg}%`)) startStage({ challenge: true, stage: BOSS_LIST[chalIdx], star: chalPick }); });
 $('cbody').addEventListener('click', (ev) => { const b = ev.target.closest('button[data-act]'); if (b && !b.disabled) campAction(b.dataset.act, b.dataset.k, b.dataset.n); });
 $('ctabs').addEventListener('click', (ev) => { const b = ev.target.closest('button'); if (b) { campTab = b.dataset.t; renderCamp(); } });
 $('b-go').addEventListener('click', () => startStage());
