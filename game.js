@@ -1,12 +1,12 @@
 // 星光勇者 · 試玩版（第 1 章第 1 關）
 // 角色／骷髏模型：KayKit (Kay Lousberg) CC0；史萊姆、菇菇、場景為程式生成原創造型
 import * as THREE from 'three';
-import { GLTFLoader } from './lib/GLTFLoader.js?v=20261208l';
+import { GLTFLoader } from './lib/GLTFLoader.js?v=20261208m';
 import * as SkeletonUtils from './lib/SkeletonUtils.js';
-import * as P from './progress.js?v=20261208l';
-import { buildWorld as buildStageWorld, STAR_TEX } from './world.js?v=20261208l';
-import { BUILD } from './monsters.js?v=20261208l';
-import * as AU from './audio.js?v=20261208l';
+import * as P from './progress.js?v=20261208m';
+import { buildWorld as buildStageWorld, STAR_TEX } from './world.js?v=20261208m';
+import { BUILD } from './monsters.js?v=20261208m';
+import * as AU from './audio.js?v=20261208m';
 
 // ================= 平衡數值（之後 100 關都從這裡調） =================
 const CLASSES = {
@@ -113,6 +113,7 @@ function stageWaves(stage) {
   return [{ [A]: 6, [B]: 2 }, { [A]: 5, [B]: 4 }, { [A]: 4, [C]: 3 }, { [B]: 3, [C]: 4 }, { elite: 1, [C]: 2 }, last];
 }
 const BOSS_HP = 1.8;
+const DIFF_BUMP = 1.03;                               // 整體難度微調 +3%（全怪含精英與 Boss 攻擊 ×1.03；一般怪與精英血量 ×1.03；Boss 血量不變，適用主線／無盡／挑戰）
 const CH_DIFF = [1.08, 1.36, 1.48, 1.57, 1.66];       // 第 1～5 章怪物血量整體加成（第 1、2 章不動；第 3～5 章補償後期翅膀／二轉／召喚與裝備成長）
 const CH_DIFF_ATK = [1.08, 1.36, 1.44, 1.47, 1.50];   // 第 1～5 章怪物攻擊整體加成（第 1、2 章不動；第 3～5 章平滑上升避免後段法師被秒）
 // 新手適應期：第 1～12 關從 +0% 慢慢升到 CH_DIFF[0]；第 1 章精英攻擊打 85 折（1 級法師血少，精英波最容易倒）
@@ -129,7 +130,7 @@ const PERFECT_BLOCK = 0.3;       // 按下格擋後幾秒內被打到＝完美�
 
 // ================= 基本場景 =================
 const canvas = document.getElementById('c');
-const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
+const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, stencil: true });
 renderer.toneMapping = THREE.NeutralToneMapping; renderer.toneMappingExposure = 1.05;   // 高光柔化、不壓灰（與 Antigravity 討論）
 renderer.setPixelRatio(Math.min(devicePixelRatio, 1.5));   // iPad 省電不發燙（介面文字是 HTML 不受影響）
 renderer.setSize(innerWidth, innerHeight);
@@ -1542,10 +1543,85 @@ function updateAura(pl, dt) {
   if (u.r2) u.r2.rotation.z -= dt * 0.5;
   u.stars.forEach((st, i) => { const a = st.userData.a + u.t * 1.6; st.position.set(Math.cos(a) * 1.1, 0.5 + 0.9 * (0.5 + 0.5 * Math.sin(u.t * 1.3 + i * 1.7)), Math.sin(a) * 1.1); });
 }
-function newPlayer(key) {
+// 玩家被 Boss 等大型物體擋住時的 X 光透視剪影材質（共用單一實例，不每幀新建）
+// 搭配 renderer({ stencil: true })：玩家可見本體寫入 stencil=1，透視層僅在被擋住（GreaterDepth）且 stencil!==1 時畫一次並標記 stencil=1，
+// 既避免未遮擋時四肢／披風自遮擋透出，也避免多層重疊讓剪影變濃。
+const XRAY_MAT = new THREE.MeshBasicMaterial({
+  color: '#9fd8ff',
+  transparent: true,
+  opacity: 0.45,
+  depthTest: true,
+  depthFunc: THREE.GreaterDepth,
+  depthWrite: false,
+  stencilWrite: true,
+  stencilRef: 1,
+  stencilFunc: THREE.NotEqualStencilFunc,
+  stencilFail: THREE.KeepStencilOp,
+  stencilZFail: THREE.KeepStencilOp,
+  stencilZPass: THREE.ReplaceStencilOp,
+  fog: false,
+  toneMapped: false,
+});
+function setXrayStencilMask(mat) {
+  mat.stencilWrite = true;
+  mat.stencilRef = 1;
+  mat.stencilFunc = THREE.AlwaysStencilFunc;
+  mat.stencilFail = THREE.KeepStencilOp;
+  mat.stencilZFail = THREE.KeepStencilOp;
+  mat.stencilZPass = THREE.ReplaceStencilOp;
+}
+function attachPlayerXray(a) {
+  const isVis = (o) => {
+    for (let p = o; p && p !== a.model; p = p.parent) if (!p.visible) return false;
+    return true;
+  };
+  const isSkipped = (o) => {
+    for (let p = o; p && p !== a.model; p = p.parent) {
+      if (p.name === 'iceWings' || p.name === 'rarityLook' || p.name === 'circlet') return true;
+    }
+    return /(_EYE|_FACE)$/.test(o.name);
+  };
+  const targets = [];
+  a.model.traverse(o => {
+    if (!o.isMesh || o.userData.xray || !isVis(o)) return;
+    const mats = Array.isArray(o.material) ? o.material : [o.material];
+    if (mats.every(m => m.transparent)) return;
+    o.renderOrder = 10;
+    if (o.userData.shared) {
+      o.material = Array.isArray(o.material) ? o.material.map(m => m.clone()) : o.material.clone();
+      o.userData.shared = false;
+      o.userData.glb = true;
+    }
+    (Array.isArray(o.material) ? o.material : [o.material]).forEach(setXrayStencilMask);
+    if (!isSkipped(o)) targets.push(o);
+  });
+  for (const o of targets) {
+    if (!o.parent) continue;
+    let clone;
+    if (o.isSkinnedMesh) {
+      clone = new THREE.SkinnedMesh(o.geometry, XRAY_MAT);
+      clone.bindMode = o.bindMode;
+      clone.bind(o.skeleton, o.bindMatrix);
+    } else {
+      clone = new THREE.Mesh(o.geometry, XRAY_MAT);
+    }
+    clone.name = 'xray';
+    clone.position.copy(o.position);
+    clone.quaternion.copy(o.quaternion);
+    clone.scale.copy(o.scale);
+    clone.frustumCulled = false;
+    clone.renderOrder = 50;
+    clone.userData.shared = true;
+    clone.userData.xray = true;
+    o.parent.add(clone);
+  }
+}
+
+function newPlayer(key, xray = false) {
   const c = CLASSES[key];
   const a = new Actor(assets[c.model], 1.05);
   applyGear(a, key, sv.equip, { hairColor: sv.hairColor, wingColor: sv.wingColor });
+  if (xray) attachPlayerXray(a);
   const st = P.calcStats(sv);
   a.root.add(blobShadow(1.6));
   scene.add(a.root);
@@ -2249,8 +2325,8 @@ const KAY_ANIM = {
 function eAnim(e, k, o) { if (!e.actor) return; const t = e.anims; const name = t[k + (e.big ? 'Big' : '')] || t[k]; if (k === 'swing' && (e.big || e.d.blade || e.d.show)) return e.actor.play(t.swingArmed, o); return e.actor.play(name, o); }
 const BOSS_SIZE = 2.4, BOSS_RAD = 1.6;   // Boss 外觀放大 2.4 倍才有魄力；碰撞半徑只放大 1.6 倍，攻擊範圍不會跟著暴增
 function spawnEnemy(type, pos, elite = false, bossBig = false) {
-  const d = ENEMY[type], sc = stageScale, eh = elite ? 6 : 1;
-  const e = { type, d, elite, boss: false, big: !!d.big || elite, hp: Math.round(d.hp * sc.hp * eh), maxHp: Math.round(d.hp * sc.hp * eh), atk: Math.round(d.atk * sc.atk * (elite ? 1.25 * (P.chapterOf(curStage) === 1 ? ROOKIE_ELITE_ATK : 1) : 1)), def: Math.round(d.def * sc.def), speed: d.speed, radius: d.radius * (elite ? 1.3 : 1) * (bossBig ? BOSS_RAD : 1),
+  const d = ENEMY[type], sc = stageScale, eh = elite ? 6 : 1, hpBump = bossBig ? 1 : DIFF_BUMP;
+  const e = { type, d, elite, boss: false, big: !!d.big || elite, hp: Math.round(d.hp * sc.hp * eh * hpBump), maxHp: Math.round(d.hp * sc.hp * eh * hpBump), atk: Math.round(d.atk * sc.atk * DIFF_BUMP * (elite ? 1.25 * (P.chapterOf(curStage) === 1 ? ROOKIE_ELITE_ATK : 1) : 1)), def: Math.round(d.def * sc.def), speed: d.speed, radius: d.radius * (elite ? 1.3 : 1) * (bossBig ? BOSS_RAD : 1),
     moves: elite ? [...new Set([...d.moves.filter(m => m !== 'summonOnly'), 'slam', 'charge'])] : d.moves,   // 菁英多會重擊、衝撞
     state: 'spawn', st: 0, cd: rand(0.5, 1.5), stun: 0, slow: 0, alive: true, tele: null, sq: 0, lean: 0, lift: 0 };
   const size = (d.scale || 1) * (elite ? 1.35 : 1) * (bossBig ? BOSS_SIZE : 1);
@@ -2276,6 +2352,7 @@ function spawnEnemy(type, pos, elite = false, bossBig = false) {
     eAnim(e, 'spawn', { loop: false });
   }
   keepEm(e.mats);
+  if (bossBig) e.mats.forEach(m => { if (m.transparent && m.opacity >= 0.7) { m.stencilWrite = true; m.stencilRef = 0; m.stencilFunc = THREE.AlwaysStencilFunc; m.stencilFail = THREE.KeepStencilOp; m.stencilZFail = THREE.KeepStencilOp; m.stencilZPass = THREE.ReplaceStencilOp; } });
   e.pos = e.root.position; e.pos.copy(pos);
   scene.add(e.root);
   e.bar = document.createElement('div');
@@ -3849,7 +3926,7 @@ function startStageNow(opts = {}) {
   setWorld(curStage, boss);
   curWaves = mode === 'endless' ? [endlessWave(1)] : stageWaves(curStage);
   endlessBase = { ...stageScale }; endlessFinal = false; endlessGot = { waves: 0, exp: 0, coins: 0, ups: 0, ms: [], lv: sv.level };
-  player = newPlayer(key);
+  player = newPlayer(key, true);
   player.a.play(player.c.anim.idle);
   spawnPet();
   camZoom = 1; camera.position.copy(player.pos).add(CAM_OFF);
