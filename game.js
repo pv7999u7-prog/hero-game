@@ -1,12 +1,12 @@
 // 星光勇者 · 試玩版（第 1 章第 1 關）
 // 角色／骷髏模型：KayKit (Kay Lousberg) CC0；史萊姆、菇菇、場景為程式生成原創造型
 import * as THREE from 'three';
-import { GLTFLoader } from './lib/GLTFLoader.js?v=20261208r';
+import { GLTFLoader } from './lib/GLTFLoader.js?v=20261208s';
 import * as SkeletonUtils from './lib/SkeletonUtils.js';
-import * as P from './progress.js?v=20261208r';
-import { buildWorld as buildStageWorld, STAR_TEX } from './world.js?v=20261208r';
-import { BUILD } from './monsters.js?v=20261208r';
-import * as AU from './audio.js?v=20261208r';
+import * as P from './progress.js?v=20261208s';
+import { buildWorld as buildStageWorld, STAR_TEX } from './world.js?v=20261208s';
+import { BUILD } from './monsters.js?v=20261208s';
+import * as AU from './audio.js?v=20261208s';
 
 // ================= 平衡數值（之後 100 關都從這裡調） =================
 const CLASSES = {
@@ -1692,7 +1692,7 @@ function newPlayer(key, xray = false) {
 
 // ================= 原創低多邊形寵物夥伴（飛行繞行／地面跑跳跟隨，營地與戰鬥皆顯示） =================
 let petObj = null;
-const PET_SCALE = 6, PET_D = 2.4, PET_CAMP = 1.5, PET_CAMP_D = 1.25;   // 戰鬥中寵物放大 6 倍、跟隨距離拉開；營地／選寵物鏡頭很近，只放大 1.5 倍才不會擋住主角
+const PET_SCALE = 2, PET_D = 1.35, PET_CAMP = 1.5, PET_CAMP_D = 1.25;   // 戰鬥中寵物放大 2 倍、跟隨距離拉開一點；營地／選寵物鏡頭很近，放大 1.5 倍
 function makePetModel(petId) {
   const root = new THREE.Group(); root.name = 'pet_' + petId;
   const body = new THREE.Group(); root.add(body);
