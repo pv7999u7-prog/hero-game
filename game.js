@@ -1,12 +1,12 @@
 // 星光勇者 · 試玩版（第 1 章第 1 關）
 // 角色／骷髏模型：KayKit (Kay Lousberg) CC0；史萊姆、菇菇、場景為程式生成原創造型
 import * as THREE from 'three';
-import { GLTFLoader } from './lib/GLTFLoader.js?v=20261208s';
+import { GLTFLoader } from './lib/GLTFLoader.js?v=20261208t';
 import * as SkeletonUtils from './lib/SkeletonUtils.js';
-import * as P from './progress.js?v=20261208s';
-import { buildWorld as buildStageWorld, STAR_TEX } from './world.js?v=20261208s';
-import { BUILD } from './monsters.js?v=20261208s';
-import * as AU from './audio.js?v=20261208s';
+import * as P from './progress.js?v=20261208t';
+import { buildWorld as buildStageWorld, STAR_TEX } from './world.js?v=20261208t';
+import { BUILD } from './monsters.js?v=20261208t';
+import * as AU from './audio.js?v=20261208t';
 
 // ================= 平衡數值（之後 100 關都從這裡調） =================
 const CLASSES = {
@@ -92,7 +92,7 @@ const ENEMY = {
   darkLord: { name: '暗影騎士長', hp: 5200, atk: 40, def: 10, speed: 3.2, radius: 1.2, kay: 'Knight', scale: 1.4, tint: ['#1a1030', 0.75, '#a02f6a'], show: ['2H_Sword', 'Knight_Helmet', 'Knight_Cape'], big: true, moves: ['swing', 'charge', 'slam'], summon: 'darkKnight' },
   twinSun:  { name: '雙子護法・日', hp: 2900, atk: 38, def: 8, speed: 2.8, radius: 1.0, kay: 'Mage', scale: 1.3, tint: ['#ffcf8a', 0.45, '#ff7a3d'], show: ['2H_Staff', 'Mage_Hat', 'Mage_Cape'], big: true, kite: true, moves: ['volley', 'nova'], shot: 'fire', summon: 'wisp' },
   twinMoon: { name: '雙子護法・月', hp: 2900, atk: 38, def: 8, speed: 2.8, radius: 1.0, kay: 'Mage', scale: 1.3, tint: ['#8ab0ff', 0.45, '#5a2fa0'], show: ['1H_Wand', 'Spellbook', 'Mage_Hat', 'Mage_Cape'], big: true, kite: true, moves: ['volley', 'nova'], shot: 'star', summon: 'golem' },
-  dragon:   { name: '雙頭炎龍', hp: 8500, atk: 41, def: 10, speed: 2.6, radius: 2.2, build: 'twinDragon', scale: 0.58, big: true, moves: ['breath', 'sweep', 'volley', 'charge', 'slam', 'swing'], shot: 'fire', summon: 'wisp', burst: '#ffb04d' },
+  dragon:   { name: '三頭炎龍', hp: 8500, atk: 41, def: 10, speed: 2.6, radius: 2.2, build: 'tripleDragon', scale: 0.58, big: true, moves: ['breath', 'sweep', 'volley', 'charge', 'slam', 'swing'], shot: 'fire', summon: 'wisp', burst: '#ffb04d' },
   // ===== 擴充小怪（每章再 +6 種，每種有自己的招式） =====
   frogBubble: { name: '泡泡蛙', hp: 110, atk: 22, def: 1, speed: 2.4, radius: 0.8, build: 'frogBubble', moves: ['hop', 'lob'], lob: { r: 1.8, mult: 0.6, zone: 'mud' }, burst: '#a8e0a0' },
   hedgehog: { name: '刺球蝟', hp: 110, atk: 24, def: 3, speed: 2.6, radius: 0.8, build: 'hedgehog', moves: ['roll'], burst: '#c89a6a' },
@@ -1692,7 +1692,7 @@ function newPlayer(key, xray = false) {
 
 // ================= 原創低多邊形寵物夥伴（飛行繞行／地面跑跳跟隨，營地與戰鬥皆顯示） =================
 let petObj = null;
-const PET_SCALE = 2, PET_D = 1.35, PET_CAMP = 1.5, PET_CAMP_D = 1.25;   // 戰鬥中寵物放大 2 倍、跟隨距離拉開一點；營地／選寵物鏡頭很近，放大 1.5 倍
+const PET_SCALE = 2, PET_D = 1.35, PET_CAMP = 2, PET_CAMP_D = 1.35;   // 寵物一律放大 2 倍，跟隨距離拉開一點
 function makePetModel(petId) {
   const root = new THREE.Group(); root.name = 'pet_' + petId;
   const body = new THREE.Group(); root.add(body);
@@ -2377,9 +2377,9 @@ const KAY_ANIM = {
 function eAnim(e, k, o) { if (!e.actor) return; const t = e.anims; const name = t[k + (e.big ? 'Big' : '')] || t[k]; if (k === 'swing' && (e.big || e.d.blade || e.d.show)) return e.actor.play(t.swingArmed, o); return e.actor.play(name, o); }
 // 全破後 Boss 挑戰：最終 Boss 依星級變大、換顏色、多新招
 const DRAGON_STAR = [null,
-  { name: '赤金雙頭龍', size: 1.12, flame: 'fire', extra: ['quake'], moves: '震波' },
-  { name: '蒼焰雙頭龍', size: 1.25, flame: 'blue', extra: ['quake', 'tail'], moves: '震波、甩尾' },
-  { name: '暗黑雙頭龍', size: 1.4, flame: 'dark', extra: ['quake', 'tail', 'meteorRain'], moves: '震波、甩尾、隕石雨' },
+  { name: '赤金三頭龍', size: 1.12, flame: 'fire', extra: ['quake'], moves: '震波' },
+  { name: '蒼焰三頭龍', size: 1.25, flame: 'blue', extra: ['quake', 'tail'], moves: '震波、甩尾' },
+  { name: '暗黑三頭龍', size: 1.4, flame: 'dark', extra: ['quake', 'tail', 'meteorRain'], moves: '震波、甩尾、隕石雨' },
 ];
 function recolorDragon(model, star) {
   const hsl = {};
@@ -2426,7 +2426,7 @@ function spawnEnemy(type, pos, elite = false, bossBig = false) {
   }
   keepEm(e.mats);
   if (d.ambush) e.disguise = true;
-  if (d.build) { const md = e.body.children[0]; ['headL', 'headR', 'mouthL', 'mouthR'].forEach(n => { const o = md.getObjectByName(n); if (o) e[n] = o; }); }
+  if (d.build) { const md = e.body.children[0]; ['headL', 'headR', 'headM', 'mouthL', 'mouthR', 'mouthM'].forEach(n => { const o = md.getObjectByName(n); if (o) e[n] = o; }); }
   if (bossBig) e.mats.forEach(m => { if (m.transparent && m.opacity >= 0.7) { m.stencilWrite = true; m.stencilRef = 0; m.stencilFunc = THREE.AlwaysStencilFunc; m.stencilFail = THREE.KeepStencilOp; m.stencilZFail = THREE.KeepStencilOp; m.stencilZPass = THREE.ReplaceStencilOp; } });
   e.pos = e.root.position; e.pos.copy(pos);
   scene.add(e.root);
@@ -3567,7 +3567,7 @@ function startMove(e, m) {
     e.tele = telegraph(e.target, big ? 3.2 : 2.2, 1.15); eAnim(e, 'slam', { loop: false, speed: 0.9 });
   }
 }
-// ================= 擴充招式（新小怪＋雙頭炎龍） =================
+// ================= 擴充招式（新小怪＋三頭炎龍） =================
 const moveMul = (p) => (p.rootT > 0 ? 0 : p.slowT > 0 ? 0.55 : 1);
 const angDiff = (a, b) => Math.atan2(Math.sin(a - b), Math.cos(a - b));
 const hazards = [];
@@ -3869,7 +3869,7 @@ const XM = {
       if (e.st > 0.4) done(e, rand(2.8, 3.6));
     },
   },
-  quake: {   // 星級雙頭龍：跳起重踩，落地後震波一圈圈往外擴散（閃避或抓空檔穿過去）
+  quake: {   // 星級三頭龍：跳起重踩，落地後震波一圈圈往外擴散（閃避或抓空檔穿過去）
     start(e) { e.tele = telegraph(e.pos, 4.5, 0.9); banner('💥 震波！', 0.8); },
     update(e, dt, p, dist, big, enr) {
       if (e.sub === 0) {
@@ -3892,7 +3892,7 @@ const XM = {
       e.sq = 0.4 * Math.max(0, 1 - e.st / 0.5); if (e.st > 1.0) done(e, rand(2.0, 2.8) * enr);
     },
   },
-  tail: {   // 星級雙頭龍：轉身甩尾（打後方和兩側）
+  tail: {   // 星級三頭龍：轉身甩尾（打後方和兩側）
     start(e) { e.back = e.ang + Math.PI; e.tele = telegraph(e.pos, 7, 0.8, { arc: Math.PI * 1.15, angle: e.back }); banner('🐉 甩尾！', 0.8); },
     update(e, dt, p, dist, big, enr) {
       if (e.st < 0.8) { e.root.rotation.y = e.ang - 0.5 * (e.st / 0.8); e.lean = -0.15; return; }
@@ -3909,7 +3909,7 @@ const XM = {
       if (e.st > 1.5) { e.root.rotation.y = e.ang; done(e, rand(1.8, 2.6) * enr); }
     },
   },
-  meteorRain: {   // ★3 暗黑雙頭龍：隕石雨（地上預警圈，一顆顆落下）
+  meteorRain: {   // ★3 暗黑三頭龍：隕石雨（地上預警圈，一顆顆落下）
     start(e, p) {
       banner('☄️ 隕石雨！', 0.9); eAnim(e, 'cast', { loop: false });
       for (let i = 0; i < 7; i++) {
@@ -3920,19 +3920,19 @@ const XM = {
     },
     update(e, dt, p, dist, big, enr) { e.lift = 0.4 * Math.sin(Math.min(1, e.st / 1.2) * Math.PI); if (e.st > 1.4) done(e, rand(2.4, 3.2) * enr); },
   },
-  breath: {   // 雙頭炎龍：兩個頭一起朝玩家噴火（扇形）
+  breath: {   // 三頭炎龍：兩個頭一起朝玩家噴火（扇形）
     start(e) { e.tele = telegraph(e.pos, 11, 1.0, { arc: Math.PI * 0.42, angle: e.ang }); e.root.rotation.y = e.ang; eAnim(e, 'cast', { loop: false }); banner('🔥 噴火！', 0.8); },
     update(e, dt, p, dist, big, enr) {
       e.root.rotation.y = e.ang; if (e.headL) e.headL.rotation.y = 0; if (e.headR) e.headR.rotation.y = 0;
       if (e.st < 1.0) { e.lean = -0.25 * e.st; return; }
-      if (e.sub === 0) { e.sub = 1; clearTele(e); AU.sfx('cast_fire'); shake = Math.max(shake, 0.2); fireCone(e, 'mouthL', () => e.ang, 1.3, 'breath'); fireCone(e, 'mouthR', () => e.ang, 1.3, 'breath'); }
-      fireJet(mouthPos(e, 'mouthL'), e.ang, 2, e.flame); fireJet(mouthPos(e, 'mouthR'), e.ang, 2, e.flame);
+      if (e.sub === 0) { e.sub = 1; clearTele(e); AU.sfx('cast_fire'); shake = Math.max(shake, 0.2); fireCone(e, 'mouthL', () => e.ang, 1.3, 'breath'); fireCone(e, 'mouthR', () => e.ang, 1.3, 'breath'); if (e.mouthM) fireCone(e, 'mouthM', () => e.ang, 1.3, 'breath'); }
+      fireJet(mouthPos(e, 'mouthL'), e.ang, 2, e.flame); fireJet(mouthPos(e, 'mouthR'), e.ang, 2, e.flame); if (e.mouthM) fireJet(mouthPos(e, 'mouthM'), e.ang, 2, e.flame);
       if (Math.random() < 0.15) AU.sfx('boom');
       if (inCone(e, p, 11, e.ang, Math.PI * 0.21)) hitTick(e, 0.9);
       if (e.st > 2.3) done(e, rand(2.0, 2.8) * enr);
     },
   },
-  sweep: {   // 雙頭炎龍：兩個頭一左一右往中間掃
+  sweep: {   // 三頭炎龍：兩個頭一左一右往中間掃
     start(e) { e.tele = telegraph(e.pos, 11, 1.1, { arc: Math.PI * 0.9, angle: e.ang }); e.root.rotation.y = e.ang; eAnim(e, 'cast', { loop: false }); banner('🔥🔥 雙龍掃射！', 0.9); },
     update(e, dt, p, dist, big, enr) {
       e.root.rotation.y = e.ang;
@@ -4510,7 +4510,7 @@ function endGame(win, timeout = false) {
     if (ups) lines.push(`<b style="color:#f0729f">升級！Lv.${lvBefore} → Lv.${sv.level}（能力點 +${ups * P.STAT_PER_LV}）</b>`);
     if (ups && P.ADV_LV.some(L => lvBefore < L && sv.level >= L) && P.canAdv(sv)) lines.push(`<b style="color:#f0a020">⭐ 可以${P.advTier(sv) ? '二轉' : '轉職'}了！回營地「${CAMP2 ? '數值' : '角色'}」頁選擇</b>`);
     const fmtDrop = (it) => `<span class="item ${P.RARITY_CLS[it.rarity]}">${P.RARITY_NAME[it.rarity]}・${P.itemName(it, sv.cls)}</span>`;
-    if (firstClear) lines.unshift(`<div class="drop-sec" style="text-align:center"><b style="font-size:1.25em;color:#e0335a">🏆 你打倒了最終 Boss「雙頭炎龍」，完成星光勇者的冒險！</b><br>接下來可以在營地的「👑 Boss 挑戰」打 ★1～★3，收集更好的裝備：<br>★1 <b style="color:#e08a1a">赤金雙頭龍</b>（新招：震波）<br>★2 <b style="color:#1a7ae0">蒼焰雙頭龍</b>（震波、甩尾）<br>★3 <b style="color:#5a2aa0">暗黑雙頭龍</b>（震波、甩尾、隕石雨）<br><small>星級越高龍越大、越強，傳說裝備掉率也越高</small></div>`);
+    if (firstClear) lines.unshift(`<div class="drop-sec" style="text-align:center"><b style="font-size:1.25em;color:#e0335a">🏆 你打倒了最終 Boss「三頭炎龍」，完成星光勇者的冒險！</b><br>接下來可以在營地的「👑 Boss 挑戰」打 ★1～★3，收集更好的裝備：<br>★1 <b style="color:#e08a1a">赤金三頭龍</b>（新招：震波）<br>★2 <b style="color:#1a7ae0">蒼焰三頭龍</b>（震波、甩尾）<br>★3 <b style="color:#5a2aa0">暗黑三頭龍</b>（震波、甩尾、隕石雨）<br><small>星級越高龍越大、越強，傳說裝備掉率也越高</small></div>`);
     if (gotPetUnlock) lines.push(`<div class="drop-sec"><b style="color:#ec5d94">🐾 第 1 章通關獎勵！可以選擇一隻寵物夥伴！</b><br><small>點擊下方按鈕挑選陪你冒險的可愛小夥伴</small></div>`);
     if (gotWing) lines.push(`<div class="drop-sec"><b style="color:#1b8be0">🪽 獲得翅膀！冰晶之翼（已裝備）</b><div class="drop-list"><span class="item wing-tag">${P.wingAffixText(gotWing)}</span></div><small>可到營地「裝備」頁花金幣洗詞條</small></div>`);
     if (gotSummon) lines.push(`<div class="drop-sec"><b style="color:#1a96e8">✨ 學會召喚夥伴！</b><br><small>戰鬥中可召喚另一職業並肩作戰（夥伴等級＝主角等級 − ${P.SUMMON_LV_DIFF}）</small></div>`);
@@ -5430,16 +5430,16 @@ function demoHtml() {
   const rows = P.CHAPTER_NAMES.map((nm, i) => {
     const b = i * P.CH_LEN, btn = (st, t) => `<button class="mini${P.isBossStage(st) ? '' : ' alt'}" data-p="demo" data-st="${st}">${t}</button>`;
     return `<div class="demo-row"><b>第 ${i + 1} 章</b>${btn(b + 1, `第 ${b + 1} 關`)}${btn(b + 8, `Boss ${b + 8}`)}${btn(b + 16, `Boss ${b + 16}`)}${btn(b + 24, `👑 ${b + 24}`)}</div>`;
-  }).join('');
+  }).join('') + `<div class="demo-row"><b>🐉 星級龍</b>${[1, 2, 3].map(k => `<button class="mini" data-p="demoStar" data-star="${k}">${'★'.repeat(k)} ${DRAGON_STAR[k].name}</button>`).join('')}</div>`;
   return `<div class="pdemo"><div class="prow"><span>🎮 家長試玩關卡<small>照該關的等級與轉職進度直接開打，不存檔、不影響孩子的進度<br>基準＝全身稀有（後半傳武）｜認真＝2～3 件傳說、較高強化｜滿裝＝全身傳說 +12</small></span><select id="p-demo-tier">${Object.entries(DEMO_TIER).map(([v, t]) => `<option value="${v}" ${demoTier === v ? 'selected' : ''}>${t.name}</option>`).join('')}</select> <select id="p-demo-cls">${[['knight', '劍士'], ['mage', '法師']].map(([v, t]) => `<option value="${v}" ${(demoCls || sv.cls) === v ? 'selected' : ''}>${t}</option>`).join('')}</select></div>${rows}</div>`;
 }
-async function startDemo(stage, key) {
+async function startDemo(stage, key, star = 0) {
   if (demoBak) return;
   demoBak = sv; P.setSaveLock(true);
   const tier = DEMO_TIER[demoTier] ? demoTier : 'base';
   sv = P.refProfile(stage, key, tier); sv.pin = demoBak.pin; sv.potions = 3;
   $('parent').classList.add('hidden');
-  await startStage({ stage, demo: true });
+  await startStage(star ? { stage, demo: true, challenge: true, star } : { stage, demo: true });
   if (state !== 'play') endDemo();
 }
 function endDemo() {
@@ -5504,6 +5504,7 @@ $('pbody').addEventListener('click', (ev) => {
   if (k === 'boss') sv.bossTry = '';
   if (k === 'date' && confirm(`以現在 iPad 的日期（${P.today()}）繼續？`)) { sv.day = P.today(); sv.dateWarn = ''; if (sv.bossTry > sv.day) sv.bossTry = ''; if (sv.endless && sv.endless.day > sv.day) sv.endless = null; if (sv.bonus && sv.bonus.day > sv.day) sv.bonus = null; }
   if (k === 'demo') { startDemo(+b.dataset.st, $('p-demo-cls').value); return; }
+  if (k === 'demoStar') { startDemo(P.STAGES, $('p-demo-cls').value, +b.dataset.star); return; }
   if (k === 'review') { const v = $('p-review').value; if (v === '' || isNaN(+v)) { alert('請輸入 0～100 的分數'); return; } const r = P.grantReview(sv, +v); alert(`已記錄今天複習 ${r.score} 分，可以玩小瑪莉 ${r.spins} 次（進營地就會出現）`); }
   if (k === 'pin') { const old = sv.pin; sv.pin = ''; if (!parentLogin()) sv.pin = old; }
   if (!TEST) P.save(sv); renderParent();

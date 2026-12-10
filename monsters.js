@@ -1799,6 +1799,427 @@ function twinDragon() {
   return g;
 }
 
+// ---------- 最終 Boss：三頭炎龍（原創 Q 版三頭噴火龍，Antigravity 建模） ----------
+function tripleDragon() {
+  const g = new THREE.Group();
+  const bodyCol = '#dc3c24';
+  const darkBody = '#9e1f2c';
+  const bellyCol = '#ffd76e';
+  const bellyTrim = '#e59a2e';
+  const hornGold = '#f2c76b';
+  const hornAmber = '#e8b658';
+  const hornTipL = '#d95c1a';
+  const hornTipR = '#b8421a';
+  const clawCol = '#f7e0b0';
+  const spineCol = '#ff9828';
+
+  // 輔助：沿曲線建立平滑漸細管道（用於三條長頸與長尾）
+  const taperedTube = (pts, radii, col, segs = 20, radSegs = 12, o = {}) => {
+    const curve = new THREE.CatmullRomCurve3(pts.map(p => new THREE.Vector3(...p)));
+    const geo = new THREE.TubeGeometry(curve, segs, 1, radSegs, false);
+    const pos = geo.attributes.position;
+    const v = new THREE.Vector3(), c = new THREE.Vector3();
+    for (let i = 0; i <= segs; i++) {
+      const t = i / segs;
+      curve.getPointAt(t, c);
+      const fi = t * (radii.length - 1);
+      const i0 = Math.floor(fi), i1 = Math.min(radii.length - 1, i0 + 1);
+      const r = radii[i0] + (radii[i1] - radii[i0]) * (fi - i0);
+      for (let j = 0; j <= radSegs; j++) {
+        const idx = i * (radSegs + 1) + j;
+        v.fromBufferAttribute(pos, idx).sub(c).multiplyScalar(r).add(c);
+        pos.setXYZ(idx, v.x, v.y, v.z);
+      }
+    }
+    geo.computeVertexNormals();
+    const m = new THREE.Mesh(geo, M(col, o));
+    g.add(m);
+    return { mesh: m, curve };
+  };
+
+  // 1. 厚實 Q 版龍身（圓潤微挺胸，肩胸略加寬以自然承載三條長頸）
+  const torso = ball(1.42, bodyCol, g, 0, 1.88, -0.10, [1.14, 1.06, 1.24]);
+  torso.rotation.x = 0.20;
+  ball(1.16, '#cf3224', g, 0, 2.52, 0.28, [1.38, 0.84, 0.90]);
+  ball(1.10, darkBody, g, 0, 2.22, -0.62, [1.10, 0.92, 0.96]);
+
+  // 2. 貼身弧形黃腹鱗（層層疊合、完整包覆前腹）
+  const bellyPlates = [
+    { y: 2.56, z: 1.18, sx: 1.16, sy: 0.34, sz: 0.46, rx: -0.34 },
+    { y: 2.22, z: 1.40, sx: 1.32, sy: 0.36, sz: 0.48, rx: -0.16 },
+    { y: 1.86, z: 1.48, sx: 1.38, sy: 0.38, sz: 0.48, rx: 0.02 },
+    { y: 1.50, z: 1.40, sx: 1.26, sy: 0.36, sz: 0.46, rx: 0.22 },
+    { y: 1.18, z: 1.18, sx: 1.04, sy: 0.32, sz: 0.42, rx: 0.44 },
+  ];
+  bellyPlates.forEach((p, idx) => {
+    const pl = ball(0.72, idx % 2 === 0 ? bellyCol : '#ffe08a', g, 0, p.y, p.z, [p.sx, p.sy, p.sz], { r: 0.46 });
+    pl.rotation.x = p.rx;
+    const rib = mesh(new THREE.TorusGeometry(0.64, 0.036, 6, 18, Math.PI), M(bellyTrim, { r: 0.44 }), 0, p.y - 0.13, p.z + 0.08, g);
+    rib.rotation.x = Math.PI / 2 + p.rx * 0.55;
+    rib.scale.set(p.sx * 0.90, 0.48, 1);
+  });
+
+  // 3. 粗壯後腿＋爪子（穩站 y=0）與 Q 版短前爪
+  [-1, 1].forEach(s => {
+    ball(0.64, bodyCol, g, s * 1.16, 1.04, -0.16, [0.94, 1.10, 1.05]);
+    cyl(0.36, 0.43, 0.64, '#cc3322', g, s * 1.18, 0.46, -0.04);
+    ball(0.46, darkBody, g, s * 1.18, 0.21, 0.16, [1.06, 0.50, 1.32]);
+    [-0.22, 0, 0.22].forEach((dx, ci) => {
+      const cl = cone(0.088, 0.32, clawCol, g, s * 1.18 + dx, 0.13, 0.72 + (ci === 1 ? 0.08 : 0), { r: 0.30 }, 8);
+      cl.rotation.x = Math.PI / 2 - 0.14;
+    });
+
+    const arm = new THREE.Group();
+    arm.position.set(s * 1.24, 2.02, 0.60);
+    arm.rotation.set(-0.18, s * 0.22, s * 0.28);
+    g.add(arm);
+    const aCol = '#d43624';
+    ball(0.27, aCol, arm, 0, 0, 0);
+    const aVec = new THREE.Vector3(s * 0.28, -0.32, 0.48);
+    const seg = cyl(0.18, 0.22, aVec.length(), aCol, arm, aVec.x * 0.5, aVec.y * 0.5, aVec.z * 0.5);
+    seg.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), aVec.clone().normalize());
+    ball(0.24, darkBody, arm, aVec.x, aVec.y, aVec.z, [1.02, 0.85, 1.16]);
+    [-0.12, 0, 0.12].forEach(dx => {
+      const fc = cone(0.052, 0.22, clawCol, arm, aVec.x + dx, aVec.y - 0.02, aVec.z + 0.24, { r: 0.28 }, 7);
+      fc.rotation.x = Math.PI / 2 + 0.15;
+    });
+  });
+
+  // 4. 三條 S 曲線長頸＋三顆獨立頭 Group（headL / headM / headR 與 mouthL / mouthM / mouthR）
+  const buildHeadAndNeck = (cfg) => {
+    const {
+      key, headName, mouthName, hCol, hShade,
+      neckPts, neckRadii, rotY, rotZ, scale, side,
+    } = cfg;
+    const { curve } = taperedTube(neckPts, neckRadii, hCol, 22, 14);
+    const topP = neckPts[neckPts.length - 1];
+    ball(neckRadii[neckRadii.length - 1] + 0.02, hCol, g, topP[0], topP[1], topP[2]);
+
+    // 頸前平滑黃腹鱗＋頸背啞光小棘（無發光環紋）
+    for (let i = 1; i <= 5; i++) {
+      const t = i / 6;
+      const pt = curve.getPointAt(t);
+      const tan = curve.getTangentAt(t);
+      const r = neckRadii[0] * (1 - t * 0.35);
+      const ns = ball(
+        r * 0.58,
+        bellyCol,
+        g,
+        pt.x + side * r * 0.12,
+        pt.y - 0.02,
+        pt.z + r * 0.64,
+        [0.88, 0.40, 0.46],
+        { r: 0.48 }
+      );
+      ns.rotation.y = side * 0.22;
+      if (i <= 4) {
+        const sp = cone(
+          0.09,
+          0.26,
+          spineCol,
+          g,
+          pt.x - side * r * 0.08,
+          pt.y + 0.04,
+          pt.z - r * 0.88,
+          { r: 0.45 },
+          6
+        );
+        sp.rotation.x = -1.1 + tan.z * 0.4;
+        sp.rotation.z = -side * 0.20;
+      }
+    }
+
+    // 獨立頭部 Group（pivot 在頸頂，朝向 +Z 前方）
+    const headG = new THREE.Group();
+    headG.name = headName;
+    headG.position.set(topP[0], topP[1] + 0.12, topP[2] + 0.04);
+    headG.rotation.set(0.06, rotY, rotZ);
+    headG.scale.setScalar(scale);
+    g.add(headG);
+
+    // 圓潤 Q 版頭骨與鼓臉頰
+    ball(0.64, hCol, headG, 0, 0.14, 0.04, [1.06, 0.94, 1.08]);
+    [-1, 1].forEach(cs => {
+      ball(0.28, hShade, headG, cs * 0.46, -0.02, 0.14, [0.94, 0.84, 1.02]);
+    });
+
+    // 上顎吻部與小鼻孔
+    ball(0.46, hCol, headG, 0, 0.02, 0.62, [1.08, 0.66, 1.18]);
+    ball(0.32, hShade, headG, 0, 0.16, 0.72, [0.92, 0.56, 0.90]);
+    [-1, 1].forEach(ns => {
+      ball(0.08, hShade, headG, ns * 0.20, 0.18, 0.96, [1.0, 0.9, 0.8]);
+      ball(0.044, '#3a1414', headG, ns * 0.20, 0.18, 1.03, [0.9, 0.9, 0.5]);
+    });
+
+    // 微張下顎＋熾熱口腔＋紅舌
+    const jaw = new THREE.Group();
+    jaw.position.set(0, -0.16, 0.28);
+    jaw.rotation.x = 0.28;
+    headG.add(jaw);
+    ball(0.38, hShade, jaw, 0, -0.10, 0.36, [1.02, 0.44, 1.14]);
+    ball(0.30, bellyCol, jaw, 0, -0.19, 0.34, [0.92, 0.32, 1.04]);
+    ball(0.28, '#ff521a', jaw, 0, 0.04, 0.30, [0.95, 0.38, 1.02], { em: '#ff3c00', ei: 0.95 });
+    ball(0.18, '#d92848', jaw, 0, 0.05, 0.48, [0.85, 0.25, 1.12]);
+
+    // 上下小尖牙
+    [
+      { x: -0.24, z: 0.92, r: 0.066, h: 0.21 },
+      { x:  0.24, z: 0.92, r: 0.066, h: 0.21 },
+      { x: -0.36, z: 0.68, r: 0.054, h: 0.16 },
+      { x:  0.36, z: 0.68, r: 0.054, h: 0.16 },
+      { x: -0.10, z: 0.99, r: 0.046, h: 0.13 },
+      { x:  0.10, z: 0.99, r: 0.046, h: 0.13 },
+    ].forEach(t => {
+      const f = cone(t.r, t.h, '#fff9eb', headG, t.x, -0.16, t.z, { r: 0.25 }, 7);
+      f.rotation.x = Math.PI;
+    });
+    [-0.17, 0.17].forEach(lx => {
+      const lf = cone(0.050, 0.15, '#fff9eb', jaw, lx, 0.06, 0.66, { r: 0.25 }, 7);
+      lf.rotation.x = -0.1;
+    });
+
+    // 白底深瞳大眼＋白高光＋威風怒眉（白／深色系）
+    [-1, 1].forEach(es => {
+      const eyeG = new THREE.Group();
+      eyeG.position.set(es * 0.38, 0.28, 0.50);
+      eyeG.rotation.y = es * 0.34;
+      headG.add(eyeG);
+      ball(0.185, '#2a1218', eyeG, 0, 0, -0.02, [1.05, 1.12, 0.55]);
+      ball(0.155, '#ffffff', eyeG, 0, 0, 0.03, [1.0, 1.08, 0.55], { r: 0.28 });
+      ball(0.078, '#1e1324', eyeG, 0, -0.01, 0.10, [0.70, 1.18, 0.45], { r: 0.20 });
+      ball(0.044, '#ffffff', eyeG, es * 0.042, 0.058, 0.126, [1, 1, 0.5], { em: '#ffffff', ei: 0.85 });
+      const brow = box(0.39, 0.11, 0.15, '#4a1216', eyeG, es * -0.01, 0.17, 0.07);
+      brow.rotation.z = es * 0.40;
+      brow.rotation.x = 0.12;
+    });
+
+    // 三顆頭各自不同的 Q 版龍角（中間為小王冠狀短角，左右為不同弧度雙段角）
+    if (key === 'M') {
+      // 小王冠狀短角環（高度精巧，不拔高總高度）
+      const crownRing = mesh(
+        new THREE.TorusGeometry(0.32, 0.062, 7, 18),
+        M(hornGold, { r: 0.32 }),
+        0, 0.64, 0.04, headG
+      );
+      crownRing.rotation.x = Math.PI / 2 + 0.14;
+      const crownSpikes = [
+        { a: 0,       r: 0.105, h: 0.36, tilt: 0.14 },
+        { a:  0.95,   r: 0.088, h: 0.28, tilt: 0.18 },
+        { a: -0.95,   r: 0.088, h: 0.28, tilt: 0.18 },
+        { a:  2.05,   r: 0.078, h: 0.24, tilt: 0.22 },
+        { a: -2.05,   r: 0.078, h: 0.24, tilt: 0.22 },
+      ];
+      crownSpikes.forEach(sp => {
+        const px = Math.sin(sp.a) * 0.31;
+        const pz = Math.cos(sp.a) * 0.31 + 0.04;
+        const c = cone(sp.r, sp.h, hornGold, headG, px, 0.66 + sp.h * 0.42, pz, { r: 0.30 }, 7);
+        c.rotation.x = Math.cos(sp.a) * sp.tilt;
+        c.rotation.z = -Math.sin(sp.a) * sp.tilt;
+      });
+      // 兩側短後掠耳角增加主頭份量
+      [-1, 1].forEach(hs => {
+        const sh = cone(0.11, 0.42, hornAmber, headG, hs * 0.48, 0.48, -0.22, { r: 0.34 }, 7);
+        sh.rotation.set(-0.78, 0, hs * -0.58);
+      });
+    } else if (key === 'L') {
+      // 左頭：修長後掠雙段角
+      [-1, 1].forEach(hs => {
+        const hg = new THREE.Group();
+        hg.position.set(hs * 0.30, 0.54, -0.04);
+        hg.rotation.set(-0.58, 0, hs * -0.32);
+        headG.add(hg);
+        cyl(0.105, 0.16, 0.44, hornGold, hg, 0, 0.20, 0, { r: 0.34 });
+        ball(0.105, hornGold, hg, 0, 0.42, 0, [1, 1, 1], { r: 0.34 });
+        const tipG = new THREE.Group();
+        tipG.position.set(0, 0.42, 0);
+        tipG.rotation.set(-0.32, 0, hs * -0.08);
+        hg.add(tipG);
+        cone(0.105, 0.50, hornTipL, tipG, 0, 0.23, 0, { r: 0.32 }, 8);
+      });
+    } else {
+      // 右頭：外展微鉤短粗角＋可愛鼻樑小角
+      [-1, 1].forEach(hs => {
+        const hg = new THREE.Group();
+        hg.position.set(hs * 0.36, 0.50, -0.02);
+        hg.rotation.set(-0.18, 0, hs * -0.78);
+        headG.add(hg);
+        cyl(0.115, 0.17, 0.40, hornAmber, hg, 0, 0.18, 0, { r: 0.36 });
+        ball(0.115, hornAmber, hg, 0, 0.38, 0, [1, 1, 1], { r: 0.36 });
+        const tipG = new THREE.Group();
+        tipG.position.set(0, 0.38, 0);
+        tipG.rotation.set(0.28, 0, hs * 0.56);
+        hg.add(tipG);
+        cone(0.115, 0.44, hornTipR, tipG, 0, 0.20, 0, { r: 0.36 }, 8);
+      });
+      const noseHorn = cone(0.085, 0.26, hornGold, headG, 0, 0.32, 0.78, { r: 0.32 }, 7);
+      noseHorn.rotation.x = 0.28;
+    }
+
+    // 嘴部發射點標記（mouthL / mouthM / mouthR，朝向 headG 的 +Z 前方）
+    const mouth = new THREE.Object3D();
+    mouth.name = mouthName;
+    mouth.position.set(0, -0.14, 1.04);
+    headG.add(mouth);
+  };
+
+  // 左頭：略往左外張、朝 +Z 前方
+  buildHeadAndNeck({
+    key: 'L',
+    headName: 'headL',
+    mouthName: 'mouthL',
+    hCol: '#e84c26',
+    hShade: '#c23118',
+    neckPts: [
+      [-0.76, 2.52, 0.34],
+      [-1.28, 2.98, 0.46],
+      [-1.72, 3.46, 0.72],
+      [-1.88, 3.88, 1.00],
+      [-1.86, 4.10, 1.16],
+    ],
+    neckRadii: [0.46, 0.39, 0.33, 0.30, 0.29],
+    rotY: -0.15,
+    rotZ: 0.04,
+    scale: 1.0,
+    side: -1,
+  });
+
+  // 中頭：最高、最大（約 1.15 倍）、正朝 +Z 前方
+  buildHeadAndNeck({
+    key: 'M',
+    headName: 'headM',
+    mouthName: 'mouthM',
+    hCol: '#dc3820',
+    hShade: '#b02418',
+    neckPts: [
+      [0.00, 2.62, 0.22],
+      [0.00, 3.20, 0.06],
+      [0.00, 3.82, 0.36],
+      [0.00, 4.40, 0.82],
+      [0.00, 4.80, 1.10],
+    ],
+    neckRadii: [0.52, 0.44, 0.38, 0.35, 0.34],
+    rotY: 0.0,
+    rotZ: 0.0,
+    scale: 1.15,
+    side: 0,
+  });
+
+  // 右頭：略往右外張、朝 +Z 前方
+  buildHeadAndNeck({
+    key: 'R',
+    headName: 'headR',
+    mouthName: 'mouthR',
+    hCol: '#e04224',
+    hShade: '#b62a1c',
+    neckPts: [
+      [0.76, 2.52, 0.34],
+      [1.28, 2.98, 0.46],
+      [1.72, 3.46, 0.72],
+      [1.88, 3.88, 1.00],
+      [1.86, 4.10, 1.16],
+    ],
+    neckRadii: [0.46, 0.39, 0.33, 0.30, 0.29],
+    rotY: 0.15,
+    rotZ: -0.04,
+    scale: 1.0,
+    side: 1,
+  });
+
+  // 5. 圓潤飽滿火焰龍翼（沿用 twinDragon 結構與可愛比例，略寬）
+  [-1, 1].forEach(s => {
+    const wg = new THREE.Group();
+    wg.position.set(s * 0.98, 2.74, -0.62);
+    wg.rotation.y = s * -0.26;
+    g.add(wg);
+
+    const p0 = new THREE.Vector3(0, 0, 0);
+    const pElbow = new THREE.Vector3(s * 1.54, 1.28, -0.32);
+    const pTip1 = new THREE.Vector3(s * 3.26, 1.94, -0.66);
+    const pTip2 = new THREE.Vector3(s * 2.98, 0.44, -0.50);
+    const pTip3 = new THREE.Vector3(s * 2.10, -0.62, -0.28);
+    const pRoot = new THREE.Vector3(s * 0.48, -0.96, 0.06);
+
+    const bone = (a, b, r0, r1, col = darkBody) => {
+      const dir = b.clone().sub(a), len = dir.length();
+      const c = cyl(r1, r0, len, col, wg, (a.x + b.x) / 2, (a.y + b.y) / 2, (a.z + b.z) / 2, { r: 0.46 });
+      c.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), dir.normalize());
+    };
+    bone(p0, pElbow, 0.17, 0.14, darkBody);
+    bone(pElbow, pTip1, 0.13, 0.065, darkBody);
+    bone(pElbow, pTip2, 0.10, 0.055, '#7e1624');
+    bone(pElbow, pTip3, 0.09, 0.05, '#7e1624');
+    ball(0.17, darkBody, wg, pElbow.x, pElbow.y, pElbow.z);
+    const wClaw = cone(0.088, 0.34, hornGold, wg, pElbow.x + s * 0.04, pElbow.y + 0.20, pElbow.z + 0.06, { r: 0.3 }, 7);
+    wClaw.rotation.z = s * -0.35;
+    wClaw.rotation.x = 0.25;
+
+    const pMid12 = new THREE.Vector3(s * 2.74, 1.06, -0.50);
+    const pMid23 = new THREE.Vector3(s * 2.28, -0.02, -0.34);
+    const pMid3R = new THREE.Vector3(s * 1.24, -0.62, -0.08);
+    const pts = [
+      p0, pElbow, pRoot,
+      pElbow, pTip1, pMid12,
+      pElbow, pMid12, pTip2,
+      pElbow, pTip2, pMid23,
+      pElbow, pMid23, pTip3,
+      pElbow, pTip3, pMid3R,
+      pElbow, pMid3R, pRoot,
+    ];
+    const wGeo = new THREE.BufferGeometry().setFromPoints(pts);
+    wGeo.computeVertexNormals();
+    const wMat = new THREE.MeshStandardMaterial({
+      color: '#ff6e2b',
+      emissive: '#b82a0a',
+      emissiveIntensity: 0.34,
+      roughness: 0.55,
+      side: THREE.DoubleSide,
+      flatShading: true,
+    });
+    wg.add(new THREE.Mesh(wGeo, wMat));
+  });
+
+  // 6. 平滑粗壯長尾（曲線漸細＋黃腹鱗＋背棘＋三層火焰尾飾）
+  const tailCoords = [
+    [0.00, 1.38, -1.16],
+    [0.10, 1.08, -1.84],
+    [0.34, 0.90, -2.48],
+    [0.72, 0.92, -3.04],
+    [1.14, 1.18, -3.44],
+    [1.42, 1.52, -3.66],
+  ];
+  const tailRadii = [0.64, 0.50, 0.38, 0.29, 0.21, 0.13];
+  const { curve: tailCurve } = taperedTube(tailCoords, tailRadii, bodyCol, 22, 12);
+  for (let i = 1; i <= 6; i++) {
+    const t = i / 7;
+    const pt = tailCurve.getPointAt(t);
+    const r = 0.58 * (1 - t * 0.72);
+    ball(r * 0.72, bellyCol, g, pt.x, pt.y - r * 0.52, pt.z, [0.82, 0.38, 0.92]);
+    const sp = cone(0.10 + (1 - t) * 0.07, 0.32 + (1 - t) * 0.18, spineCol, g, pt.x, pt.y + r * 0.96, pt.z, { em: '#ff6600', ei: 0.42 }, 6);
+    sp.rotation.x = -0.35;
+  }
+
+  // 背脊大棘（中頸後方一路連到尾巴）
+  [
+    [0, 2.86, -0.58, 0.16, 0.44],
+    [0, 2.46, -0.94, 0.18, 0.48],
+    [0, 1.98, -1.20, 0.16, 0.44],
+  ].forEach(([x, y, z, r, h]) => {
+    const sp = cone(r, h, spineCol, g, x, y, z, { em: '#ff6600', ei: 0.45 }, 6);
+    sp.rotation.x = -0.7;
+  });
+
+  // 尾端三層熾焰尾飾
+  const tip = new THREE.Group();
+  tip.position.set(1.46, 1.58, -3.70);
+  tip.rotation.set(-0.55, 0.54, -0.35);
+  g.add(tip);
+  cone(0.34, 0.88, '#ff4d14', tip, 0, 0.36, 0, { em: '#ff3600', ei: 0.85 }, 7);
+  cone(0.24, 0.68, '#ff9e24', tip, 0, 0.46, 0, { em: '#ff7800', ei: 0.95 }, 7);
+  cone(0.13, 0.42, '#fff078', tip, 0, 0.52, 0, { em: '#ffe040', ei: 1.15 }, 6);
+
+  return g;
+}
+
 // KayKit 模型上色（骷髏、暗影騎士）
 export function tinted(gltfScene, clone, { color = null, mix = 0.5, scale = 1, show = null, emissive = null } = {}) {
   const m = clone(gltfScene); m.scale.setScalar(scale);
@@ -1857,6 +2278,6 @@ export const BUILD = {
   sandWorm, boomerangLizard, mummyRabbit, crystalCrab, fennec, scarabShaman,
   snowball, iceSpirit, penguin, iceWolf, snowman, frostColossus,
   iceBat, snowNinja, crystalTurtle, yetiBaby, sealCannon, auroraJelly,
-  golem, wisp, dragon, twinDragon,
+  golem, wisp, dragon, twinDragon, tripleDragon,
   shadowCat, pumpkinBomb, splitBlob, clockworkSoldier, mirrorSprite, starOrbBot,
 };
