@@ -1,12 +1,12 @@
 // 星光勇者 · 試玩版（第 1 章第 1 關）
 // 角色／骷髏模型：KayKit (Kay Lousberg) CC0；史萊姆、菇菇、場景為程式生成原創造型
 import * as THREE from 'three';
-import { GLTFLoader } from './lib/GLTFLoader.js?v=20261208t';
+import { GLTFLoader } from './lib/GLTFLoader.js?v=20261208u';
 import * as SkeletonUtils from './lib/SkeletonUtils.js';
-import * as P from './progress.js?v=20261208t';
-import { buildWorld as buildStageWorld, STAR_TEX } from './world.js?v=20261208t';
-import { BUILD } from './monsters.js?v=20261208t';
-import * as AU from './audio.js?v=20261208t';
+import * as P from './progress.js?v=20261208u';
+import { buildWorld as buildStageWorld, STAR_TEX } from './world.js?v=20261208u';
+import { BUILD } from './monsters.js?v=20261208u';
+import * as AU from './audio.js?v=20261208u';
 
 // ================= 平衡數值（之後 100 關都從這裡調） =================
 const CLASSES = {
@@ -3879,7 +3879,7 @@ const XM = {
         shake = Math.max(shake, 0.5); AU.sfx('bigBoom'); burst(c.clone().setY(0.4), col, 30, 8, 1.5); scorch(c, 4.5);
         if (Math.hypot(p.x - c.x, p.z - c.z) < 4.5) hurtPlayer(e, 1.5);
         const n = e.star >= 3 ? 3 : e.star >= 2 ? 2 : 1;
-        for (let i = 0; i < n; i++) later(i * 0.75, () => {
+        for (let i = 0; i < n; i++) later(i * 0.95, () => {   // 間隔 0.95 秒＞翻滾冷卻 0.9 秒，高手每圈都滾得過
           if (!e.alive || state !== 'play') return; let hit = false;
           const m = new THREE.Mesh(new THREE.RingGeometry(0.9, 1, 72), new THREE.MeshBasicMaterial({ color: col, transparent: true, opacity: 0.85, side: THREE.DoubleSide, depthWrite: false, blending: THREE.AdditiveBlending })); m.rotation.x = -Math.PI / 2; m.position.set(c.x, 0.12, c.z);
           addFx(m, 1.5, (o, k) => {
@@ -3918,7 +3918,7 @@ const XM = {
         later(T, () => { if (!e.alive || state !== 'play') return; flash(pt.clone().setY(0.7), '#c58cff', 2.2, 0.3); ring(pt, '#ff6ae0', 2.4, 0.35); scorch(pt, 1.8, '#2a1040'); AU.sfx('boom'); if (Math.hypot(player.pos.x - pt.x, player.pos.z - pt.z) < 1.8) hurtPlayer(e, 1.2); });
       }
     },
-    update(e, dt, p, dist, big, enr) { e.lift = 0.4 * Math.sin(Math.min(1, e.st / 1.2) * Math.PI); if (e.st > 1.4) done(e, rand(2.4, 3.2) * enr); },
+    update(e, dt, p, dist, big, enr) { e.lift = 0.4 * Math.sin(Math.min(1, e.st / 1.2) * Math.PI); if (e.st > 2.3) done(e, rand(2.4, 3.2) * enr); },   // 等最後一顆落地才出下一招
   },
   breath: {   // 三頭炎龍：兩個頭一起朝玩家噴火（扇形）
     start(e) { e.tele = telegraph(e.pos, 11, 1.0, { arc: Math.PI * 0.42, angle: e.ang }); e.root.rotation.y = e.ang; eAnim(e, 'cast', { loop: false }); banner('🔥 噴火！', 0.8); },
@@ -5438,6 +5438,7 @@ async function startDemo(stage, key, star = 0) {
   demoBak = sv; P.setSaveLock(true);
   const tier = DEMO_TIER[demoTier] ? demoTier : 'base';
   sv = P.refProfile(stage, key, tier); sv.pin = demoBak.pin; sv.potions = 3;
+  if (star) sv.cleared = P.STAGES;   // 試玩星級龍＝已破關
   $('parent').classList.add('hidden');
   await startStage(star ? { stage, demo: true, challenge: true, star } : { stage, demo: true });
   if (state !== 'play') endDemo();
