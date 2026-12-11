@@ -14,7 +14,7 @@ export const THEMES = [
   { name: '星塵要塞', ground: ['#3a3a5a', '#33344f', '#454266', '#2e2f48'], sky: '#2a2450', fog: '#3a3266', clearing: '#4f4a78',
     deco: 'star', particle: { color: '#bfe0ff', size: 0.2, vy: 0.5, vx: 0, count: 200 } },
 ];
-// 同一章 20 關：每 5 關換一個時段（早晨／正午／黃昏／星夜）
+// 同一章 24 關：每 6 關換一個時段（早晨／正午／黃昏／星夜）
 const TIMES = [
   { sky: 0, tint: '#ffffff', sun: 2.2, hemi: 2.2, name: '早晨' },
   { sky: 0.15, tint: '#fff6e0', sun: 2.4, hemi: 2.3, name: '正午' },
@@ -45,7 +45,7 @@ function inst(geo, mat, list) {
 }
 
 export function buildWorld(scene, stage, ARENA, isBoss) {
-  const ch = Math.min(5, Math.ceil(stage / 20)), T = THEMES[ch - 1], v = (stage - 1) % 20, time = TIMES[Math.floor(v / 5)];
+  const ch = Math.min(5, Math.ceil(stage / 24)), T = THEMES[ch - 1], v = (stage - 1) % 24, time = TIMES[Math.floor(v / 6)];
   const R = rng(stage * 7919 + 13), rr = (a, b) => a + R() * (b - a);
   const root = new THREE.Group(); const anim = [];
 

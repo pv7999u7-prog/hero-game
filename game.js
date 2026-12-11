@@ -1,12 +1,12 @@
 // 星光勇者 · 試玩版（第 1 章第 1 關）
 // 角色／骷髏模型：KayKit (Kay Lousberg) CC0；史萊姆、菇菇、場景為程式生成原創造型
 import * as THREE from 'three';
-import { GLTFLoader } from './lib/GLTFLoader.js?v=20261208w';
+import { GLTFLoader } from './lib/GLTFLoader.js?v=20261211a';
 import * as SkeletonUtils from './lib/SkeletonUtils.js';
-import * as P from './progress.js?v=20261208w';
-import { buildWorld as buildStageWorld, STAR_TEX } from './world.js?v=20261208w';
-import { BUILD } from './monsters.js?v=20261208w';
-import * as AU from './audio.js?v=20261208w';
+import * as P from './progress.js?v=20261211a';
+import { buildWorld as buildStageWorld, STAR_TEX } from './world.js?v=20261211a';
+import { BUILD } from './monsters.js?v=20261211a';
+import * as AU from './audio.js?v=20261211a';
 
 // ================= 平衡數值（之後 100 關都從這裡調） =================
 const CLASSES = {
