@@ -1,12 +1,13 @@
 // 星光勇者 · 試玩版（第 1 章第 1 關）
 // 角色／骷髏模型：KayKit (Kay Lousberg) CC0；史萊姆、菇菇、場景為程式生成原創造型
 import * as THREE from 'three';
-import { GLTFLoader } from './lib/GLTFLoader.js?v=20261212f';
+import { GLTFLoader } from './lib/GLTFLoader.js?v=20261212g';
 import * as SkeletonUtils from './lib/SkeletonUtils.js';
-import * as P from './progress.js?v=20261212f';
-import { buildWorld as buildStageWorld, STAR_TEX } from './world.js?v=20261212f';
-import { BUILD } from './monsters.js?v=20261212f';
-import * as AU from './audio.js?v=20261212f';
+import * as P from './progress.js?v=20261212g';
+import { buildWorld as buildStageWorld, STAR_TEX } from './world.js?v=20261212g';
+import { BUILD } from './monsters.js?v=20261212g';
+import * as AU from './audio.js?v=20261212g';
+import * as Study from './study/study.js';
 
 // ================= 平衡數值（之後 100 關都從這裡調） =================
 const CLASSES = {
@@ -2732,7 +2733,7 @@ function recolorDragon(model, star) {
 }
 const FLAME = { fire: ['#ff3a0a', '#ffa030', ['#fff0a0', '#ffb04d', '#ff6a2a', '#ff3a1a']], blue: ['#1a5aff', '#8fe0ff', ['#e8fbff', '#9fe8ff', '#4fa8ff', '#2a6aff']], dark: ['#7a1aff', '#ff4ad0', ['#ffd0ff', '#ff6ae0', '#b04aff', '#6a1aff']] };
 const DRAGON_HP_CUT = 0.95;   // ★1／★2 星級龍血量再降 5%（實測：滿裝高手常差一點點時間到）
-const DRAGON_HP3 = 0.92;      // 最終龍 ★3 專用血量係數（取代 DRAGON_HP_CUT；不影響其他 Boss 與 ★1／★2）
+const DRAGON_HP3 = 0.94;      // 最終龍 ★3 專用血量係數（取代 DRAGON_HP_CUT；不影響其他 Boss 與 ★1／★2）
 const DRAGON_ATK3 = 1.15;     // 最終龍 ★3 攻擊倍率由 ×1.5 調降至 ×1.15（實測法師常被打死；不影響其他 Boss 與 ★1／★2）
 const BOSS_SIZE = 2.4, BOSS_RAD = 1.6;   // Boss 外觀放大 2.4 倍才有魄力；碰撞半徑只放大 1.6 倍，攻擊範圍不會跟著暴增
 function spawnEnemy(type, pos, elite = false, bossBig = false) {
@@ -5109,7 +5110,10 @@ function startStageNow(opts = {}) {
       if (P.battleLeft(sv) <= 0) { toast('今天的戰鬥時間用完了'); return false; }
       if (opts.endless) { const ms = P.mainStatus(sv); if (ms.ok) { toast('先打今天的主線關卡，打完才能無盡練功'); return false; } if (ms.why === 'date') { toast(MAIN_WHY.date); return false; } }
       else if (opts.challenge) { if (sv.cleared < P.STAGES) return false; if (sv.dateWarn) { toast(MAIN_WHY.date); return false; } if (P.battleLeft(sv) < P.DAY.bossNeed) { toast(MAIN_WHY.bossTime); return false; } }
-      else if (!(opts.coop && COOP_FORCE)) { const ms = P.mainStatus(sv); if (!ms.ok) { toast(MAIN_WHY[ms.why] || '現在不能打主線'); return false; } }
+      else if (!(opts.coop && COOP_FORCE)) {
+        if (studyMainLocked()) { toast('📚 請先完成今天的學習'); return false; }
+        const ms = P.mainStatus(sv); if (!ms.ok) { toast(MAIN_WHY[ms.why] || '現在不能打主線'); return false; }
+      }
     }
   }
   cleanup(); $('camp').classList.add('hidden');
@@ -5316,6 +5320,8 @@ const TEST = new URLSearchParams(location.search).has('test');
 const CAMP2 = !new URLSearchParams(location.search).has('oldcamp');
 const COOP_FORCE = new URLSearchParams(location.search).get('coop') === '1';
 const COOP_BOT = new URLSearchParams(location.search).get('coopbot') === '1';
+const STUDY_BYPASS = TEST || COOP_FORCE || COOP_BOT;
+function studyMainLocked() { return !STUDY_BYPASS && !demoBak && Study.isLocked(); }
 
 // ================= 營地（新版預設啟用；網址加 ?oldcamp 可切回舊版） =================
 let campTab = 'char', campSpin = 0;
@@ -5342,8 +5348,7 @@ function openCampNow() {
   $('camp2-ui').classList.toggle('hidden', !CAMP2);
   const hint = $('c2-rot-hint'); if (hint) hint.classList.remove('fade');
   state = 'camp'; setWorld(sv.stage, P.isBossStage(sv.stage)); refreshCampPlayer(false); $('camp').classList.remove('hidden'); renderCamp();
-  applyPendingReview(); updateSlotBtn();
-  if (P.spinsLeft(sv) > 0 && !TEST) openSlot();   // 複習完先玩小瑪莉
+  syncStudyReview(); updateSlotBtn();
 }
 function refreshCampPlayer(keepRot = false) {
   const prevRot = keepRot && player ? player.a.root.rotation.y : (CAMP2 ? 0.36 : 0.5);
@@ -5815,8 +5820,15 @@ function renderDaily() {     // 營地右下：進度、今日剩餘時間、出
   $('daily').innerHTML = `${prog}<span class="${bl < 60 ? 'warn' : ''}">⚔️ 戰鬥 <b>${mmss(bl)}</b></span><span class="${cl < 60 ? 'warn' : ''}">🛒 營地 <b>${mmss(cl)}</b></span>`
     + (!TEST && P.trial(sv) ? `<small>（試玩期：${sv.startDate.slice(5).replace('-', '/')} 開學後正式開始）</small>` : '');
   const go = $('b-go');
-  go.disabled = !ms.ok;
-  go.textContent = ms.ok ? `出發！第 ${sv.stage} 關${P.isBossStage(sv.stage) ? ' 👑 Boss' : ''}` : (MAIN_WHY[ms.why] || '').split(/[，！]/)[0];
+  const stLocked = studyMainLocked() && sv.cleared < P.STAGES;
+  go.classList.toggle('study-locked', stLocked);
+  if (stLocked) {
+    go.disabled = false;
+    go.textContent = '📚 先完成今天的學習';
+  } else {
+    go.disabled = !ms.ok;
+    go.textContent = ms.ok ? `出發！第 ${sv.stage} 關${P.isBossStage(sv.stage) ? ' 👑 Boss' : ''}` : (MAIN_WHY[ms.why] || '').split(/[，！]/)[0];
+  }
   const coopBtn = $('b-coop');
   if (coopBtn) {
     const cst = myCoopStatus();
@@ -5972,12 +5984,14 @@ $('c-star').addEventListener('click', () => { chalPick = chalPick % 3 + 1; rende
 $('b-chal').addEventListener('click', () => { const k = P.CHALLENGE[chalPick - 1], leg = P.CHALLENGE_DROP_RARITY.clear[chalPick][3]; const st = BOSS_LIST[chalIdx], ds = st === P.STAGES ? DRAGON_STAR[chalPick] : null; if (confirm(`挑戰 ${ds ? ds.name : bossTitle(st)} ${'★'.repeat(chalPick)}？\n${ds ? `體型更大、新招式：${ds.moves}\n` : ''}怪物血量 ×${+(k.hp * (ds ? (chalPick === 3 ? DRAGON_HP3 : DRAGON_HP_CUT) : 1)).toFixed(2)}、攻擊 ×${ds && chalPick === 3 ? DRAGON_ATK3 : k.atk}，獎勵 ×${k.rw}，傳說裝備掉率 ${leg}%`)) startStage({ challenge: true, stage: BOSS_LIST[chalIdx], star: chalPick }); });
 $('cbody').addEventListener('click', (ev) => { const b = ev.target.closest('button[data-act]'); if (b && !b.disabled) campAction(b.dataset.act, b.dataset.k, b.dataset.n); });
 $('ctabs').addEventListener('click', (ev) => { const b = ev.target.closest('button'); if (b) { campTab = b.dataset.t; renderCamp(); } });
-$('b-go').addEventListener('click', () => startStage());
+$('b-go').addEventListener('click', () => { if (studyMainLocked() && sv && sv.cleared < P.STAGES) { Study.openStudy(); return; } startStage(); });
 
 // ---- 新版營地（?camp2）互動：分頁、商城彈窗、人物拖曳旋轉、背包拖拉換裝 ----
 $('c2-tabs').addEventListener('click', (ev) => { const b = ev.target.closest('button[data-t]'); if (b) { camp2Tab = b.dataset.t; renderCamp2(); } });
 $('c2-left').addEventListener('click', (ev) => { const b = ev.target.closest('button[data-act]'); if (b && !b.disabled) campAction(b.dataset.act, b.dataset.k, b.dataset.n); });
 $('c2-home').addEventListener('click', () => { if (!TEST) P.save(sv); showTitle(); });   // 主畫面 App 沒有重新整理，從營地回標題（家長專區在標題頁）
+$('c2-study').addEventListener('click', () => { if (!TEST && sv) P.save(sv); Study.openStudy(); });
+$('b-title-study').addEventListener('click', () => Study.openStudy());
 $('c2-shop-btn').addEventListener('click', () => { camp2InspectId = null; camp2ShopOpen = true; renderCamp2(); });
 $('c2-shop-modal').addEventListener('click', (ev) => {
   if (ev.target === $('c2-shop-modal') || ev.target.closest('[data-c2="closeShop"]')) { camp2ShopOpen = false; renderCamp2(); return; }
@@ -6260,7 +6274,19 @@ function parentLogin() {
   if (a === MASTER_PIN) { const old = sv.pin; sv.pin = ''; alert('萬用碼正確，請重新設定密碼'); if (parentLogin()) return true; sv.pin = old; return false; }
   alert('密碼不對'); return false;
 }
+let parentTab = 'game';
+$('ptabs').addEventListener('click', (ev) => {
+  const b = ev.target.closest('button[data-ptab]');
+  if (!b) return;
+  parentTab = b.dataset.ptab;
+  renderParent();
+});
 function renderParent() {
+  $('ptabs').querySelectorAll('button[data-ptab]').forEach(b => b.classList.toggle('on', b.dataset.ptab === parentTab));
+  if (parentTab === 'study') {
+    Study.renderParentStudy($('pbody'));
+    return;
+  }
   P.rollDay(sv);
   const cap = P.progressCap(sv), lag = P.behind(sv), bonus = sv.bonus && sv.bonus.day === sv.day;
   const ms = P.mainStatus(sv), wk = ['日', '一', '二', '三', '四', '五', '六'];
@@ -6276,7 +6302,7 @@ function renderParent() {
   <div class="prow"><span>今天加一次補課<small>多 10 分鐘戰鬥＋5 分鐘營地，只在落後時能開（先補主線）</small></span><button class="mini" data-p="bonus" ${bonus || !lag ? 'disabled' : ''}>${bonus ? '今天已加開' : '加開'}</button></div>
   <div class="prow"><span>讓 Boss 今天再挑戰一次<small>Boss 一天只能打一次；特殊情況可以重開</small></span><button class="mini" data-p="boss" ${sv.bossTry === sv.day ? '' : 'disabled'}>重開</button></div>
   ${sv.dateWarn ? '<div class="prow"><span>日期改回來了，用現在的日期繼續</span><button class="mini" data-p="date">確認</button></div>' : ''}
-  <div class="prow"><span>今天複習分數：<b>${P.reviewInfo(sv) ? P.reviewInfo(sv).score + ' 分（小瑪莉 ' + P.reviewInfo(sv).used + '/' + P.reviewInfo(sv).spins + ' 次）' : '還沒複習'}</b><small>之後會由複習 App 自動填；${P.SLOT.pass} 分以上可玩小瑪莉 2 次，其他 1 次</small></span><span><input type="number" id="p-review" inputmode="numeric" min="0" max="100" placeholder="分數" style="width:70px;font:inherit;padding:4px 6px;border-radius:8px;border:1px solid #cbbfe0"> <button class="mini" data-p="review">給</button></span></div>
+  <div class="prow"><span>今天學習複習：<b>${P.reviewInfo(sv) ? P.reviewInfo(sv).score + ' 分（小瑪莉 ' + P.reviewInfo(sv).used + '/' + P.reviewInfo(sv).spins + ' 次）' : '尚未完成'}</b><small>每日學習 5 科完成自動發放 1 次，達 ${P.SLOT.pass} 分發放 2 次</small></span></div>
   <div class="prow"><span>更改家長密碼</span><button class="mini" data-p="pin">更改</button></div>
   ${demoHtml()}
   <small>今天是星期${wk[new Date().getDay()]}。主線狀態：${ms.ok ? '可以打' : MAIN_WHY[ms.why]}</small>`;
@@ -6284,14 +6310,15 @@ function renderParent() {
 $('b-parent').addEventListener('click', () => { if (!parentLogin()) return; renderParent(); $('parent').classList.remove('hidden'); });
 $('p-close').addEventListener('click', () => { $('parent').classList.add('hidden'); if (!TEST) P.save(sv); showTitle(); });
 $('pbody').addEventListener('change', (ev) => {
+  if (parentTab !== 'game') return;
   if (ev.target.id === 'p-demo-cls') { demoCls = ev.target.value; return; }
   if (ev.target.id === 'p-demo-tier') { demoTier = ev.target.value; return; }
-  if (ev.target.id === 'p-review') return;   // 分數欄：打字時不要重畫（不然按「給」時分數會被清掉）
   if (ev.target.id === 'p-start' && /^\d{4}-\d\d-\d\d$/.test(ev.target.value)) sv.startDate = ev.target.value;
   if (ev.target.id === 'p-wk') sv.noWeekend = ev.target.checked;
   if (!TEST) P.save(sv); renderParent();
 });
 $('pbody').addEventListener('click', (ev) => {
+  if (parentTab !== 'game') return;
   const b = ev.target.closest('button[data-p]'); if (!b || b.disabled) return;
   const k = b.dataset.p;
   if (k === 'cap-') sv.capAdj = (sv.capAdj || 0) - 1;
@@ -6301,7 +6328,6 @@ $('pbody').addEventListener('click', (ev) => {
   if (k === 'date' && confirm(`以現在 iPad 的日期（${P.today()}）繼續？`)) { sv.day = P.today(); sv.dateWarn = ''; if (sv.bossTry > sv.day) sv.bossTry = ''; if (sv.helpDay > sv.day) sv.helpDay = ''; if (sv.endless && sv.endless.day > sv.day) sv.endless = null; if (sv.bonus && sv.bonus.day > sv.day) sv.bonus = null; }
   if (k === 'demo') { startDemo(+b.dataset.st, $('p-demo-cls').value); return; }
   if (k === 'demoStar') { startDemo(P.STAGES, $('p-demo-cls').value, +b.dataset.star); return; }
-  if (k === 'review') { const v = $('p-review').value; if (v === '' || isNaN(+v)) { alert('請輸入 0～100 的分數'); return; } const r = P.grantReview(sv, +v); alert(`已記錄今天複習 ${r.score} 分，可以玩小瑪莉 ${r.spins} 次（進營地就會出現）`); }
   if (k === 'pin') { const old = sv.pin; sv.pin = ''; if (!parentLogin()) sv.pin = old; }
   if (!TEST) P.save(sv); renderParent();
 });
@@ -6508,7 +6534,7 @@ $('cls-info').addEventListener('click', (ev) => {
   }
   if (!ev.target.closest('#b-confirm') || !pickedCls) return;
   if (TEST) return startGame(pickedCls);
-  sv = P.newSave(pickedCls, CAMP2 ? pickedHair : ''); P.save(sv); openCamp();
+  sv = P.newSave(pickedCls, CAMP2 ? pickedHair : ''); syncStudyReview(); P.save(sv); openCamp();
 });
 $('b-collect').addEventListener('click', () => collectAllLoot());
 $('pausebtn').addEventListener('click', () => {
@@ -6614,11 +6640,60 @@ document.addEventListener('visibilitychange', () => {
 // 測試用：網址加 ?test 可用 window.__game 查狀態
 window.__game = { P, CAMP2, COOP, spawnEnemy: (t, x, z, el, bb) => spawnEnemy(t, new THREE.Vector3(x, 0, z), el, bb), forceMove: (e, m) => startMove(e, m), stageMon, CHAPTER_POOL, get hazards() { return hazards; }, setSave: (x) => { sv = x; }, get sv() { return sv; }, openCamp, openPetPick, selectPickPet, spawnPet, get pet() { return petObj; }, startStage, tab: (t) => { if (CAMP2) { camp2Tab = t === 'char' ? 'stat' : t; renderCamp(); } else { campTab = t; renderCamp(); } }, setCamp2Shop: (v) => { camp2ShopOpen = !!v; if (CAMP2) renderCamp(); }, setCamp2Inspect: (id) => { camp2InspectId = id; if (CAMP2) renderCamp(); }, campAction, refreshCampPlayer, renderClassInfo, showTitle, updateTitlePreview, inheritHintText, teles, get projectiles() { return projectiles; }, get player() { return player; }, get players() { return players; }, get coopMode() { return coopMode; }, get isHelper() { return isHelper; }, get net() { return net; }, get coop() { return coopMod; }, openCoopModal, checkCoopStartEligible, updateCoopBot, addPeer, removePeer, makeCoopBotProfile, get ally() { return ally; }, castSummon, usePotion, startUltStorm, SUMMON_DUR, SUMMON_CD, get enemies() { return enemies; }, get lootDrops() { return lootDrops; }, get lootCollected() { return lootCollected; }, get timeLeft() { return timeLeft; }, get stageTime() { return stageTime; }, get curStage() { return curStage; }, get waveIdx() { return waveIdx; }, get graceLeft() { return graceLeft; }, setGraceLeft: (v) => { graceLeft = v; }, collectAllLoot, get state() { return state; }, input, startGame, get wave() { return waveIdx; }, jump: (i) => { enemies.forEach(e => { disposeEnemy(e); e.bar && e.bar.remove(); }); enemies.length = 0; startWave(i); }, ENEMY, stageWaves, endGame, renderDaily };
 
+function syncStudyReview() {
+  if (!sv) return;
+  const sc = Study.getTodayReviewScore();
+  if (sc === null) return;
+  P.grantReview(sv, sc);
+  if (!TEST) P.save(sv);
+  updateSlotBtn();
+}
+
+Study.initStudy({
+  getSave: () => sv,
+  onStudyComplete: (score) => {
+    if (!sv) return;
+    P.grantReview(sv, score);
+    if (!TEST) P.save(sv);
+    updateSlotBtn();
+    if (state === 'camp') renderDaily();
+  },
+  onUnlockChange: () => {
+    if (state === 'camp') renderDaily();
+    updateSlotBtn();
+  },
+  verifyParentPin: (input) => {
+    const s = String(input ?? '').trim();
+    if (!s) return { ok: false, msg: '請輸入家長密碼' };
+    if (sv && sv.pin) {
+      if (s === sv.pin || s === MASTER_PIN) return { ok: true };
+      return { ok: false, msg: '密碼不對，請再試一次' };
+    }
+    if (s === MASTER_PIN) return { ok: true };
+    if (/^\d{4}$/.test(s)) {
+      if (sv) { sv.pin = s; if (!TEST) P.save(sv); }
+      return { ok: true, created: true };
+    }
+    return { ok: false, msg: '尚未設定家長密碼，請輸入 4 位數字（或萬用碼）' };
+  },
+  hasParentPin: () => Boolean(sv && sv.pin),
+  goCamp: () => {
+    if (!sv) showTitle();
+    else if (state === 'camp') { renderCamp(); updateSlotBtn(); }
+    else openCamp();
+  },
+  goTitle: () => showTitle(),
+  toast,
+});
+
 setWorld(sv ? sv.stage : 1, false);
 loop();
 loadAll().then(() => {
   clearTimeout(window.__bootT); window.__bootDone = true;
   $('loading').classList.add('hidden'); showTitle();
+  if (!STUDY_BYPASS && (Study.needsGrade() || Study.isLocked())) {
+    Study.openStudy();
+  }
   setTimeout(prefetchModels, 300);
 }).catch(err => { clearTimeout(window.__bootT); console.error(err); (window.__bootFail || ((m) => { $('loadtxt').textContent = m; }))('讀取失敗：' + err.message); });
 
@@ -6636,13 +6711,8 @@ document.addEventListener('click', (ev) => {
 syncAudioBtns();
 
 // ================= 複習獎勵：星光小瑪莉 =================
-// 分數來源：網址 ?review=分數、window.heroReview(分數)、同網域 postMessage({ type: 'heroReview', score })、家長專區手動輸入
-let pendingReview = null, slotBusy = false, slotPos = 0;
-{ const u = new URL(location.href), q = u.searchParams.get('review');
-  if (q !== null && q !== '' && !isNaN(+q)) { pendingReview = +q; u.searchParams.delete('review'); history.replaceState(null, '', u.pathname + u.search + u.hash); } }
-function applyPendingReview() { if (pendingReview === null || !sv) return; P.grantReview(sv, pendingReview); pendingReview = null; if (!TEST) P.save(sv); }
-window.heroReview = (score) => { pendingReview = +score || 0; if (!sv) return; applyPendingReview(); updateSlotBtn(); if (state === 'camp' && P.spinsLeft(sv) > 0) openSlot(); };
-addEventListener('message', (ev) => { if (ev.origin === location.origin && ev.data && ev.data.type === 'heroReview') window.heroReview(ev.data.score); });
+// 分數僅來自每日學習完成全部 5 科後依答對率算出的今日總分
+let slotBusy = false, slotPos = 0;
 function updateSlotBtn() { const b = $('c2-slot'); if (!b) return; const n = sv ? P.spinsLeft(sv) : 0; b.classList.toggle('hidden', n <= 0); b.textContent = `🎰 小瑪莉 ×${n}`; }
 function buildSlot() {
   const g = $('slot-grid'); if (g.dataset.ok) return; g.dataset.ok = '1';
@@ -6655,7 +6725,7 @@ function buildSlot() {
 }
 function renderSlotInfo() {
   const r = P.reviewInfo(sv), n = P.spinsLeft(sv);
-  $('slot-info').innerHTML = r ? `今天複習 <b>${r.score}</b> 分${r.score >= P.SLOT.pass ? `　🎉 ${P.SLOT.pass} 分以上，可以玩 2 次！` : `　（${P.SLOT.pass} 分以上可以玩 2 次）`}` : '複習完才能玩喔！';
+  $('slot-info').innerHTML = r ? `今天學習 <b>${r.score}</b> 分${r.score >= P.SLOT.pass ? `　🎉 ${P.SLOT.pass} 分以上，可以玩 2 次！` : `　（${P.SLOT.pass} 分以上可以玩 2 次）`}` : '完成今日 5 科學習就能玩喔！';
   $('slot-go').disabled = slotBusy || n <= 0; $('slot-go').textContent = n > 0 ? `開始！（還有 ${n} 次）` : '今天玩完了';
   $('slot-close').disabled = slotBusy; updateSlotBtn();
 }
@@ -7585,7 +7655,7 @@ function handleCoopMessage(type, data) {
 async function loadCoopMod() {
   if (coopMod) return coopMod;
   if (!coopModPromise) {
-    coopModPromise = import('./coop.js?v=20261212f').then((m) => {
+    coopModPromise = import('./coop.js?v=20261212g').then((m) => {
       coopMod = m;
       if (!coopMsgWired) {
         coopMsgWired = true;
@@ -7625,7 +7695,8 @@ function myCoopStatus() {
   }
   const mainOk = Boolean(ms.ok);
   const bossOk = mainOk && P.isBossStage(stage);
-  return { stage, cleared, mainOk, mainWhy: ms.why || '', bossOk, helpDone, battleLeft: bl };
+  const studyDone = !studyMainLocked();
+  return { stage, cleared, mainOk, mainWhy: ms.why || '', bossOk, helpDone, battleLeft: bl, studyDone };
 }
 
 function myCoopWhyText(st) {
@@ -7638,6 +7709,8 @@ function myCoopWhyText(st) {
 function checkCoopStartEligible(peer = coopPeer, role = null) {
   if (!sv) return { ok: false, mode: null, stage: 0, helper: null, msg: '尚未建立角色' };
   const me = myCoopStatus();
+  if (!me.studyDone) return { ok: false, mode: null, stage: 0, helper: null, msg: '請先完成今天的學習，才能一起打 Boss' };
+  if (peer && peer.studyDone === false) return { ok: false, mode: null, stage: 0, helper: null, msg: '隊友還沒完成今天的學習' };
   const myRole = role === 'host' || role === 'guest' ? role : (coopMod ? coopMod.getState().role : null);
   if (!peer) {
     if (me.bossOk) return { ok: true, mode: 'normal', stage: me.stage, helper: null, msg: '' };
@@ -7714,6 +7787,7 @@ function coopProfile() {
     helpDone: st.helpDone,
     battleLeft: st.battleLeft,
     canStart: st.bossOk || (st.cleared >= 8 && !st.helpDone),
+    studyDone: st.studyDone,
   };
 }
 
