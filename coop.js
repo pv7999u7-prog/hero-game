@@ -1,4 +1,4 @@
-// 合作打 Boss 第 1 段：Firebase Realtime Database 4 碼房號連線＋延遲測試
+// 合作打 Boss 傳輸層：Firebase Realtime Database Signaling + WebRTC DataChannel 直連（失敗或 8 秒逾時自動降級為 RTDB 中繼）
 // 所有 Firebase SDK 皆在 connect() 動態 import，不影響遊戲啟動
 
 const SDK_VER = '13.5.0';
@@ -13,9 +13,15 @@ const FIREBASE_CONFIG = {
   appId: '1:860765919011:web:6c05108d00e10b79c61e96',
 };
 
+const RTC_CONFIG = {
+  iceServers: [{ urls: 'stun:stun.l.google.com:19302' }],
+};
+
 const ROOM_TTL_MS = 2 * 60 * 60 * 1000;   // 房間超過 2 小時視為過期
-const PING_INTERVAL_MS = 2000;
+const PING_INTERVAL_MS = 1500;
 const CONNECT_TIMEOUT_MS = 15000;
+const RTC_TIMEOUT_MS = 8000;
+const RELAY_UNREL_MIN_MS = 75;            // 中繼模式節流快照寫入（~13Hz）
 
 let sdk = null;         // { appMod, authMod, dbMod }
 let app = null;
@@ -30,13 +36,32 @@ function serverNow() {
   return Date.now() + serverTimeOffset;
 }
 
-// 目前房間狀態
+// 目前房間與傳輸層狀態
 let opId = 0;
 let curCode = null;
-let curRole = null;     // 'host' | 'guest' | null
+let curRole = null;       // 'host' | 'guest' | null
+let curTransport = 'relay'; // 'p2p' | 'relay'
+let rtcPhase = 'idle';    // 'idle' | 'connecting' | 'open' | 'fallback' | 'closed'
+let transportLocked = false;
+let peerAlive = false;
+let lastRtt = null;
+let lastRecvAt = 0;
+
 let unsubs = [];
+let rtcUnsubs = [];
 let pingTimer = null;
+let rtcTimer = null;
 let pendingPings = new Map();
+let pingSeq = 0;
+let relaySeq = 0;
+let lastRelayUnrelAt = 0;
+
+let pc = null;
+let relCh = null;
+let unrelCh = null;
+let activeCallbacks = null;
+let disconnectNotified = false;
+const msgListeners = new Set();
 
 function withTimeout(promise, ms, msg) {
   let t;
@@ -76,14 +101,84 @@ function friendlyError(message) {
   return e;
 }
 
-function cleanProfile(profile) {
+function num(v, fallback = 0) {
+  const n = Number(v);
+  return Number.isFinite(n) ? n : fallback;
+}
+
+function cleanEquip(eq) {
+  const out = {};
+  if (!eq || typeof eq !== 'object') return out;
+  for (const slot of ['weapon', 'armor', 'off', 'acc']) {
+    const it = eq[slot];
+    if (it && typeof it === 'object') {
+      out[slot] = {
+        slot: String(it.slot || slot),
+        set: num(it.set, 1),
+        rarity: num(it.rarity, 0),
+        plus: num(it.plus, 0),
+      };
+    }
+  }
+  if (eq.wing && typeof eq.wing === 'object') {
+    const aff = Array.isArray(eq.wing.affixes)
+      ? eq.wing.affixes
+          .filter((x) => x && typeof x === 'object' && x.k)
+          .map((x) => ({ k: String(x.k), v: num(x.v, 0) }))
+      : [];
+    out.wing = {
+      slot: 'wing',
+      awakened: Boolean(eq.wing.awakened),
+      affixes: aff,
+    };
+  }
+  return out;
+}
+
+function cleanSl(sl) {
+  const out = {};
+  if (!sl || typeof sl !== 'object') return out;
+  for (const [k, v] of Object.entries(sl)) {
+    if (k) out[String(k)] = num(v, 1);
+  }
+  return out;
+}
+
+function cleanStats(st) {
+  if (!st || typeof st !== 'object') return null;
   return {
-    cls: String(profile?.cls || 'knight'),
-    clsName: String(profile?.clsName || ''),
-    lv: Number(profile?.lv || 1),
-    adv: String(profile?.adv || ''),
-    stage: Number(profile?.stage || 1),
+    hp: num(st.hp, 100),
+    atk: num(st.atk, 10),
+    def: num(st.def, 5),
+    crit: num(st.crit, 10),
+    cdr: num(st.cdr, 0),
+    skill: num(st.skill, 0),
+    dmgPct: num(st.dmgPct, 0),
+    aspd: num(st.aspd, 0),
+    regen: num(st.regen, 0),
+    bless: num(st.bless, 1),
   };
+}
+
+function cleanProfile(profile) {
+  const cls = profile?.cls === 'mage' ? 'mage' : 'knight';
+  const out = {
+    cls,
+    clsName: String(profile?.clsName || (cls === 'mage' ? '法師' : '劍士')),
+    lv: num(profile?.lv, 1),
+    adv: String(profile?.adv || ''),
+    advT: num(profile?.advT, 0),
+    advName: String(profile?.advName || profile?.clsName || (cls === 'mage' ? '法師' : '劍士')),
+    stage: num(profile?.stage, 1),
+    hairColor: String(profile?.hairColor || ''),
+    wingColor: String(profile?.wingColor || 'ice'),
+    equip: cleanEquip(profile?.equip),
+    sl: cleanSl(profile?.sl),
+    canStart: profile?.canStart !== false,
+  };
+  const st = cleanStats(profile?.stats);
+  if (st) out.stats = st;
+  return out;
 }
 
 function isRoomExpired(data) {
@@ -92,7 +187,15 @@ function isRoomExpired(data) {
   return false;
 }
 
+function clearRtcListeners() {
+  for (const fn of rtcUnsubs) {
+    try { fn(); } catch (_) {}
+  }
+  rtcUnsubs = [];
+}
+
 function clearListeners() {
+  clearRtcListeners();
   for (const fn of unsubs) {
     try { fn(); } catch (_) {}
   }
@@ -107,47 +210,471 @@ function stopPing() {
   pendingPings.clear();
 }
 
-function startPing(code, uid, peerUid, callbacks, myOp) {
-  stopPing();
-  if (!db || !sdk || !peerUid) return;
+function clearRtcTimer() {
+  if (rtcTimer) {
+    clearTimeout(rtcTimer);
+    rtcTimer = null;
+  }
+}
+
+function cleanupRtcNode(code) {
+  if (!db || !sdk || !code || curRole !== 'host') return;
   const { dbMod } = sdk;
-  const myPingRef = dbMod.ref(db, `rooms/${code}/ping/${uid}`);
-  const peerPingRef = dbMod.ref(db, `rooms/${code}/ping/${peerUid}`);
+  dbMod.remove(dbMod.ref(db, `rooms/${code}/rtc`)).catch(() => {});
+}
 
-  let seq = 0;
-  let lastPeerSeq = 0;
+function closeRtc() {
+  clearRtcTimer();
+  clearRtcListeners();
+  if (relCh) {
+    try { relCh.onopen = relCh.onclose = relCh.onerror = relCh.onmessage = null; relCh.close(); } catch (_) {}
+    relCh = null;
+  }
+  if (unrelCh) {
+    try { unrelCh.onopen = unrelCh.onclose = unrelCh.onerror = unrelCh.onmessage = null; unrelCh.close(); } catch (_) {}
+    unrelCh = null;
+  }
+  if (pc) {
+    try {
+      pc.onicecandidate = null;
+      pc.oniceconnectionstatechange = null;
+      pc.onconnectionstatechange = null;
+      pc.ondatachannel = null;
+      pc.close();
+    } catch (_) {}
+    pc = null;
+  }
+}
 
-  const sendPing = () => {
-    if (myOp !== opId || !db) return;
-    seq += 1;
-    const t = Date.now();
-    pendingPings.set(seq, performance.now());
-    if (pendingPings.size > 12) {
-      const oldest = pendingPings.keys().next().value;
-      pendingPings.delete(oldest);
+export function isDcOpen() {
+  return Boolean(
+    relCh && relCh.readyState === 'open' &&
+    unrelCh && unrelCh.readyState === 'open'
+  );
+}
+
+export function transport() {
+  return curTransport;
+}
+
+export function getRtt() {
+  return lastRtt;
+}
+
+export function getLastRecvAt() {
+  return lastRecvAt;
+}
+
+export function onMessage(cb) {
+  if (typeof cb !== 'function') return () => {};
+  msgListeners.add(cb);
+  return () => { msgListeners.delete(cb); };
+}
+
+export function lockTransport() {
+  transportLocked = true;
+  if (rtcPhase === 'connecting') {
+    fallbackToRelay(opId, 'locked');
+  }
+}
+
+function notifyDisconnect(reason, myOp, kind = 'disconnect') {
+  if (myOp !== opId || disconnectNotified) return;
+  disconnectNotified = true;
+  peerAlive = false;
+  stopPing();
+  closeRtc();
+  clearListeners();
+  activeCallbacks?.onDisconnect?.(reason || '對方斷線了', kind);
+}
+
+function dispatchIncoming(type, data, myOp) {
+  if (myOp !== opId) return;
+  lastRecvAt = Date.now();
+  if (type === '__ping') {
+    const seq = data && data.seq;
+    if (seq) sendInternal('__pong', { seq }, false, true);
+    return;
+  }
+  if (type === '__pong') {
+    const seq = data && data.seq;
+    if (seq && pendingPings.has(seq)) {
+      const sentAt = pendingPings.get(seq);
+      pendingPings.delete(seq);
+      const rtt = Math.max(1, Math.round(performance.now() - sentAt));
+      lastRtt = rtt;
+      activeCallbacks?.onPing?.(rtt);
     }
-    dbMod.update(myPingRef, { t, seq }).catch(() => {});
+    return;
+  }
+  for (const cb of [...msgListeners]) {
+    try { cb(type, data); } catch (err) { console.error('[coop] onMessage error:', err); }
+  }
+}
+
+function sendRelayRaw(box, channel, type, data) {
+  if (!db || !sdk || !curCode) return false;
+  const { dbMod } = sdk;
+  const payload = { p: JSON.stringify([type, data ?? null]), s: ++relaySeq };
+  const path = `rooms/${curCode}/msg/${box}/${channel}`;
+  const r = dbMod.ref(db, path);
+  if (channel === 'rel') {
+    dbMod.push(r, payload).catch(() => {});
+  } else {
+    dbMod.set(r, payload).catch(() => {});
+  }
+  return true;
+}
+
+function sendInternal(type, data, reliable = true, isPing = false) {
+  if (!curCode || !curRole) return false;
+  if (curTransport === 'p2p') {
+    const ch = reliable ? relCh : (unrelCh && unrelCh.readyState === 'open' ? unrelCh : relCh);
+    if (ch && ch.readyState === 'open') {
+      try {
+        ch.send(JSON.stringify([type, data ?? null]));
+        return true;
+      } catch (_) {}
+    }
+    // P2P 通道已失效時立即降級回中繼，避免後續訊息被丟棄
+    if (rtcPhase === 'open') {
+      handleDcClosedMidSession(opId);
+    } else if (!reliable) {
+      return false;
+    }
+  }
+  const peerBox = curRole === 'host' ? 'g' : 'h';
+  if (isPing) {
+    return sendRelayRaw(peerBox, type === '__pong' ? 'pong' : 'ping', type, data);
+  }
+  if (reliable) {
+    return sendRelayRaw(peerBox, 'rel', type, data);
+  }
+  const now = performance.now();
+  if (now - lastRelayUnrelAt < RELAY_UNREL_MIN_MS) return false;
+  lastRelayUnrelAt = now;
+  return sendRelayRaw(peerBox, 'unrel', type, data);
+}
+
+/**
+ * 透過目前傳輸通道送出訊息（p2p DataChannel 或 Firebase RTDB 中繼）。
+ */
+export function send(type, data, { reliable = true } = {}) {
+  return sendInternal(type, data, reliable, false);
+}
+
+function sendOnePing(myOp) {
+  if (myOp !== opId || !curCode || !peerAlive) return;
+  const seq = ++pingSeq;
+  pendingPings.set(seq, performance.now());
+  if (pendingPings.size > 16) {
+    const oldest = pendingPings.keys().next().value;
+    pendingPings.delete(oldest);
+  }
+  sendInternal('__ping', { seq }, false, true);
+}
+
+function startDataPing(myOp) {
+  stopPing();
+  sendOnePing(myOp);
+  pingTimer = setInterval(() => sendOnePing(myOp), PING_INTERVAL_MS);
+}
+
+function attachRelayListeners(code, role, myOp) {
+  if (!db || !sdk) return;
+  const { dbMod } = sdk;
+  const myBox = role === 'host' ? 'h' : 'g';
+  const relRef = dbMod.ref(db, `rooms/${code}/msg/${myBox}/rel`);
+  const unrelRef = dbMod.ref(db, `rooms/${code}/msg/${myBox}/unrel`);
+  const pingRef = dbMod.ref(db, `rooms/${code}/msg/${myBox}/ping`);
+  const pongRef = dbMod.ref(db, `rooms/${code}/msg/${myBox}/pong`);
+
+  const seenRel = new Set();
+  const MAX_SEEN_REL = 512;
+  let lastUnrelSeq = 0;
+  let lastPingSeq = 0;
+  let lastPongSeq = 0;
+
+  const parseAndDispatch = (v) => {
+    if (!v || typeof v.p !== 'string') return;
+    try {
+      const arr = JSON.parse(v.p);
+      if (Array.isArray(arr) && typeof arr[0] === 'string') {
+        dispatchIncoming(arr[0], arr[1], myOp);
+      }
+    } catch (_) {}
   };
 
-  const unsubPing = dbMod.onValue(peerPingRef, (snap) => {
+  const u1 = dbMod.onChildAdded(relRef, (snap) => {
+    if (myOp !== opId) return;
+    const key = snap.key;
+    if (seenRel.has(key)) return;
+    seenRel.add(key);
+    if (seenRel.size > MAX_SEEN_REL) {
+      const oldest = seenRel.values().next().value;
+      seenRel.delete(oldest);
+    }
+    const val = snap.val();
+    parseAndDispatch(val);
+    dbMod.remove(snap.ref).catch(() => {});
+  }, () => {});
+  unsubs.push(u1);
+
+  const u2 = dbMod.onValue(unrelRef, (snap) => {
     if (myOp !== opId) return;
     const v = snap.val();
-    if (!v) return;
-    if (v.seq && v.seq !== lastPeerSeq) {
-      lastPeerSeq = v.seq;
-      dbMod.update(myPingRef, { pong: v.t || Date.now(), pongSeq: v.seq }).catch(() => {});
+    if (!v || !v.s || v.s <= lastUnrelSeq) return;
+    lastUnrelSeq = v.s;
+    parseAndDispatch(v);
+  }, () => {});
+  unsubs.push(u2);
+
+  const u3 = dbMod.onValue(pingRef, (snap) => {
+    if (myOp !== opId) return;
+    const v = snap.val();
+    if (!v || !v.s || v.s <= lastPingSeq) return;
+    lastPingSeq = v.s;
+    parseAndDispatch(v);
+  }, () => {});
+  unsubs.push(u3);
+
+  const u4 = dbMod.onValue(pongRef, (snap) => {
+    if (myOp !== opId) return;
+    const v = snap.val();
+    if (!v || !v.s || v.s <= lastPongSeq) return;
+    lastPongSeq = v.s;
+    parseAndDispatch(v);
+  }, () => {});
+  unsubs.push(u4);
+}
+
+function fallbackToRelay(myOp, reason = '', allowFromOpen = false) {
+  if (myOp !== opId) return;
+  if (rtcPhase === 'fallback') return;
+  if (rtcPhase === 'open' && !allowFromOpen) return;
+  rtcPhase = 'fallback';
+  curTransport = 'relay';
+  closeRtc();
+  cleanupRtcNode(curCode);
+  activeCallbacks?.onTransport?.('relay', reason);
+  startDataPing(myOp);
+}
+
+function handleDcStateChange(myOp) {
+  if (myOp !== opId) return;
+  if (transportLocked && rtcPhase !== 'open') {
+    fallbackToRelay(myOp, 'locked');
+    return;
+  }
+  if (isDcOpen()) {
+    if (rtcPhase !== 'open') {
+      rtcPhase = 'open';
+      curTransport = 'p2p';
+      clearRtcTimer();
+      clearRtcListeners();
+      cleanupRtcNode(curCode);
+      activeCallbacks?.onTransport?.('p2p');
+      startDataPing(myOp);
     }
-    if (v.pongSeq && pendingPings.has(v.pongSeq)) {
-      const sentAt = pendingPings.get(v.pongSeq);
-      pendingPings.delete(v.pongSeq);
-      const rtt = Math.max(1, Math.round(performance.now() - sentAt));
-      callbacks?.onPing?.(rtt);
+  }
+}
+
+function handleDcClosedMidSession(myOp) {
+  if (myOp !== opId) return;
+  if (rtcPhase === 'connecting') {
+    fallbackToRelay(myOp, 'dc_closed');
+    return;
+  }
+  if (rtcPhase === 'open') {
+    if (!peerAlive) {
+      rtcPhase = 'closed';
+      curTransport = 'relay';
+      closeRtc();
+      activeCallbacks?.onChannelClose?.();
+      notifyDisconnect('對方斷線了', myOp, 'dc_closed');
+      return;
+    }
+    fallbackToRelay(myOp, 'dc_closed', true);
+    activeCallbacks?.onChannelClose?.();
+  }
+}
+
+function wireDataChannel(ch, kind, myOp) {
+  if (kind === 'rel') relCh = ch;
+  else unrelCh = ch;
+
+  ch.onopen = () => handleDcStateChange(myOp);
+  ch.onmessage = (ev) => {
+    if (myOp !== opId) return;
+    try {
+      const arr = JSON.parse(ev.data);
+      if (Array.isArray(arr) && typeof arr[0] === 'string') {
+        dispatchIncoming(arr[0], arr[1], myOp);
+      }
+    } catch (_) {}
+  };
+  ch.onclose = () => handleDcClosedMidSession(myOp);
+  ch.onerror = () => {
+    if (rtcPhase === 'connecting') fallbackToRelay(myOp, 'dc_err');
+  };
+  if (ch.readyState === 'open') handleDcStateChange(myOp);
+}
+
+function startRtc(code, role, myOp) {
+  closeRtc();
+  curTransport = 'relay';
+  if (typeof RTCPeerConnection === 'undefined') {
+    fallbackToRelay(myOp, 'unsupported');
+    return;
+  }
+
+  rtcPhase = 'connecting';
+  const { dbMod } = sdk;
+  const offerRef = dbMod.ref(db, `rooms/${code}/rtc/offer`);
+  const answerRef = dbMod.ref(db, `rooms/${code}/rtc/answer`);
+  const myIceRef = dbMod.ref(db, `rooms/${code}/rtc/${role === 'host' ? 'ice_host' : 'ice_guest'}`);
+  const peerIceRef = dbMod.ref(db, `rooms/${code}/rtc/${role === 'host' ? 'ice_guest' : 'ice_host'}`);
+
+  let conn;
+  try {
+    conn = new RTCPeerConnection(RTC_CONFIG);
+  } catch (_) {
+    fallbackToRelay(myOp, 'ctor_err');
+    return;
+  }
+  pc = conn;
+
+  let remoteDescSet = false;
+  const pendingIce = [];
+  const seenIceKeys = new Set();
+
+  const flushIce = async () => {
+    while (pendingIce.length && pc === conn && myOp === opId) {
+      const cand = pendingIce.shift();
+      try { await conn.addIceCandidate(cand); } catch (_) {}
+    }
+  };
+
+  conn.onicecandidate = (ev) => {
+    if (myOp !== opId || pc !== conn || !ev.candidate) return;
+    const c = ev.candidate.toJSON ? ev.candidate.toJSON() : {
+      candidate: ev.candidate.candidate,
+      sdpMid: ev.candidate.sdpMid,
+      sdpMLineIndex: ev.candidate.sdpMLineIndex,
+    };
+    dbMod.push(myIceRef, {
+      candidate: c.candidate || '',
+      sdpMid: c.sdpMid ?? null,
+      sdpMLineIndex: c.sdpMLineIndex ?? null,
+    }).catch(() => {});
+  };
+
+  const onConnFail = () => {
+    if (myOp !== opId || pc !== conn) return;
+    const st = conn.iceConnectionState;
+    const cst = conn.connectionState;
+    if (st === 'failed' || cst === 'failed') {
+      if (rtcPhase === 'connecting') fallbackToRelay(myOp, 'ice_failed');
+      else handleDcClosedMidSession(myOp);
+    } else if (st === 'closed' || cst === 'closed') {
+      handleDcClosedMidSession(myOp);
+    }
+  };
+  conn.oniceconnectionstatechange = onConnFail;
+  conn.onconnectionstatechange = onConnFail;
+
+  // 8 秒內建不出雙通道直連 → 自動改走 Firebase RTDB 中繼
+  rtcTimer = setTimeout(() => {
+    if (myOp === opId && rtcPhase === 'connecting') {
+      fallbackToRelay(myOp, 'timeout');
+    }
+  }, RTC_TIMEOUT_MS);
+
+  const unsubPeerIce = dbMod.onChildAdded(peerIceRef, (snap) => {
+    if (myOp !== opId || pc !== conn) return;
+    if (seenIceKeys.has(snap.key)) return;
+    seenIceKeys.add(snap.key);
+    const v = snap.val();
+    if (!v || !v.candidate) return;
+    const cand = { candidate: v.candidate, sdpMid: v.sdpMid ?? null, sdpMLineIndex: v.sdpMLineIndex ?? null };
+    if (remoteDescSet) {
+      conn.addIceCandidate(cand).catch(() => {});
+    } else {
+      pendingIce.push(cand);
     }
   }, () => {});
-  unsubs.push(unsubPing);
+  rtcUnsubs.push(unsubPeerIce);
 
-  sendPing();
-  pingTimer = setInterval(sendPing, PING_INTERVAL_MS);
+  if (role === 'host') {
+    try {
+      const cRel = conn.createDataChannel('rel', { ordered: true });
+      const cUnrel = conn.createDataChannel('unrel', { ordered: false, maxRetransmits: 0 });
+      wireDataChannel(cRel, 'rel', myOp);
+      wireDataChannel(cUnrel, 'unrel', myOp);
+    } catch (_) {
+      fallbackToRelay(myOp, 'dc_create_err');
+      return;
+    }
+
+    let answerHandled = false;
+    const unsubAns = dbMod.onValue(answerRef, async (snap) => {
+      if (myOp !== opId || pc !== conn || answerHandled) return;
+      const v = snap.val();
+      if (!v || !v.sdp) return;
+      answerHandled = true;
+      try {
+        await conn.setRemoteDescription({ type: v.type || 'answer', sdp: v.sdp });
+        if (myOp !== opId || pc !== conn) return;
+        remoteDescSet = true;
+        await flushIce();
+      } catch (_) {
+        fallbackToRelay(myOp, 'answer_err');
+      }
+    }, () => {});
+    rtcUnsubs.push(unsubAns);
+
+    (async () => {
+      try {
+        const offer = await conn.createOffer();
+        if (myOp !== opId || pc !== conn) return;
+        await conn.setLocalDescription(offer);
+        if (myOp !== opId || pc !== conn) return;
+        await dbMod.set(offerRef, { type: offer.type, sdp: offer.sdp });
+      } catch (_) {
+        fallbackToRelay(myOp, 'offer_err');
+      }
+    })();
+  } else {
+    conn.ondatachannel = (ev) => {
+      if (myOp !== opId || pc !== conn) return;
+      const ch = ev.channel;
+      if (!ch) return;
+      if (ch.label === 'unrel') wireDataChannel(ch, 'unrel', myOp);
+      else wireDataChannel(ch, 'rel', myOp);
+    };
+
+    let offerHandled = false;
+    const unsubOff = dbMod.onValue(offerRef, async (snap) => {
+      if (myOp !== opId || pc !== conn || offerHandled) return;
+      const v = snap.val();
+      if (!v || !v.sdp) return;
+      offerHandled = true;
+      try {
+        await conn.setRemoteDescription({ type: v.type || 'offer', sdp: v.sdp });
+        if (myOp !== opId || pc !== conn) return;
+        remoteDescSet = true;
+        await flushIce();
+        const ans = await conn.createAnswer();
+        if (myOp !== opId || pc !== conn) return;
+        await conn.setLocalDescription(ans);
+        if (myOp !== opId || pc !== conn) return;
+        await dbMod.set(answerRef, { type: ans.type, sdp: ans.sdp });
+      } catch (_) {
+        fallbackToRelay(myOp, 'guest_sdp_err');
+      }
+    }, () => {});
+    rtcUnsubs.push(unsubOff);
+  }
 }
 
 /**
@@ -221,11 +748,13 @@ export async function connect() {
 
 /**
  * 產生 4 碼數字房號並建立房間，等待隊友加入。
- * callbacks: { onPeer(profile), onPing(ms), onDisconnect(msg), onError(msg) }
+ * callbacks: { onPeer(profile), onPing(ms), onTransport(mode), onChannelClose(), onDisconnect(msg), onError(msg) }
  */
 export async function createRoom(profile, callbacks = {}) {
   await leave();
   const myOp = ++opId;
+  activeCallbacks = callbacks;
+  disconnectNotified = false;
   const { uid } = await connect();
   if (myOp !== opId) return null;
 
@@ -272,6 +801,11 @@ export async function createRoom(profile, callbacks = {}) {
     await dbMod.onDisconnect(roomRef).remove();
     curCode = code;
     curRole = 'host';
+    curTransport = 'relay';
+    rtcPhase = 'idle';
+    transportLocked = false;
+    lastRtt = null;
+    lastRecvAt = Date.now();
 
     const guestRef = dbMod.ref(db, `rooms/${code}/guest`);
     let peerJoined = false;
@@ -281,14 +815,16 @@ export async function createRoom(profile, callbacks = {}) {
       if (guest && guest.cls) {
         if (!peerJoined) {
           peerJoined = true;
-          startPing(code, uid, guest.uid, callbacks, myOp);
+          peerAlive = true;
+          lastRecvAt = Date.now();
+          attachRelayListeners(code, 'host', myOp);
+          startRtc(code, 'host', myOp);
           callbacks?.onPeer?.(guest);
         }
       } else if (peerJoined) {
         peerJoined = false;
-        stopPing();
-        clearListeners();
-        callbacks?.onDisconnect?.('對方斷線了');
+        peerAlive = false;
+        notifyDisconnect('對方斷線了', myOp, 'guest_left');
       }
     }, (err) => {
       if (myOp !== opId) return;
@@ -304,7 +840,7 @@ export async function createRoom(profile, callbacks = {}) {
 
 /**
  * 輸入 4 碼房號加入房間。
- * callbacks: { onPeer(profile), onPing(ms), onDisconnect(msg), onError(msg) }
+ * callbacks: { onPeer(profile), onPing(ms), onTransport(mode), onChannelClose(), onDisconnect(msg), onError(msg) }
  */
 export async function joinRoom(rawCode, profile, callbacks = {}) {
   const code = String(rawCode || '').trim();
@@ -314,6 +850,8 @@ export async function joinRoom(rawCode, profile, callbacks = {}) {
 
   await leave();
   const myOp = ++opId;
+  activeCallbacks = callbacks;
+  disconnectNotified = false;
   const { uid } = await connect();
   if (myOp !== opId) return null;
 
@@ -340,7 +878,6 @@ export async function joinRoom(rawCode, profile, callbacks = {}) {
 
     const clean = cleanProfile(profile);
     const guestRef = dbMod.ref(db, `rooms/${code}/guest`);
-    const myPingRef = dbMod.ref(db, `rooms/${code}/ping/${uid}`);
 
     const txRes = await withTimeout(
       dbMod.runTransaction(guestRef, (cur) => {
@@ -361,9 +898,14 @@ export async function joinRoom(rawCode, profile, callbacks = {}) {
     }
 
     await dbMod.onDisconnect(guestRef).remove();
-    await dbMod.onDisconnect(myPingRef).remove();
     curCode = code;
     curRole = 'guest';
+    curTransport = 'relay';
+    rtcPhase = 'idle';
+    transportLocked = false;
+    peerAlive = true;
+    lastRtt = null;
+    lastRecvAt = Date.now();
 
     const hostRef = dbMod.ref(db, `rooms/${code}/host`);
     let hostAlive = true;
@@ -371,9 +913,8 @@ export async function joinRoom(rawCode, profile, callbacks = {}) {
       if (myOp !== opId) return;
       if (!s.exists() && hostAlive) {
         hostAlive = false;
-        stopPing();
-        clearListeners();
-        callbacks?.onDisconnect?.('對方斷線了');
+        peerAlive = false;
+        notifyDisconnect('房主斷線了', myOp, 'host_left');
       }
     }, (err) => {
       if (myOp !== opId) return;
@@ -381,7 +922,8 @@ export async function joinRoom(rawCode, profile, callbacks = {}) {
     });
     unsubs.push(unsubHost);
 
-    startPing(code, uid, data.hostUid, callbacks, myOp);
+    attachRelayListeners(code, 'guest', myOp);
+    startRtc(code, 'guest', myOp);
     callbacks?.onPeer?.(data.host);
     return { code, uid, peer: data.host };
   } catch (err) {
@@ -390,17 +932,26 @@ export async function joinRoom(rawCode, profile, callbacks = {}) {
 }
 
 /**
- * 離開房間：移除監聽、清除自己寫入的節點（房主移除整個房間）。
+ * 離開房間：關閉 WebRTC、移除監聽、清除自己寫入的節點（房主移除整個房間）。
  */
 export async function leave() {
   opId += 1;
   stopPing();
+  closeRtc();
   clearListeners();
 
   const code = curCode;
   const role = curRole;
   curCode = null;
   curRole = null;
+  curTransport = 'relay';
+  rtcPhase = 'idle';
+  transportLocked = false;
+  peerAlive = false;
+  lastRtt = null;
+  lastRecvAt = 0;
+  activeCallbacks = null;
+  disconnectNotified = false;
 
   if (!code || !db || !sdk) return;
   const { dbMod } = sdk;
@@ -412,15 +963,8 @@ export async function leave() {
       await dbMod.remove(roomRef);
     } else if (role === 'guest') {
       const guestRef = dbMod.ref(db, `rooms/${code}/guest`);
-      const myPingRef = myUid ? dbMod.ref(db, `rooms/${code}/ping/${myUid}`) : null;
       try { await dbMod.onDisconnect(guestRef).cancel(); } catch (_) {}
-      if (myPingRef) {
-        try { await dbMod.onDisconnect(myPingRef).cancel(); } catch (_) {}
-      }
       await dbMod.remove(guestRef);
-      if (myPingRef) {
-        await dbMod.remove(myPingRef).catch(() => {});
-      }
     }
   } catch (_) {
     // 離線或權限異常時不讓離開流程報錯
@@ -428,5 +972,15 @@ export async function leave() {
 }
 
 export function getState() {
-  return { code: curCode, role: curRole, uid: myUid };
+  return {
+    code: curCode,
+    role: curRole,
+    uid: myUid,
+    transport: curTransport,
+    rtcPhase,
+    peerAlive,
+    dcOpen: isDcOpen(),
+    rtt: lastRtt,
+    lastRecvAt,
+  };
 }

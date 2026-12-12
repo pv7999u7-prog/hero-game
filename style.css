@@ -689,6 +689,10 @@ html,body{margin:0;height:100%;overflow:hidden;-webkit-text-size-adjust:100%;tex
 .coop-peer{background:linear-gradient(135deg,#fff5fa,#f3f0ff);border:2.5px solid #ffb8d4;border-radius:18px;padding:14px 16px;margin:8px 0;text-align:center}
 .coop-peer-info{font-size:clamp(18px,3.2vmin,22px);font-weight:900;color:#3d2864;line-height:1.45}
 .coop-ping{display:inline-block;margin-top:8px;padding:4px 14px;border-radius:99px;background:#e8f7ff;border:1.5px solid #8fd0ff;color:#1b68b3;font-size:15px;font-weight:900}
+.coop-start-btn{background:linear-gradient(#ff8a5c,#ef4f7c);box-shadow:0 5px 0 #b82952}
+#coop-hud{position:absolute;right:calc(74px + env(safe-area-inset-right));top:calc(22px + env(safe-area-inset-top));padding:4px 10px;border-radius:99px;background:rgba(16,18,32,.48);border:1.5px solid rgba(255,255,255,.35);color:#fff;font-size:13px;font-weight:800;letter-spacing:.3px;text-shadow:0 1px 3px rgba(0,0,0,.6);pointer-events:none;white-space:nowrap}
+#coop-hud.p2p{border-color:rgba(126,238,168,.75);color:#d9ffe6}
+#coop-hud.relay{border-color:rgba(255,216,120,.75);color:#fff2cc}
 .coop-warn{background:#fff7d6;border:2px solid #f0b830;color:#8c5200;border-radius:14px;padding:10px 12px;margin:10px 0 4px;font-size:15px;font-weight:900;line-height:1.45}
 .coop-err{background:#ffe6ee;border:2px solid #ff8aa8;color:#b8244e;border-radius:14px;padding:10px 12px;margin:8px 0;font-size:15px;font-weight:900;line-height:1.45}
 .coop-note{font-size:13px;font-weight:700;color:#8a7aa8;margin:10px 0 2px}

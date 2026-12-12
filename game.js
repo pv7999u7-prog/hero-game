@@ -1,12 +1,12 @@
 // 星光勇者 · 試玩版（第 1 章第 1 關）
 // 角色／骷髏模型：KayKit (Kay Lousberg) CC0；史萊姆、菇菇、場景為程式生成原創造型
 import * as THREE from 'three';
-import { GLTFLoader } from './lib/GLTFLoader.js?v=20261212c';
+import { GLTFLoader } from './lib/GLTFLoader.js?v=20261212d';
 import * as SkeletonUtils from './lib/SkeletonUtils.js';
-import * as P from './progress.js?v=20261212c';
-import { buildWorld as buildStageWorld, STAR_TEX } from './world.js?v=20261212c';
-import { BUILD } from './monsters.js?v=20261212c';
-import * as AU from './audio.js?v=20261212c';
+import * as P from './progress.js?v=20261212d';
+import { buildWorld as buildStageWorld, STAR_TEX } from './world.js?v=20261212d';
+import { BUILD } from './monsters.js?v=20261212d';
+import * as AU from './audio.js?v=20261212d';
 
 // ================= 平衡數值（之後 100 關都從這裡調） =================
 const CLASSES = {
@@ -415,6 +415,15 @@ function telegraph(pos, radius, dur, opts = {}) {
   if (opts.rect) { const h = opts.rect[0] / 2; t.x += Math.sin(opts.angle) * h; t.z += Math.cos(opts.angle) * h; t.radius = h; }
   fill.scale.setScalar(0.01);
   teles.push(t);
+  if (isNetHost() && !net.inRemoteFx) {
+    const px = +pos.x.toFixed(2), pz = +pos.z.toFixed(2), pr = +radius.toFixed(2), pd = +dur.toFixed(2);
+    const arc = opts.arc !== undefined ? +opts.arc.toFixed(3) : undefined;
+    const angle = opts.angle !== undefined ? +opts.angle.toFixed(3) : undefined;
+    const rect = opts.rect ? [+opts.rect[0].toFixed(2), +opts.rect[1].toFixed(2)] : undefined;
+    queueMicrotask(() => {
+      if (!t.friendly && !t.dead && isNetHost()) netEmit('tele', { x: px, z: pz, r: pr, dur: pd, arc, angle, rect });
+    });
+  }
   return t;
 }
 const teles = [];
@@ -438,6 +447,48 @@ let state = 'loading';
 let sv = P.load();            // 存檔（null＝還沒選職業）
 let player, players = [], cls, ally = null, enemies = [], projectiles = [], pickups = [];
 let coopMode = false;
+const COOP_BOSS_HP_MUL = (() => {
+  const q = new URLSearchParams(location.search);
+  const v = Number(q.get('bosshp'));
+  return (q.get('coop') === '1' || q.has('test')) && v > 0 && v < 1 ? v : 1;
+})();
+const net = {
+  active: false,
+  role: null,             // 'host' | 'guest' | null
+  peerPlayer: null,
+  localReady: false,
+  battleStarted: false,
+  readyTimer: null,
+  campTimer: null,
+  snapAcc: 0,
+  stateAcc: 0,
+  lastRecvAt: 0,
+  lastSnapT: 0,
+  hiddenAt: 0,
+  hiddenTimer: null,
+  ended: false,
+  nextEid: 1,
+  nextFid: 1,
+  enemyMap: new Map(),
+  flowerMap: new Map(),
+  snapBuf: [],
+  peerTarget: null,
+  guestBlocking: false,
+  inRemoteFx: false,
+  rttSamples: [],
+  discMsg: '',
+};
+let coopPreReady = false;
+const isNetHost = () => net.active && net.role === 'host';
+const isNetGuest = () => net.active && net.role === 'guest';
+function netSend(type, data, opts = { reliable: true }) {
+  if (!coopMod || !net.active) return false;
+  return coopMod.send(type, data, opts);
+}
+function netEmit(type, data) {
+  if (!isNetHost() || net.inRemoteFx) return;
+  netSend(type, data, { reliable: true });
+}
 const isAlivePlayer = (pl) => Boolean(pl && !pl.disposed && players.includes(pl) && pl.state !== 'dead' && pl.state !== 'down');
 const alivePlayers = () => players.filter(isAlivePlayer);
 const isLocal = (pl) => pl === player;
@@ -1956,7 +2007,7 @@ function updateRevive(dt) {
         rise(pl.pos, '#8dff9c', 22, 1.6, 'plus');
         floatText('✨ 救起來了！', pl.pos, 'heal');
         AU.sfx('levelUp');
-        banner(isLocal(pl) ? '💚 隊友把你救起來了！' : `💚 救起了 ${pl.name || '隊友'}！`, 1.4);
+        banner(isLocal(pl) ? '💚 隊友把你救起來了！' : `💚 救起了 ${pl.name || '隊友'}！`, 1.4, true);
         continue;
       }
     } else {
@@ -2362,8 +2413,8 @@ function updatePet(dt) {
         pt.body.rotation.y = player.facing;
       }
     }
-    // 2. 寵物戰鬥主動能力（僅戰鬥中且主角存活）
-    if (state === 'play' && isAlivePlayer(player)) {
+    // 2. 寵物戰鬥主動能力（僅單人戰鬥中且主角存活；合作模式寵物只跟隨不攻擊也不補血）
+    if (state === 'play' && !coopMode && isAlivePlayer(player)) {
       if (cfg.id === 'starling') {
         pt.cd -= dt;
         if (pt.cd <= 0 && player.hp < player.maxHp) {
@@ -2471,6 +2522,7 @@ function nearestEnemyFrom(pos, maxD = 99) {
   return best;
 }
 function damageEnemyByAlly(e, al, mult, opts = {}) {
+  if (isNetGuest()) return;
   if (!e.alive || e.state === 'spawn' || e.hidden) return;
   const { d, crit } = calcDmg(al.atk, mult, e.def, al.crit);
   e.hp -= d;
@@ -2492,6 +2544,7 @@ function shootAllyBolt(al, target) {
 }
 function castSummon() {
   if (!player || state !== 'play' || !isAlivePlayer(player)) return false;
+  if (coopMode) { toast('合作中不能召喚夥伴'); return false; }
   if (!sv || !P.canSummon(sv) || player.summonCd > 0 || ally) return false;
   const st = P.summonStats(sv, curStage), c = CLASSES[st.cls];
   if (!assets[c.model]) return false;
@@ -2718,11 +2771,22 @@ function spawnEnemy(type, pos, elite = false, bossBig = false) {
   if (elite) { e.bar.className = 'ebar elite'; e.bar.innerHTML = `<b>★ 精英・${d.name}</b><div><i></i></div>`; }
   fxLayer.appendChild(e.bar);
   enemies.push(e);
+  if (isNetHost() && !net.inRemoteFx) {
+    e.nid = net.nextEid++;
+    queueMicrotask(() => {
+      if (isNetHost() && e.alive) {
+        netEmit('espawn', {
+          id: e.nid, type: e.type, x: +e.pos.x.toFixed(2), z: +e.pos.z.toFixed(2),
+          elite: !!e.elite, boss: !!e.boss, hp: e.hp, maxHp: e.maxHp, star: e.star || 0,
+        });
+      }
+    });
+  }
   return e;
 }
 function makeBoss(e) {
   const k = stageScale.boss || { hp: 1, atk: 1 };   // 固定難度下皆為 1
-  e.hp = e.maxHp = Math.round(e.maxHp * k.hp * bossHp(mode === 'challenge' ? P.STAGES : curStage)); e.atk = Math.round(e.atk * k.atk);
+  e.hp = e.maxHp = Math.max(10, Math.round(e.maxHp * k.hp * bossHp(mode === 'challenge' ? P.STAGES : curStage) * COOP_BOSS_HP_MUL)); e.atk = Math.round(e.atk * k.atk);
   e.boss = true; e.big = true; e.phase = 0;
   e.bar.className = 'ebar elite'; e.bar.innerHTML = `<b>★ ${e.dispName || e.d.name}</b><div><i></i></div>`;
 }
@@ -2793,7 +2857,10 @@ function updateTimers(dt) {
   for (let i = timers.length - 1; i >= 0; i--) { const k = timers[i]; k.t -= dt; if (k.t <= 0) { timers.splice(i, 1); k.fn(); } }
 }
 let bannerT = 0;
-function banner(text, t = 1.8) { const b = $('banner'); b.textContent = text; b.classList.add('show'); bannerT = t; }
+function banner(text, t = 1.8, localOnly = false) {
+  const b = $('banner'); b.textContent = text; b.classList.add('show'); bannerT = t;
+  if (!localOnly && isNetHost() && !net.inRemoteFx) netEmit('banner', { text, t });
+}
 
 // ================= 戰鬥計算 =================
 function calcDmg(atk, mult, def, critRate = 10) {
@@ -2804,6 +2871,7 @@ function calcDmg(atk, mult, def, critRate = 10) {
 const ADV_SK = { paladin: ['bash', 'judge'], berserker: ['spin'], elem: ['fire', 'nova'] };   // 轉職強化的技能 +30%
 const SKILL_BOOST = 1.4, BASIC_MUL = 0.9;   // 技能傷害 ×1.4、普攻 ×0.9：放技能明顯比普攻痛
 function damageEnemy(e, mult, opts = {}, pl = null) {
+  if (isNetGuest()) return;
   if (!e.alive || e.state === 'spawn' || e.hidden) return;
   const att = opts.pl || pl || player;
   if (!att) return;
@@ -2843,11 +2911,12 @@ function damageEnemy(e, mult, opts = {}, pl = null) {
 }
 function killEnemy(e, killer = null) {
   e.alive = false; e.hp = 0; kills++;
+  if (isNetHost() && e.nid) netEmit('ekill', { id: e.nid, x: +e.pos.x.toFixed(2), z: +e.pos.z.toFixed(2), boss: !!e.boss });
   if (e.beamFx) e.beamFx.visible = false;
-  if (e.d.split && state === 'play') for (let i = 0; i < 2; i++) { const a = rand(0, 7); spawnEnemy(e.d.split, new THREE.Vector3(e.pos.x + Math.cos(a) * 1.2, 0, e.pos.z + Math.sin(a) * 1.2)); }
+  if (e.d.split && state === 'play' && !isNetGuest()) for (let i = 0; i < 2; i++) { const a = rand(0, 7); spawnEnemy(e.d.split, new THREE.Vector3(e.pos.x + Math.cos(a) * 1.2, 0, e.pos.z + Math.sin(a) * 1.2)); }
   if (e.boss || e.elite || !lastLootPos) lastLootPos = e.pos.clone();
   const kp = killer || player;
-  if (kp && kp.adv === 'berserker' && kp.advT >= 2 && isAlivePlayer(kp) && state === 'play') heal(Math.round(kp.maxHp * 0.04), kp);
+  if (kp && kp.adv === 'berserker' && kp.advT >= 2 && isAlivePlayer(kp) && state === 'play' && !isNetGuest()) heal(Math.round(kp.maxHp * 0.04), kp);
   if (e.tele) e.tele.dead = true;
   e.bar && e.bar.remove();
   burst(new THREE.Vector3(e.pos.x, 0.8, e.pos.z), e.d.burst || '#ffd6e6', e.boss ? 40 : 18, e.boss ? 9 : 6, e.boss ? 2 : 1.4);
@@ -2881,13 +2950,14 @@ function handlePlayerDown(p) {
     }
     later(1.8, () => endGame(false));
   } else {
-    banner(isLocal(p) ? '💫 你倒下了！等隊友來救你！' : `💫 ${p.name || '隊友'} 倒下了！快去救他！`, 2.0);
+    banner(isLocal(p) ? '💫 你倒下了！等隊友來救你！' : `💫 ${p.name || '隊友'} 倒下了！快去救他！`, 2.0, true);
   }
 }
 // 怪打玩家
 const STUN_MOVES = ['slam', 'charge', 'hop'];
 const STUN = { elite: 0.25, boss: 0.3, enraged: 0.1, eliteT: 0.8, bossT: 1.0, imm: 4 };
 function hurtPlayer(src, mult, target = player) {
+  if (isNetGuest()) return;
   const p = target || player;
   if (!p || !isAlivePlayer(p) || state !== 'play') return;
   if (p.iframe > 0) { floatText('MISS', p.pos, 'info'); AU.sfx('miss'); return; }
@@ -3277,6 +3347,9 @@ function doAttack(pl = player, inp = pl?.input) {
   }
   p.hitDone = false; p.queued = false;
   setState(p, 'attack');
+  if (net.active && isLocal(p) && !net.inRemoteFx) {
+    netSend('act', { kind: 'attack', k: p.combo, x: +p.pos.x.toFixed(2), z: +p.pos.z.toFixed(2), r: +p.facing.toFixed(2) }, { reliable: true });
+  }
 }
 function attackHit(pl = player) {
   const p = pl;
@@ -3309,7 +3382,7 @@ function attackHit(pl = player) {
     if (hitSet.size > 0) {
       if (isLocal(p)) shake = Math.max(shake, third ? 0.14 : 0.08);
       // 劍士普攻續航：只有第 3 刀命中時回血一次（0.5% 最大生命，第 1、2 刀不回）
-      if (third && p.hp > 0 && p.hp < p.maxHp) {
+      if (third && !isNetGuest() && p.hp > 0 && p.hp < p.maxHp) {
         const gain = Math.max(1, Math.round(p.maxHp * 0.005));
         const before = p.hp;
         p.hp = Math.min(p.maxHp, p.hp + gain);
@@ -3364,6 +3437,19 @@ function castSkill(i, aim, pl = player, inp = pl?.input) {
   const lvl = p.sl[sk.id] || 1;
   p.cds[i] = (sk.cd - ((sk.id === 'leap' || sk.id === 'blink') && lvl >= 3 ? 2 : 0)) * (1 - p.cdr / 100); p.skill = sk.id; p.hitDone = false; p.slv = lvl;
   setState(p, 'skill'); AU.sfx('cast_' + sk.id);
+  if (net.active && isLocal(p) && !net.inRemoteFx) {
+    let sendAim = null;
+    if (aim && typeof aim === 'object' && aim.len > 14) {
+      sendAim = { dx: +aim.dx.toFixed(1), dy: +aim.dy.toFixed(1), len: +aim.len.toFixed(1) };
+    } else if (inp && Math.hypot(inp.mx, inp.mz) > 0.15) {
+      const mL = Math.hypot(inp.mx, inp.mz) || 1;
+      sendAim = { dx: +(inp.mx / mL * 54).toFixed(1), dy: +(inp.mz / mL * 54).toFixed(1), len: 54 };
+    }
+    netSend('act', {
+      kind: i === 4 ? 'ult' : 'skill', k: i, aim: sendAim,
+      x: +p.pos.x.toFixed(2), z: +p.pos.z.toFixed(2), r: +p.facing.toFixed(2),
+    }, { reliable: true });
+  }
   const sr = SR(p), s3 = S3(p), aw = AW(p);
   switch (sk.id) {
     case 'spin':
@@ -3557,7 +3643,7 @@ function skillTick(pl = player, inp = pl?.input) {
       break;
   }
 }
-function heal(n, pl = player) { if (!pl) return; pl.hp = Math.min(pl.maxHp, pl.hp + n); floatText('+' + n, pl.pos, 'heal'); }
+function heal(n, pl = player) { if (!pl) return; if (!isNetGuest()) pl.hp = Math.min(pl.maxHp, pl.hp + n); floatText('+' + n, pl.pos, 'heal'); }
 function usePotion() {
   if (!player || state !== 'play' || !isAlivePlayer(player)) return false;
   if (!sv || (sv.potions || 0) <= 0 || player.potionCd > 0) return false;
@@ -3572,6 +3658,7 @@ function usePotion() {
   rise(player.pos, '#8dff9c', 16, 1.4, 'plus');
   flare(new THREE.Vector3(player.pos.x, 1.2, player.pos.z), '#ff9ec0', 5, 0.45);
   lightFlash(player.pos, '#8dff9c', 26, 0.45);
+  if (net.active) netSend('act', { kind: 'potion' }, { reliable: true });
   if (!TEST) P.save(sv);
   return true;
 }
@@ -3590,7 +3677,7 @@ function updatePlayer(pl, inp, dt) {
   p.slowT = Math.max(0, (p.slowT || 0) - dt); p.rootT = Math.max(0, (p.rootT || 0) - dt);
   p.buff = Math.max(0, p.buff - dt); p.guard = Math.max(0, p.guard - dt); p.petGuard = Math.max(0, (p.petGuard || 0) - dt);
   if (p.regen > 0 && isAlivePlayer(p)) { p.regen -= dt; p.regenAcc = (p.regenAcc || 0) + dt; if (p.regenAcc >= 1) { p.regenAcc = 0; heal(Math.round(p.maxHp * 0.04), p); } }
-  if (state === 'play' && isAlivePlayer(p) && p.wingRegen > 0 && p.hp > 0 && p.hp < p.maxHp) {
+  if (state === 'play' && isAlivePlayer(p) && p.wingRegen > 0 && p.hp > 0 && p.hp < p.maxHp && !isNetGuest()) {
     p.wingRegenAcc = (p.wingRegenAcc || 0) + dt;
     if (p.wingRegenAcc >= 1) {
       p.wingRegenAcc -= 1;
@@ -3631,6 +3718,9 @@ function updatePlayer(pl, inp, dt) {
     AU.sfx('dodge'); setState(p, 'dodge'); p.dur = 0.42; p.iframe = 0.38; p.dodgeCd = 0.9;
     p.a.play(p.c.anim.dodge, { loop: false, speed: 2.2, fade: 0.05 });
     burst(new THREE.Vector3(p.pos.x, 0.2, p.pos.z), '#ffffff', 5, 2);
+    if (net.active && isLocal(p) && !net.inRemoteFx) {
+      netSend('act', { kind: 'dodge', x: +p.pos.x.toFixed(2), z: +p.pos.z.toFixed(2), r: +p.facing.toFixed(2) }, { reliable: true });
+    }
   }
   inp.dodge = false;
   if (inLoot) {
@@ -3671,7 +3761,8 @@ function updatePlayer(pl, inp, dt) {
       if (p.lunge > 0 && p.st < p.dur * 0.35) { const f = forward(p), m = Math.min(p.lunge, (isK ? 13 : 9) * dt); p.pos.x += f.x * m; p.pos.z += f.z * m; p.lunge -= m; }
       if (!p.hitDone && p.st > p.dur * (isK ? 0.34 : 0.38)) { p.hitDone = true; attackHit(p); }
       if (p.st >= p.dur * (isK ? 0.66 : 0.75) && (p.queued || wantAtk)) {
-        if (isK) p.combo = (p.combo + 1) % 3;
+        if (isK) p.combo = p.queuedCombo !== undefined ? p.queuedCombo : (p.combo + 1) % 3;
+        p.queuedCombo = undefined;
         doAttack(p, inp);
       } else if (isK && p.st >= p.dur * 0.72 && moving && !p.queued && !wantAtk) backToIdle(p);
       else if (p.st >= p.dur * 0.9) backToIdle(p);
@@ -3868,7 +3959,7 @@ function updateEnemy(e, dt) {
       if (!e.hitDone) { e.sq = 0.3 * Math.min(1, e.st / W); if (e.state !== 'nova') enemyFace(e, p.x, p.z); }
       if (e.st > W && !e.hitDone) {
         e.hitDone = true;
-        if (e.state === 'nova') { const n = (big ? 12 : 8) + (e.enraged ? 4 : 0); for (let i = 0; i < n; i++) eShoot(e, i / n * Math.PI * 2 + e.age, 6, 0.7); ring(e.pos, SHOT[d.shot || 'spore'][0], 4, 0.4); }
+        if (e.state === 'nova') { const n = (big ? 12 : 8) + (e.enraged ? 4 : 0); for (let i = 0; i < n; i++) eShoot(e, i / n * Math.PI * 2 + e.age, 6, 0.7); ring(e.pos, SHOT[d.shot || 'spore'][0], 4, 0.4); if (isNetHost()) netEmit('fx', { k: 'ring', x: +e.pos.x.toFixed(2), z: +e.pos.z.toFixed(2), col: SHOT[d.shot || 'spore'][0], r: 4, life: 0.4 }); }
         else {
           const n = e.state === 'shot' ? (d.n || 1) : (big ? 5 : 3) + (e.enraged ? 2 : 0), sp_ = e.state === 'shot' ? 0.28 : 0.2;
           const a0 = Math.atan2(p.x - e.pos.x, p.z - e.pos.z);
@@ -3887,6 +3978,7 @@ function updateEnemy(e, dt) {
       if (e.st > 1.15 && !e.hitDone) {
         e.hitDone = true; e.root.position.y = 0; clearTele(e);
         ring(e.landPos, '#ffd0a0', R + 0.8); burst(new THREE.Vector3(e.landPos.x, 0.3, e.landPos.z), d.burst || '#e8d8c0', big ? 22 : 12, 7, 1.4); shake = Math.max(shake, big ? 0.4 : 0.2);
+        if (isNetHost()) netEmit('fx', { k: 'slam', x: +e.landPos.x.toFixed(2), z: +e.landPos.z.toFixed(2), r: R, big: !!big, col: d.burst || '#e8d8c0' });
         for (const pl of alivePlayers()) {
           if (Math.hypot(pl.pos.x - e.landPos.x, pl.pos.z - e.landPos.z) < R) hurtPlayer(e, big ? 1.8 : 1.3, pl);
         }
@@ -3962,6 +4054,7 @@ function addHazard(x, z, r, life, kind, src) {
   const m = new THREE.Mesh(new THREE.CircleGeometry(r, 32), new THREE.MeshBasicMaterial({ color: HZ_COL[kind], transparent: true, opacity: 0, depthWrite: false, blending: kind === 'fire' || kind === 'dust' ? THREE.AdditiveBlending : THREE.NormalBlending }));
   m.rotation.x = -Math.PI / 2; m.position.set(x, 0.06, z); scene.add(m);
   hazards.push({ x, z, r, life, t: 0, kind, src, m, tick: 0, pTicks: new Map(), used: false });
+  if (isNetHost() && !net.inRemoteFx) netEmit('haz', { x: +x.toFixed(2), z: +z.toFixed(2), r: +r.toFixed(2), life: +life.toFixed(2), kind });
 }
 function clearHazards() { hazards.forEach(h => { scene.remove(h.m); h.m.geometry.dispose(); h.m.material.dispose(); }); hazards.length = 0; }
 function updateHazards(dt) {
@@ -3971,7 +4064,7 @@ function updateHazards(dt) {
     if (h.kind === 'sand') h.m.rotation.z += dt * 2;
     if (h.kind === 'fire' && Math.random() < 0.35) burst(new THREE.Vector3(h.x + rand(-0.6, 0.6) * h.r, 0.2, h.z + rand(-0.6, 0.6) * h.r), Math.random() < 0.5 ? '#ff8a3a' : '#ffd04d', 1, 2, 1.1, -3);
     if (h.kind === 'dust' && Math.random() < 0.2) burst(new THREE.Vector3(h.x + rand(-0.6, 0.6) * h.r, 0.4, h.z + rand(-0.6, 0.6) * h.r), '#ffc0f4', 1, 1, 0.8, -1);
-    if (state === 'play') {
+    if (state === 'play' && !isNetGuest()) {
       let dustHit = false;
       for (const p of alivePlayers()) {
         if (Math.hypot(p.pos.x - h.x, p.pos.z - h.z) >= h.r) continue;
@@ -3991,12 +4084,14 @@ function updateHazards(dt) {
   }
 }
 function dotPlayer(src, mult, target = player) {   // 持續傷害（不打斷動作）
+  if (isNetGuest()) return;
   const p = target || player; if (!p || !isAlivePlayer(p) || p.iframe > 0) return;
   const { d } = calcDmg(src ? src.atk : 30, mult, p.def, 0);
   p.hp -= d; floatText(d, p.pos, 'hurt'); AU.sfx('hurt');
   if (p.hp <= 0) handlePlayerDown(p);
 }
 function dazePlayer(t, target = player) {
+  if (isNetGuest()) return;
   const p = target || player; if (!p || !isAlivePlayer(p) || p.iframe > 0 || p.state === 'skill' || p.state === 'dodge' || p.stunImm > 0) return;
   setState(p, 'hit'); p.dur = t; p.stunImm = 3; p.a.play(p.c.anim.hit, { loop: false, speed: 0.9 }); floatText('暈眩！', p.pos, 'info');
 }
@@ -4023,6 +4118,7 @@ function lobHit(e, pt, L) {
   else if (L.fx === 'ice') { iceSpikes(pt, L.r); AU.sfx('ice'); }
   else AU.sfx('boom');
   ring(pt, c, L.r + 0.4, 0.35); burst(pt.clone().setY(0.4), c, 12, 5, 1.2);
+  if (isNetHost()) netEmit('fx', { k: 'lobHit', x: +pt.x.toFixed(2), z: +pt.z.toFixed(2), r: L.r, fx: L.fx || '', zone: L.zone || '' });
   if (L.mult) {
     for (const pl of alivePlayers()) {
       if (Math.hypot(pl.pos.x - pt.x, pl.pos.z - pt.z) < L.r) hurtPlayer(e, L.mult, pl);
@@ -4058,7 +4154,7 @@ const XM = {
         const a = rand(0, 7), r = i === 0 ? 0 : rand(1.4, L.spread || 2.6);
         const pt = new THREE.Vector3(p.x + Math.cos(a) * r, 0, p.z + Math.sin(a) * r); e.lobPts.push(pt);
         telegraph(pt, L.r, W + i * 0.15);
-        if (L.fx !== 'pillar') { const c = { mud: '#8a6a3a', dust: '#ffb0f0', sand: '#e6c27a' }[L.zone] || (L.fx === 'ice' ? '#bff4ff' : '#9a7a50'); later(i * 0.15, () => { if (e.alive && e.state === 'lob' && state === 'play') lobBall(e.pos, pt, W, c); }); }
+        if (L.fx !== 'pillar') { const c = { mud: '#8a6a3a', dust: '#ffb0f0', sand: '#e6c27a' }[L.zone] || (L.fx === 'ice' ? '#bff4ff' : '#9a7a50'); later(i * 0.15, () => { if (e.alive && e.state === 'lob' && state === 'play') { lobBall(e.pos, pt, W, c); if (isNetHost()) netEmit('fx', { k: 'lob', x0: +e.pos.x.toFixed(2), z0: +e.pos.z.toFixed(2), x1: +pt.x.toFixed(2), z1: +pt.z.toFixed(2), dur: W, col: c }); } }); }
       }
       enemyFace(e, p.x, p.z); eAnim(e, 'shot', { loop: false });
     },
@@ -4098,6 +4194,7 @@ const XM = {
       if (e.st > 1.0 && e.alive) {
         clearTele(e); const c = e.pos.clone();
         flash(c.clone().setY(0.8), '#ffb04d', 2.4, 0.35); ring(c, '#ff7a3a', 3, 0.4); burst(c.clone().setY(0.5), '#ffb04d', 22, 7, 1.4); scorch(c, 2); shake = Math.max(shake, 0.25); AU.sfx('boom');
+        if (isNetHost()) netEmit('fx', { k: 'boom', x: +c.x.toFixed(2), z: +c.z.toFixed(2) });
         for (const pl of alivePlayers()) {
           if (Math.hypot(pl.pos.x - c.x, pl.pos.z - c.z) < 2.4) hurtPlayer(e, 1.6, pl);
         }
@@ -4119,6 +4216,7 @@ const XM = {
         const m = new THREE.Mesh(new THREE.ConeGeometry(0.35, 1.6, 6), new THREE.MeshStandardMaterial({ color: '#4fb36b', flatShading: true }));
         m.position.set(pt.x, -0.8, pt.z); addFx(m, 0.7, (o, k) => { o.position.y = k < 0.25 ? -0.8 + k / 0.25 * 1.6 : 0.8 - (k - 0.25) / 0.75 * 1.6; });
         burst(pt.clone().setY(0.3), '#8ad06a', 5, 3);
+        if (isNetHost()) netEmit('fx', { k: 'spike', x: +pt.x.toFixed(2), z: +pt.z.toFixed(2) });
         for (const pl of alivePlayers()) {
           if (!e.hitPlayers.has(pl) && Math.hypot(pl.pos.x - pt.x, pl.pos.z - pt.z) < 0.95) { e.hitPlayers.add(pl); hurtPlayer(e, 1.1, pl); }
         }
@@ -4181,7 +4279,9 @@ const XM = {
       if (e.st > 0.5 && !e.hitDone) {
         e.hitDone = true; const a = Math.atan2(p.x - e.pos.x, p.z - e.pos.z), dir = new THREE.Vector3(Math.sin(a), 0, Math.cos(a));
         const m = new THREE.Mesh(ENEMY_BITS.boomer, ENEMY_BITS.bm); m.rotation.x = Math.PI / 2; m.position.set(e.pos.x + dir.x, 1.0, e.pos.z + dir.z); scene.add(m);
-        projectiles.push({ m, friendly: false, v: dir.multiplyScalar(11), life: 3.2, src: e, mult: 0.9, color: '#ffb04d', boomer: true, rad: 0.8 });
+        const v = dir.multiplyScalar(11);
+        projectiles.push({ m, friendly: false, v, life: 3.2, src: e, mult: 0.9, color: '#ffb04d', boomer: true, rad: 0.8 });
+        if (isNetHost()) netEmit('eproj', { kind: 'boomer', x: +m.position.x.toFixed(2), y: 1.0, z: +m.position.z.toFixed(2), vx: +v.x.toFixed(2), vz: +v.z.toFixed(2), life: 3.2, eid: e.nid || 0 });
       }
       if (e.st > 1.0) done(e, rand(3, 3.8));
     },
@@ -4234,7 +4334,9 @@ const XM = {
       if (e.st > 0.7 && !e.hitDone) {
         e.hitDone = true; clearTele(e); const dir = new THREE.Vector3(Math.sin(e.ang), 0, Math.cos(e.ang));
         const m = new THREE.Mesh(ENEMY_BITS.snow, ENEMY_BITS.sm); m.position.set(e.pos.x + dir.x * 1.2, 0.5, e.pos.z + dir.z * 1.2); scene.add(m);
-        projectiles.push({ m, friendly: false, v: dir.multiplyScalar(7.5), life: 2.0, src: e, mult: 1.3, color: '#ffffff', grow: true, rad: 0.55 });
+        const v = dir.multiplyScalar(7.5);
+        projectiles.push({ m, friendly: false, v, life: 2.0, src: e, mult: 1.3, color: '#ffffff', grow: true, rad: 0.55 });
+        if (isNetHost()) netEmit('eproj', { kind: 'snow', x: +m.position.x.toFixed(2), y: 0.5, z: +m.position.z.toFixed(2), vx: +v.x.toFixed(2), vz: +v.z.toFixed(2), life: 2.0 });
       }
       if (e.st > 1.1) done(e, rand(3, 4));
     },
@@ -4245,6 +4347,7 @@ const XM = {
       e.lift = 0.3 * Math.min(1, e.st); if (Math.random() < 0.3) burst(new THREE.Vector3(e.pos.x + rand(-1, 1), 1.2, e.pos.z + rand(-1, 1)), Math.random() < 0.5 ? '#8affd0' : '#c58cff', 1, 2, 0.9, 0);
       if (e.st > 1.0 && !e.hitDone) {
         e.hitDone = true; clearTele(e); ring(e.pos, '#8affd0', 3.8, 0.4); shockwave(e.pos, '#c58cff', 3.6, 1, 0.35); AU.sfx('thunder');
+        if (isNetHost()) netEmit('fx', { k: 'pulse', x: +e.pos.x.toFixed(2), z: +e.pos.z.toFixed(2) });
         for (const pl of alivePlayers()) { if (Math.hypot(pl.pos.x - e.pos.x, pl.pos.z - e.pos.z) < 3.4) hurtPlayer(e, 1.1, pl); }
       }
       if (e.st > 1.4) done(e, rand(2.6, 3.6));
@@ -4283,6 +4386,7 @@ const XM = {
           clearTele(e); e.sub = 1; e.st = 0; AU.sfx('cast_blink');
           const bm = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.5, 10), addMat('#ff5aa8', 0.85)); bm.add(new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.18, 10), addMat('#ffffff', 0.95)));
           e.beamFx = addFx(bm, 1.4, (o) => { o.visible = e.alive && e.state === 'laser' && e.sub === 1; o.rotation.y = e.ang; o.position.set(e.pos.x + Math.sin(e.ang) * 5.3, 1.0, e.pos.z + Math.cos(e.ang) * 5.3); });
+          if (isNetHost()) netEmit('fx', { k: 'laser', eid: e.nid || 0, a0: +e.a0.toFixed(3), dirS: e.dirS });
         }
         return;
       }
@@ -4308,6 +4412,7 @@ const XM = {
         shake = Math.max(shake, 0.5); AU.sfx('bigBoom'); burst(c.clone().setY(0.4), col, 30, 8, 1.5); scorch(c, 4.5);
         for (const pl of alivePlayers()) { if (Math.hypot(pl.pos.x - c.x, pl.pos.z - c.z) < 4.5) hurtPlayer(e, 1.5, pl); }
         const n = e.star >= 3 ? 3 : e.star >= 2 ? 2 : 1;
+        if (isNetHost()) netEmit('fx', { k: 'quake', x: +c.x.toFixed(2), z: +c.z.toFixed(2), col, n });
         for (let i = 0; i < n; i++) later(i * 0.95, () => {   // 間隔 0.95 秒＞翻滾冷卻 0.9 秒，高手每圈都滾得過
           if (!e.alive || state !== 'play') return; const ringHit = new Set();
           const m = new THREE.Mesh(new THREE.RingGeometry(0.9, 1, 72), new THREE.MeshBasicMaterial({ color: col, transparent: true, opacity: 0.85, side: THREE.DoubleSide, depthWrite: false, blending: THREE.AdditiveBlending })); m.rotation.x = -Math.PI / 2; m.position.set(c.x, 0.12, c.z);
@@ -4334,6 +4439,7 @@ const XM = {
         e.hitDone = true; clearTele(e); AU.sfx('swing3'); shake = Math.max(shake, 0.35);
         slashArc(e.pos, e.back, { r0: 2, r1: 7, arc: Math.PI * 2, color: e.flame === 'blue' ? '#8fe0ff' : e.flame === 'dark' ? '#c58cff' : '#ffd04d', life: 0.35, y: 0.8 });
         shockwave(e.pos, '#ffe8a0', 7, 1.2, 0.35);
+        if (isNetHost()) netEmit('fx', { k: 'tail', x: +e.pos.x.toFixed(2), z: +e.pos.z.toFixed(2), back: +e.back.toFixed(3), col: e.flame === 'blue' ? '#8fe0ff' : e.flame === 'dark' ? '#c58cff' : '#ffd04d' });
         for (const pl of alivePlayers()) {
           if (Math.hypot(pl.pos.x - e.pos.x, pl.pos.z - e.pos.z) < 7) {
             const hp0 = pl.hp; hurtPlayer(e, 1.0, pl);
@@ -4350,6 +4456,7 @@ const XM = {
       for (let i = 0; i < 7; i++) {
         const a = rand(0, 7), r = i === 0 ? 0 : rand(2, 6), pt = new THREE.Vector3(p.x + Math.cos(a) * r, 0, p.z + Math.sin(a) * r), T = 1.2 + i * 0.18;
         telegraph(pt, 1.8, T); meteor(pt, T, false, 1);
+        if (isNetHost()) netEmit('fx', { k: 'meteor', x: +pt.x.toFixed(2), z: +pt.z.toFixed(2), dur: +T.toFixed(2) });
         later(T, () => {
           if (!e.alive || state !== 'play') return;
           flash(pt.clone().setY(0.7), '#c58cff', 2.2, 0.3); ring(pt, '#ff6ae0', 2.4, 0.35); scorch(pt, 1.8, '#2a1040'); AU.sfx('boom');
@@ -4364,7 +4471,7 @@ const XM = {
     update(e, dt, p, dist, big, enr) {
       e.root.rotation.y = e.ang; if (e.headL) e.headL.rotation.y = 0; if (e.headR) e.headR.rotation.y = 0;
       if (e.st < 1.0) { e.lean = -0.25 * e.st; return; }
-      if (e.sub === 0) { e.sub = 1; clearTele(e); AU.sfx('cast_fire'); shake = Math.max(shake, 0.2); fireCone(e, 'mouthL', () => e.ang, 1.3, 'breath'); fireCone(e, 'mouthR', () => e.ang, 1.3, 'breath'); if (e.mouthM) fireCone(e, 'mouthM', () => e.ang, 1.3, 'breath'); }
+      if (e.sub === 0) { e.sub = 1; clearTele(e); AU.sfx('cast_fire'); shake = Math.max(shake, 0.2); fireCone(e, 'mouthL', () => e.ang, 1.3, 'breath'); fireCone(e, 'mouthR', () => e.ang, 1.3, 'breath'); if (e.mouthM) fireCone(e, 'mouthM', () => e.ang, 1.3, 'breath'); if (isNetHost()) netEmit('fx', { k: 'breath', eid: e.nid || 0, ang: +e.ang.toFixed(3) }); }
       fireJet(mouthPos(e, 'mouthL'), e.ang, 2, e.flame); fireJet(mouthPos(e, 'mouthR'), e.ang, 2, e.flame); if (e.mouthM) fireJet(mouthPos(e, 'mouthM'), e.ang, 2, e.flame);
       if (Math.random() < 0.15) AU.sfx('boom');
       for (const pl of alivePlayers()) { if (inCone(e, pl.pos, 11, e.ang, Math.PI * 0.21)) hitTick(e, 0.9, pl); }
@@ -4380,7 +4487,7 @@ const XM = {
       e.aL = aL; e.aR = aR;
       if (e.headL) e.headL.rotation.y = off * 0.8; if (e.headR) e.headR.rotation.y = -off * 0.8;
       if (e.st < 1.1) return;
-      if (e.sub === 0) { e.sub = 1; clearTele(e); AU.sfx('cast_fire'); fireCone(e, 'mouthL', () => e.aL, 1.6, 'sweep'); fireCone(e, 'mouthR', () => e.aR, 1.6, 'sweep'); }
+      if (e.sub === 0) { e.sub = 1; clearTele(e); AU.sfx('cast_fire'); fireCone(e, 'mouthL', () => e.aL, 1.6, 'sweep'); fireCone(e, 'mouthR', () => e.aR, 1.6, 'sweep'); if (isNetHost()) netEmit('fx', { k: 'sweep', eid: e.nid || 0, ang: +e.ang.toFixed(3) }); }
       e.aL = aL; e.aR = aR;
       if (k < 1) {
         fireJet(mouthPos(e, 'mouthL'), aL, 2, e.flame); fireJet(mouthPos(e, 'mouthR'), aR, 2, e.flame);
@@ -4406,6 +4513,7 @@ function summon(boss) {
   eAnim(boss, 'summon', { loop: false });
   boss.state = 'summon'; boss.st = 0;
   ring(boss.pos, '#c9b8ff', 5, 0.6);
+  if (isNetHost()) netEmit('fx', { k: 'ring', x: +boss.pos.x.toFixed(2), z: +boss.pos.z.toFixed(2), col: '#c9b8ff', r: 5, life: 0.6 });
   const type = boss.d.summon || CHAPTER_MON[P.chapterOf(curStage)].a;
   const cnt = coopMode ? COOP.summon : 2;
   for (let i = 0; i < cnt; i++) {
@@ -4424,7 +4532,10 @@ function eShoot(e, ang, speed, mult) {
   m.position.set(e.pos.x + dir.x * (e.radius + 0.3), e.big ? 1.4 : 0.9, e.pos.z + dir.z * (e.radius + 0.3));
   scene.add(m);
   const hm = !!e.d.homing;
-  projectiles.push({ m, friendly: false, v: dir.multiplyScalar(hm ? speed * 0.7 : speed), life: hm ? 3.6 : 2.8, src: e, mult, color: SHOT[key][1], slowHit: e.d.slowHit || 0, homing: hm, homeTarget: e.target || player });
+  const v = dir.multiplyScalar(hm ? speed * 0.7 : speed);
+  const life = hm ? 3.6 : 2.8;
+  projectiles.push({ m, friendly: false, v, life, src: e, mult, color: SHOT[key][1], slowHit: e.d.slowHit || 0, homing: hm, homeTarget: e.target || player });
+  if (isNetHost()) netEmit('eproj', { kind: 'shot', shot: key, big: !!e.big, hm, x: +m.position.x.toFixed(2), y: +m.position.y.toFixed(2), z: +m.position.z.toFixed(2), vx: +v.x.toFixed(2), vz: +v.z.toFixed(2), life });
 }
 function updateProjectiles(dt) {
   for (let i = projectiles.length - 1; i >= 0; i--) {
@@ -4479,7 +4590,7 @@ function updateProjectiles(dt) {
           gone = true; break;
         }
       }
-    } else {
+    } else if (!b.noHit && !isNetGuest()) {
       for (const pl of alivePlayers()) {
         const cool = b.boomer ? ((b.cools && b.cools.get(pl)) || 0) : (b.cool || 0);
         if (cool > 0) continue;
@@ -4490,26 +4601,42 @@ function updateProjectiles(dt) {
           else { gone = true; break; }
         }
       }
+    } else if (isNetGuest()) {
+      for (const pl of alivePlayers()) {
+        if (Math.hypot(pl.pos.x - b.m.position.x, pl.pos.z - b.m.position.z) < (b.rad || 0.75)) {
+          burst(b.m.position, b.color || '#d8b0ff', 6, 3);
+          if (!b.boomer) { gone = true; break; }
+        }
+      }
     }
     if (gone) { scene.remove(b.m); projectiles.splice(i, 1); }
   }
 }
 // 補血花（每波之間出現）
-function spawnFlower() {
+function spawnFlower(posOverride = null, fidOverride = 0) {
   const g = new THREE.Group();
   const petal = new THREE.MeshBasicMaterial({ color: '#ff9ec7' });
   for (let i = 0; i < 5; i++) { const s = new THREE.Mesh(new THREE.SphereGeometry(0.22, 8, 6), petal); s.position.set(Math.cos(i * 1.256) * 0.28, 0, Math.sin(i * 1.256) * 0.28); g.add(s); }
   g.add(new THREE.Mesh(new THREE.SphereGeometry(0.18, 8, 6), new THREE.MeshBasicMaterial({ color: '#ffe066' })));
-  const ap = alivePlayers();
-  const c = ap.length ? ap.reduce((v, pl) => v.add(pl.pos), new THREE.Vector3()).multiplyScalar(1 / ap.length) : player.pos;
-  const a = rand(0, 7), r = rand(3, 8);
-  g.position.set(c.x * 0.5 + Math.cos(a) * r, 0.5, c.z * 0.5 + Math.sin(a) * r);
-  scene.add(g); pickups.push({ g, t: 0 });
+  if (posOverride) {
+    g.position.set(posOverride.x, 0.5, posOverride.z);
+  } else {
+    const ap = alivePlayers();
+    const c = ap.length ? ap.reduce((v, pl) => v.add(pl.pos), new THREE.Vector3()).multiplyScalar(1 / ap.length) : player.pos;
+    const a = rand(0, 7), r = rand(3, 8);
+    g.position.set(c.x * 0.5 + Math.cos(a) * r, 0.5, c.z * 0.5 + Math.sin(a) * r);
+  }
+  const fid = fidOverride || (isNetHost() ? net.nextFid++ : 0);
+  const item = { g, t: 0, fid };
+  scene.add(g); pickups.push(item);
+  if (isNetHost() && !posOverride) netEmit('flower', { id: fid, x: +g.position.x.toFixed(2), z: +g.position.z.toFixed(2) });
+  return item;
 }
 function updatePickups(dt) {
   const petPick = petObj && petObj.cfg.pickup;
   for (let i = pickups.length - 1; i >= 0; i--) {
     const k = pickups[i]; k.t += dt; k.g.rotation.y += dt * 2; k.g.position.y = 0.5 + Math.sin(k.t * 3) * 0.15;
+    if (isNetGuest()) continue;
     let picker = null;
     for (const pl of alivePlayers()) {
       if (Math.hypot(pl.pos.x - k.g.position.x, pl.pos.z - k.g.position.z) < 1.2) { picker = pl; break; }
@@ -4519,6 +4646,7 @@ function updatePickups(dt) {
     }
     if (picker) {
       heal(Math.round(picker.maxHp * 0.25), picker); burst(k.g.position, '#ffc2dc', 14, 4);
+      if (isNetHost() && k.fid) netEmit('flowerPick', { id: k.fid });
       scene.remove(k.g); pickups.splice(i, 1);
     }
   }
@@ -4610,6 +4738,11 @@ function enterLootPhase() {
   clearHazards();
   AU.stopMusic();
   if (state !== 'play') return;
+  if (isNetHost() && !net.ended) {
+    net.ended = true;
+    netSend('end', { win: true, loot: true }, { reliable: true });
+    stopNetSync();
+  }
   const items = mode === 'challenge' ? P.rollFieldDrops(P.STAGES, false, sv, chalStar) : P.rollFieldDrops(curStage, false, sv);
   if (!items.length) { endGame(true); return; }
   state = 'loot'; lootCollecting = false;
@@ -4780,35 +4913,67 @@ function loop() {
     else if (state === 'petpick') { player.a.root.rotation.y = 0.25 + Math.sin(clock.elapsedTime * 0.6) * 0.10; }
     else if (state === 'title') { if (!titleRotDrag) player.a.root.rotation.y += dt * 0.42; }
     else if (state === 'play') {
-      timeLeft -= dt;
-      if (mode === 'endless') {      // 無盡：用每天剩下的時間；剩 30 秒宣告最後一波（換波空檔時就是下一波），打完就結束（最多再給 2 分鐘）
-        if (!endlessFinal && timeLeft <= P.ENDLESS.warn) { endlessFinal = true; curWaves.length = Math.max(1, waveIdx + (enemies.some(e => e.alive) ? 1 : 2)); banner('⏰ 時間快到了！這是最後一波', 2.5); }
-        if (timeLeft <= -P.ENDLESS.hardStop) endGame(false, 'day');
-        if (!TEST && state === 'play') sv.battleUsed += dt;
-      } else if (timeLeft <= 0) { timeLeft = 0; endGame(false, true); }
-      if (!TEST && state === 'play' && mode !== 'endless') {
-        sv.battleUsed += dt;
-        if (graceLeft < 0 && P.battleLeft(sv) <= 0 && !bossLong) { graceLeft = P.DAY.grace; banner('今天的戰鬥時間到了！再給你 2 分鐘打完這關', 2.5); }
-        if (graceLeft >= 0) { graceLeft -= dt; if (graceLeft <= 0) endGame(false, 'day'); }
-      }
-      if (window.__bot) window.__bot(window.__game, dt);
-      for (const pl of players) { if (pl.isBot) updateCoopBot(pl, dt); updatePlayer(pl, pl.input, dt); }
-      updateRevive(dt);
-      updateAlly(dt);
-      enemies.forEach(e => updateEnemy(e, dt));
-      enemies = enemies.filter(e => !e.gone);
-      separate();
-      updateProjectiles(dt);
-      updateHazards(dt);
-      updatePickups(dt);
-      // 波次
-      if (waveIdx >= 0 && alivePlayers().length > 0 && enemies.every(e => !e.alive)) {
-        if (mode === 'endless') endlessCleared(waveIdx + 1);
-        if (waveIdx >= curWaves.length - 1) { if (mode === 'endless') endGame(true); else enterLootPhase(); }
-        else {
-          waveDelay += dt;
-          if (waveDelay > 0 && waveDelay - dt <= 0) { /* noop */ }
-          if (waveDelay > 2.2) { waveDelay = 0; spawnFlower(); startWave(waveIdx + 1); }
+      if (isNetGuest()) {
+        if (!TEST && net.battleStarted && mode !== 'endless') sv.battleUsed += dt;
+        if (window.__bot) window.__bot(window.__game, dt);
+        updatePlayer(player, input, dt);
+        syncGuestBlock();
+        if (net.peerPlayer) updateGuestPeer(net.peerPlayer, dt);
+        updateAlly(dt);
+        updateGuestEnemies(dt);
+        updateProjectiles(dt);
+        updateHazards(dt);
+        updatePickups(dt);
+        net.stateAcc += dt;
+        if (net.stateAcc >= 0.05) { net.stateAcc = 0; sendGuestState(); }
+        checkNetHeartbeat();
+      } else {
+        if (!isNetHost() || net.battleStarted) {
+          timeLeft -= dt;
+          if (mode === 'endless') {      // 無盡：用每天剩下的時間；剩 30 秒宣告最後一波（換波空檔時就是下一波），打完就結束（最多再給 2 分鐘）
+            if (!endlessFinal && timeLeft <= P.ENDLESS.warn) { endlessFinal = true; curWaves.length = Math.max(1, waveIdx + (enemies.some(e => e.alive) ? 1 : 2)); banner('⏰ 時間快到了！這是最後一波', 2.5); }
+            if (timeLeft <= -P.ENDLESS.hardStop) endGame(false, 'day');
+            if (!TEST && state === 'play') sv.battleUsed += dt;
+          } else if (timeLeft <= 0) { timeLeft = 0; endGame(false, true); }
+          if (!TEST && state === 'play' && mode !== 'endless') {
+            sv.battleUsed += dt;
+            if (graceLeft < 0 && P.battleLeft(sv) <= 0 && !bossLong) { graceLeft = P.DAY.grace; banner('今天的戰鬥時間到了！再給你 2 分鐘打完這關', 2.5); }
+            if (graceLeft >= 0) { graceLeft -= dt; if (graceLeft <= 0) endGame(false, 'day'); }
+          }
+        }
+        if (window.__bot) window.__bot(window.__game, dt);
+        for (const pl of players) {
+          if (pl.isBot) updateCoopBot(pl, dt);
+          if (isNetHost() && pl === net.peerPlayer) {
+            pl.input.mx = 0; pl.input.mz = 0;
+            updatePlayer(pl, pl.input, dt);
+            syncHostPeerPose(pl, dt);
+          } else {
+            updatePlayer(pl, pl.input, dt);
+          }
+        }
+        updateRevive(dt);
+        updateAlly(dt);
+        enemies.forEach(e => updateEnemy(e, dt));
+        enemies = enemies.filter(e => !e.gone);
+        separate();
+        updateProjectiles(dt);
+        updateHazards(dt);
+        updatePickups(dt);
+        // 波次
+        if (waveIdx >= 0 && alivePlayers().length > 0 && enemies.every(e => !e.alive)) {
+          if (mode === 'endless') endlessCleared(waveIdx + 1);
+          if (waveIdx >= curWaves.length - 1) { if (mode === 'endless') endGame(true); else enterLootPhase(); }
+          else {
+            waveDelay += dt;
+            if (waveDelay > 0 && waveDelay - dt <= 0) { /* noop */ }
+            if (waveDelay > 2.2) { waveDelay = 0; spawnFlower(); startWave(waveIdx + 1); }
+          }
+        }
+        if (isNetHost()) {
+          net.snapAcc += dt;
+          if (net.snapAcc >= 1 / 15) { net.snapAcc = 0; sendHostSnapshot(); }
+          checkNetHeartbeat();
         }
       }
     } else if (state === 'loot') {
@@ -4896,16 +5061,42 @@ async function startStage(opts = {}) {
     const peerCls = opts.peer ? (opts.peer.cls === 'mage' ? 'mage' : 'knight') : altCls;
     need.push(CLASSES[peerCls].model);
   }
-  if (!(await ensureModels(need, '下載這一章的怪物中…'))) return;
-  startStageNow(opts);
+  if (!(await ensureModels(need, '下載這一章的怪物中…'))) {
+    if (opts.coop) coopStarting = false;
+    return false;
+  }
+  if (opts.coop && (opts.role === 'host' || opts.role === 'guest')) {
+    if (coopStartAbortMsg) {
+      const m = coopStartAbortMsg;
+      coopStartAbortMsg = '';
+      coopStarting = false;
+      toast(m, 3000);
+      return false;
+    }
+    const cs = coopMod ? coopMod.getState() : null;
+    if (!cs || !cs.code || !cs.peerAlive) {
+      coopStarting = false;
+      toast('隊友已斷線，取消開始合作');
+      return false;
+    }
+    const el = checkCoopStartEligible();
+    if (!el.ok) {
+      coopStarting = false;
+      toast(el.msg);
+      return false;
+    }
+  }
+  const started = startStageNow(opts);
+  if (!started && opts.coop) coopStarting = false;
+  return started;
 }
 function startStageNow(opts = {}) {
   if (!TEST && !opts.demo) {
     P.rollDay(sv);
-    if (P.battleLeft(sv) <= 0) { toast('今天的戰鬥時間用完了'); return; }
-    if (opts.endless) { const ms = P.mainStatus(sv); if (ms.ok) { toast('先打今天的主線關卡，打完才能無盡練功'); return; } if (ms.why === 'date') { toast(MAIN_WHY.date); return; } }
-    else if (opts.challenge) { if (sv.cleared < P.STAGES) return; if (sv.dateWarn) { toast(MAIN_WHY.date); return; } if (P.battleLeft(sv) < P.DAY.bossNeed) { toast(MAIN_WHY.bossTime); return; } }
-    else { const ms = P.mainStatus(sv); if (!ms.ok) { toast(MAIN_WHY[ms.why] || '現在不能打主線'); return; } }
+    if (P.battleLeft(sv) <= 0) { toast('今天的戰鬥時間用完了'); return false; }
+    if (opts.endless) { const ms = P.mainStatus(sv); if (ms.ok) { toast('先打今天的主線關卡，打完才能無盡練功'); return false; } if (ms.why === 'date') { toast(MAIN_WHY.date); return false; } }
+    else if (opts.challenge) { if (sv.cleared < P.STAGES) return false; if (sv.dateWarn) { toast(MAIN_WHY.date); return false; } if (P.battleLeft(sv) < P.DAY.bossNeed) { toast(MAIN_WHY.bossTime); return false; } }
+    else if (!(opts.coop && COOP_FORCE)) { const ms = P.mainStatus(sv); if (!ms.ok) { toast(MAIN_WHY[ms.why] || '現在不能打主線'); return false; } }
   }
   cleanup(); $('camp').classList.add('hidden');
   coopMode = Boolean(COOP_BOT || opts.coop || opts.peer);
@@ -4925,11 +5116,16 @@ function startStageNow(opts = {}) {
   player = newPlayer(key, true);
   player.a.play(player.c.anim.idle);
   players = [player];
+  let peerObj = null;
   if (opts.peer) {
-    addPeer(opts.peer);
+    peerObj = addPeer(opts.peer);
   } else if (COOP_BOT) {
     const bot = addPeer(makeCoopBotProfile());
     if (bot) bot.isBot = true;
+  }
+  const isNetCoop = Boolean(opts.coop && (opts.role === 'host' || opts.role === 'guest') && coopMod);
+  if (isNetCoop) {
+    beginNetSession(opts.role, peerObj);
   }
   spawnPet();
   camZoom = 1; camera.position.copy(player.pos).add(CAM_OFF);
@@ -4947,12 +5143,28 @@ function startStageNow(opts = {}) {
   state = 'play';
   waveIdx = -1; waveDelay = 0;
   const ch = P.chapterOf(curStage);
+  if (isNetCoop) {
+    if (net.role === 'host') {
+      if (coopPreReady) {
+        coopPreReady = false;
+        hostStartCoopBattle();
+      } else {
+        banner('等待隊友載入中…', 20, true);
+      }
+    } else {
+      netSend('ready', {}, { reliable: true });
+      banner('等待房主開始戰鬥…', 20, true);
+    }
+    return true;
+  }
   if (mode === 'challenge') banner(`👑 Boss 挑戰 ${'★'.repeat(chalStar)}・${bossTitle(curStage)}`, 1.6); else
   if (mode === 'endless') banner(`♾️ 無盡練功・${P.CHAPTER_NAMES[ch - 1]}　最高紀錄 ${sv.bestWave || 0} 波`, 1.6); else
   banner(`${mode === 'practice' ? '練功・' : ''}第 ${ch} 章 · ${P.CHAPTER_NAMES[ch - 1]} · 第 ${curStage} 關`, 1.6);
   later(1.6, () => startWave(0));
+  return true;
 }
 function cleanup() {
+  stopNetSync();
   timers = []; resetInput();
   enemies.forEach(e => { disposeEnemy(e); e.bar && e.bar.remove(); });
   projectiles.forEach(b => scene.remove(b.m)); pickups.forEach(k => scene.remove(k.g));
@@ -4974,6 +5186,11 @@ function cleanup() {
 }
 function endGame(win, timeout = false) {
   if (state !== 'play' && state !== 'loot') return;
+  if (isNetHost() && !net.ended) {
+    net.ended = true;
+    netSend('end', { win: !!win, timeout: timeout || false, loot: false }, { reliable: true });
+    stopNetSync();
+  }
   state = 'ending'; resetInput();
   for (const pl of players) showDownUI(pl, false);
   // 若尚有未吸取的地上裝備，安全收進戰利品清單並清理畫面
@@ -5086,6 +5303,9 @@ function openCampNow() {
   AU.music('camp', sv ? P.chapterOf(Math.max(1, sv.stage || 1)) - 1 : 0);
   if (!TEST && sv && sv.petPickPending && !sv.petPicked) { openPetPickNow(); return; }
   cleanup(); player = null;
+  if (coopMod && coopMod.getState().code && $('coop-modal').classList.contains('hidden')) {
+    coopMod.leave().catch(() => {});
+  }
   if (!TEST) { P.rollDay(sv); P.save(sv); }
   $('title').classList.add('hidden'); $('result').classList.add('hidden'); $('hud').classList.add('hidden'); $('pet-pick').classList.add('hidden');
   camp2ShopOpen = false; camp2InspectId = null;
@@ -5928,7 +6148,10 @@ function renderClassInfo(key) {
 }
 function showTitle() {
   AU.music('camp', 0);
-  cleanup(); player = null; state = 'title'; pickedCls = null; titleRotDrag = null; titlePreviewSeq++;
+  cleanup(); player = null;
+  if (coopMod && coopMod.getState().code && $('coop-modal').classList.contains('hidden')) {
+    coopMod.leave().catch(() => {});
+  } state = 'title'; pickedCls = null; titleRotDrag = null; titlePreviewSeq++;
   const want3d = CAMP2 && !sv;
   $('camp').classList.add('hidden'); $('hud').classList.add('hidden'); $('result').classList.add('hidden'); $('pet-pick').classList.add('hidden'); $('title').classList.remove('hidden');
   $('title').classList.toggle('camp2-title', CAMP2);
@@ -5966,6 +6189,9 @@ async function startDemo(stage, key, star = 0) {
 function endDemo() {
   if (!demoBak) return;
   cleanup(); player = null;
+  if (coopMod && coopMod.getState().code && $('coop-modal').classList.contains('hidden')) {
+    coopMod.leave().catch(() => {});
+  }
   sv = demoBak; demoBak = null; P.setSaveLock(false);
   $('hud').classList.add('hidden'); $('result').classList.add('hidden'); $('pause').classList.add('hidden');
   showTitle(); renderParent(); $('parent').classList.remove('hidden');
@@ -6236,7 +6462,10 @@ $('cls-info').addEventListener('click', (ev) => {
   sv = P.newSave(pickedCls, CAMP2 ? pickedHair : ''); P.save(sv); openCamp();
 });
 $('b-collect').addEventListener('click', () => collectAllLoot());
-$('pausebtn').addEventListener('click', () => { if (state === 'play' || state === 'loot') { pausePrevState = state; state = 'paused'; resetInput(); $('pause').classList.remove('hidden'); AU.duck(true); } });
+$('pausebtn').addEventListener('click', () => {
+  if (net.active) { banner('合作中不能暫停', 1.4, true); return; }
+  if (state === 'play' || state === 'loot') { pausePrevState = state; state = 'paused'; resetInput(); $('pause').classList.remove('hidden'); AU.duck(true); }
+});
 $('resume').addEventListener('click', () => { AU.duck(false); state = pausePrevState; $('pause').classList.add('hidden'); clock.getDelta(); });
 $('quit').addEventListener('click', () => { $('pause').classList.add('hidden'); if (demoBak) { endDemo(); return; } openCamp(); });
 // ================= 第 1 章結束：選寵物夥伴畫面 =================
@@ -6273,6 +6502,9 @@ async function openPetPick() {
 function openPetPickNow() {
   AU.music('camp', 0);
   cleanup(); player = null;
+  if (coopMod && coopMod.getState().code && $('coop-modal').classList.contains('hidden')) {
+    coopMod.leave().catch(() => {});
+  }
   $('title').classList.add('hidden'); $('result').classList.add('hidden'); $('hud').classList.add('hidden'); $('camp').classList.add('hidden');
   state = 'petpick';
   setWorld(1, false);
@@ -6307,10 +6539,31 @@ $('again').addEventListener('click', () => {
   if (sv && sv.petPickPending && !sv.petPicked) { openPetPick(); return; }
   if (TEST) { sv = null; showTitle(); } else openCamp();
 });
-document.addEventListener('visibilitychange', () => { if (document.hidden && (state === 'play' || state === 'loot')) { pausePrevState = state; state = 'paused'; resetInput(); $('pause').classList.remove('hidden'); AU.duck(true); } });
+document.addEventListener('visibilitychange', () => {
+  if (net.active && state === 'play') {
+    if (document.hidden) {
+      net.hiddenAt = Date.now();
+      clearTimeout(net.hiddenTimer);
+      net.hiddenTimer = setTimeout(() => {
+        if (document.hidden && net.active && state === 'play') handleNetDisconnect('切換背景超過 6 秒', { hostLeft: false });
+      }, 6100);
+    } else {
+      clearTimeout(net.hiddenTimer);
+      net.hiddenTimer = null;
+      if (net.hiddenAt > 0 && Date.now() - net.hiddenAt > 6000) {
+        net.hiddenAt = 0;
+        handleNetDisconnect('切換背景超過 6 秒', { hostLeft: false });
+      } else {
+        net.hiddenAt = 0;
+      }
+    }
+    return;
+  }
+  if (document.hidden && (state === 'play' || state === 'loot')) { pausePrevState = state; state = 'paused'; resetInput(); $('pause').classList.remove('hidden'); AU.duck(true); }
+});
 
 // 測試用：網址加 ?test 可用 window.__game 查狀態
-window.__game = { P, CAMP2, COOP, spawnEnemy: (t, x, z, el, bb) => spawnEnemy(t, new THREE.Vector3(x, 0, z), el, bb), forceMove: (e, m) => startMove(e, m), stageMon, CHAPTER_POOL, get hazards() { return hazards; }, setSave: (x) => { sv = x; }, get sv() { return sv; }, openCamp, openPetPick, selectPickPet, spawnPet, get pet() { return petObj; }, startStage, tab: (t) => { if (CAMP2) { camp2Tab = t === 'char' ? 'stat' : t; renderCamp(); } else { campTab = t; renderCamp(); } }, setCamp2Shop: (v) => { camp2ShopOpen = !!v; if (CAMP2) renderCamp(); }, setCamp2Inspect: (id) => { camp2InspectId = id; if (CAMP2) renderCamp(); }, campAction, refreshCampPlayer, renderClassInfo, showTitle, updateTitlePreview, inheritHintText, teles, get projectiles() { return projectiles; }, get player() { return player; }, get players() { return players; }, get coopMode() { return coopMode; }, addPeer, removePeer, makeCoopBotProfile, get ally() { return ally; }, castSummon, usePotion, startUltStorm, SUMMON_DUR, SUMMON_CD, get enemies() { return enemies; }, get lootDrops() { return lootDrops; }, get lootCollected() { return lootCollected; }, get timeLeft() { return timeLeft; }, get stageTime() { return stageTime; }, get curStage() { return curStage; }, get waveIdx() { return waveIdx; }, get graceLeft() { return graceLeft; }, setGraceLeft: (v) => { graceLeft = v; }, collectAllLoot, get state() { return state; }, input, startGame, get wave() { return waveIdx; }, jump: (i) => { enemies.forEach(e => { disposeEnemy(e); e.bar && e.bar.remove(); }); enemies.length = 0; startWave(i); }, ENEMY, stageWaves, endGame, renderDaily };
+window.__game = { P, CAMP2, COOP, spawnEnemy: (t, x, z, el, bb) => spawnEnemy(t, new THREE.Vector3(x, 0, z), el, bb), forceMove: (e, m) => startMove(e, m), stageMon, CHAPTER_POOL, get hazards() { return hazards; }, setSave: (x) => { sv = x; }, get sv() { return sv; }, openCamp, openPetPick, selectPickPet, spawnPet, get pet() { return petObj; }, startStage, tab: (t) => { if (CAMP2) { camp2Tab = t === 'char' ? 'stat' : t; renderCamp(); } else { campTab = t; renderCamp(); } }, setCamp2Shop: (v) => { camp2ShopOpen = !!v; if (CAMP2) renderCamp(); }, setCamp2Inspect: (id) => { camp2InspectId = id; if (CAMP2) renderCamp(); }, campAction, refreshCampPlayer, renderClassInfo, showTitle, updateTitlePreview, inheritHintText, teles, get projectiles() { return projectiles; }, get player() { return player; }, get players() { return players; }, get coopMode() { return coopMode; }, get net() { return net; }, get coop() { return coopMod; }, updateCoopBot, addPeer, removePeer, makeCoopBotProfile, get ally() { return ally; }, castSummon, usePotion, startUltStorm, SUMMON_DUR, SUMMON_CD, get enemies() { return enemies; }, get lootDrops() { return lootDrops; }, get lootCollected() { return lootCollected; }, get timeLeft() { return timeLeft; }, get stageTime() { return stageTime; }, get curStage() { return curStage; }, get waveIdx() { return waveIdx; }, get graceLeft() { return graceLeft; }, setGraceLeft: (v) => { graceLeft = v; }, collectAllLoot, get state() { return state; }, input, startGame, get wave() { return waveIdx; }, jump: (i) => { enemies.forEach(e => { disposeEnemy(e); e.bar && e.bar.remove(); }); enemies.length = 0; startWave(i); }, ENEMY, stageWaves, endGame, renderDaily };
 
 setWorld(sv ? sv.stage : 1, false);
 loop();
@@ -6392,7 +6645,7 @@ $('slot-close').addEventListener('click', closeSlot);
 $('c2-slot').addEventListener('click', () => { if (state === 'camp') openSlot(); });
 window.__game.openSlot = openSlot; window.__game.spinSlot = spinSlot;
 
-// ================= 合作打 Boss（第 1 段：4 碼房號連線＋延遲測試） =================
+// ================= 合作打 Boss（連線大廳＋WebRTC/中繼同步＋斷線處理） =================
 let coopModPromise = null;
 let coopMod = null;
 let coopView = 'menu';
@@ -6400,17 +6653,892 @@ let coopRoomCode = '';
 let coopInput = '';
 let coopPeer = null;
 let coopPingMs = null;
+let coopTransportMode = 'relay';
 let coopErr = '';
 let coopBusy = false;
 let coopStatusMsg = '';
+let coopStarting = false;
+let coopStartAbortMsg = '';
+let coopMsgWired = false;
 
 const escHtml = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+
+function transportLabel(mode) {
+  return mode === 'p2p' ? '直連' : '中繼';
+}
+
+function updateCoopHud() {
+  const el = $('coop-hud');
+  if (!el) return;
+  if (!net.active) {
+    el.classList.add('hidden');
+    return;
+  }
+  const mode = coopMod ? coopMod.transport() : coopTransportMode;
+  const rtt = coopMod ? coopMod.getRtt() : coopPingMs;
+  el.classList.remove('hidden', 'p2p', 'relay');
+  el.classList.add(mode === 'p2p' ? 'p2p' : 'relay');
+  el.textContent = `${transportLabel(mode)} ${rtt !== null && rtt !== undefined ? `${rtt}ms` : '…'}`;
+}
+
+function updateLobbyPingUI() {
+  const el = $('coop-ping');
+  if (!el) return;
+  const mode = coopMod ? coopMod.transport() : coopTransportMode;
+  const rtt = coopPingMs !== null ? coopPingMs : (coopMod ? coopMod.getRtt() : null);
+  el.textContent = `${transportLabel(mode)}・${rtt !== null && rtt !== undefined ? `延遲 ${rtt} ms` : '延遲測試中…'}`;
+}
+
+function stopNetSync() {
+  clearTimeout(net.readyTimer); net.readyTimer = null;
+  clearTimeout(net.hiddenTimer); net.hiddenTimer = null;
+  clearTimeout(net.campTimer); net.campTimer = null;
+  net.active = false;
+  net.role = null;
+  net.peerPlayer = null;
+  net.localReady = false;
+  net.battleStarted = false;
+  net.snapAcc = 0;
+  net.stateAcc = 0;
+  net.lastSnapT = 0;
+  net.hiddenAt = 0;
+  net.enemyMap.clear();
+  net.flowerMap.clear();
+  net.snapBuf.length = 0;
+  net.peerTarget = null;
+  net.guestBlocking = false;
+  coopStarting = false;
+  coopPreReady = false;
+  coopStartAbortMsg = '';
+  updateCoopHud();
+}
+
+function beginNetSession(role, peerObj) {
+  clearTimeout(net.campTimer); net.campTimer = null;
+  net.active = true;
+  net.role = role;
+  net.peerPlayer = peerObj || null;
+  net.localReady = true;
+  net.battleStarted = false;
+  net.ended = false;
+  net.snapAcc = 0;
+  net.stateAcc = 0;
+  net.lastSnapT = 0;
+  net.nextEid = 1;
+  net.nextFid = 1;
+  net.enemyMap.clear();
+  net.flowerMap.clear();
+  net.snapBuf.length = 0;
+  net.peerTarget = null;
+  net.guestBlocking = false;
+  net.hiddenAt = 0;
+  net.discMsg = '';
+  net.rttSamples = [];
+  net.lastRecvAt = Date.now();
+  coopMod?.lockTransport?.();
+  clearTimeout(net.readyTimer);
+  net.readyTimer = setTimeout(() => {
+    if (net.active && !net.battleStarted && !net.ended) {
+      handleNetDisconnect(role === 'host' ? '隊友載入逾時' : '房主載入逾時', { hostLeft: false });
+    }
+  }, 20000);
+  updateCoopHud();
+}
+
+function hostStartCoopBattle() {
+  if (!isNetHost() || net.battleStarted) return;
+  net.battleStarted = true;
+  clearTimeout(net.readyTimer); net.readyTimer = null;
+  net.lastRecvAt = Date.now();
+  netEmit('go', { stage: curStage, timeLeft: +timeLeft.toFixed(1) });
+  const ch = P.chapterOf(curStage);
+  banner(`第 ${ch} 章 · ${P.CHAPTER_NAMES[ch - 1]} · 第 ${curStage} 關`, 1.4);
+  sendHostSnapshot();
+  later(1.2, () => { if (state === 'play') startWave(0); });
+}
+
+function packPlayer(pl) {
+  if (!pl) return null;
+  return [
+    +pl.pos.x.toFixed(2),
+    +pl.pos.z.toFixed(2),
+    +pl.a.root.rotation.y.toFixed(2),
+    Math.max(0, Math.round(pl.hp)),
+    Math.round(pl.maxHp),
+    pl.state,
+    pl.a.curName || '',
+    +(pl.reviveT || 0).toFixed(2),
+    +(pl.a.root.position.y || 0).toFixed(2),
+  ];
+}
+
+function packEnemy(e) {
+  const flags =
+    (e.alive ? 1 : 0) |
+    (e.elite ? 2 : 0) |
+    (e.boss ? 4 : 0) |
+    (e.hidden ? 8 : 0) |
+    (e.enraged ? 16 : 0) |
+    (e.shieldT > 0 ? 32 : 0) |
+    (e.frozen ? 64 : 0);
+  return [
+    e.nid || 0,
+    e.type,
+    +e.pos.x.toFixed(2),
+    +e.pos.z.toFixed(2),
+    +e.root.rotation.y.toFixed(2),
+    Math.max(0, Math.round(e.hp)),
+    Math.round(e.maxHp),
+    e.state,
+    e.actor ? (e.actor.curName || '') : '',
+    flags,
+    +(e.root.position.y || 0).toFixed(2),
+    +(e.lift || 0).toFixed(2),
+    +(e.sq || 0).toFixed(2),
+    +(e.lean || 0).toFixed(2),
+  ];
+}
+
+function sendHostSnapshot() {
+  if (!isNetHost() || state !== 'play') return;
+  const snap = {
+    t: +(performance.now() / 1000).toFixed(3),
+    tl: +Math.max(0, timeLeft).toFixed(1),
+    w: waveIdx,
+    p: [packPlayer(player), packPlayer(net.peerPlayer)],
+    e: enemies.map(packEnemy),
+  };
+  netSend('snap', snap, { reliable: false });
+}
+
+function sendGuestState() {
+  if (!isNetGuest() || !player || state !== 'play') return;
+  netSend('pstate', {
+    x: +player.pos.x.toFixed(2),
+    z: +player.pos.z.toFixed(2),
+    r: +player.a.root.rotation.y.toFixed(2),
+    s: player.state,
+    a: player.a.curName || '',
+  }, { reliable: false });
+}
+
+function syncGuestBlock() {
+  if (!isNetGuest() || !player) return;
+  const isBlk = player.state === 'block';
+  if (isBlk !== net.guestBlocking) {
+    net.guestBlocking = isBlk;
+    netSend('act', {
+      kind: 'block',
+      on: isBlk,
+      x: +player.pos.x.toFixed(2),
+      z: +player.pos.z.toFixed(2),
+      r: +player.facing.toFixed(2),
+    }, { reliable: true });
+  }
+}
+
+function syncHostPeerPose(peer, dt) {
+  const tg = net.peerTarget;
+  if (!peer || !tg || !isAlivePlayer(peer)) return;
+  const dx = tg.x - peer.pos.x, dz = tg.z - peer.pos.z;
+  const dist = Math.hypot(dx, dz);
+  const freeState = peer.state === 'idle' || peer.state === 'run' || peer.state === 'block';
+  const movableSkill = peer.state === 'skill' && peer.skill === 'spin';
+  if (freeState || movableSkill) {
+    if (dist > 4.5) {
+      peer.pos.x = tg.x; peer.pos.z = tg.z;
+    } else {
+      const k = Math.min(1, dt * 18);
+      peer.pos.x += dx * k; peer.pos.z += dz * k;
+    }
+    if (freeState) {
+      if (Number.isFinite(tg.r)) peer.facing = tg.r;
+      if (peer.state !== 'block') {
+        const wantRun = tg.s === 'run' || dist > 0.25;
+        if (wantRun && peer.state !== 'run') { peer.state = 'run'; peer.a.play(peer.c.anim.run); }
+        else if (!wantRun && peer.state !== 'idle') { peer.state = 'idle'; peer.a.play(peer.c.anim.idle); }
+      }
+    }
+  } else if (peer.state === 'attack' || peer.state === 'dodge') {
+    const k = Math.min(1, dt * 10);
+    peer.pos.x += dx * k; peer.pos.z += dz * k;
+  }
+  const L = Math.hypot(peer.pos.x, peer.pos.z);
+  if (L > ARENA) { peer.pos.x *= ARENA / L; peer.pos.z *= ARENA / L; }
+}
+
+function applyRemoteAction(pl, data) {
+  if (!pl || !data || !isAlivePlayer(pl) || state !== 'play') return;
+  if (isNetHost() && Number.isFinite(data.x) && Number.isFinite(data.z)) {
+    const L = Math.hypot(data.x, data.z);
+    const sc = L > ARENA ? ARENA / L : 1;
+    pl.pos.x = data.x * sc; pl.pos.z = data.z * sc;
+    if (net.peerTarget) { net.peerTarget.x = pl.pos.x; net.peerTarget.z = pl.pos.z; }
+  }
+  if (Number.isFinite(data.r)) pl.facing = data.r;
+  net.inRemoteFx = true;
+  try {
+    const kind = data.kind;
+    if (kind === 'attack') {
+      const combo = Number.isFinite(data.k) ? data.k : 0;
+      if (pl.state === 'idle' || pl.state === 'run') {
+        pl.combo = combo;
+        doAttack(pl, pl.input);
+      } else if (pl.state === 'attack') {
+        if (pl.hitDone) {
+          pl.combo = combo;
+          doAttack(pl, pl.input);
+        } else {
+          pl.queued = true;
+          pl.queuedCombo = combo;
+        }
+      }
+    } else if (kind === 'skill' || kind === 'ult') {
+      const idx = kind === 'ult' ? 4 : Number(data.k);
+      if (idx >= 0 && idx < 5) {
+        if (pl.cds[idx] <= 0.4) pl.cds[idx] = 0;
+        const aim = data.aim && typeof data.aim === 'object' ? data.aim : null;
+        if (!castSkill(idx, aim, pl, pl.input)) {
+          pl.input.skill[idx] = aim || true;
+          pl.input.skillAge[idx] = 0;
+        }
+      }
+    } else if (kind === 'dodge') {
+      if (pl.dodgeCd <= 0.35) pl.dodgeCd = 0;
+      pl.input.dodge = true;
+    } else if (kind === 'block') {
+      pl.input.block = Boolean(data.on);
+      if (data.on && (pl.state === 'idle' || pl.state === 'run')) {
+        setState(pl, 'block');
+        pl.a.play(pl.c.anim.block, { fade: 0.06 });
+      } else if (!data.on && pl.state === 'block') {
+        backToIdle(pl);
+      }
+    } else if (kind === 'potion') {
+      if (pl.potionCd <= 0.4) {
+        pl.potionCd = P.POTION.cd;
+        if (isNetHost()) heal(Math.round(pl.maxHp * P.POTION.healPct), pl);
+        AU.sfx('potion');
+        ring(pl.pos, '#ff7aa8', 2.8, 0.45);
+        rise(pl.pos, '#8dff9c', 16, 1.4, 'plus');
+        flare(new THREE.Vector3(pl.pos.x, 1.2, pl.pos.z), '#ff9ec0', 5, 0.45);
+      }
+    }
+  } finally {
+    net.inRemoteFx = false;
+  }
+}
+
+function updateReviveRingVisual(pl) {
+  if (!pl || !pl.revRing) return;
+  pl.revRing.position.set(pl.pos.x, 0.08, pl.pos.z);
+  const frac = clamp((pl.reviveT || 0) / REVIVE.time, 0, 1);
+  const { prog, segs } = pl.revRing.userData;
+  prog.geometry.setDrawRange(0, Math.round(frac * segs) * 6);
+}
+
+function spawnRemoteEnemy(d) {
+  if (!d || !d.id || !ENEMY[d.type]) return null;
+  if (net.enemyMap.has(d.id)) return net.enemyMap.get(d.id);
+  net.inRemoteFx = true;
+  let e = null;
+  try {
+    e = spawnEnemy(d.type, new THREE.Vector3(d.x || 0, 0, d.z || 0), Boolean(d.elite), Boolean(d.boss));
+    if (d.boss) makeBoss(e);
+    e.nid = d.id;
+    e.hp = d.hp;
+    e.maxHp = Math.max(1, d.maxHp || d.hp || 1);
+    e.state = 'chase';
+    if (!e.actor) e.root.scale.setScalar(1);
+    net.enemyMap.set(d.id, e);
+    if (e.boss || e.elite) lastLootPos = e.pos.clone();
+  } finally {
+    net.inRemoteFx = false;
+  }
+  return e;
+}
+
+function killRemoteEnemy(e) {
+  if (!e || !e.alive) return;
+  net.inRemoteFx = true;
+  try {
+    killEnemy(e);
+  } finally {
+    net.inRemoteFx = false;
+  }
+}
+
+function syncRemotePlayerVital(pl, row, localPl) {
+  if (!pl || !row) return;
+  const [, , , hp, maxHp, st, , revT] = row;
+  const prevHp = pl.hp;
+  pl.maxHp = Math.max(1, maxHp || pl.maxHp);
+  if (localPl && hp < prevHp && prevHp - hp >= 1) {
+    pl.a.flash('#ff4060', 0.15);
+    shake = Math.max(shake, 0.22);
+    AU.sfx('hurt');
+    floatText(Math.round(prevHp - hp), pl.pos, 'hurt');
+  }
+  pl.hp = hp;
+  if (st === 'down') {
+    if (pl.state !== 'down') {
+      setState(pl, 'down');
+      pl.reviveT = revT || 0;
+      pl.a.play(pl.c.anim.death, { loop: false });
+      showDownUI(pl, true);
+      banner(localPl ? '💫 你倒下了！等隊友來救你！' : `💫 ${pl.name || '隊友'} 倒下了！快去救他！`, 2.0, true);
+    } else {
+      pl.reviveT = revT || 0;
+    }
+    updateReviveRingVisual(pl);
+  } else if (st === 'dead') {
+    if (pl.state !== 'dead') {
+      setState(pl, 'dead');
+      pl.a.play(pl.c.anim.death, { loop: false });
+      showDownUI(pl, false);
+    }
+  } else if (pl.state === 'down') {
+    pl.reviveT = 0;
+    backToIdle(pl);
+    showDownUI(pl, false);
+    ring(pl.pos, '#8dff9c', 3.5, 0.5);
+    rise(pl.pos, '#8dff9c', 22, 1.6, 'plus');
+    floatText('✨ 救起來了！', pl.pos, 'heal');
+    AU.sfx('levelUp');
+    banner(localPl ? '💚 隊友把你救起來了！' : `💚 救起了 ${pl.name || '隊友'}！`, 1.4, true);
+  }
+}
+
+function applyGuestSnapshotImmediate(snap) {
+  if (!isNetGuest() || !snap) return;
+  if (typeof snap.t === 'number') {
+    if (snap.t <= net.lastSnapT) return;
+    net.lastSnapT = snap.t;
+  }
+  const nowS = performance.now() / 1000;
+  net.snapBuf.push({ recvT: nowS, snap });
+  if (net.snapBuf.length > 16) net.snapBuf.shift();
+
+  if (typeof snap.tl === 'number') timeLeft = snap.tl;
+  if (typeof snap.w === 'number' && snap.w >= 0 && snap.w !== waveIdx) {
+    waveIdx = snap.w;
+    const w = curWaves[waveIdx];
+    const isBoss = Boolean(w && w.boss);
+    const isElite = Boolean(w && w.elite);
+    $('wave').textContent = isBoss ? 'Boss 戰' : isElite ? '精英戰' : `第 ${waveIdx + 1} 波 / ${curWaves.length - 1}`;
+    if (isBoss) { AU.sfx('bossIntro'); AU.music('boss', P.chapterOf(curStage) - 1); }
+    else { if (waveIdx > 0) AU.sfx('wave'); AU.music('battle', P.chapterOf(curStage) - 1); }
+  }
+
+  if (Array.isArray(snap.p)) {
+    if (snap.p[1]) syncRemotePlayerVital(player, snap.p[1], true);
+    if (snap.p[0] && net.peerPlayer) syncRemotePlayerVital(net.peerPlayer, snap.p[0], false);
+  }
+
+  if (Array.isArray(snap.e)) {
+    const seen = new Set();
+    for (const row of snap.e) {
+      const [id, type, x, z, , hp, maxHp, st, , flags] = row;
+      if (!id) continue;
+      seen.add(id);
+      const aliveF = Boolean(flags & 1);
+      const eliteF = Boolean(flags & 2);
+      const bossF = Boolean(flags & 4);
+      const hiddenF = Boolean(flags & 8);
+      const enragedF = Boolean(flags & 16);
+      let e = net.enemyMap.get(id);
+      if (!e && aliveF) {
+        e = spawnRemoteEnemy({ id, type, x, z, elite: eliteF, boss: bossF, hp, maxHp });
+      }
+      if (!e) continue;
+      if (e.alive && hp < e.hp && e.hp - hp >= 1) {
+        floatText(Math.round(e.hp - hp), e.pos, '');
+        if (e.actor) e.actor.flash();
+        else { e.flashT = 0.1; e.mats.forEach(m => m.emissive && m.emissive.set('#ffffff')); }
+      }
+      e.hp = hp;
+      e.maxHp = Math.max(1, maxHp || e.maxHp);
+      e.state = st;
+      e.enraged = enragedF;
+      if (e.hidden !== hiddenF) {
+        e.hidden = hiddenF;
+        if (e.body) e.body.visible = !hiddenF;
+        if (e.bar) e.bar.style.visibility = hiddenF ? 'hidden' : '';
+      }
+      if (!aliveF && e.alive) killRemoteEnemy(e);
+      if (e.alive && (e.boss || e.elite)) lastLootPos = e.pos.clone();
+    }
+    for (const [id, e] of net.enemyMap) {
+      if (!seen.has(id) && e.alive) killRemoteEnemy(e);
+    }
+  }
+}
+
+function pickGuestInterpPair() {
+  const buf = net.snapBuf;
+  if (!buf.length) return null;
+  if (buf.length === 1) return { s0: buf[0].snap, s1: buf[0].snap, a: 1 };
+  const renderT = performance.now() / 1000 - 0.10; // 約 100ms 插值緩衝
+  if (renderT <= buf[0].recvT) return { s0: buf[0].snap, s1: buf[1].snap, a: 0 };
+  const last = buf[buf.length - 1];
+  if (renderT >= last.recvT) return { s0: buf[buf.length - 2].snap, s1: last.snap, a: 1 };
+  for (let i = buf.length - 2; i >= 0; i--) {
+    if (buf[i].recvT <= renderT) {
+      const span = Math.max(0.001, buf[i + 1].recvT - buf[i].recvT);
+      return { s0: buf[i].snap, s1: buf[i + 1].snap, a: clamp((renderT - buf[i].recvT) / span, 0, 1) };
+    }
+  }
+  return { s0: buf[0].snap, s1: last.snap, a: 1 };
+}
+
+function lerpAng(a, b, t) {
+  return a + Math.atan2(Math.sin(b - a), Math.cos(b - a)) * t;
+}
+
+function updateGuestPeer(peer, dt) {
+  if (!peer) return;
+  peer.input.mx = 0; peer.input.mz = 0;
+  updatePlayer(peer, peer.input, dt);
+  const pair = pickGuestInterpPair();
+  if (!pair || !pair.s1.p || !pair.s1.p[0]) return;
+  const r1 = pair.s1.p[0];
+  const r0 = (pair.s0.p && pair.s0.p[0]) || r1;
+  const a = pair.a;
+  const tx = r0[0] + (r1[0] - r0[0]) * a;
+  const tz = r0[1] + (r1[1] - r0[1]) * a;
+  const tr = lerpAng(r0[2], r1[2], a);
+  const ty = (r0[8] || 0) + ((r1[8] || 0) - (r0[8] || 0)) * a;
+  if (peer.state !== 'skill') {
+    const k = Math.min(1, dt * 16);
+    if (Math.hypot(tx - peer.pos.x, tz - peer.pos.z) > 4.5) {
+      peer.pos.x = tx; peer.pos.z = tz;
+    } else {
+      peer.pos.x += (tx - peer.pos.x) * k;
+      peer.pos.z += (tz - peer.pos.z) * k;
+    }
+    peer.facing = tr;
+    peer.a.root.position.y = ty;
+    if ((peer.state === 'idle' || peer.state === 'run') && r1[6]) {
+      const wantLoop = r1[5] === 'idle' || r1[5] === 'run' || r1[5] === 'block';
+      if (peer.a.curName !== r1[6]) peer.a.play(r1[6], { loop: wantLoop });
+    }
+  }
+}
+
+function updateGuestEnemies(dt) {
+  const pair = pickGuestInterpPair();
+  const m0 = new Map(), m1 = new Map();
+  if (pair) {
+    if (Array.isArray(pair.s0.e)) for (const r of pair.s0.e) m0.set(r[0], r);
+    if (Array.isArray(pair.s1.e)) for (const r of pair.s1.e) m1.set(r[0], r);
+  }
+  for (const e of enemies) {
+    e.age = (e.age || 0) + dt;
+    if (e.actor) e.actor.update(dt);
+    if (e.flashT > 0) { e.flashT -= dt; if (e.flashT <= 0) restoreEm(e.mats); }
+    if (!e.alive) {
+      e.deadT = (e.deadT || 0) + dt;
+      if (!e.actor) {
+        const s = Math.max(0.01, 1 - e.deadT * (e.boss ? 1.4 : 4));
+        e.root.scale.setScalar(s);
+        e.body.rotation.z += dt * (e.boss ? 3 : 0);
+      }
+      if (e.deadT > (e.actor ? 2.2 : e.boss ? 0.75 : 0.3)) {
+        disposeEnemy(e);
+        e.gone = true;
+        if (e.nid) net.enemyMap.delete(e.nid);
+      }
+      continue;
+    }
+    const r1 = m1.get(e.nid);
+    if (r1) {
+      const r0 = m0.get(e.nid) || r1;
+      const a = pair.a;
+      e.pos.x = r0[2] + (r1[2] - r0[2]) * a;
+      e.pos.z = r0[3] + (r1[3] - r0[3]) * a;
+      e.root.rotation.y = lerpAng(r0[4], r1[4], a);
+      e.root.position.y = (r0[10] || 0) + ((r1[10] || 0) - (r0[10] || 0)) * a;
+      e.lift = (r0[11] || 0) + ((r1[11] || 0) - (r0[11] || 0)) * a;
+      e.sq = (r0[12] || 0) + ((r1[12] || 0) - (r0[12] || 0)) * a;
+      e.lean = (r0[13] || 0) + ((r1[13] || 0) - (r0[13] || 0)) * a;
+      if (e.actor && r1[8] && e.actor.curName !== r1[8]) {
+        const loopAnim = r1[7] === 'chase' || /Idle|Walk|Run/i.test(r1[8]);
+        e.actor.play(r1[8], { loop: loopAnim });
+      }
+      if (!e.actor) {
+        e.root.scale.setScalar(1);
+        pose(e);
+      }
+    } else if (!e.actor) {
+      pose(e);
+    }
+  }
+  enemies = enemies.filter(e => !e.gone);
+}
+
+function spawnRemoteEnemyProj(d) {
+  if (!d) return;
+  if (d.kind === 'boomer') {
+    const m = new THREE.Mesh(ENEMY_BITS.boomer, ENEMY_BITS.bm);
+    m.rotation.x = Math.PI / 2;
+    m.position.set(d.x, d.y || 1.0, d.z);
+    scene.add(m);
+    projectiles.push({ m, friendly: false, noHit: true, v: new THREE.Vector3(d.vx, 0, d.vz), life: d.life || 3.2, src: net.enemyMap.get(d.eid) || null, color: '#ffb04d', boomer: true, rad: 0.8 });
+  } else if (d.kind === 'snow') {
+    const m = new THREE.Mesh(ENEMY_BITS.snow, ENEMY_BITS.sm);
+    m.position.set(d.x, d.y || 0.5, d.z);
+    scene.add(m);
+    projectiles.push({ m, friendly: false, noHit: true, v: new THREE.Vector3(d.vx, 0, d.vz), life: d.life || 2.0, color: '#ffffff', grow: true, rad: 0.55 });
+  } else {
+    const key = SHOT[d.shot] ? d.shot : 'spore';
+    const k = SHOT_KIND[key] || (SHOT_KIND[key] = {
+      core: SPORE.core, glow: SPORE.glow,
+      cm: new THREE.MeshBasicMaterial({ color: SHOT[key][0] }),
+      gm: new THREE.MeshBasicMaterial({ color: SHOT[key][1], transparent: true, opacity: 0.4, depthWrite: false, blending: THREE.AdditiveBlending }),
+    });
+    const m = makeBall(k);
+    if (d.big) m.scale.setScalar(1.35);
+    m.position.set(d.x, d.y || 0.9, d.z);
+    scene.add(m);
+    projectiles.push({ m, friendly: false, noHit: true, v: new THREE.Vector3(d.vx, 0, d.vz), life: d.life || 2.8, color: SHOT[key][1], homing: Boolean(d.hm), homeTarget: player });
+  }
+}
+
+function playRemoteFx(d) {
+  if (!d || state !== 'play') return;
+  net.inRemoteFx = true;
+  try {
+    const pt = new THREE.Vector3(d.x || 0, 0, d.z || 0);
+    switch (d.k) {
+      case 'slam':
+        ring(pt, '#ffd0a0', (d.r || 2.5) + 0.8);
+        burst(pt.clone().setY(0.3), d.col || '#e8d8c0', d.big ? 22 : 12, 7, 1.4);
+        shake = Math.max(shake, d.big ? 0.35 : 0.18);
+        break;
+      case 'ring':
+        ring(pt, d.col || '#c9b8ff', d.r || 4, d.life || 0.5);
+        break;
+      case 'lob':
+        lobBall(new THREE.Vector3(d.x0 || 0, 0, d.z0 || 0), new THREE.Vector3(d.x1 || 0, 0, d.z1 || 0), d.dur || 0.9, d.col || '#9a7a50');
+        break;
+      case 'lobHit': {
+        const c = { mud: '#8a6a3a', dust: '#ffb0f0', sand: '#e6c27a' }[d.zone] || (d.fx === 'ice' ? '#bff4ff' : d.fx === 'pillar' ? '#ffd84d' : '#c8a070');
+        if (d.fx === 'pillar') { pillar(pt, '#ffd84d', { r: 0.9, h: 7, life: 0.6 }); lightFlash(pt, '#ffd84d', 20, 0.3); AU.sfx('thunder'); }
+        else if (d.fx === 'ice') { iceSpikes(pt, d.r || 2); AU.sfx('ice'); }
+        else AU.sfx('boom');
+        ring(pt, c, (d.r || 2) + 0.4, 0.35);
+        burst(pt.clone().setY(0.4), c, 12, 5, 1.2);
+        break;
+      }
+      case 'boom':
+        flash(pt.clone().setY(0.8), '#ffb04d', 2.4, 0.35); ring(pt, '#ff7a3a', 3, 0.4);
+        burst(pt.clone().setY(0.5), '#ffb04d', 22, 7, 1.4); scorch(pt, 2); shake = Math.max(shake, 0.25); AU.sfx('boom');
+        break;
+      case 'spike': {
+        const m = new THREE.Mesh(new THREE.ConeGeometry(0.35, 1.6, 6), new THREE.MeshStandardMaterial({ color: '#4fb36b', flatShading: true }));
+        m.position.set(pt.x, -0.8, pt.z);
+        addFx(m, 0.7, (o, k) => { o.position.y = k < 0.25 ? -0.8 + k / 0.25 * 1.6 : 0.8 - (k - 0.25) / 0.75 * 1.6; });
+        burst(pt.clone().setY(0.3), '#8ad06a', 5, 3);
+        break;
+      }
+      case 'pulse':
+        ring(pt, '#8affd0', 3.8, 0.4); shockwave(pt, '#c58cff', 3.6, 1, 0.35); AU.sfx('thunder');
+        break;
+      case 'laser': {
+        const e = net.enemyMap.get(d.eid);
+        if (!e) break;
+        AU.sfx('cast_blink');
+        const bm = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.5, 10), addMat('#ff5aa8', 0.85));
+        bm.add(new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.18, 10), addMat('#ffffff', 0.95)));
+        addFx(bm, 1.35, (o, k) => {
+          o.visible = e.alive;
+          const ang = (d.a0 || 0) + (d.dirS || 1) * 0.9 * k;
+          o.rotation.y = ang;
+          o.position.set(e.pos.x + Math.sin(ang) * 5.3, 1.0, e.pos.z + Math.cos(ang) * 5.3);
+        });
+        break;
+      }
+      case 'quake': {
+        const col = d.col || '#ffb04d', n = d.n || 1;
+        shake = Math.max(shake, 0.45); AU.sfx('bigBoom'); burst(pt.clone().setY(0.4), col, 30, 8, 1.5); scorch(pt, 4.5);
+        for (let i = 0; i < n; i++) later(i * 0.95, () => {
+          if (state !== 'play') return;
+          const m = new THREE.Mesh(new THREE.RingGeometry(0.9, 1, 72), new THREE.MeshBasicMaterial({ color: col, transparent: true, opacity: 0.85, side: THREE.DoubleSide, depthWrite: false, blending: THREE.AdditiveBlending }));
+          m.rotation.x = -Math.PI / 2; m.position.set(pt.x, 0.12, pt.z);
+          addFx(m, 1.5, (o, k) => { o.scale.setScalar(4.5 + 10.5 * k); o.material.opacity = 0.85 * (1 - k * 0.6); });
+        });
+        break;
+      }
+      case 'tail':
+        AU.sfx('swing3'); shake = Math.max(shake, 0.3);
+        slashArc(pt, d.back || 0, { r0: 2, r1: 7, arc: Math.PI * 2, color: d.col || '#ffd04d', life: 0.35, y: 0.8 });
+        shockwave(pt, '#ffe8a0', 7, 1.2, 0.35);
+        break;
+      case 'meteor': {
+        const T = d.dur || 1.2;
+        meteor(pt, T, false, 1);
+        later(T, () => {
+          if (state !== 'play') return;
+          flash(pt.clone().setY(0.7), '#c58cff', 2.2, 0.3); ring(pt, '#ff6ae0', 2.4, 0.35); scorch(pt, 1.8, '#2a1040'); AU.sfx('boom');
+        });
+        break;
+      }
+      case 'breath': {
+        const e = net.enemyMap.get(d.eid);
+        if (!e) break;
+        const ang = d.ang || 0;
+        AU.sfx('cast_fire'); shake = Math.max(shake, 0.2);
+        fireCone(e, 'mouthL', () => ang, 1.3, 'breath');
+        fireCone(e, 'mouthR', () => ang, 1.3, 'breath');
+        if (e.mouthM) fireCone(e, 'mouthM', () => ang, 1.3, 'breath');
+        addFx(new THREE.Group(), 1.3, () => {
+          if (!e.alive) return;
+          fireJet(mouthPos(e, 'mouthL'), ang, 2, e.flame);
+          fireJet(mouthPos(e, 'mouthR'), ang, 2, e.flame);
+          if (e.mouthM) fireJet(mouthPos(e, 'mouthM'), ang, 2, e.flame);
+        });
+        break;
+      }
+      case 'sweep': {
+        const e = net.enemyMap.get(d.eid);
+        if (!e) break;
+        const base = d.ang || 0;
+        e.aL = base + 0.85; e.aR = base - 0.85;
+        AU.sfx('cast_fire');
+        fireCone(e, 'mouthL', () => e.aL, 1.6, 'sweep');
+        fireCone(e, 'mouthR', () => e.aR, 1.6, 'sweep');
+        addFx(new THREE.Group(), 1.6, (_, k) => {
+          if (!e.alive) return;
+          const off = 0.8 * (1 - k) + 0.05;
+          e.aL = base + off; e.aR = base - off;
+          if (e.headL) e.headL.rotation.y = off * 0.8;
+          if (e.headR) e.headR.rotation.y = -off * 0.8;
+          fireJet(mouthPos(e, 'mouthL'), e.aL, 2, e.flame);
+          fireJet(mouthPos(e, 'mouthR'), e.aR, 2, e.flame);
+        });
+        break;
+      }
+    }
+  } finally {
+    net.inRemoteFx = false;
+  }
+}
+
+function handleNetDisconnect(reason, opts = {}) {
+  if (!net.active || net.ended) return;
+  const role = net.role;
+  const peer = net.peerPlayer;
+  const wasStarted = net.battleStarted;
+  const bothDown = alivePlayers().length === 0;
+  const localOnline = (typeof navigator === 'undefined' || navigator.onLine !== false) && !document.hidden && net.hiddenAt === 0;
+  const hostLeft = Boolean(opts && opts.hostLeft);
+  net.discMsg = reason || '對方斷線了';
+  if (role === 'host') {
+    stopNetSync();
+    coopMode = false;
+    stageScale.hp /= COOP.hp;
+    for (const e of enemies) {
+      if (!e.alive) continue;
+      e.maxHp = Math.max(1, Math.round(e.maxHp / COOP.hp));
+      e.hp = Math.max(1, Math.min(e.maxHp, Math.round(e.hp / COOP.hp)));
+    }
+    if (peer) removePeer(peer);
+    if (coopMod) coopMod.leave().catch(() => {});
+    banner('隊友斷線了，繼續單人戰鬥！', 2.8, true);
+    if (!wasStarted && waveIdx < 0 && state === 'play') {
+      later(0.8, () => { if (state === 'play' && waveIdx < 0) startWave(0); });
+    }
+  } else if (role === 'guest') {
+    const refundBossTry = hostLeft && localOnline && !bothDown;
+    net.ended = true;
+    stopNetSync();
+    coopMode = false;
+    if (refundBossTry && bossMain && sv) {
+      sv.bossTry = '';
+      if (!TEST) P.save(sv);
+    }
+    if (coopMod) coopMod.leave().catch(() => {});
+    state = 'ending';
+    resetInput();
+    AU.stopMusic();
+    const banMsg = hostLeft ? '房主斷線了' : (reason || '連線已中斷');
+    const toastMsg = refundBossTry
+      ? '房主斷線了，本次不算 Boss 挑戰'
+      : (hostLeft ? '房主斷線了' : `${banMsg}，已離開合作戰鬥`);
+    banner(banMsg, 2.0, true);
+    net.campTimer = setTimeout(() => {
+      net.campTimer = null;
+      openCamp().then(() => toast(toastMsg, 3000));
+    }, 900);
+  }
+}
+
+function checkNetHeartbeat() {
+  if (!net.active || net.ended || state !== 'play' || !coopMod) return;
+  const modLast = coopMod.getLastRecvAt();
+  if (modLast > net.lastRecvAt) net.lastRecvAt = modLast;
+  const now = Date.now();
+  if (net.battleStarted && now - net.lastRecvAt > 6000) {
+    handleNetDisconnect('連線逾時', { hostLeft: false });
+    return;
+  }
+  if (net.hiddenAt > 0 && now - net.hiddenAt > 6000) {
+    handleNetDisconnect('切換背景超過 6 秒', { hostLeft: false });
+  }
+}
+
+function handleCoopMessage(type, data) {
+  net.lastRecvAt = Date.now();
+  if (type === 'start') {
+    if (coopStarting || net.active) return;
+    const role = coopMod ? coopMod.getState().role : null;
+    if (role !== 'guest') return;
+    const el = checkCoopStartEligible();
+    if (!el.ok) {
+      toast(el.msg);
+      coopMod?.send('startReject', { msg: el.msg }, { reliable: true });
+      return;
+    }
+    coopStarting = true;
+    coopStartAbortMsg = '';
+    $('coop-modal').classList.add('hidden');
+    const st = Number(data?.stage) || sv.stage;
+    const peerProf = data?.hostProfile || coopPeer;
+    startStage({ coop: true, role: 'guest', stage: st, peer: peerProf })
+      .then((ok) => { if (!ok) coopStarting = false; })
+      .catch(() => { coopStarting = false; });
+    return;
+  }
+  if (type === 'startReject') {
+    const msg = data?.msg ? `隊友無法開始：${data.msg}` : '隊友目前無法開始合作';
+    if (coopStarting && !net.active) {
+      coopStartAbortMsg = msg;
+    } else if (isNetHost() && !net.battleStarted) {
+      toast(msg, 3000);
+      handleNetDisconnect(msg, { hostLeft: false });
+    } else if (!net.active) {
+      toast(msg, 3000);
+    }
+    return;
+  }
+  if (type === 'ready') {
+    if (isNetHost()) {
+      hostStartCoopBattle();
+    } else {
+      coopPreReady = true;
+    }
+    return;
+  }
+  if (type === 'go') {
+    if (isNetGuest()) {
+      net.battleStarted = true;
+      clearTimeout(net.readyTimer); net.readyTimer = null;
+      if (data && typeof data.timeLeft === 'number') timeLeft = data.timeLeft;
+      net.lastRecvAt = Date.now();
+    }
+    return;
+  }
+  if (!net.active) return;
+
+  if (type === 'pstate' && isNetHost()) {
+    if (data && Number.isFinite(data.x) && Number.isFinite(data.z)) {
+      net.peerTarget = data;
+    }
+    return;
+  }
+  if (type === 'act') {
+    applyRemoteAction(net.peerPlayer, data);
+    return;
+  }
+  if (type === 'snap' && isNetGuest()) {
+    if (!net.battleStarted) {
+      net.battleStarted = true;
+      clearTimeout(net.readyTimer); net.readyTimer = null;
+    }
+    applyGuestSnapshotImmediate(data);
+    return;
+  }
+  if (type === 'espawn' && isNetGuest()) {
+    spawnRemoteEnemy(data);
+    return;
+  }
+  if (type === 'ekill' && isNetGuest()) {
+    const e = net.enemyMap.get(data?.id);
+    if (e) {
+      if (data.boss || e.boss || e.elite) lastLootPos = new THREE.Vector3(data.x || e.pos.x, 0, data.z || e.pos.z);
+      killRemoteEnemy(e);
+    }
+    return;
+  }
+  if (type === 'tele' && isNetGuest() && data) {
+    net.inRemoteFx = true;
+    try {
+      const opts = {};
+      if (data.arc !== undefined) opts.arc = data.arc;
+      if (data.angle !== undefined) opts.angle = data.angle;
+      if (data.rect) opts.rect = data.rect;
+      telegraph(new THREE.Vector3(data.x || 0, 0, data.z || 0), data.r || 2, data.dur || 0.8, opts);
+    } finally {
+      net.inRemoteFx = false;
+    }
+    return;
+  }
+  if (type === 'eproj' && isNetGuest()) {
+    spawnRemoteEnemyProj(data);
+    return;
+  }
+  if (type === 'banner' && isNetGuest() && data && data.text) {
+    banner(data.text, data.t || 1.8, true);
+    return;
+  }
+  if (type === 'haz' && isNetGuest() && data) {
+    net.inRemoteFx = true;
+    try {
+      addHazard(data.x || 0, data.z || 0, data.r || 2, data.life || 3, data.kind || 'mud', null);
+    } finally {
+      net.inRemoteFx = false;
+    }
+    return;
+  }
+  if (type === 'fx' && isNetGuest()) {
+    playRemoteFx(data);
+    return;
+  }
+  if (type === 'flower' && isNetGuest() && data) {
+    const item = spawnFlower({ x: data.x || 0, z: data.z || 0 }, data.id || 0);
+    if (data.id) net.flowerMap.set(data.id, item);
+    return;
+  }
+  if (type === 'flowerPick' && isNetGuest() && data) {
+    const item = net.flowerMap.get(data.id);
+    if (item) {
+      net.flowerMap.delete(data.id);
+      const idx = pickups.indexOf(item);
+      if (idx >= 0) pickups.splice(idx, 1);
+      burst(item.g.position, '#ffc2dc', 14, 4);
+      scene.remove(item.g);
+    }
+    return;
+  }
+  if (type === 'end' && isNetGuest()) {
+    if (net.ended) return;
+    net.ended = true;
+    stopNetSync();
+    const win = Boolean(data?.win);
+    if (win && data?.loot) enterLootPhase();
+    else endGame(win, data?.timeout || false);
+  }
+}
 
 async function loadCoopMod() {
   if (coopMod) return coopMod;
   if (!coopModPromise) {
-    coopModPromise = import('./coop.js?v=20261212c').then((m) => {
+    coopModPromise = import('./coop.js?v=20261212d').then((m) => {
       coopMod = m;
+      if (!coopMsgWired) {
+        coopMsgWired = true;
+        m.onMessage(handleCoopMessage);
+      }
       return m;
     }).catch((err) => {
       coopModPromise = null;
@@ -6420,20 +7548,27 @@ async function loadCoopMod() {
   return coopModPromise;
 }
 
+function checkCoopStartEligible() {
+  if (!sv) return { ok: false, msg: '尚未建立角色' };
+  if (TEST) return { ok: true };
+  P.rollDay(sv);
+  if (P.battleLeft(sv) <= 0) return { ok: false, msg: '今天的戰鬥時間用完了' };
+  if (!COOP_FORCE) {
+    const ms = P.mainStatus(sv);
+    if (!ms.ok) return { ok: false, msg: MAIN_WHY[ms.why] || '現在不能打主線' };
+  }
+  return { ok: true };
+}
+
 function coopProfile() {
-  return {
-    cls: sv.cls,
-    clsName: CLASSES[sv.cls].name,
-    lv: sv.level,
-    adv: P.advName(sv),
-    stage: sv.stage,
-  };
+  return { ...P.coopProfileStats(sv), canStart: checkCoopStartEligible().ok };
 }
 
 function formatPeerLine(peer) {
   const clsName = escHtml(peer?.clsName || (peer?.cls === 'mage' ? '法師' : '劍士'));
   const lv = Number(peer?.lv) || 1;
-  const adv = peer?.adv ? escHtml(peer.adv) : '';
+  const advRaw = peer?.advName || peer?.adv || '';
+  const adv = advRaw ? escHtml(advRaw) : '';
   const advPart = adv && adv !== clsName ? `（${adv}）` : '';
   const st = Number(peer?.stage) || 1;
   return `${clsName} Lv.${lv}${advPart} 第 ${st} 關`;
@@ -6484,18 +7619,33 @@ function renderCoopModal() {
   } else if (coopView === 'connected') {
     const mySt = Number(sv?.stage) || 1;
     const peerSt = Number(coopPeer?.stage) || 1;
-    const mismatch = mySt !== peerSt
-      ? `<div class="coop-warn">⚠️ 你們不在同一關（你第 ${mySt} 關、隊友第 ${peerSt} 關）</div>`
-      : '';
+    const sameStage = mySt === peerSt;
+    const bossOk = P.isBossStage(mySt) || COOP_FORCE;
+    const role = coopMod ? coopMod.getState().role : null;
+    const mode = coopMod ? coopMod.transport() : coopTransportMode;
+    const el = checkCoopStartEligible();
+    let actionHtml = '';
+    if (!sameStage) {
+      actionHtml = `<div class="coop-warn">⚠️ 你們不在同一關（你第 ${mySt} 關、隊友第 ${peerSt} 關）</div>`;
+    } else if (!bossOk) {
+      actionHtml = `<div class="coop-warn">⚠️ 第 ${mySt} 關不是 Boss 關，只有 Boss 關才能一起打</div>`;
+    } else if (!el.ok) {
+      actionHtml = `<div class="coop-warn">⚠️ ${escHtml(el.msg)}</div>`;
+    } else if (coopPeer?.canStart === false) {
+      actionHtml = `<div class="coop-warn">⚠️ 隊友今日無法挑戰 Boss</div>`;
+    } else if (role === 'host') {
+      actionHtml = `<button type="button" class="btn coop-start-btn" data-coop="start" ${coopStarting ? 'disabled' : ''}>⚔️ 開始一起打！</button>`;
+    } else {
+      actionHtml = `<div class="coop-wait">等待房主開始…</div>`;
+    }
     body.innerHTML = `
       <div class="coop-ok">✅ 已連線！</div>
       <div class="coop-sub">房號 <b>${escHtml(coopRoomCode)}</b></div>
       <div class="coop-peer">
         <div class="coop-peer-info">${formatPeerLine(coopPeer)}</div>
-        <div class="coop-ping" id="coop-ping">${coopPingMs !== null ? `延遲 ${coopPingMs} ms` : '延遲測試中…'}</div>
+        <div class="coop-ping" id="coop-ping">${transportLabel(mode)}・${coopPingMs !== null ? `延遲 ${coopPingMs} ms` : '延遲測試中…'}</div>
       </div>
-      ${mismatch}
-      <div class="coop-note">合作戰鬥製作中，目前只測試連線</div>
+      ${actionHtml}
       <button type="button" class="btn ghost" data-coop="leave">✖ 離開</button>
     `;
   } else if (coopView === 'disconnected') {
@@ -6519,22 +7669,49 @@ function coopCallbacks() {
     onPeer(peer) {
       coopPeer = peer;
       coopPingMs = null;
+      coopTransportMode = coopMod ? coopMod.transport() : 'relay';
       coopView = 'connected';
       renderCoopModal();
     },
     onPing(ms) {
       coopPingMs = ms;
-      const el = $('coop-ping');
-      if (el) el.textContent = `延遲 ${ms} ms`;
+      if (net.active) {
+        net.rttSamples.push(ms);
+        if (net.rttSamples.length > 60) net.rttSamples.shift();
+        updateCoopHud();
+      }
+      updateLobbyPingUI();
     },
-    onDisconnect(msg) {
+    onTransport(mode) {
+      coopTransportMode = mode;
+      updateLobbyPingUI();
+      updateCoopHud();
+    },
+    onChannelClose() {
+      if (net.active && coopMod && !coopMod.getState().peerAlive) {
+        handleNetDisconnect('連線通道已關閉', { hostLeft: false });
+      } else {
+        updateLobbyPingUI();
+        updateCoopHud();
+      }
+    },
+    onDisconnect(msg, kind) {
+      if (net.active && !net.ended) {
+        handleNetDisconnect(msg || '對方斷線了', { hostLeft: kind === 'host_left' });
+        return;
+      }
+      if (net.ended) return; // 結算後隊友離開不干擾畫面
+      const wasStarting = coopStarting;
       coopPeer = null;
       coopPingMs = null;
+      coopStarting = false;
+      if (wasStarting) coopStartAbortMsg = msg || '對方斷線了';
       coopErr = msg || '對方斷線了';
       coopView = 'disconnected';
       renderCoopModal();
     },
     onError(msg) {
+      if (net.active) return;
       coopErr = msg || '連線發生錯誤';
       coopView = 'error';
       renderCoopModal();
@@ -6549,8 +7726,12 @@ function openCoopModal() {
   coopInput = '';
   coopPeer = null;
   coopPingMs = null;
+  coopTransportMode = 'relay';
   coopErr = '';
   coopBusy = false;
+  coopStarting = false;
+  coopStartAbortMsg = '';
+  if (!net.active) net.ended = false;
   renderCoopModal();
   $('coop-modal').classList.remove('hidden');
 }
@@ -6558,6 +7739,8 @@ function openCoopModal() {
 async function closeCoopModal() {
   $('coop-modal').classList.add('hidden');
   coopBusy = false;
+  coopStarting = false;
+  coopStartAbortMsg = '';
   coopPeer = null;
   coopPingMs = null;
   coopRoomCode = '';
@@ -6618,6 +7801,32 @@ async function submitCoopJoin() {
   }
 }
 
+async function hostClickStartCoop() {
+  if (!sv || !coopMod || !coopPeer || coopStarting) return;
+  const mySt = Number(sv.stage) || 1;
+  const peerSt = Number(coopPeer.stage) || 1;
+  if (mySt !== peerSt || (!P.isBossStage(mySt) && !COOP_FORCE)) return;
+  const el = checkCoopStartEligible();
+  if (!el.ok) { toast(el.msg); return; }
+  if (coopPeer.canStart === false) { toast('隊友今日無法挑戰 Boss'); return; }
+  const cs = coopMod.getState();
+  if (!cs.code || !cs.peerAlive) { toast('隊友已離線'); return; }
+  coopStarting = true;
+  coopPreReady = false;
+  coopStartAbortMsg = '';
+  coopMod.lockTransport();
+  const myProf = coopProfile();
+  const peerProf = coopPeer;
+  coopMod.send('start', { stage: mySt, hostProfile: myProf }, { reliable: true });
+  $('coop-modal').classList.add('hidden');
+  try {
+    const started = await startStage({ coop: true, role: 'host', stage: mySt, peer: peerProf });
+    if (!started) coopStarting = false;
+  } catch (_) {
+    coopStarting = false;
+  }
+}
+
 $('b-coop').addEventListener('click', openCoopModal);
 $('coop-modal').addEventListener('click', (ev) => {
   const keyBtn = ev.target.closest('button[data-key]');
@@ -6636,6 +7845,7 @@ $('coop-modal').addEventListener('click', (ev) => {
   if (act === 'host') startCoopHost();
   else if (act === 'join') { coopInput = ''; coopErr = ''; coopBusy = false; coopView = 'keypad'; renderCoopModal(); }
   else if (act === 'submit') submitCoopJoin();
+  else if (act === 'start') hostClickStartCoop();
   else if (act === 'menu') {
     if (coopMod) coopMod.leave().catch(() => {});
     coopErr = ''; coopBusy = false; coopView = 'menu'; renderCoopModal();
