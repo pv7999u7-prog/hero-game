@@ -23,6 +23,12 @@ let auth = null;
 let db = null;
 let myUid = null;
 let connectPromise = null;
+let serverTimeOffset = 0;
+let offsetSubbed = false;
+
+function serverNow() {
+  return Date.now() + serverTimeOffset;
+}
 
 // 目前房間狀態
 let opId = 0;
@@ -82,7 +88,7 @@ function cleanProfile(profile) {
 
 function isRoomExpired(data) {
   if (!data || !data.host) return true;
-  if (typeof data.created === 'number' && Date.now() - data.created > ROOM_TTL_MS) return true;
+  if (typeof data.created === 'number' && serverNow() - data.created > ROOM_TTL_MS) return true;
   return false;
 }
 
@@ -184,6 +190,24 @@ export async function connect() {
       }
       myUid = auth.currentUser.uid;
       if (!db) db = dbMod.getDatabase(app);
+      if (!offsetSubbed) {
+        offsetSubbed = true;
+        const offsetRef = dbMod.ref(db, '.info/serverTimeOffset');
+        await new Promise((resolve) => {
+          let settled = false;
+          const finish = () => { if (!settled) { settled = true; resolve(); } };
+          const t = setTimeout(finish, 800);
+          dbMod.onValue(offsetRef, (snap) => {
+            const v = snap.val();
+            if (typeof v === 'number' && Number.isFinite(v)) serverTimeOffset = v;
+            clearTimeout(t);
+            finish();
+          }, () => {
+            clearTimeout(t);
+            finish();
+          });
+        });
+      }
       return { uid: myUid };
     } catch (err) {
       throw friendlyError(formatError(err));
@@ -318,14 +342,22 @@ export async function joinRoom(rawCode, profile, callbacks = {}) {
     const guestRef = dbMod.ref(db, `rooms/${code}/guest`);
     const myPingRef = dbMod.ref(db, `rooms/${code}/ping/${uid}`);
 
-    await withTimeout(
-      dbMod.set(guestRef, { ...clean, uid }),
+    const txRes = await withTimeout(
+      dbMod.runTransaction(guestRef, (cur) => {
+        if (cur && cur.uid && cur.uid !== uid) {
+          return; // 房間已有其他 guest，中止交易避免覆寫
+        }
+        return { ...clean, uid };
+      }),
       CONNECT_TIMEOUT_MS,
       '加入房間逾時，請稍後再試'
     );
     if (myOp !== opId) {
-      dbMod.remove(guestRef).catch(() => {});
+      if (txRes && txRes.committed) dbMod.remove(guestRef).catch(() => {});
       return null;
+    }
+    if (!txRes || !txRes.committed) {
+      throw friendlyError('房間已經滿了');
     }
 
     await dbMod.onDisconnect(guestRef).remove();

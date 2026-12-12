@@ -142,6 +142,13 @@ html,body{margin:0;height:100%;overflow:hidden;-webkit-text-size-adjust:100%;tex
 .ebar.elite b{display:block;font-size:14px;font-weight:900;color:#ffe9a8;text-shadow:0 1px 0 #6a3a00,0 0 4px rgba(0,0,0,.6);margin-bottom:2px;white-space:nowrap}
 .ebar.elite div{height:13px;border:2px solid #ffe066;box-shadow:0 0 8px rgba(255,200,60,.7)}
 .ebar.elite i{background:linear-gradient(#ff8fa3,#e0335a)}
+.pbar{position:absolute;width:110px;margin-left:-55px;transform:translateY(-100%);text-align:center;pointer-events:none}
+.pbar b{display:block;font-size:12px;font-weight:900;color:#dff8ff;text-shadow:0 1px 0 #102a4c,0 0 4px rgba(0,0,0,.75);margin-bottom:2px;white-space:nowrap}
+.pbar div{height:8px;border-radius:5px;background:rgba(0,0,0,.5);border:1.5px solid #9fe8ff;overflow:hidden}
+.pbar i{display:block;height:100%;width:100%;background:linear-gradient(#74f09d,#2fc26a);transition:width .12s}
+.phelp{position:absolute;transform:translate(-50%,-100%);padding:3px 10px;border-radius:99px;background:rgba(220,40,76,.92);color:#fff6c8;font-size:14px;font-weight:900;border:2px solid #ffe066;box-shadow:0 2px 8px rgba(0,0,0,.45);white-space:nowrap;pointer-events:none;animation:phelpPop .8s ease-in-out infinite alternate}
+.phelp.reviving{background:rgba(36,168,94,.92);border-color:#c6ffda}
+@keyframes phelpPop{0%{transform:translate(-50%,-100%) scale(.96)}100%{transform:translate(-50%,-108%) scale(1.06)}}
 
 #gearpick{margin-top:16px;display:flex;flex-direction:column;gap:8px;align-items:center;background:rgba(255,255,255,.25);padding:10px 18px;border-radius:16px}
 #gearpick .gp{display:flex;gap:6px;align-items:center;font-weight:800}

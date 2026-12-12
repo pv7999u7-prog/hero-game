@@ -413,6 +413,42 @@ export function calcStats(sv) {
   return out;
 }
 
+// 合作模式用：從存檔算出可傳給隊友的角色外觀與戰鬥數值物件（純資料、可 JSON 序列化）
+export function coopProfileStats(sv) {
+  const st = calcStats(sv);
+  const cls = sv.cls;
+  const ids = SKILL_IDS[cls] || [];
+  const sl = {};
+  for (const k of ids) sl[k] = (sv.sl && sv.sl[k]) || 1;
+  const equip = {};
+  for (const slot of SLOTS) {
+    const it = sv.equip && sv.equip[slot];
+    if (it) equip[slot] = { slot: it.slot, set: it.set, rarity: it.rarity, plus: it.plus };
+  }
+  if (sv.equip && sv.equip.wing) {
+    equip.wing = {
+      slot: 'wing',
+      awakened: !!sv.equip.wing.awakened,
+      affixes: Array.isArray(sv.equip.wing.affixes) ? sv.equip.wing.affixes.map(x => ({ k: x.k, v: x.v })) : [],
+    };
+  }
+  const at = advTier(sv);
+  return {
+    cls,
+    clsName: cls === 'knight' ? '劍士' : '法師',
+    lv: sv.level,
+    adv: at ? sv.adv : '',
+    advT: at,
+    advName: advName(sv),
+    stage: sv.stage,
+    hairColor: sv.hairColor || defaultHairColor(cls),
+    wingColor: sv.wingColor || 'ice',
+    equip,
+    sl,
+    stats: { ...st },
+  };
+}
+
 // ---- 第 3 章結束（第 72 關首通）解鎖夥伴召喚：另一職業、等級 = 主角等級 - 15（最少 1）、目前章節普通裝 ----
 export const SUMMON_STAGE = 72;
 export const SUMMON_LV_DIFF = 15;
