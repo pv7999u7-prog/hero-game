@@ -180,6 +180,7 @@ function cleanProfile(profile) {
     equip: cleanEquip(profile?.equip),
     sl: cleanSl(profile?.sl),
     canStart: profile?.canStart !== false,
+    studyDone: profile?.studyDone !== false,
   };
   const st = cleanStats(profile?.stats);
   if (st) out.stats = st;

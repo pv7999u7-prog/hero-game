@@ -7,6 +7,7 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <title>星光勇者 · 試玩版</title>
 <link rel="stylesheet" href="style.css?v=20261212h">
+<link rel="stylesheet" href="study/study.css">
 <script type="importmap">{"imports":{"three":"./lib/three.module.min.js"}}</script>
 </head>
 <body>
@@ -22,6 +23,7 @@
   <div class="title-wrap">
     <div class="logo">星光勇者</div>
     <div class="sub">第 1 章 · 微光草原 · 第 1 關（試玩版）</div>
+    <button id="b-title-study" class="btn">📚 今日學習</button>
     <div id="cont" class="hidden"><button id="b-cont" class="btn">繼續冒險</button><button id="b-new" class="btn ghost">重新開始（清除存檔）</button><button id="b-parent" class="btn ghost">👨‍👩‍👧 家長專區</button></div>
     <div class="cards" id="cards">
       <button class="card" data-cls="knight"><div class="ic">⚔️</div><b>劍士</b><span>近戰・高血量<br>格擋反擊、旋風斬</span></button>
@@ -87,7 +89,7 @@
     </div>
     <div id="c2-top">
       <div id="c2-res"></div>
-      <span class="c2-top-r"><button id="c2-home" title="回標題（家長專區在標題頁）">🏠</button><button class="c2-au au-music ico" title="背景音樂開關">🎵</button><button class="c2-au au-sfx ico" title="音效開關">🔊</button><button id="c2-slot" class="hidden">🎰 小瑪莉</button><button id="c2-shop-btn">🏪 商城</button></span>
+      <span class="c2-top-r"><button id="c2-home" title="回標題（家長專區在標題頁）">🏠</button><button class="c2-au au-music ico" title="背景音樂開關">🎵</button><button class="c2-au au-sfx ico" title="音效開關">🔊</button><button id="c2-study">📚 今日學習</button><button id="c2-slot" class="hidden">🎰 小瑪莉</button><button id="c2-shop-btn">🏪 商城</button></span>
     </div>
     <div id="c2-bag">
       <div id="c2-bag-head"></div>
@@ -115,7 +117,10 @@
 <div id="rotate-hint"><div class="rh-ic">📱</div>請把手機橫過來<br><small>營地在橫向畫面比較好操作</small></div>
 
 <!-- 家長專區 -->
-<div id="parent" class="screen hidden"><div class="panel ppanel"><h2>👨‍👩‍👧 家長專區</h2><div id="pbody"></div><button id="p-close" class="btn">關閉</button></div></div>
+<div id="parent" class="screen hidden"><div class="panel ppanel"><h2>👨‍👩‍👧 家長專區</h2><div class="ptabs" id="ptabs"><button data-ptab="game" class="on">⚔️ 遊戲</button><button data-ptab="study">📚 學習</button></div><div id="pbody"></div><button id="p-close" class="btn">關閉</button></div></div>
+
+<!-- 每日學習 -->
+<div id="study-screen" class="hidden"></div>
 
 <!-- 暫停 / 結果 -->
 <div id="pause" class="screen hidden"><div class="panel"><h2>暫停</h2><button id="resume" class="btn">繼續</button><div class="au-row"><button class="btn ghost au-music">🎵 音樂</button><button class="btn ghost au-sfx">🔊 音效</button></div><button id="quit" class="btn ghost">放棄回標題</button></div></div>
