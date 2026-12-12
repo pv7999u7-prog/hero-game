@@ -1,12 +1,12 @@
 // 星光勇者 · 試玩版（第 1 章第 1 關）
 // 角色／骷髏模型：KayKit (Kay Lousberg) CC0；史萊姆、菇菇、場景為程式生成原創造型
 import * as THREE from 'three';
-import { GLTFLoader } from './lib/GLTFLoader.js?v=20261211b';
+import { GLTFLoader } from './lib/GLTFLoader.js?v=20261212a';
 import * as SkeletonUtils from './lib/SkeletonUtils.js';
-import * as P from './progress.js?v=20261211b';
-import { buildWorld as buildStageWorld, STAR_TEX } from './world.js?v=20261211b';
-import { BUILD } from './monsters.js?v=20261211b';
-import * as AU from './audio.js?v=20261211b';
+import * as P from './progress.js?v=20261212a';
+import { buildWorld as buildStageWorld, STAR_TEX } from './world.js?v=20261212a';
+import { BUILD } from './monsters.js?v=20261212a';
+import * as AU from './audio.js?v=20261212a';
 
 // ================= 平衡數值（之後 100 關都從這裡調） =================
 const CLASSES = {
@@ -3895,20 +3895,20 @@ const XM = {
     },
   },
   tail: {   // 星級三頭龍：轉身甩尾（360 度全周）
-    start(e) { e.back = e.ang + Math.PI; e.tele = telegraph(e.pos, 7, 0.8); banner('🐉 甩尾！', 0.8); },
+    start(e) { e.back = e.ang + Math.PI; e.tele = telegraph(e.pos, 7, 1.1); banner('🐉 甩尾！', 1.1); },
     update(e, dt, p, dist, big, enr) {
-      if (e.st < 0.8) { e.root.rotation.y = e.ang - 0.5 * (e.st / 0.8); e.lean = -0.15; return; }
-      const k = Math.min(1, (e.st - 0.8) / 0.45); e.root.rotation.y = e.ang - 0.5 + Math.PI * 2 * k;
+      if (e.st < 1.1) { e.root.rotation.y = e.ang - 0.5 * (e.st / 1.1); e.lean = -0.15; return; }
+      const k = Math.min(1, (e.st - 1.1) / 0.45); e.root.rotation.y = e.ang - 0.5 + Math.PI * 2 * k;
       if (!e.hitDone) {
         e.hitDone = true; clearTele(e); AU.sfx('swing3'); shake = Math.max(shake, 0.35);
         slashArc(e.pos, e.back, { r0: 2, r1: 7, arc: Math.PI * 2, color: e.flame === 'blue' ? '#8fe0ff' : e.flame === 'dark' ? '#c58cff' : '#ffd04d', life: 0.35, y: 0.8 });
         shockwave(e.pos, '#ffe8a0', 7, 1.2, 0.35);
         if (Math.hypot(p.x - e.pos.x, p.z - e.pos.z) < 7) {
-          const hp0 = player.hp; hurtPlayer(e, 1.4);
+          const hp0 = player.hp; hurtPlayer(e, 1.0);
           if (player.hp < hp0 && player.state !== 'dead') { const dx = p.x - e.pos.x, dz = p.z - e.pos.z, L = Math.hypot(dx, dz) || 1; player.pos.x += dx / L * 2.5; player.pos.z += dz / L * 2.5; }
         }
       }
-      if (e.st > 1.5) { e.root.rotation.y = e.ang; done(e, rand(1.8, 2.6) * enr); }
+      if (e.st > 1.8) { e.root.rotation.y = e.ang; done(e, rand(1.8, 2.6) * enr); }
     },
   },
   meteorRain: {   // ★3 暗黑三頭龍：隕石雨（地上預警圈，一顆顆落下）
