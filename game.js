@@ -1,12 +1,12 @@
 // 星光勇者 · 試玩版（第 1 章第 1 關）
 // 角色／骷髏模型：KayKit (Kay Lousberg) CC0；史萊姆、菇菇、場景為程式生成原創造型
 import * as THREE from 'three';
-import { GLTFLoader } from './lib/GLTFLoader.js?v=20261212a';
+import { GLTFLoader } from './lib/GLTFLoader.js?v=20261212b';
 import * as SkeletonUtils from './lib/SkeletonUtils.js';
-import * as P from './progress.js?v=20261212a';
-import { buildWorld as buildStageWorld, STAR_TEX } from './world.js?v=20261212a';
-import { BUILD } from './monsters.js?v=20261212a';
-import * as AU from './audio.js?v=20261212a';
+import * as P from './progress.js?v=20261212b';
+import { buildWorld as buildStageWorld, STAR_TEX } from './world.js?v=20261212b';
+import { BUILD } from './monsters.js?v=20261212b';
+import * as AU from './audio.js?v=20261212b';
 
 // ================= 平衡數值（之後 100 關都從這裡調） =================
 const CLASSES = {
@@ -4554,6 +4554,7 @@ function endEndless(win, timeout) {
 }
 const TEST = new URLSearchParams(location.search).has('test');
 const CAMP2 = !new URLSearchParams(location.search).has('oldcamp');
+const COOP_FORCE = new URLSearchParams(location.search).get('coop') === '1';
 
 // ================= 營地（新版預設啟用；網址加 ?oldcamp 可切回舊版） =================
 let campTab = 'char', campSpin = 0;
@@ -5048,6 +5049,8 @@ function renderDaily() {     // 營地右下：進度、今日剩餘時間、出
   const go = $('b-go');
   go.disabled = !ms.ok;
   go.textContent = ms.ok ? `出發！第 ${sv.stage} 關${P.isBossStage(sv.stage) ? ' 👑 Boss' : ''}` : (MAIN_WHY[ms.why] || '').split(/[，！]/)[0];
+  const coopBtn = $('b-coop');
+  if (coopBtn) coopBtn.classList.toggle('hidden', !((ms.ok && P.isBossStage(sv.stage)) || COOP_FORCE));
   // 練功：主線打不了（進度追上、Boss 今天打過、時間不夠打 Boss）才開
   const tr = $('train'), canTrain = sv.cleared >= 1 && !ms.ok && ms.why !== 'date' && bl > 0;
   tr.classList.toggle('hidden', sv.cleared < 1);
@@ -5870,3 +5873,255 @@ $('slot-go').addEventListener('click', spinSlot);
 $('slot-close').addEventListener('click', closeSlot);
 $('c2-slot').addEventListener('click', () => { if (state === 'camp') openSlot(); });
 window.__game.openSlot = openSlot; window.__game.spinSlot = spinSlot;
+
+// ================= 合作打 Boss（第 1 段：4 碼房號連線＋延遲測試） =================
+let coopModPromise = null;
+let coopMod = null;
+let coopView = 'menu';
+let coopRoomCode = '';
+let coopInput = '';
+let coopPeer = null;
+let coopPingMs = null;
+let coopErr = '';
+let coopBusy = false;
+let coopStatusMsg = '';
+
+const escHtml = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+
+async function loadCoopMod() {
+  if (coopMod) return coopMod;
+  if (!coopModPromise) {
+    coopModPromise = import('./coop.js?v=20261212b').then((m) => {
+      coopMod = m;
+      return m;
+    }).catch((err) => {
+      coopModPromise = null;
+      throw new Error('無法載入合作連線模組，請檢查網路後再試');
+    });
+  }
+  return coopModPromise;
+}
+
+function coopProfile() {
+  return {
+    cls: sv.cls,
+    clsName: CLASSES[sv.cls].name,
+    lv: sv.level,
+    adv: P.advName(sv),
+    stage: sv.stage,
+  };
+}
+
+function formatPeerLine(peer) {
+  const clsName = escHtml(peer?.clsName || (peer?.cls === 'mage' ? '法師' : '劍士'));
+  const lv = Number(peer?.lv) || 1;
+  const adv = peer?.adv ? escHtml(peer.adv) : '';
+  const advPart = adv && adv !== clsName ? `（${adv}）` : '';
+  const st = Number(peer?.stage) || 1;
+  return `${clsName} Lv.${lv}${advPart} 第 ${st} 關`;
+}
+
+function renderCoopModal() {
+  const body = $('coop-body');
+  if (!body) return;
+  if (coopView === 'menu') {
+    body.innerHTML = `
+      <div class="coop-sub">跟另一台 iPad 用 4 碼房號連線</div>
+      <button type="button" class="btn" data-coop="host">🏠 開房間</button>
+      <button type="button" class="btn coop-btn-alt" data-coop="join">🔢 輸入房號</button>
+      <button type="button" class="btn ghost" data-coop="close">✖ 取消</button>
+    `;
+  } else if (coopView === 'loading') {
+    body.innerHTML = `
+      <div class="coop-wait">${escHtml(coopStatusMsg || '連線中…')}</div>
+      <button type="button" class="btn ghost" data-coop="close">✖ 取消</button>
+    `;
+  } else if (coopView === 'waiting') {
+    body.innerHTML = `
+      <div class="coop-code" id="coop-room-code">${escHtml(coopRoomCode)}</div>
+      <div class="coop-sub">請另一台 iPad 輸入這個房號</div>
+      <div class="coop-wait">等待隊友加入…</div>
+      <button type="button" class="btn ghost" data-coop="leave">✖ 離開</button>
+    `;
+  } else if (coopView === 'keypad') {
+    const slots = [0, 1, 2, 3].map((i) => {
+      const ch = coopInput[i] || '';
+      return `<div class="coop-slot${ch ? ' filled' : ''}">${ch}</div>`;
+    }).join('');
+    const keys = ['1', '2', '3', '4', '5', '6', '7', '8', '9', 'clr', '0', 'bs'].map((k) => {
+      if (k === 'clr') return `<button type="button" class="coop-key fn" data-key="clr">清除</button>`;
+      if (k === 'bs') return `<button type="button" class="coop-key fn" data-key="bs">⌫ 退格</button>`;
+      return `<button type="button" class="coop-key" data-key="${k}">${k}</button>`;
+    }).join('');
+    body.innerHTML = `
+      <div class="coop-slots" id="coop-slots">${slots}</div>
+      ${coopErr ? `<div class="coop-err">${escHtml(coopErr)}</div>` : ''}
+      <div class="coop-pad">${keys}</div>
+      <button type="button" class="btn" data-coop="submit" ${coopInput.length !== 4 || coopBusy ? 'disabled' : ''}>${coopBusy ? '加入中…' : '加入'}</button>
+      <div class="coop-btn-row">
+        <button type="button" class="btn ghost" data-coop="menu" ${coopBusy ? 'disabled' : ''}>← 返回</button>
+        <button type="button" class="btn ghost" data-coop="close">✖ 取消</button>
+      </div>
+    `;
+  } else if (coopView === 'connected') {
+    const mySt = Number(sv?.stage) || 1;
+    const peerSt = Number(coopPeer?.stage) || 1;
+    const mismatch = mySt !== peerSt
+      ? `<div class="coop-warn">⚠️ 你們不在同一關（你第 ${mySt} 關、隊友第 ${peerSt} 關）</div>`
+      : '';
+    body.innerHTML = `
+      <div class="coop-ok">✅ 已連線！</div>
+      <div class="coop-sub">房號 <b>${escHtml(coopRoomCode)}</b></div>
+      <div class="coop-peer">
+        <div class="coop-peer-info">${formatPeerLine(coopPeer)}</div>
+        <div class="coop-ping" id="coop-ping">${coopPingMs !== null ? `延遲 ${coopPingMs} ms` : '延遲測試中…'}</div>
+      </div>
+      ${mismatch}
+      <div class="coop-note">合作戰鬥製作中，目前只測試連線</div>
+      <button type="button" class="btn ghost" data-coop="leave">✖ 離開</button>
+    `;
+  } else if (coopView === 'disconnected') {
+    body.innerHTML = `
+      <div class="coop-err">${escHtml(coopErr || '對方斷線了')}</div>
+      <button type="button" class="btn" data-coop="close">關閉</button>
+    `;
+  } else if (coopView === 'error') {
+    body.innerHTML = `
+      <div class="coop-err">${escHtml(coopErr || '連線失敗，請稍後再試')}</div>
+      <div class="coop-btn-row">
+        <button type="button" class="btn" data-coop="menu">返回</button>
+        <button type="button" class="btn ghost" data-coop="close">關閉</button>
+      </div>
+    `;
+  }
+}
+
+function coopCallbacks() {
+  return {
+    onPeer(peer) {
+      coopPeer = peer;
+      coopPingMs = null;
+      coopView = 'connected';
+      renderCoopModal();
+    },
+    onPing(ms) {
+      coopPingMs = ms;
+      const el = $('coop-ping');
+      if (el) el.textContent = `延遲 ${ms} ms`;
+    },
+    onDisconnect(msg) {
+      coopPeer = null;
+      coopPingMs = null;
+      coopErr = msg || '對方斷線了';
+      coopView = 'disconnected';
+      renderCoopModal();
+    },
+    onError(msg) {
+      coopErr = msg || '連線發生錯誤';
+      coopView = 'error';
+      renderCoopModal();
+    },
+  };
+}
+
+function openCoopModal() {
+  if (!sv) return;
+  coopView = 'menu';
+  coopRoomCode = '';
+  coopInput = '';
+  coopPeer = null;
+  coopPingMs = null;
+  coopErr = '';
+  coopBusy = false;
+  renderCoopModal();
+  $('coop-modal').classList.remove('hidden');
+}
+
+async function closeCoopModal() {
+  $('coop-modal').classList.add('hidden');
+  coopBusy = false;
+  coopPeer = null;
+  coopPingMs = null;
+  coopRoomCode = '';
+  coopInput = '';
+  if (coopMod) {
+    try { await coopMod.leave(); } catch (_) {}
+  }
+}
+
+async function startCoopHost() {
+  if (!sv) return;
+  coopView = 'loading';
+  coopStatusMsg = '建立房間中…';
+  coopErr = '';
+  renderCoopModal();
+  try {
+    const mod = await loadCoopMod();
+    const res = await mod.createRoom(coopProfile(), coopCallbacks());
+    if (!res || $('coop-modal').classList.contains('hidden')) return;
+    coopRoomCode = res.code;
+    if (coopView === 'loading') {
+      coopView = 'waiting';
+      renderCoopModal();
+    }
+  } catch (err) {
+    if ($('coop-modal').classList.contains('hidden')) return;
+    coopErr = err?.message || '建立房間失敗，請稍後再試';
+    coopView = 'error';
+    renderCoopModal();
+  }
+}
+
+async function submitCoopJoin() {
+  if (!sv || coopBusy || coopInput.length !== 4) return;
+  coopBusy = true;
+  coopErr = '';
+  renderCoopModal();
+  try {
+    const mod = await loadCoopMod();
+    const code = coopInput;
+    coopRoomCode = code;
+    const res = await mod.joinRoom(code, coopProfile(), coopCallbacks());
+    coopBusy = false;
+    if (!res || $('coop-modal').classList.contains('hidden')) return;
+    coopRoomCode = res.code;
+    if (coopView !== 'connected') {
+      coopPeer = res.peer;
+      coopView = 'connected';
+      renderCoopModal();
+    }
+  } catch (err) {
+    coopBusy = false;
+    coopRoomCode = '';
+    if ($('coop-modal').classList.contains('hidden')) return;
+    coopErr = err?.message || '加入房間失敗，請稍後再試';
+    coopView = 'keypad';
+    renderCoopModal();
+  }
+}
+
+$('b-coop').addEventListener('click', openCoopModal);
+$('coop-modal').addEventListener('click', (ev) => {
+  const keyBtn = ev.target.closest('button[data-key]');
+  if (keyBtn && coopView === 'keypad' && !coopBusy) {
+    const k = keyBtn.dataset.key;
+    coopErr = '';
+    if (k === 'bs') coopInput = coopInput.slice(0, -1);
+    else if (k === 'clr') coopInput = '';
+    else if (coopInput.length < 4) coopInput += k;
+    renderCoopModal();
+    return;
+  }
+  const actBtn = ev.target.closest('button[data-coop]');
+  if (!actBtn || actBtn.disabled) return;
+  const act = actBtn.dataset.coop;
+  if (act === 'host') startCoopHost();
+  else if (act === 'join') { coopInput = ''; coopErr = ''; coopBusy = false; coopView = 'keypad'; renderCoopModal(); }
+  else if (act === 'submit') submitCoopJoin();
+  else if (act === 'menu') {
+    if (coopMod) coopMod.leave().catch(() => {});
+    coopErr = ''; coopBusy = false; coopView = 'menu'; renderCoopModal();
+  }
+  else if (act === 'leave' || act === 'close') closeCoopModal();
+});
+addEventListener('pagehide', () => { if (coopMod) coopMod.leave().catch(() => {}); });

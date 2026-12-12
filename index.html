@@ -6,7 +6,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <title>星光勇者 · 試玩版</title>
-<link rel="stylesheet" href="style.css?v=20261212a">
+<link rel="stylesheet" href="style.css?v=20261212b">
 <script type="importmap">{"imports":{"three":"./lib/three.module.min.js"}}</script>
 </head>
 <body>
@@ -15,7 +15,7 @@
 <div id="edge"></div>
 
 <!-- 讀取中 -->
-<div id="loading" class="screen"><div class="logo">星光勇者</div><div class="bar"><i id="loadbar"></i></div><div id="loadtxt">準備冒險中…</div><div id="loadinfo" style="margin-top:10px;font-size:13px;opacity:.7">網頁版本 20261212a</div></div>
+<div id="loading" class="screen"><div class="logo">星光勇者</div><div class="bar"><i id="loadbar"></i></div><div id="loadtxt">準備冒險中…</div><div id="loadinfo" style="margin-top:10px;font-size:13px;opacity:.7">網頁版本 20261212b</div></div>
 
 <!-- 選職業 -->
 <div id="title" class="screen hidden">
@@ -105,6 +105,7 @@
     <div id="cstage"></div>
     <div id="daily"></div>
     <button id="b-go" class="btn">出發！</button>
+    <button id="b-coop" class="mini alt hidden">👫 邀請一起打</button>
     <div id="train" class="hidden"><span id="t-stage"></span><button id="b-train" class="mini alt">♾️ 無盡練功</button></div>
     <div id="chal" class="hidden"><button id="c-prev" class="mini gray">◀</button><span id="c-name"></span><button id="c-next" class="mini gray">▶</button><button id="c-star" class="mini gray">★</button><button id="b-chal" class="mini">👑 挑戰</button></div>
   </div>
@@ -119,6 +120,7 @@
 <div id="pause" class="screen hidden"><div class="panel"><h2>暫停</h2><button id="resume" class="btn">繼續</button><div class="au-row"><button class="btn ghost au-music">🎵 音樂</button><button class="btn ghost au-sfx">🔊 音效</button></div><button id="quit" class="btn ghost">放棄回標題</button></div></div>
 <div id="slot" class="screen hidden"><div class="slot-box"><div id="slot-grid"><div class="slot-mid"><h2>🎰 星光小瑪莉</h2><div id="slot-info"></div><div id="slot-res"></div><button id="slot-go" class="btn">開始！</button><button id="slot-close" class="btn ghost">去營地</button></div></div></div></div>
 <div id="result" class="screen hidden"><div class="panel"><h2 id="rtitle"></h2><div id="rbody"></div><button id="again" class="btn">回營地</button></div></div>
+<div id="coop-modal" class="screen hidden"><div class="panel coop-panel"><h2 id="coop-title">👫 合作打 Boss</h2><div id="coop-body"></div></div></div>
 
 <!-- 第 1 章通關：選一隻寵物夥伴 -->
 <div id="pet-pick" class="screen hidden">
@@ -138,7 +140,7 @@
 (function () {
   function fresh() { location.replace(location.pathname + '?r=' + Date.now()); }
   // 自動更新：問伺服器最新版本，手上是舊版（被 Safari／主畫面暫存）就重新載入一次
-  var PAGE_V = '20261212a';
+  var PAGE_V = '20261212b';
   try {
     fetch('version.txt?t=' + Date.now(), { cache: 'no-store' }).then(function (r) { return r.ok ? r.text() : ''; }).then(function (v) {
       v = (v || '').trim();
@@ -157,6 +159,6 @@
   window.addEventListener('error', function (e) { window.__bootFail('載入出錯：' + (e && e.message ? e.message : '') ); });
 })();
 </script>
-<script type="module" src="game.js?v=20261212a" onerror="window.__bootFail('遊戲檔案下載失敗')"></script>
+<script type="module" src="game.js?v=20261212b" onerror="window.__bootFail('遊戲檔案下載失敗')"></script>
 </body>
 </html>
