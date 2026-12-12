@@ -202,7 +202,8 @@ html,body{margin:0;height:100%;overflow:hidden;-webkit-text-size-adjust:100%;tex
 #today{position:absolute;left:calc(18px + env(safe-area-inset-left));top:calc(68px + env(safe-area-inset-top));font-weight:800;font-size:15px;color:#fff;text-shadow:0 2px 4px rgba(0,0,0,.5)}
 #today.warn{color:#ffb0c8}
 #daily{display:flex;flex-wrap:wrap;justify-content:space-between;gap:6px;margin:8px 0;background:rgba(255,255,255,.85);color:#4a3b6b;border-radius:14px;padding:7px 10px;font-weight:700;font-size:14px}
-#daily .warn b{color:#e0335a}
+#daily .warn,#daily .warn b{color:#e0335a}
+#daily .ok,#daily .ok b{color:#1e9c58}
 #b-go:disabled{filter:grayscale(.8);opacity:.75;font-size:18px}
 #train{display:flex;align-items:center;gap:6px;margin-top:8px;background:rgba(255,255,255,.85);border-radius:14px;padding:6px 8px;color:#4a3b6b;font-weight:800}
 #train.hidden{display:none}
@@ -693,6 +694,8 @@ html,body{margin:0;height:100%;overflow:hidden;-webkit-text-size-adjust:100%;tex
 #coop-hud{position:absolute;right:calc(74px + env(safe-area-inset-right));top:calc(22px + env(safe-area-inset-top));padding:4px 10px;border-radius:99px;background:rgba(16,18,32,.48);border:1.5px solid rgba(255,255,255,.35);color:#fff;font-size:13px;font-weight:800;letter-spacing:.3px;text-shadow:0 1px 3px rgba(0,0,0,.6);pointer-events:none;white-space:nowrap}
 #coop-hud.p2p{border-color:rgba(126,238,168,.75);color:#d9ffe6}
 #coop-hud.relay{border-color:rgba(255,216,120,.75);color:#fff2cc}
+.coop-help-banner{background:linear-gradient(135deg,#e8fff3,#eef7ff);border:2px solid #52c98c;color:#146c43;border-radius:14px;padding:10px 12px;margin:8px 0 4px;font-size:15px;font-weight:900;line-height:1.45}
+.coop-help-reward{display:inline-block;padding:4px 14px;border-radius:99px;background:#e8fff3;border:2px solid #52c98c;color:#146c43;font-size:16px;font-weight:900;margin:2px 0 6px}
 .coop-warn{background:#fff7d6;border:2px solid #f0b830;color:#8c5200;border-radius:14px;padding:10px 12px;margin:10px 0 4px;font-size:15px;font-weight:900;line-height:1.45}
 .coop-err{background:#ffe6ee;border:2px solid #ff8aa8;color:#b8244e;border-radius:14px;padding:10px 12px;margin:8px 0;font-size:15px;font-weight:900;line-height:1.45}
 .coop-note{font-size:13px;font-weight:700;color:#8a7aa8;margin:10px 0 2px}

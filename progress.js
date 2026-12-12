@@ -441,6 +441,7 @@ export function coopProfileStats(sv) {
     advT: at,
     advName: advName(sv),
     stage: sv.stage,
+    cleared: sv.cleared || 0,
     hairColor: sv.hairColor || defaultHairColor(cls),
     wingColor: sv.wingColor || 'ice',
     equip,
@@ -561,7 +562,7 @@ export function newSave(cls, hairColor = '') {
   return {
     v: 1, cls, level: 1, exp: 0, statPts: 0, stats: { str: 0, int: 0, vit: 0, agi: 0 },
     skillPts: 2, sl: {}, coins: 100, stones: 3, potions: 0, stage: 1, fails: 0, cleared: 0,
-    born: today(), startDate: SEMESTER_START, noWeekend: false, capAdj: 0, bossTry: '', bonus: null, dateWarn: '', endless: null, bestWave: 0,
+    born: today(), startDate: SEMESTER_START, noWeekend: false, capAdj: 0, bossTry: '', helpDay: '', bonus: null, dateWarn: '', endless: null, bestWave: 0,
     day: '', battleUsed: 0, campUsed: 0, failPaid: false, stoneBuy: 0, wingGot: false, wingAwakened: false, wingRerolls: 0, practiceLootUsed: 0, farm: {}, adv: null, advT: 0,
     pets: [], activePet: '', petPicked: false, petPickPending: false, summonGot: false,
     hairColor: HAIR_COLORS[hairColor] ? hairColor : defaultHairColor(cls),

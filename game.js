@@ -1,12 +1,12 @@
 // 星光勇者 · 試玩版（第 1 章第 1 關）
 // 角色／骷髏模型：KayKit (Kay Lousberg) CC0；史萊姆、菇菇、場景為程式生成原創造型
 import * as THREE from 'three';
-import { GLTFLoader } from './lib/GLTFLoader.js?v=20261212d';
+import { GLTFLoader } from './lib/GLTFLoader.js?v=20261212e';
 import * as SkeletonUtils from './lib/SkeletonUtils.js';
-import * as P from './progress.js?v=20261212d';
-import { buildWorld as buildStageWorld, STAR_TEX } from './world.js?v=20261212d';
-import { BUILD } from './monsters.js?v=20261212d';
-import * as AU from './audio.js?v=20261212d';
+import * as P from './progress.js?v=20261212e';
+import { buildWorld as buildStageWorld, STAR_TEX } from './world.js?v=20261212e';
+import { BUILD } from './monsters.js?v=20261212e';
+import * as AU from './audio.js?v=20261212e';
 
 // ================= 平衡數值（之後 100 關都從這裡調） =================
 const CLASSES = {
@@ -447,6 +447,9 @@ let state = 'loading';
 let sv = P.load();            // 存檔（null＝還沒選職業）
 let player, players = [], cls, ally = null, enemies = [], projectiles = [], pickups = [];
 let coopMode = false;
+let coopHelpMode = 'normal'; // 'normal' | 'help'
+let coopHelperRole = null;   // 'host' | 'guest' | null
+let isHelper = false;        // 本場戰鬥本機玩家是否為幫手
 const COOP_BOSS_HP_MUL = (() => {
   const q = new URLSearchParams(location.search);
   const v = Number(q.get('bosshp'));
@@ -4743,6 +4746,7 @@ function enterLootPhase() {
     netSend('end', { win: true, loot: true }, { reliable: true });
     stopNetSync();
   }
+  if (isHelper) { endGame(true); return; }
   const items = mode === 'challenge' ? P.rollFieldDrops(P.STAGES, false, sv, chalStar) : P.rollFieldDrops(curStage, false, sv);
   if (!items.length) { endGame(true); return; }
   state = 'loot'; lootCollecting = false;
@@ -4844,7 +4848,10 @@ function updateHUD() {
   const tl = Math.max(0, timeLeft), m = Math.floor(tl / 60), s = Math.floor(tl % 60);
   $('timer').textContent = `${m}:${String(s).padStart(2, '0')}`;
   $('timer').classList.toggle('warn', timeLeft < 60);
-  if (!TEST) { const L = graceLeft >= 0 ? graceLeft : P.battleLeft(sv); $('today').textContent = `${graceLeft >= 0 ? '⏰ 加時' : '今日'} ${Math.floor(L / 60)}:${String(Math.floor(L % 60)).padStart(2, '0')}`; $('today').classList.toggle('warn', graceLeft >= 0 || L < 60); }
+  if (!TEST) {
+    if (isHelper) { $('today').textContent = '🤝 幫手模式（不扣時間）'; $('today').classList.remove('warn'); }
+    else { const L = graceLeft >= 0 ? graceLeft : P.battleLeft(sv); $('today').textContent = `${graceLeft >= 0 ? '⏰ 加時' : '今日'} ${Math.floor(L / 60)}:${String(Math.floor(L % 60)).padStart(2, '0')}`; $('today').classList.toggle('warn', graceLeft >= 0 || L < 60); }
+  }
   const boss = enemies.find(e => e.boss && e.alive);
   if (boss) window.__bossHp = Math.round(boss.hp / boss.maxHp * 100);
   const setCd = (id, v, max) => { const b = $(id).querySelector('.cd'); b.style.setProperty('--p', max ? v / max : 0); };
@@ -4914,7 +4921,7 @@ function loop() {
     else if (state === 'title') { if (!titleRotDrag) player.a.root.rotation.y += dt * 0.42; }
     else if (state === 'play') {
       if (isNetGuest()) {
-        if (!TEST && net.battleStarted && mode !== 'endless') sv.battleUsed += dt;
+        if (!TEST && net.battleStarted && mode !== 'endless' && !isHelper) sv.battleUsed += dt;
         if (window.__bot) window.__bot(window.__game, dt);
         updatePlayer(player, input, dt);
         syncGuestBlock();
@@ -4935,7 +4942,7 @@ function loop() {
             if (timeLeft <= -P.ENDLESS.hardStop) endGame(false, 'day');
             if (!TEST && state === 'play') sv.battleUsed += dt;
           } else if (timeLeft <= 0) { timeLeft = 0; endGame(false, true); }
-          if (!TEST && state === 'play' && mode !== 'endless') {
+          if (!TEST && state === 'play' && mode !== 'endless' && !isHelper) {
             sv.battleUsed += dt;
             if (graceLeft < 0 && P.battleLeft(sv) <= 0 && !bossLong) { graceLeft = P.DAY.grace; banner('今天的戰鬥時間到了！再給你 2 分鐘打完這關', 2.5); }
             if (graceLeft >= 0) { graceLeft -= dt; if (graceLeft <= 0) endGame(false, 'day'); }
@@ -5079,7 +5086,7 @@ async function startStage(opts = {}) {
       toast('隊友已斷線，取消開始合作');
       return false;
     }
-    const el = checkCoopStartEligible();
+    const el = checkCoopStartEligible(opts.peer || coopPeer, opts.role);
     if (!el.ok) {
       coopStarting = false;
       toast(el.msg);
@@ -5091,15 +5098,24 @@ async function startStage(opts = {}) {
   return started;
 }
 function startStageNow(opts = {}) {
+  const startAsHelper = Boolean(opts.coop && opts.coopModeType === 'help' && opts.role && opts.role === opts.coopHelper);
   if (!TEST && !opts.demo) {
     P.rollDay(sv);
-    if (P.battleLeft(sv) <= 0) { toast('今天的戰鬥時間用完了'); return false; }
-    if (opts.endless) { const ms = P.mainStatus(sv); if (ms.ok) { toast('先打今天的主線關卡，打完才能無盡練功'); return false; } if (ms.why === 'date') { toast(MAIN_WHY.date); return false; } }
-    else if (opts.challenge) { if (sv.cleared < P.STAGES) return false; if (sv.dateWarn) { toast(MAIN_WHY.date); return false; } if (P.battleLeft(sv) < P.DAY.bossNeed) { toast(MAIN_WHY.bossTime); return false; } }
-    else if (!(opts.coop && COOP_FORCE)) { const ms = P.mainStatus(sv); if (!ms.ok) { toast(MAIN_WHY[ms.why] || '現在不能打主線'); return false; } }
+    if (startAsHelper) {
+      if (sv.dateWarn) { toast(MAIN_WHY.date); return false; }
+      if (sv.helpDay === sv.day) { toast('你今天已經幫過忙了'); return false; }
+    } else {
+      if (P.battleLeft(sv) <= 0) { toast('今天的戰鬥時間用完了'); return false; }
+      if (opts.endless) { const ms = P.mainStatus(sv); if (ms.ok) { toast('先打今天的主線關卡，打完才能無盡練功'); return false; } if (ms.why === 'date') { toast(MAIN_WHY.date); return false; } }
+      else if (opts.challenge) { if (sv.cleared < P.STAGES) return false; if (sv.dateWarn) { toast(MAIN_WHY.date); return false; } if (P.battleLeft(sv) < P.DAY.bossNeed) { toast(MAIN_WHY.bossTime); return false; } }
+      else if (!(opts.coop && COOP_FORCE)) { const ms = P.mainStatus(sv); if (!ms.ok) { toast(MAIN_WHY[ms.why] || '現在不能打主線'); return false; } }
+    }
   }
   cleanup(); $('camp').classList.add('hidden');
   coopMode = Boolean(COOP_BOT || opts.coop || opts.peer);
+  coopHelpMode = opts.coop && opts.coopModeType === 'help' ? 'help' : 'normal';
+  coopHelperRole = opts.coop ? (opts.coopHelper || null) : null;
+  isHelper = startAsHelper;
   mode = opts.endless ? 'endless' : opts.challenge ? 'challenge' : 'main'; chalStar = opts.star || 1; graceLeft = -1;
   const key = sv.cls; cls = key; curStage = mode === 'endless' ? P.endlessStage(sv) : opts.stage || sv.stage;
   stageScale = P.stageScaleFor(sv, mode === 'challenge' ? P.STAGES : curStage, mode !== 'main');
@@ -5108,8 +5124,9 @@ function startStageNow(opts = {}) {
   { const s = mode === 'challenge' ? P.STAGES : curStage; stageScale.hp *= chDiff(s); stageScale.atk *= chDiffAtk(s); }   // 各章整體難度（小怪、精英、Boss 都套）
   if (!boss && mode === 'main') { const h = stageHard(curStage); stageScale.hp *= h.hp; stageScale.atk *= h.atk; }   // 一般關稍微難一點
   if (coopMode) { stageScale.hp *= COOP.hp; stageScale.atk *= COOP.atk; }
-  bossMain = boss && mode === 'main'; bossLong = bossMain || mode === 'challenge';
+  bossMain = boss && mode === 'main' && !isHelper; bossLong = bossMain || (boss && isHelper) || mode === 'challenge';
   if (bossMain && !TEST) { sv.bossTry = sv.day; P.save(sv); }   // 一進 Boss 關就算今天挑戰過了（中途關掉也算）
+  if (isHelper && !TEST) { sv.helpDay = sv.day; P.save(sv); }   // 幫手開戰即記錄今天已幫過（不記 bossTry）
   setWorld(curStage, boss);
   curWaves = mode === 'endless' ? [endlessWave(1)] : stageWaves(curStage);
   endlessBase = { ...stageScale }; endlessFinal = false; endlessGot = { waves: 0, exp: 0, coins: 0, ups: 0, ms: [], lv: sv.level };
@@ -5183,6 +5200,9 @@ function cleanup() {
   if (player && !disposed.has(player)) disposePlayer(player);
   players = [];
   coopMode = false;
+  coopHelpMode = 'normal';
+  coopHelperRole = null;
+  isHelper = false;
 }
 function endGame(win, timeout = false) {
   if (state !== 'play' && state !== 'loot') return;
@@ -5208,18 +5228,24 @@ function endGame(win, timeout = false) {
     banner(curStage === P.STAGES && mode === 'main' ? '🏆 恭喜破關！' : '過關！', 2);
   }
   // 發獎勵（測試模式 ?test 不寫存檔）
+  const helperRun = isHelper;
   const rw = P.stageReward(curStage, win), lvBefore = sv.level;
   const practice = mode === 'challenge';
-  if (practice) { const k = P.CHALLENGE[chalStar - 1], r = P.stageReward(P.STAGES, win); const m = win ? k.rw : 1; rw.exp = Math.round(r.exp * m); rw.coins = Math.round(r.coins * m);   // 輸了只給 ★1 的安慰獎（防故意輸高星刷獎勵） rw.stones = win ? r.stones + chalStar - 1 : 0; rw.sp = 0;
+  if (helperRun) {
+    rw.exp = Math.round(rw.exp * 0.3);
+    rw.coins = Math.round(rw.coins * 0.3);
+    rw.stones = 0;
+    rw.sp = 0;
+  } else if (practice) { const k = P.CHALLENGE[chalStar - 1], r = P.stageReward(P.STAGES, win); const m = win ? k.rw : 1; rw.exp = Math.round(r.exp * m); rw.coins = Math.round(r.coins * m);   // 輸了只給 ★1 的安慰獎（防故意輸高星刷獎勵） rw.stones = win ? r.stones + chalStar - 1 : 0; rw.sp = 0;
     if (win) { sv.bossStar = sv.bossStar || {}; sv.bossStar[curStage] = Math.max(sv.bossStar[curStage] || 0, chalStar); } }
   let noFailPay = false;
-  if (!win) { if (sv.failPaid && !TEST) { rw.exp = rw.coins = rw.stones = 0; noFailPay = true; } sv.failPaid = true; }
+  if (!win && !helperRun) { if (sv.failPaid && !TEST) { rw.exp = rw.coins = rw.stones = 0; noFailPay = true; } sv.failPaid = true; }
   const ups = P.addExp(sv, rw.exp); if (ups) AU.sfx('levelUp', win ? 2.2 : 0.8);
   sv.coins += rw.coins; sv.stones += rw.stones; sv.skillPts += rw.sp;
   let drop = null, gotWing = null, gotPetUnlock = false, gotSummon = false, gotAwaken = null;
-  const firstClear = win && !practice && !demoBak && curStage === P.STAGES && sv.cleared < P.STAGES;   // 第一次打倒最終 Boss
-  const extraDrops = win ? lootCollected.slice() : [];
-  if (win) {
+  const firstClear = win && !practice && !helperRun && !demoBak && curStage === P.STAGES && sv.cleared < P.STAGES;   // 第一次打倒最終 Boss
+  const extraDrops = (win && !helperRun) ? lootCollected.slice() : [];
+  if (win && !helperRun) {
     drop = P.rollDrop(practice ? P.STAGES : curStage, false, practice ? chalStar : 0); sv.bag.push(drop);
     for (const it of extraDrops) sv.bag.push(it);
     if (!practice) {
@@ -5229,14 +5255,15 @@ function endGame(win, timeout = false) {
       if (curStage === P.WING_AWAKEN_STAGE && !sv.wingAwakened) { gotAwaken = P.awakenWing(sv); }
       sv.stage = Math.min(P.STAGES, curStage + 1); sv.fails = 0; sv.cleared = Math.max(sv.cleared, curStage);
     }
-  } else if (!practice) sv.fails = (sv.fails || 0) + 1;
+  } else if (!win && !practice && !helperRun) sv.fails = (sv.fails || 0) + 1;
   if (!TEST && !P.save(sv)) banner('⚠️ 存檔失敗（儲存空間不足？）', 3);
   later(win ? 2.2 : 0.6, () => {
     state = 'result';
     $('hud').classList.add('hidden');
     $('rtitle').textContent = firstClear ? '🏆 恭喜破關！' : win ? '🎉 過關！' : timeout === 'day' ? '⏰ 今天時間到' : (timeout ? '⏰ 時間到' : '💫 倒下了');
     const lines = [win ? `第 ${curStage} 關・用時 ${mm}・擊倒 ${kills} 隻・完美格擋 ${stats.perfect || 0} 次` : `第 ${curStage} 關・擊倒 ${kills} 隻・撐了 ${mm}`,
-      `經驗 +${rw.exp}　遊戲幣 +${rw.coins}　強化石 ×${rw.stones}` + (rw.sp ? `　技能點 +${rw.sp}` : '')];
+      helperRun ? `經驗 +${rw.exp}　遊戲幣 +${rw.coins}` : (`經驗 +${rw.exp}　遊戲幣 +${rw.coins}　強化石 ×${rw.stones}` + (rw.sp ? `　技能點 +${rw.sp}` : ''))];
+    if (helperRun) lines.unshift('<div class="coop-help-reward">🤝 幫忙獎勵</div>');
     if (ups) lines.push(`<b style="color:#f0729f">升級！Lv.${lvBefore} → Lv.${sv.level}（能力點 +${ups * P.STAT_PER_LV}）</b>`);
     if (ups && P.ADV_LV.some(L => lvBefore < L && sv.level >= L) && P.canAdv(sv)) lines.push(`<b style="color:#f0a020">⭐ 可以${P.advTier(sv) ? '二轉' : '轉職'}了！回營地「${CAMP2 ? '數值' : '角色'}」頁選擇</b>`);
     const fmtDrop = (it) => `<span class="item ${P.RARITY_CLS[it.rarity]}">${P.RARITY_NAME[it.rarity]}・${P.itemName(it, sv.cls)}</span>`;
@@ -5247,16 +5274,17 @@ function endGame(win, timeout = false) {
     if (gotAwaken) lines.push(`<div class="drop-sec"><b style="color:#8a3fd6">🌟 翅膀覺醒！冰晶之翼進化為「${gotAwaken.name}」！</b><div class="drop-list"><span class="item wing-tag awakened">${P.wingAffixText(gotAwaken)}</span></div><small>外觀大幅華麗進化・增加第 3 條詞條且數值全面強化</small></div>`);
     if (drop) lines.push(`<div class="drop-sec">過關掉落：<div class="drop-list">${fmtDrop(drop)}</div></div>`);
     if (extraDrops.length) lines.push(`<div class="drop-sec">${P.isBossStage(curStage) ? 'Boss ' : '精英'}額外掉落：<div class="drop-list">${extraDrops.map(fmtDrop).join('')}</div></div>`);
-    if (!win && (sv.potions || 0) < P.POTION.maxCarry && sv.coins >= P.potionPrice(sv.stage)) lines.push(`<b style="color:#f0729f">🧪 小提醒：回營地「${CAMP2 ? '商城' : '商店'}」買血罐，打不過時喝一瓶回 30% 血！</b>`);
-    if (!win && !practice) lines.push(`<small>再挑戰同一關會有「祝福 +${Math.min(5, sv.fails) * 10}%」幫你變強</small>`);
+    if (!win && !helperRun && (sv.potions || 0) < P.POTION.maxCarry && sv.coins >= P.potionPrice(sv.stage)) lines.push(`<b style="color:#f0729f">🧪 小提醒：回營地「${CAMP2 ? '商城' : '商店'}」買血罐，打不過時喝一瓶回 30% 血！</b>`);
+    if (!win && !practice && !helperRun) lines.push(`<small>再挑戰同一關會有「祝福 +${Math.min(5, sv.fails) * 10}%」幫你變強</small>`);
     if (noFailPay) lines.push('<small>（沒過關的安慰獎一天只領一次）</small>');
     if (practice) lines.push(`<small>Boss 挑戰 ${'★'.repeat(chalStar)}：獎勵 ×${P.CHALLENGE[chalStar - 1].rw}・傳說掉率 ${P.CHALLENGE_DROP_RARITY.clear[chalStar][3]}%${win ? '，已記錄星級' : ''}</small>`);
     if (!win && bossMain) lines.push('<b style="color:#f0a020">Boss 一天只能挑戰一次，明天帶著祝福再來！今天可以去無盡練功</b>');
-    if (win && !practice && !TEST) { const k = P.behind(sv); lines.push(k > 0 ? `<b style="color:#f0729f">還落後 ${k} 關，有時間可以繼續追進度！</b>` : sv.cleared < P.STAGES ? '<b style="color:#49c96d">今天的進度完成了！剩下的時間可以無盡練功</b>' : ''); }
-    if (!TEST && P.battleLeft(sv) <= 0) lines.push(`<b style="color:#f0729f">今天的戰鬥時間用完了，回營地整理裝備吧（營地還有 ${Math.ceil(P.campLeft(sv) / 60)} 分鐘）</b>`);
+    if (helperRun) lines.push('<small>（幫忙不扣今日戰鬥時間，也不影響自己的進度）</small>');
+    if (win && !practice && !helperRun && !TEST) { const k = P.behind(sv); lines.push(k > 0 ? `<b style="color:#f0729f">還落後 ${k} 關，有時間可以繼續追進度！</b>` : sv.cleared < P.STAGES ? '<b style="color:#49c96d">今天的進度完成了！剩下的時間可以無盡練功</b>' : ''); }
+    if (!TEST && !helperRun && P.battleLeft(sv) <= 0) lines.push(`<b style="color:#f0729f">今天的戰鬥時間用完了，回營地整理裝備吧（營地還有 ${Math.ceil(P.campLeft(sv) / 60)} 分鐘）</b>`);
     $('rbody').innerHTML = lines.join('<br>');
     if (demoBak) lines.push('<small>（家長試玩：不會存檔、不影響孩子的進度）</small>');
-    $('again').textContent = demoBak ? '回家長專區' : (gotPetUnlock || (sv && sv.petPickPending && !sv.petPicked)) ? '🐾 選擇寵物夥伴！' : '回營地';
+    $('again').textContent = demoBak ? '回家長專區' : (!helperRun && (gotPetUnlock || (sv && sv.petPickPending && !sv.petPicked))) ? '🐾 選擇寵物夥伴！' : '回營地';
     $('result').classList.remove('hidden');
   });
 }
@@ -5778,14 +5806,34 @@ function renderDaily() {     // 營地右下：進度、今日剩餘時間、出
   const bl = TEST ? P.DAY.battle : P.battleLeft(sv), cl = TEST ? P.DAY.camp : P.campLeft(sv);
   const cap = TEST ? P.STAGES : P.progressCap(sv), lag = TEST ? 0 : Math.max(0, cap - sv.cleared - 1);
   const ms = TEST ? { ok: sv.cleared < P.STAGES } : P.mainStatus(sv);
-  const prog = sv.cleared >= P.STAGES ? '🏆 全破' : `📍 可打到第 <b>${Math.max(cap, 0)}</b> 關`;
-  $('daily').innerHTML = `<span>${prog}${lag ? `　<b class="warn">落後 ${lag} 關</b>` : ''}</span><span class="${bl < 60 ? 'warn' : ''}">⚔️ 戰鬥 <b>${mmss(bl)}</b></span><span class="${cl < 60 ? 'warn' : ''}">🛒 營地 <b>${mmss(cl)}</b></span>`
+  const prog = sv.cleared >= P.STAGES
+    ? '<span>🏆 全破</span>'
+    : lag > 0
+      ? `<span class="warn">📅 落後 <b>${lag}</b> 天</span>`
+      : '<span class="ok">📅 進度剛好</span>';
+  $('daily').innerHTML = `${prog}<span class="${bl < 60 ? 'warn' : ''}">⚔️ 戰鬥 <b>${mmss(bl)}</b></span><span class="${cl < 60 ? 'warn' : ''}">🛒 營地 <b>${mmss(cl)}</b></span>`
     + (!TEST && P.trial(sv) ? `<small>（試玩期：${sv.startDate.slice(5).replace('-', '/')} 開學後正式開始）</small>` : '');
   const go = $('b-go');
   go.disabled = !ms.ok;
   go.textContent = ms.ok ? `出發！第 ${sv.stage} 關${P.isBossStage(sv.stage) ? ' 👑 Boss' : ''}` : (MAIN_WHY[ms.why] || '').split(/[，！]/)[0];
   const coopBtn = $('b-coop');
-  if (coopBtn) coopBtn.classList.toggle('hidden', !((ms.ok && P.isBossStage(sv.stage)) || COOP_FORCE));
+  if (coopBtn) {
+    const cst = myCoopStatus();
+    const canNormalCoop = cst.bossOk;
+    const canHelpCoop = !canNormalCoop && cst.cleared >= 8 && !cst.helpDone && !sv.dateWarn;
+    if (canNormalCoop) {
+      coopBtn.textContent = '👫 邀請一起打';
+      coopBtn.classList.remove('hidden');
+    } else if (canHelpCoop) {
+      coopBtn.textContent = '🤝 幫隊友打 Boss';
+      coopBtn.classList.remove('hidden');
+    } else if (COOP_FORCE && !cst.helpDone) {
+      coopBtn.textContent = '👫 邀請一起打';
+      coopBtn.classList.remove('hidden');
+    } else {
+      coopBtn.classList.add('hidden');
+    }
+  }
   // 練功：主線打不了（進度追上、Boss 今天打過、時間不夠打 Boss）才開
   const tr = $('train'), canTrain = sv.cleared >= 1 && !ms.ok && ms.why !== 'date' && bl > 0;
   tr.classList.toggle('hidden', sv.cleared < 1);
@@ -6249,7 +6297,7 @@ $('pbody').addEventListener('click', (ev) => {
   if (k === 'cap+') sv.capAdj = (sv.capAdj || 0) + 1;
   if (k === 'bonus' && confirm('今天加開一次補課（多 10 分鐘戰鬥＋5 分鐘營地）？')) { sv.battleUsed = Math.min(sv.battleUsed || 0, P.DAY.battle); sv.campUsed = Math.min(sv.campUsed || 0, P.DAY.camp); sv.bonus = { day: sv.day, battle: P.DAY.battle, camp: P.DAY.camp }; }
   if (k === 'boss') sv.bossTry = '';
-  if (k === 'date' && confirm(`以現在 iPad 的日期（${P.today()}）繼續？`)) { sv.day = P.today(); sv.dateWarn = ''; if (sv.bossTry > sv.day) sv.bossTry = ''; if (sv.endless && sv.endless.day > sv.day) sv.endless = null; if (sv.bonus && sv.bonus.day > sv.day) sv.bonus = null; }
+  if (k === 'date' && confirm(`以現在 iPad 的日期（${P.today()}）繼續？`)) { sv.day = P.today(); sv.dateWarn = ''; if (sv.bossTry > sv.day) sv.bossTry = ''; if (sv.helpDay > sv.day) sv.helpDay = ''; if (sv.endless && sv.endless.day > sv.day) sv.endless = null; if (sv.bonus && sv.bonus.day > sv.day) sv.bonus = null; }
   if (k === 'demo') { startDemo(+b.dataset.st, $('p-demo-cls').value); return; }
   if (k === 'demoStar') { startDemo(P.STAGES, $('p-demo-cls').value, +b.dataset.star); return; }
   if (k === 'review') { const v = $('p-review').value; if (v === '' || isNaN(+v)) { alert('請輸入 0～100 的分數'); return; } const r = P.grantReview(sv, +v); alert(`已記錄今天複習 ${r.score} 分，可以玩小瑪莉 ${r.spins} 次（進營地就會出現）`); }
@@ -6563,7 +6611,7 @@ document.addEventListener('visibilitychange', () => {
 });
 
 // 測試用：網址加 ?test 可用 window.__game 查狀態
-window.__game = { P, CAMP2, COOP, spawnEnemy: (t, x, z, el, bb) => spawnEnemy(t, new THREE.Vector3(x, 0, z), el, bb), forceMove: (e, m) => startMove(e, m), stageMon, CHAPTER_POOL, get hazards() { return hazards; }, setSave: (x) => { sv = x; }, get sv() { return sv; }, openCamp, openPetPick, selectPickPet, spawnPet, get pet() { return petObj; }, startStage, tab: (t) => { if (CAMP2) { camp2Tab = t === 'char' ? 'stat' : t; renderCamp(); } else { campTab = t; renderCamp(); } }, setCamp2Shop: (v) => { camp2ShopOpen = !!v; if (CAMP2) renderCamp(); }, setCamp2Inspect: (id) => { camp2InspectId = id; if (CAMP2) renderCamp(); }, campAction, refreshCampPlayer, renderClassInfo, showTitle, updateTitlePreview, inheritHintText, teles, get projectiles() { return projectiles; }, get player() { return player; }, get players() { return players; }, get coopMode() { return coopMode; }, get net() { return net; }, get coop() { return coopMod; }, updateCoopBot, addPeer, removePeer, makeCoopBotProfile, get ally() { return ally; }, castSummon, usePotion, startUltStorm, SUMMON_DUR, SUMMON_CD, get enemies() { return enemies; }, get lootDrops() { return lootDrops; }, get lootCollected() { return lootCollected; }, get timeLeft() { return timeLeft; }, get stageTime() { return stageTime; }, get curStage() { return curStage; }, get waveIdx() { return waveIdx; }, get graceLeft() { return graceLeft; }, setGraceLeft: (v) => { graceLeft = v; }, collectAllLoot, get state() { return state; }, input, startGame, get wave() { return waveIdx; }, jump: (i) => { enemies.forEach(e => { disposeEnemy(e); e.bar && e.bar.remove(); }); enemies.length = 0; startWave(i); }, ENEMY, stageWaves, endGame, renderDaily };
+window.__game = { P, CAMP2, COOP, spawnEnemy: (t, x, z, el, bb) => spawnEnemy(t, new THREE.Vector3(x, 0, z), el, bb), forceMove: (e, m) => startMove(e, m), stageMon, CHAPTER_POOL, get hazards() { return hazards; }, setSave: (x) => { sv = x; }, get sv() { return sv; }, openCamp, openPetPick, selectPickPet, spawnPet, get pet() { return petObj; }, startStage, tab: (t) => { if (CAMP2) { camp2Tab = t === 'char' ? 'stat' : t; renderCamp(); } else { campTab = t; renderCamp(); } }, setCamp2Shop: (v) => { camp2ShopOpen = !!v; if (CAMP2) renderCamp(); }, setCamp2Inspect: (id) => { camp2InspectId = id; if (CAMP2) renderCamp(); }, campAction, refreshCampPlayer, renderClassInfo, showTitle, updateTitlePreview, inheritHintText, teles, get projectiles() { return projectiles; }, get player() { return player; }, get players() { return players; }, get coopMode() { return coopMode; }, get isHelper() { return isHelper; }, get net() { return net; }, get coop() { return coopMod; }, openCoopModal, checkCoopStartEligible, updateCoopBot, addPeer, removePeer, makeCoopBotProfile, get ally() { return ally; }, castSummon, usePotion, startUltStorm, SUMMON_DUR, SUMMON_CD, get enemies() { return enemies; }, get lootDrops() { return lootDrops; }, get lootCollected() { return lootCollected; }, get timeLeft() { return timeLeft; }, get stageTime() { return stageTime; }, get curStage() { return curStage; }, get waveIdx() { return waveIdx; }, get graceLeft() { return graceLeft; }, setGraceLeft: (v) => { graceLeft = v; }, collectAllLoot, get state() { return state; }, input, startGame, get wave() { return waveIdx; }, jump: (i) => { enemies.forEach(e => { disposeEnemy(e); e.bar && e.bar.remove(); }); enemies.length = 0; startWave(i); }, ENEMY, stageWaves, endGame, renderDaily };
 
 setWorld(sv ? sv.stage : 1, false);
 loop();
@@ -6752,7 +6800,7 @@ function hostStartCoopBattle() {
   net.lastRecvAt = Date.now();
   netEmit('go', { stage: curStage, timeLeft: +timeLeft.toFixed(1) });
   const ch = P.chapterOf(curStage);
-  banner(`第 ${ch} 章 · ${P.CHAPTER_NAMES[ch - 1]} · 第 ${curStage} 關`, 1.4);
+  banner(coopHelpMode === 'help' ? `🤝 幫手模式・第 ${curStage} 關 Boss` : `第 ${ch} 章 · ${P.CHAPTER_NAMES[ch - 1]} · 第 ${curStage} 關`, 1.4);
   sendHostSnapshot();
   later(1.2, () => { if (state === 'play') startWave(0); });
 }
@@ -7349,11 +7397,11 @@ function handleNetDisconnect(reason, opts = {}) {
       later(0.8, () => { if (state === 'play' && waveIdx < 0) startWave(0); });
     }
   } else if (role === 'guest') {
-    const refundBossTry = hostLeft && localOnline && !bothDown;
+    const refundBossTry = hostLeft && localOnline && !bothDown && bossMain;
     net.ended = true;
     stopNetSync();
     coopMode = false;
-    if (refundBossTry && bossMain && sv) {
+    if (refundBossTry && sv) {
       sv.bossTry = '';
       if (!TEST) P.save(sv);
     }
@@ -7393,7 +7441,8 @@ function handleCoopMessage(type, data) {
     if (coopStarting || net.active) return;
     const role = coopMod ? coopMod.getState().role : null;
     if (role !== 'guest') return;
-    const el = checkCoopStartEligible();
+    if (data?.hostProfile) coopPeer = data.hostProfile;
+    const el = checkCoopStartEligible(coopPeer, 'guest');
     if (!el.ok) {
       toast(el.msg);
       coopMod?.send('startReject', { msg: el.msg }, { reliable: true });
@@ -7402,9 +7451,11 @@ function handleCoopMessage(type, data) {
     coopStarting = true;
     coopStartAbortMsg = '';
     $('coop-modal').classList.add('hidden');
-    const st = Number(data?.stage) || sv.stage;
+    const startMode = data?.mode === 'help' ? 'help' : (data?.mode === 'normal' ? 'normal' : (el.mode || 'normal'));
+    const st = Number(data?.stage) || el.stage || sv.stage;
+    const startHelper = data?.helper !== undefined ? data.helper : el.helper;
     const peerProf = data?.hostProfile || coopPeer;
-    startStage({ coop: true, role: 'guest', stage: st, peer: peerProf })
+    startStage({ coop: true, role: 'guest', stage: st, peer: peerProf, coopModeType: startMode, coopHelper: startHelper })
       .then((ok) => { if (!ok) coopStarting = false; })
       .catch(() => { coopStarting = false; });
     return;
@@ -7533,7 +7584,7 @@ function handleCoopMessage(type, data) {
 async function loadCoopMod() {
   if (coopMod) return coopMod;
   if (!coopModPromise) {
-    coopModPromise = import('./coop.js?v=20261212d').then((m) => {
+    coopModPromise = import('./coop.js?v=20261212e').then((m) => {
       coopMod = m;
       if (!coopMsgWired) {
         coopMsgWired = true;
@@ -7548,20 +7599,121 @@ async function loadCoopMod() {
   return coopModPromise;
 }
 
-function checkCoopStartEligible() {
-  if (!sv) return { ok: false, msg: '尚未建立角色' };
-  if (TEST) return { ok: true };
-  P.rollDay(sv);
-  if (P.battleLeft(sv) <= 0) return { ok: false, msg: '今天的戰鬥時間用完了' };
-  if (!COOP_FORCE) {
-    const ms = P.mainStatus(sv);
-    if (!ms.ok) return { ok: false, msg: MAIN_WHY[ms.why] || '現在不能打主線' };
+function myCoopStatus() {
+  if (!sv) {
+    return { stage: 1, cleared: 0, mainOk: false, mainWhy: '', bossOk: false, helpDone: false, battleLeft: 0 };
   }
-  return { ok: true };
+  if (!TEST) P.rollDay(sv);
+  const stage = Number(sv.stage) || 1;
+  const cleared = Number(sv.cleared) || 0;
+  const bl = TEST ? P.DAY.battle : P.battleLeft(sv);
+  const todayStr = sv.day || P.today();
+  const helpDone = !TEST && sv.helpDay === todayStr;
+  let ms = TEST ? { ok: cleared < P.STAGES, why: cleared < P.STAGES ? '' : 'done' } : P.mainStatus(sv);
+  if (COOP_FORCE && !ms.ok && ms.why === 'cap') {
+    if (P.isBossStage(stage)) {
+      if (sv.bossTry === sv.day) ms = { ok: false, why: 'bossTried' };
+      else if (bl < P.DAY.bossNeed) ms = { ok: false, why: 'bossTime' };
+      else if (bl <= 0) ms = { ok: false, why: 'time' };
+      else ms = { ok: true, why: '' };
+    } else if (bl <= 0) {
+      ms = { ok: false, why: 'time' };
+    } else {
+      ms = { ok: true, why: '' };
+    }
+  }
+  const mainOk = Boolean(ms.ok);
+  const bossOk = mainOk && P.isBossStage(stage);
+  return { stage, cleared, mainOk, mainWhy: ms.why || '', bossOk, helpDone, battleLeft: bl };
+}
+
+function myCoopWhyText(st) {
+  if (!sv) return '尚未建立角色';
+  if (st.mainWhy && MAIN_WHY[st.mainWhy]) return MAIN_WHY[st.mainWhy];
+  if (!P.isBossStage(st.stage)) return `第 ${st.stage} 關不是 Boss 關，只有 Boss 關才能一起打`;
+  return '現在不能打主線';
+}
+
+function checkCoopStartEligible(peer = coopPeer, role = null) {
+  if (!sv) return { ok: false, mode: null, stage: 0, helper: null, msg: '尚未建立角色' };
+  const me = myCoopStatus();
+  const myRole = role === 'host' || role === 'guest' ? role : (coopMod ? coopMod.getState().role : null);
+  if (!peer) {
+    if (me.bossOk) return { ok: true, mode: 'normal', stage: me.stage, helper: null, msg: '' };
+    if (me.cleared >= 8 && !me.helpDone && !sv.dateWarn) return { ok: true, mode: 'help', stage: 0, helper: myRole || 'host', msg: '' };
+    if (me.cleared >= 8 && me.helpDone) return { ok: false, mode: null, stage: 0, helper: null, msg: '你今天已經幫過忙了，明天再來幫忙' };
+    return { ok: false, mode: null, stage: 0, helper: null, msg: myCoopWhyText(me) };
+  }
+
+  const r = myRole === 'guest' ? 'guest' : 'host';
+  const hostP = r === 'host' ? me : peer;
+  const guestP = r === 'host' ? peer : me;
+  const hSt = Number(hostP.stage) || 1;
+  const gSt = Number(guestP.stage) || 1;
+  const hClr = Number(hostP.cleared) || 0;
+  const gClr = Number(guestP.cleared) || 0;
+  const hNeed = Boolean(hostP.bossOk);
+  const gNeed = Boolean(guestP.bossOk);
+
+  // a) 雙方同一個 Boss 關且都可打 → 一般合作
+  if (hSt === gSt && hNeed && gNeed) {
+    return { ok: true, mode: 'normal', stage: hSt, helper: null, msg: '' };
+  }
+  // b) 幫手模式：一方是需要幫忙的人（bossOk），另一方 cleared >= 該 Boss 關且今天還沒幫過
+  if (hNeed && gClr >= hSt && !guestP.helpDone) {
+    return { ok: true, mode: 'help', stage: hSt, helper: 'guest', msg: '' };
+  }
+  if (gNeed && hClr >= gSt && !hostP.helpDone) {
+    return { ok: true, mode: 'help', stage: gSt, helper: 'host', msg: '' };
+  }
+
+  // c) 其他情況 → 清楚說明原因
+  const meSt = me.stage;
+  const peerSt = Number(peer.stage) || 1;
+  const meClr = me.cleared;
+  const peerClr = Number(peer.cleared) || 0;
+  const meNeed = me.bossOk;
+  const peerNeed = Boolean(peer.bossOk);
+  const meBoss = P.isBossStage(meSt);
+  const peerBoss = P.isBossStage(peerSt);
+
+  if (peerNeed && meClr >= peerSt && me.helpDone) {
+    return { ok: false, mode: null, stage: 0, helper: null, msg: '你今天已經幫過忙了，明天再來幫忙' };
+  }
+  if (meNeed && peerClr >= meSt && peer.helpDone) {
+    return { ok: false, mode: null, stage: 0, helper: null, msg: '隊友今天已經幫過忙了' };
+  }
+  if (meSt === peerSt && meBoss) {
+    if (!meNeed) return { ok: false, mode: null, stage: 0, helper: null, msg: myCoopWhyText(me) };
+    return { ok: false, mode: null, stage: 0, helper: null, msg: '隊友今日無法挑戰 Boss' };
+  }
+  if (meNeed && peerClr < meSt) {
+    return { ok: false, mode: null, stage: 0, helper: null, msg: `隊友還沒打到第 ${meSt} 關` };
+  }
+  if (peerNeed && meClr < peerSt) {
+    return { ok: false, mode: null, stage: 0, helper: null, msg: `你還沒打到第 ${peerSt} 關` };
+  }
+  if (meBoss && !meNeed) {
+    return { ok: false, mode: null, stage: 0, helper: null, msg: myCoopWhyText(me) };
+  }
+  if (peerBoss && !peerNeed) {
+    return { ok: false, mode: null, stage: 0, helper: null, msg: '隊友今日無法挑戰 Boss' };
+  }
+  return { ok: false, mode: null, stage: 0, helper: null, msg: '只有 Boss 關才能合作打' };
 }
 
 function coopProfile() {
-  return { ...P.coopProfileStats(sv), canStart: checkCoopStartEligible().ok };
+  const st = myCoopStatus();
+  return {
+    ...P.coopProfileStats(sv),
+    stage: st.stage,
+    cleared: st.cleared,
+    mainOk: st.mainOk,
+    bossOk: st.bossOk,
+    helpDone: st.helpDone,
+    battleLeft: st.battleLeft,
+    canStart: st.bossOk || (st.cleared >= 8 && !st.helpDone),
+  };
 }
 
 function formatPeerLine(peer) {
@@ -7617,22 +7769,19 @@ function renderCoopModal() {
       </div>
     `;
   } else if (coopView === 'connected') {
-    const mySt = Number(sv?.stage) || 1;
-    const peerSt = Number(coopPeer?.stage) || 1;
-    const sameStage = mySt === peerSt;
-    const bossOk = P.isBossStage(mySt) || COOP_FORCE;
     const role = coopMod ? coopMod.getState().role : null;
     const mode = coopMod ? coopMod.transport() : coopTransportMode;
-    const el = checkCoopStartEligible();
+    const el = checkCoopStartEligible(coopPeer, role);
+    const peerClsName = escHtml(coopPeer?.clsName || (coopPeer?.cls === 'mage' ? '法師' : '劍士'));
+    let helpBannerHtml = '';
+    if (el.ok && el.mode === 'help') {
+      helpBannerHtml = el.helper === role
+        ? `<div class="coop-help-banner">🤝 幫手模式：一起幫 ${peerClsName} 打第 ${el.stage} 關 Boss</div>`
+        : `<div class="coop-help-banner">🤝 幫手模式：${peerClsName} 來幫你打第 ${el.stage} 關 Boss</div>`;
+    }
     let actionHtml = '';
-    if (!sameStage) {
-      actionHtml = `<div class="coop-warn">⚠️ 你們不在同一關（你第 ${mySt} 關、隊友第 ${peerSt} 關）</div>`;
-    } else if (!bossOk) {
-      actionHtml = `<div class="coop-warn">⚠️ 第 ${mySt} 關不是 Boss 關，只有 Boss 關才能一起打</div>`;
-    } else if (!el.ok) {
+    if (!el.ok) {
       actionHtml = `<div class="coop-warn">⚠️ ${escHtml(el.msg)}</div>`;
-    } else if (coopPeer?.canStart === false) {
-      actionHtml = `<div class="coop-warn">⚠️ 隊友今日無法挑戰 Boss</div>`;
     } else if (role === 'host') {
       actionHtml = `<button type="button" class="btn coop-start-btn" data-coop="start" ${coopStarting ? 'disabled' : ''}>⚔️ 開始一起打！</button>`;
     } else {
@@ -7645,6 +7794,7 @@ function renderCoopModal() {
         <div class="coop-peer-info">${formatPeerLine(coopPeer)}</div>
         <div class="coop-ping" id="coop-ping">${transportLabel(mode)}・${coopPingMs !== null ? `延遲 ${coopPingMs} ms` : '延遲測試中…'}</div>
       </div>
+      ${helpBannerHtml}
       ${actionHtml}
       <button type="button" class="btn ghost" data-coop="leave">✖ 離開</button>
     `;
@@ -7803,12 +7953,8 @@ async function submitCoopJoin() {
 
 async function hostClickStartCoop() {
   if (!sv || !coopMod || !coopPeer || coopStarting) return;
-  const mySt = Number(sv.stage) || 1;
-  const peerSt = Number(coopPeer.stage) || 1;
-  if (mySt !== peerSt || (!P.isBossStage(mySt) && !COOP_FORCE)) return;
-  const el = checkCoopStartEligible();
+  const el = checkCoopStartEligible(coopPeer, 'host');
   if (!el.ok) { toast(el.msg); return; }
-  if (coopPeer.canStart === false) { toast('隊友今日無法挑戰 Boss'); return; }
   const cs = coopMod.getState();
   if (!cs.code || !cs.peerAlive) { toast('隊友已離線'); return; }
   coopStarting = true;
@@ -7817,10 +7963,11 @@ async function hostClickStartCoop() {
   coopMod.lockTransport();
   const myProf = coopProfile();
   const peerProf = coopPeer;
-  coopMod.send('start', { stage: mySt, hostProfile: myProf }, { reliable: true });
+  const st = el.stage;
+  coopMod.send('start', { mode: el.mode, stage: st, helper: el.helper, hostProfile: myProf }, { reliable: true });
   $('coop-modal').classList.add('hidden');
   try {
-    const started = await startStage({ coop: true, role: 'host', stage: mySt, peer: peerProf });
+    const started = await startStage({ coop: true, role: 'host', stage: st, peer: peerProf, coopModeType: el.mode, coopHelper: el.helper });
     if (!started) coopStarting = false;
   } catch (_) {
     coopStarting = false;
