@@ -1,12 +1,12 @@
 // 星光勇者 · 試玩版（第 1 章第 1 關）
 // 角色／骷髏模型：KayKit (Kay Lousberg) CC0；史萊姆、菇菇、場景為程式生成原創造型
 import * as THREE from 'three';
-import { GLTFLoader } from './lib/GLTFLoader.js?v=20261212e';
+import { GLTFLoader } from './lib/GLTFLoader.js?v=20261212f';
 import * as SkeletonUtils from './lib/SkeletonUtils.js';
-import * as P from './progress.js?v=20261212e';
-import { buildWorld as buildStageWorld, STAR_TEX } from './world.js?v=20261212e';
-import { BUILD } from './monsters.js?v=20261212e';
-import * as AU from './audio.js?v=20261212e';
+import * as P from './progress.js?v=20261212f';
+import { buildWorld as buildStageWorld, STAR_TEX } from './world.js?v=20261212f';
+import { BUILD } from './monsters.js?v=20261212f';
+import * as AU from './audio.js?v=20261212f';
 
 // ================= 平衡數值（之後 100 關都從這裡調） =================
 const CLASSES = {
@@ -2731,8 +2731,9 @@ function recolorDragon(model, star) {
   });
 }
 const FLAME = { fire: ['#ff3a0a', '#ffa030', ['#fff0a0', '#ffb04d', '#ff6a2a', '#ff3a1a']], blue: ['#1a5aff', '#8fe0ff', ['#e8fbff', '#9fe8ff', '#4fa8ff', '#2a6aff']], dark: ['#7a1aff', '#ff4ad0', ['#ffd0ff', '#ff6ae0', '#b04aff', '#6a1aff']] };
-const DRAGON_HP_CUT = 0.95;   // ★1～★3 星級龍血量再降 5%（實測：滿裝高手常差一點點時間到）
-const DRAGON_ATK3 = 1.25;     // 最終龍 ★3 攻擊倍率由 ×1.5 調降至 ×1.25（實測法師常被打死；不影響其他 Boss 與 ★1／★2）
+const DRAGON_HP_CUT = 0.95;   // ★1／★2 星級龍血量再降 5%（實測：滿裝高手常差一點點時間到）
+const DRAGON_HP3 = 0.92;      // 最終龍 ★3 專用血量係數（取代 DRAGON_HP_CUT；不影響其他 Boss 與 ★1／★2）
+const DRAGON_ATK3 = 1.15;     // 最終龍 ★3 攻擊倍率由 ×1.5 調降至 ×1.15（實測法師常被打死；不影響其他 Boss 與 ★1／★2）
 const BOSS_SIZE = 2.4, BOSS_RAD = 1.6;   // Boss 外觀放大 2.4 倍才有魄力；碰撞半徑只放大 1.6 倍，攻擊範圍不會跟著暴增
 function spawnEnemy(type, pos, elite = false, bossBig = false) {
   const d = ENEMY[type], sc = stageScale, eh = elite ? 6 : 1, hpBump = bossBig ? 1 : DIFF_BUMP;
@@ -5119,7 +5120,7 @@ function startStageNow(opts = {}) {
   mode = opts.endless ? 'endless' : opts.challenge ? 'challenge' : 'main'; chalStar = opts.star || 1; graceLeft = -1;
   const key = sv.cls; cls = key; curStage = mode === 'endless' ? P.endlessStage(sv) : opts.stage || sv.stage;
   stageScale = P.stageScaleFor(sv, mode === 'challenge' ? P.STAGES : curStage, mode !== 'main');
-  if (mode === 'challenge') { const k = P.CHALLENGE[chalStar - 1]; stageScale.hp *= k.hp * (curStage === P.STAGES ? DRAGON_HP_CUT : 1); stageScale.atk *= curStage === P.STAGES && chalStar === 3 ? DRAGON_ATK3 : k.atk; }   // 全破後 Boss 挑戰：用最終關強度×星級
+  if (mode === 'challenge') { const k = P.CHALLENGE[chalStar - 1]; stageScale.hp *= k.hp * (curStage === P.STAGES ? (chalStar === 3 ? DRAGON_HP3 : DRAGON_HP_CUT) : 1); stageScale.atk *= curStage === P.STAGES && chalStar === 3 ? DRAGON_ATK3 : k.atk; }   // 全破後 Boss 挑戰：用最終關強度×星級
   const boss = mode !== 'endless' && P.isBossStage(curStage);
   { const s = mode === 'challenge' ? P.STAGES : curStage; stageScale.hp *= chDiff(s); stageScale.atk *= chDiffAtk(s); }   // 各章整體難度（小怪、精英、Boss 都套）
   if (!boss && mode === 'main') { const h = stageHard(curStage); stageScale.hp *= h.hp; stageScale.atk *= h.atk; }   // 一般關稍微難一點
@@ -5968,7 +5969,7 @@ const bossTitle = (st) => { const w = stageWaves(st).at(-1); return Object.keys(
 $('c-prev').addEventListener('click', () => { chalIdx = (chalIdx + BOSS_LIST.length - 1) % BOSS_LIST.length; renderDaily(); });
 $('c-next').addEventListener('click', () => { chalIdx = (chalIdx + 1) % BOSS_LIST.length; renderDaily(); });
 $('c-star').addEventListener('click', () => { chalPick = chalPick % 3 + 1; renderDaily(); });
-$('b-chal').addEventListener('click', () => { const k = P.CHALLENGE[chalPick - 1], leg = P.CHALLENGE_DROP_RARITY.clear[chalPick][3]; const st = BOSS_LIST[chalIdx], ds = st === P.STAGES ? DRAGON_STAR[chalPick] : null; if (confirm(`挑戰 ${ds ? ds.name : bossTitle(st)} ${'★'.repeat(chalPick)}？\n${ds ? `體型更大、新招式：${ds.moves}\n` : ''}怪物血量 ×${+(k.hp * (ds ? DRAGON_HP_CUT : 1)).toFixed(2)}、攻擊 ×${ds && chalPick === 3 ? DRAGON_ATK3 : k.atk}，獎勵 ×${k.rw}，傳說裝備掉率 ${leg}%`)) startStage({ challenge: true, stage: BOSS_LIST[chalIdx], star: chalPick }); });
+$('b-chal').addEventListener('click', () => { const k = P.CHALLENGE[chalPick - 1], leg = P.CHALLENGE_DROP_RARITY.clear[chalPick][3]; const st = BOSS_LIST[chalIdx], ds = st === P.STAGES ? DRAGON_STAR[chalPick] : null; if (confirm(`挑戰 ${ds ? ds.name : bossTitle(st)} ${'★'.repeat(chalPick)}？\n${ds ? `體型更大、新招式：${ds.moves}\n` : ''}怪物血量 ×${+(k.hp * (ds ? (chalPick === 3 ? DRAGON_HP3 : DRAGON_HP_CUT) : 1)).toFixed(2)}、攻擊 ×${ds && chalPick === 3 ? DRAGON_ATK3 : k.atk}，獎勵 ×${k.rw}，傳說裝備掉率 ${leg}%`)) startStage({ challenge: true, stage: BOSS_LIST[chalIdx], star: chalPick }); });
 $('cbody').addEventListener('click', (ev) => { const b = ev.target.closest('button[data-act]'); if (b && !b.disabled) campAction(b.dataset.act, b.dataset.k, b.dataset.n); });
 $('ctabs').addEventListener('click', (ev) => { const b = ev.target.closest('button'); if (b) { campTab = b.dataset.t; renderCamp(); } });
 $('b-go').addEventListener('click', () => startStage());
@@ -7584,7 +7585,7 @@ function handleCoopMessage(type, data) {
 async function loadCoopMod() {
   if (coopMod) return coopMod;
   if (!coopModPromise) {
-    coopModPromise = import('./coop.js?v=20261212e').then((m) => {
+    coopModPromise = import('./coop.js?v=20261212f').then((m) => {
       coopMod = m;
       if (!coopMsgWired) {
         coopMsgWired = true;
