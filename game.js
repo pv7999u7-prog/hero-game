@@ -5208,7 +5208,7 @@ function startStageNow(opts = {}) {
   sb.classList.toggle('hidden', !P.canSummon(sv));
   sb.classList.remove('active');
   sb.querySelector('span').innerHTML = key === 'knight' ? '召喚<br>法師' : '召喚<br>劍士';
-  $('title').classList.add('hidden'); $('result').classList.add('hidden'); $('pet-pick').classList.add('hidden');
+  $('title').classList.add('hidden'); $('result').classList.add('hidden'); $('pet-pick').classList.add('hidden'); $('wing-cmp-modal').classList.add('hidden');
   $('hud').classList.remove('hidden'); $('btns').classList.remove('hidden');
   $('lootbar').classList.add('hidden'); $('loot-alert').classList.add('hidden');
   window.__hpLog = []; window.__dmgLog = {}; timeLeft = stageTime = bossLong ? P.DAY.bossTime : mode === 'endless' ? (TEST ? (window.__endlessT || TIME_LIMIT) : P.battleLeft(sv)) : TIME_LIMIT; kills = 0; stats = { start: performance.now() };
@@ -5412,6 +5412,8 @@ function openCampNow() {
   const hint = $('c2-rot-hint'); if (hint) hint.classList.remove('fade');
   state = 'camp'; setWorld(sv.stage, P.isBossStage(sv.stage)); refreshCampPlayer(false); $('camp').classList.remove('hidden'); renderCamp();
   syncStudyReview(); updateSlotBtn();
+  if (P.hasWingPending(sv)) openWingCmpModal();
+  else $('wing-cmp-modal').classList.add('hidden');
 }
 function refreshCampPlayer(keepRot = false) {
   const prevRot = keepRot && player ? player.a.root.rotation.y : (CAMP2 ? 0.36 : 0.5);
@@ -6004,14 +6006,17 @@ function campAction(act, k, n) {
   }
   else if (act === 'rerollWing') {
     const w = sv.equip.wing; if (!w) return;
+    if (P.hasWingPending(sv)) { openWingCmpModal(); return; }
     const aw = !!w.awakened, cnt = aw ? 3 : 2;
     const cost = P.wingRerollCost(sv); if (sv.coins < cost) return;
     const nextCost = Math.min(P.WING_REROLL.cap, P.WING_REROLL.base + P.WING_REROLL.step * ((sv.wingRerolls || 0) + 1));
-    if (!confirm(`花 🪙${cost} 重洗「${w.name || '冰晶之翼'}」的 ${cnt} 條詞條嗎？\n目前詞條：${P.wingAffixText(w)}\n（${aw ? '三條' : '兩條'}都會重抽；下次費用 🪙${nextCost}，明天重置為 🪙${P.WING_REROLL.base}）`)) return;
-    sv.coins -= cost; sv.wingRerolls = (sv.wingRerolls || 0) + 1;
-    w.affixes = P.rollWingAffixes(aw);
-    toast(`🪽 ${P.wingAffixText(w)}`);
-    flare(new THREE.Vector3(0, 1.3, 0), aw ? '#c58cff' : '#7fd8ff', 6, 0.6); rise(new THREE.Vector3(0, 0.2, 0), aw ? '#e8ccff' : '#bff4ff', 20, 1.2);
+    if (!confirm(`花 🪙${cost} 重洗「${w.name || '冰晶之翼'}」的 ${cnt} 條詞條嗎？\n目前詞條：${P.wingAffixText(w)}\n（洗出後可選擇換成新的或保留舊的；費用照扣，下次 🪙${nextCost}，明天重置為 🪙${P.WING_REROLL.base}）`)) return;
+    const rolled = P.rollWingAffixes(sv);
+    if (!rolled) return;
+    if (!TEST) P.save(sv);
+    renderCamp();
+    openWingCmpModal();
+    return;
   }
   else if (act === 'equipPet') {
     const p = P.PETS[k]; if (!p || !(sv.pets || []).includes(k)) return;
@@ -6038,6 +6043,53 @@ function campAction(act, k, n) {
   if (!TEST) P.save(sv);
   renderCamp();
 }
+function openWingCmpModal() {
+  if (!sv || !sv.equip || !sv.equip.wing) return false;
+  const newAffixes = P.getWingPending(sv);
+  if (!newAffixes) return false;
+  const w = sv.equip.wing, aw = !!w.awakened;
+  const oldAffixes = Array.isArray(w.affixes) ? w.affixes : [];
+  const cmp = P.compareWingAffixes(sv, newAffixes);
+  const modal = $('wing-cmp-modal');
+  const panel = modal.querySelector('.wing-cmp-panel');
+  if (panel) panel.classList.toggle('awakened', aw);
+  $('wing-cmp-title').textContent = aw ? '✨ 選擇覺醒翅膀詞條' : '🪽 選擇翅膀詞條';
+  $('wing-cmp-sub').textContent = `${w.name || '冰晶之翼'}（今日已洗 ${sv.wingRerolls || 0} 次・請二選一）`;
+  $('wing-cmp-old').innerHTML = oldAffixes.map(a => `<div class="wing-cmp-item">${P.formatWingAffix(a)}</div>`).join('');
+  $('wing-cmp-new-list').innerHTML = newAffixes.map(a => `<div class="wing-cmp-item">${P.formatWingAffix(a)}</div>`).join('');
+  const pCls = cmp.powerPct > 0 ? 'up' : cmp.powerPct < 0 ? 'dn' : 'eq';
+  const pTxt = cmp.powerPct > 0
+    ? `📈 整體戰力 +${cmp.powerPct}%（變強）`
+    : cmp.powerPct < 0
+      ? `📉 整體戰力 ${cmp.powerPct}%（變弱）`
+      : '⚖️ 整體戰力 持平（±0%）';
+  const chips = cmp.diffs.length
+    ? cmp.diffs.map(d => `<span class="wing-cmp-stat ${d.delta > 0 ? 'up' : 'dn'}">${d.label} ${d.delta > 0 ? '+' : ''}${d.delta}${d.unit}</span>`).join('')
+    : '<span class="wing-cmp-stat">數值無變化</span>';
+  $('wing-cmp-diff').innerHTML = `<div class="wing-cmp-power ${pCls}">${pTxt}</div><div class="wing-cmp-chips">${chips}</div>`;
+  modal.classList.remove('hidden');
+  return true;
+}
+function chooseWingPending(keepNew) {
+  const modal = $('wing-cmp-modal');
+  if (!sv || !P.hasWingPending(sv)) { modal.classList.add('hidden'); return false; }
+  const w = sv.equip && sv.equip.wing;
+  const aw = !!(w && w.awakened);
+  P.applyWingPending(sv, keepNew);
+  if (!TEST) P.save(sv);
+  modal.classList.add('hidden');
+  renderCamp();
+  if (keepNew && w) {
+    toast(`🪽 已換成新詞條：${P.wingAffixText(w)}`, 2000);
+    flare(new THREE.Vector3(0, 1.3, 0), aw ? '#c58cff' : '#7fd8ff', 6, 0.6);
+    rise(new THREE.Vector3(0, 0.2, 0), aw ? '#e8ccff' : '#bff4ff', 20, 1.2);
+  } else {
+    toast('↩️ 已保留原本詞條', 1800);
+  }
+  return true;
+}
+$('wing-cmp-use').addEventListener('click', () => chooseWingPending(true));
+$('wing-cmp-keep').addEventListener('click', () => chooseWingPending(false));
 $('b-train').addEventListener('click', () => startStage({ endless: true }));
 const BOSS_LIST = Array.from({ length: P.STAGES }, (_, i) => i + 1).filter(P.isBossStage);
 let chalIdx = BOSS_LIST.length - 1, chalPick = 1;
@@ -6280,7 +6332,7 @@ function showTitle() {
     coopMod.leave().catch(() => {});
   } state = 'title'; pickedCls = null; titleRotDrag = null; titlePreviewSeq++;
   const want3d = CAMP2 && !sv;
-  $('camp').classList.add('hidden'); $('hud').classList.add('hidden'); $('result').classList.add('hidden'); $('pet-pick').classList.add('hidden'); $('title').classList.remove('hidden');
+  $('camp').classList.add('hidden'); $('hud').classList.add('hidden'); $('result').classList.add('hidden'); $('pet-pick').classList.add('hidden'); $('wing-cmp-modal').classList.add('hidden'); $('title').classList.remove('hidden');
   $('title').classList.toggle('camp2-title', CAMP2);
   $('title').classList.toggle('has-3d', want3d);
   $('title-3d').classList.toggle('hidden', !want3d);
@@ -6644,7 +6696,7 @@ function openPetPickNow() {
   if (coopMod && coopMod.getState().code && $('coop-modal').classList.contains('hidden')) {
     coopMod.leave().catch(() => {});
   }
-  $('title').classList.add('hidden'); $('result').classList.add('hidden'); $('hud').classList.add('hidden'); $('camp').classList.add('hidden');
+  $('title').classList.add('hidden'); $('result').classList.add('hidden'); $('hud').classList.add('hidden'); $('camp').classList.add('hidden'); $('wing-cmp-modal').classList.add('hidden');
   state = 'petpick';
   setWorld(1, false);
   player = newPlayer(sv.cls);
@@ -6702,7 +6754,7 @@ document.addEventListener('visibilitychange', () => {
 });
 
 // 測試用：網址加 ?test 可用 window.__game 查狀態
-window.__game = { P, CAMP2, COOP, spawnEnemy: (t, x, z, el, bb) => spawnEnemy(t, new THREE.Vector3(x, 0, z), el, bb), forceMove: (e, m) => startMove(e, m), stageMon, CHAPTER_POOL, get hazards() { return hazards; }, setSave: (x) => { sv = x; }, get sv() { return sv; }, openCamp, openPetPick, selectPickPet, spawnPet, get pet() { return petObj; }, get peerPet() { return peerPetObj; }, startStage, tab: (t) => { if (CAMP2) { camp2Tab = t === 'char' ? 'stat' : t; renderCamp(); } else { campTab = t; renderCamp(); } }, setCamp2Shop: (v) => { camp2ShopOpen = !!v; if (CAMP2) renderCamp(); }, setCamp2Inspect: (id) => { camp2InspectId = id; if (CAMP2) renderCamp(); }, campAction, refreshCampPlayer, renderClassInfo, showTitle, updateTitlePreview, inheritHintText, teles, get projectiles() { return projectiles; }, get player() { return player; }, get players() { return players; }, get coopMode() { return coopMode; }, get isHelper() { return isHelper; }, get net() { return net; }, get coop() { return coopMod; }, openCoopModal, checkCoopStartEligible, updateCoopBot, addPeer, removePeer, makeCoopBotProfile, get ally() { return ally; }, castSummon, usePotion, startUltStorm, SUMMON_DUR, SUMMON_CD, get enemies() { return enemies; }, get lootDrops() { return lootDrops; }, get lootCollected() { return lootCollected; }, get timeLeft() { return timeLeft; }, get stageTime() { return stageTime; }, get curStage() { return curStage; }, get waveIdx() { return waveIdx; }, get graceLeft() { return graceLeft; }, setGraceLeft: (v) => { graceLeft = v; }, collectAllLoot, get state() { return state; }, input, startGame, get wave() { return waveIdx; }, jump: (i) => { enemies.forEach(e => { disposeEnemy(e); e.bar && e.bar.remove(); }); enemies.length = 0; startWave(i); }, ENEMY, stageWaves, endGame, renderDaily };
+window.__game = { P, CAMP2, COOP, spawnEnemy: (t, x, z, el, bb) => spawnEnemy(t, new THREE.Vector3(x, 0, z), el, bb), forceMove: (e, m) => startMove(e, m), stageMon, CHAPTER_POOL, get hazards() { return hazards; }, setSave: (x) => { sv = x; }, get sv() { return sv; }, openCamp, openPetPick, selectPickPet, spawnPet, openWingCmpModal, chooseWingPending, get pet() { return petObj; }, get peerPet() { return peerPetObj; }, startStage, tab: (t) => { if (CAMP2) { camp2Tab = t === 'char' ? 'stat' : t; renderCamp(); } else { campTab = t; renderCamp(); } }, setCamp2Shop: (v) => { camp2ShopOpen = !!v; if (CAMP2) renderCamp(); }, setCamp2Inspect: (id) => { camp2InspectId = id; if (CAMP2) renderCamp(); }, campAction, refreshCampPlayer, renderClassInfo, showTitle, updateTitlePreview, inheritHintText, teles, get projectiles() { return projectiles; }, get player() { return player; }, get players() { return players; }, get coopMode() { return coopMode; }, get isHelper() { return isHelper; }, get net() { return net; }, get coop() { return coopMod; }, openCoopModal, checkCoopStartEligible, updateCoopBot, addPeer, removePeer, makeCoopBotProfile, get ally() { return ally; }, castSummon, usePotion, startUltStorm, SUMMON_DUR, SUMMON_CD, get enemies() { return enemies; }, get lootDrops() { return lootDrops; }, get lootCollected() { return lootCollected; }, get timeLeft() { return timeLeft; }, get stageTime() { return stageTime; }, get curStage() { return curStage; }, get waveIdx() { return waveIdx; }, get graceLeft() { return graceLeft; }, setGraceLeft: (v) => { graceLeft = v; }, collectAllLoot, get state() { return state; }, input, startGame, get wave() { return waveIdx; }, jump: (i) => { enemies.forEach(e => { disposeEnemy(e); e.bar && e.bar.remove(); }); enemies.length = 0; startWave(i); }, ENEMY, stageWaves, endGame, renderDaily };
 
 function syncStudyReview() {
   if (!sv) return;
@@ -6743,7 +6795,7 @@ Study.initStudy({
   hasParentPin: () => Boolean(sv && sv.pin),
   goCamp: () => {
     if (!sv) showTitle();
-    else if (state === 'camp') { renderCamp(); updateSlotBtn(); }
+    else if (state === 'camp') { renderCamp(); updateSlotBtn(); if (P.hasWingPending(sv)) openWingCmpModal(); }
     else openCamp();
   },
   goTitle: () => showTitle(),

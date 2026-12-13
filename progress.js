@@ -158,11 +158,110 @@ function rollOneWingAffix(k, awakened = false) {
   const v = +(a.min + Math.floor(Math.random() * (steps + 1)) * a.step).toFixed(2);
   return { k, v };
 }
-export function rollWingAffixes(awakened = false) {
+function wingAffixSig(list) {
+  if (!Array.isArray(list)) return '';
+  return list.map(a => `${a.k}:${a.v}`).sort().join('|');
+}
+function generateWingAffixes(awakened = false, prevAffixes = null) {
   const tbl = awakened ? WING_AFFIXES_AWAKENED : WING_AFFIXES;
-  const keys = Object.keys(tbl);
-  for (let i = keys.length - 1; i > 0; i--) { const j = (Math.random() * (i + 1)) | 0; [keys[i], keys[j]] = [keys[j], keys[i]]; }
-  return keys.slice(0, awakened ? 3 : 2).map(k => rollOneWingAffix(k, awakened));
+  const prevSig = prevAffixes ? wingAffixSig(prevAffixes) : '';
+  let out = [];
+  for (let tries = 0; tries < 6; tries++) {
+    const keys = Object.keys(tbl);
+    for (let i = keys.length - 1; i > 0; i--) { const j = (Math.random() * (i + 1)) | 0; [keys[i], keys[j]] = [keys[j], keys[i]]; }
+    out = keys.slice(0, awakened ? 3 : 2).map(k => rollOneWingAffix(k, awakened));
+    if (!prevSig || wingAffixSig(out) !== prevSig) break;
+  }
+  return out;
+}
+function sanitizeWingPending(raw, wing) {
+  if (!wing || !raw) return null;
+  const arr = Array.isArray(raw) ? raw : (Array.isArray(raw.affixes) ? raw.affixes : null);
+  if (!arr || !arr.length) return null;
+  const aw = !!wing.awakened;
+  const tbl = aw ? WING_AFFIXES_AWAKENED : WING_AFFIXES;
+  const seen = new Set(), out = [];
+  for (const a of arr) {
+    if (!a || !tbl[a.k] || seen.has(a.k)) continue;
+    const v = Number(a.v);
+    if (!Number.isFinite(v) || v <= 0) continue;
+    seen.add(a.k);
+    out.push({ k: a.k, v: +v.toFixed(2) });
+  }
+  if (!out.length) return null;
+  return { affixes: out, awakened: aw };
+}
+export function getWingPending(sv) {
+  if (!sv || !sv.equip || !sv.equip.wing || !sv.wingPending) return null;
+  const norm = sanitizeWingPending(sv.wingPending, sv.equip.wing);
+  return norm ? norm.affixes : null;
+}
+export const hasWingPending = (sv) => Boolean(getWingPending(sv));
+export function rollWingAffixes(arg = false) {
+  if (arg && typeof arg === 'object' && arg.equip) {
+    const sv = arg, w = sv.equip.wing;
+    if (!w) return null;
+    const existing = getWingPending(sv);
+    if (existing) return existing;
+    const cost = wingRerollCost(sv);
+    if ((sv.coins || 0) < cost) return null;
+    const aw = !!w.awakened;
+    sv.coins -= cost;
+    sv.wingRerolls = (sv.wingRerolls || 0) + 1;
+    const next = generateWingAffixes(aw, w.affixes);
+    sv.wingPending = { affixes: next.map(x => ({ k: x.k, v: x.v })), awakened: aw };
+    return next;
+  }
+  return generateWingAffixes(Boolean(arg));
+}
+export function applyWingPending(sv, keepNew = false) {
+  if (!sv) return null;
+  const pending = getWingPending(sv);
+  if (!pending || !sv.equip || !sv.equip.wing) { sv.wingPending = null; return null; }
+  if (keepNew) sv.equip.wing.affixes = pending.map(x => ({ k: x.k, v: x.v }));
+  sv.wingPending = null;
+  return sv.equip.wing.affixes;
+}
+export function rerollWing(sv) {
+  const next = rollWingAffixes(sv);
+  if (!next) return null;
+  return applyWingPending(sv, true);
+}
+export function calcWingPower(st) {
+  const off = Math.max(1, st.atk || 1)
+    * (1 + (st.dmgPct || 0) / 100)
+    * (1 + Math.min(100, st.crit || 0) / 100 * 0.6)
+    * (1 + (st.aspd || 0) / 100 * 0.5)
+    * (1 / (1 - Math.min(40, st.cdr || 0) / 100 * 0.4));
+  const surv = (Math.max(1, st.hp || 1) / (1 - Math.min(35, st.dr || 0) / 100))
+    * (1 + (st.regen || 0) / 100 * 35);
+  return Math.sqrt(off * surv);
+}
+const WING_CMP_FIELDS = [
+  { k: 'hp',     label: '生命',     unit: '',  dp: 0 },
+  { k: 'atk',    label: '攻擊',     unit: '',  dp: 0 },
+  { k: 'def',    label: '防禦',     unit: '',  dp: 0 },
+  { k: 'dmgPct', label: '傷害加成', unit: '%', dp: 1 },
+  { k: 'aspd',   label: '攻速',     unit: '%', dp: 1 },
+  { k: 'cdr',    label: '冷卻縮短', unit: '%', dp: 1 },
+  { k: 'crit',   label: '爆擊',     unit: '%', dp: 1 },
+  { k: 'dr',     label: '受傷減免', unit: '%', dp: 1 },
+  { k: 'regen',  label: '每秒回血', unit: '%', dp: 2 },
+];
+export function compareWingAffixes(sv, newAffixes) {
+  const oldSt = calcStats(sv);
+  const w = sv && sv.equip && sv.equip.wing;
+  const altSv = w ? { ...sv, equip: { ...sv.equip, wing: { ...w, affixes: newAffixes } } } : sv;
+  const newSt = calcStats(altSv);
+  const oldPower = calcWingPower(oldSt);
+  const newPower = calcWingPower(newSt);
+  const powerPct = oldPower > 0 ? +((newPower / oldPower - 1) * 100).toFixed(1) : 0;
+  const diffs = [];
+  for (const f of WING_CMP_FIELDS) {
+    const d = +(((newSt[f.k] || 0) - (oldSt[f.k] || 0)).toFixed(f.dp));
+    if (d !== 0) diffs.push({ k: f.k, label: f.label, delta: d, unit: f.unit });
+  }
+  return { oldSt, newSt, oldPower, newPower, powerPct, diffs };
 }
 export function makeWing(affixes = null, awakened = false) {
   return {
@@ -196,6 +295,7 @@ export function awakenWing(sv) {
   w.name = '覺醒・冰晶之翼';
   w.affixes = upgraded;
   sv.wingAwakened = true;
+  sv.wingPending = null;
   return w;
 }
 export function makeAvgWing(awakened = false) {
@@ -577,7 +677,7 @@ export function newSave(cls, hairColor = '') {
     v: 1, cls, level: 1, exp: 0, statPts: 0, stats: { str: 0, int: 0, vit: 0, agi: 0 },
     skillPts: 2, sl: {}, coins: 100, stones: 3, potions: 0, stage: 1, fails: 0, cleared: 0,
     born: today(), startDate: SEMESTER_START, noWeekend: false, capAdj: 0, bossTry: '', helpDay: '', helpWeek: '', helpWeekCount: 0, bonus: null, dateWarn: '', endless: null, bestWave: 0,
-    day: '', battleUsed: 0, campUsed: 0, failPaid: false, stoneBuy: 0, wingGot: false, wingAwakened: false, wingRerolls: 0, practiceLootUsed: 0, farm: {}, adv: null, advT: 0,
+    day: '', battleUsed: 0, campUsed: 0, failPaid: false, stoneBuy: 0, wingGot: false, wingAwakened: false, wingRerolls: 0, wingPending: null, practiceLootUsed: 0, farm: {}, adv: null, advT: 0,
     pets: [], activePet: '', petPicked: false, petPickPending: false, summonGot: false,
     hairColor: HAIR_COLORS[hairColor] ? hairColor : defaultHairColor(cls),
     wingColor: 'ice',
@@ -614,6 +714,7 @@ export function load() {
       farm: s.farm && typeof s.farm === 'object' && !Array.isArray(s.farm) ? { ...s.farm } : {},
     };
     if (sv.wingAwakened && sv.equip.wing) { sv.equip.wing.awakened = true; if (!sv.equip.wing.name || sv.equip.wing.name === '冰晶之翼') sv.equip.wing.name = '覺醒・冰晶之翼'; }
+    sv.wingPending = sanitizeWingPending(s.wingPending, sv.equip && sv.equip.wing);
     // 物品編號接續最大值，避免撞號
     uid = Math.max(uid, ...sv.bag.map(i => i.id || 0), ...Object.values(sv.equip).filter(Boolean).map(i => i.id || 0));
     return sv;
