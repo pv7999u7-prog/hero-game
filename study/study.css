@@ -1296,3 +1296,487 @@
     grid-template-columns: 1fr;
   }
 }
+
+/* 建議時間細進度條（無倒數、不製造焦慮）與今日學習時間 */
+.st-time-bar {
+  height: 5px;
+  border-radius: 99px;
+  background: rgba(124, 107, 155, .14);
+  overflow: hidden;
+  margin-bottom: 6px;
+}
+.st-time-bar i {
+  display: block;
+  height: 100%;
+  border-radius: 99px;
+  background: linear-gradient(90deg, #7cd4ff, #5bb3f5);
+  transition: width .6s ease, background .3s ease;
+}
+.st-time-bar i.over {
+  background: linear-gradient(90deg, #ffbe5c, #f59442);
+}
+.st-today-time {
+  margin-top: 8px;
+  font-size: 15px;
+  font-weight: 800;
+  color: #5b4880;
+  background: #f5f0ff;
+  border: 1.5px solid #e2d5f7;
+  border-radius: 12px;
+  padding: 7px 12px;
+  display: inline-block;
+}
+.st-today-time b {
+  color: #e25388;
+  font-size: 17px;
+}
+.st-time-stop-banner {
+  background: linear-gradient(90deg, #fff4d9, #ffe9f2);
+  border: 2.5px solid #ffc76b;
+  color: #965300;
+  border-radius: 18px;
+  padding: 14px 18px;
+  margin-bottom: 14px;
+  font-size: clamp(18px, 3vmin, 22px);
+  font-weight: 900;
+  text-align: center;
+  box-shadow: 0 4px 0 #f2c980;
+}
+.st-fb-time-note {
+  margin-top: 8px;
+  padding: 8px 12px;
+  border-radius: 12px;
+  background: #fff4d9;
+  color: #9a5400;
+  font-size: 15px;
+  font-weight: 900;
+}
+
+/* 交錯練習說明與來源／題型標籤 */
+.st-interleave-note {
+  font-size: 13px;
+  font-weight: 800;
+  color: #5f4b8a;
+  background: #f3ecff;
+  border-radius: 12px;
+  padding: 8px 12px;
+  margin-bottom: 10px;
+}
+.st-seg-tag {
+  display: inline-block;
+  padding: 3px 9px;
+  border-radius: 99px;
+  font-size: 12px;
+  font-weight: 900;
+  white-space: nowrap;
+  background: #fff3d6;
+  color: #a85e00;
+  border: 1.5px solid #ffd070;
+}
+.st-chip.st-mode-tag {
+  background: #e9f4ff;
+  color: #2464b8;
+}
+.st-chip.st-src-earlier {
+  background: #f0f9eb;
+  color: #2c7a3b;
+}
+.st-chip.st-src-wrong {
+  background: #fff0f3;
+  color: #c42346;
+}
+
+/* 第二次機會（變灰選項與再想想提示） */
+.st-opt.eliminated {
+  opacity: .42;
+  background: #f1edf5;
+  border-color: #d8d0e3;
+  color: #8b8299;
+  text-decoration: line-through;
+  box-shadow: none;
+  cursor: default;
+}
+.st-opt.eliminated .st-opt-tag {
+  background: #ccc4d6;
+  color: #fff;
+}
+.st-retry-box {
+  background: #fff8e2;
+  border: 2px solid #ffc95c;
+  color: #915200;
+  border-radius: 14px;
+  padding: 11px 14px;
+  margin-bottom: 14px;
+  font-size: 16px;
+  font-weight: 900;
+  line-height: 1.5;
+}
+.st-feedback.partial {
+  background: #fff9e8;
+  border: 2px solid #ffd06b;
+}
+.st-feedback.partial .st-fb-head {
+  color: #9e5800;
+}
+
+/* 自訂大數字鍵盤（數學 ★★ 以上） */
+.st-num-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.st-num-disp-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.st-num-display {
+  flex: 1;
+  min-height: 62px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: clamp(26px, 4.5vmin, 34px);
+  font-weight: 900;
+  letter-spacing: 2px;
+  padding: 12px 18px;
+  border-radius: 18px;
+  border: 3px solid #d7c9f2;
+  background: #faf7ff;
+  color: #352554;
+}
+.st-num-display.empty {
+  font-size: 19px;
+  letter-spacing: 0;
+  color: #a193bd;
+}
+.st-num-display.correct {
+  border-color: #34c759;
+  background: #e9fced;
+  color: #166534;
+}
+.st-num-display.wrong {
+  border-color: #f25c78;
+  background: #fff0f3;
+  color: #a81c3a;
+}
+.st-num-unit {
+  font-size: 22px;
+  font-weight: 900;
+  color: #5b4880;
+  padding: 8px 14px;
+  border-radius: 14px;
+  background: #f2ebff;
+  white-space: nowrap;
+}
+.st-num-hint {
+  font-size: 13px;
+  font-weight: 800;
+  color: #7c6b9c;
+  text-align: center;
+}
+.st-numpad {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 10px;
+}
+.st-numkey {
+  min-height: 58px;
+  border: 2.5px solid #dfd3f6;
+  border-radius: 16px;
+  background: #fff;
+  color: #3d2c5e;
+  font: inherit;
+  font-size: 24px;
+  font-weight: 900;
+  cursor: pointer;
+  box-shadow: 0 4px 0 #d5c7ee;
+  transition: transform .08s;
+}
+.st-numkey:active {
+  transform: translateY(2px);
+  box-shadow: 0 2px 0 #d5c7ee;
+}
+.st-numkey.op {
+  background: #f2f8ff;
+  border-color: #b7d7fb;
+  color: #2364b8;
+  box-shadow: 0 4px 0 #b7d7fb;
+}
+.st-numkey.fn {
+  background: #fff4f7;
+  border-color: #f7c3d3;
+  color: #b5305a;
+  font-size: 18px;
+  box-shadow: 0 4px 0 #f2b7ca;
+}
+.st-numkey.ok {
+  background: linear-gradient(#6ce08b, #2db858);
+  border-color: #2db858;
+  color: #fff;
+  font-size: 18px;
+  box-shadow: 0 4px 0 #1f8740;
+}
+
+/* 排序題 order */
+.st-order-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.st-order-lbl {
+  font-size: 14px;
+  font-weight: 900;
+  color: #6b5891;
+}
+.st-order-slots {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.st-order-slots.compact {
+  flex-direction: row;
+  flex-wrap: wrap;
+}
+.st-order-slot {
+  min-height: 50px;
+  border-radius: 15px;
+  padding: 10px 14px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font: inherit;
+  font-size: 18px;
+  font-weight: 800;
+  text-align: left;
+}
+.st-order-slots.compact .st-order-slot {
+  min-width: 64px;
+  justify-content: center;
+  padding: 10px 12px;
+}
+.st-order-slot.empty {
+  border: 2.5px dashed #d5c7ee;
+  background: #faf7ff;
+  color: #a899c4;
+}
+.st-order-slot.filled {
+  border: 2.5px solid #f0729f;
+  background: #fff5f9;
+  color: #3d2c5e;
+  cursor: pointer;
+  box-shadow: 0 3px 0 #ebb0c7;
+}
+.st-order-slot.filled.ok {
+  border-color: #34c759;
+  background: #e9fced;
+  color: #166534;
+  box-shadow: 0 3px 0 #86e0a0;
+}
+.st-order-slot.filled.bad {
+  border-color: #f25c78;
+  background: #fff0f3;
+  color: #a81c3a;
+  box-shadow: 0 3px 0 #f5a6b5;
+}
+.st-slot-num {
+  width: 26px;
+  height: 26px;
+  border-radius: 8px;
+  background: #efe7fb;
+  color: #6b4ba3;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 14px;
+  font-weight: 900;
+  flex-shrink: 0;
+}
+.st-slot-txt {
+  flex: 1;
+}
+.st-slot-ph {
+  font-size: 14px;
+}
+.st-slot-mark {
+  font-size: 18px;
+  font-weight: 900;
+  flex-shrink: 0;
+}
+.st-slot-mark.ok { color: #197a3c; }
+.st-slot-mark.bad { color: #c42346; }
+.st-order-pool {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+.st-order-chip {
+  border: 2.5px solid #dfd2f5;
+  border-radius: 14px;
+  background: #fff;
+  color: #3d2c5e;
+  padding: 11px 16px;
+  font: inherit;
+  font-size: 18px;
+  font-weight: 800;
+  cursor: pointer;
+  box-shadow: 0 4px 0 #d5c7ee;
+}
+.st-order-pool.compact .st-order-chip {
+  min-width: 52px;
+  text-align: center;
+  font-size: 21px;
+  padding: 10px 14px;
+}
+.st-order-chip.used {
+  opacity: .32;
+  background: #f1edf8;
+  box-shadow: none;
+  cursor: default;
+}
+.st-order-actions {
+  display: flex;
+  gap: 10px;
+  margin-top: 10px;
+  align-items: center;
+}
+.st-order-submit {
+  flex: 1;
+  margin-top: 0;
+  font-size: 19px;
+  padding: 13px;
+  cursor: pointer;
+}
+.st-order-submit:disabled {
+  opacity: .5;
+  cursor: default;
+}
+
+/* 手寫生字題 write（田字格＋自己對答案） */
+.st-hw-prompt-lbl {
+  font-size: 14px;
+  font-weight: 900;
+  color: #7c6b9c;
+  margin-bottom: 6px;
+}
+.st-zy-blank {
+  display: inline-block;
+  min-width: 2.2em;
+  margin: 0 4px;
+  padding: 0 8px 2px;
+  border-bottom: 3.5px solid #f0729f;
+  color: #d63b64;
+  font-weight: 900;
+  letter-spacing: 1px;
+}
+.st-hw-wrap {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+}
+.st-hw-row {
+  display: flex;
+  justify-content: center;
+  gap: 14px;
+  flex-wrap: wrap;
+}
+.st-hw-cell {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+}
+.st-hw-pad {
+  touch-action: none;
+  border-radius: 16px;
+  border: 3px solid #e6a3b5;
+  background-color: #fff;
+  background-image: linear-gradient(#f5ced8, #f5ced8), linear-gradient(#f5ced8, #f5ced8);
+  background-size: 100% 2px, 2px 100%;
+  background-position: center;
+  background-repeat: no-repeat;
+  cursor: crosshair;
+  box-shadow: 0 4px 12px rgba(74, 59, 107, .1);
+}
+.st-hw-clear {
+  border: 2px solid #dfd2f5;
+  border-radius: 12px;
+  background: #faf7ff;
+  color: #5b4880;
+  padding: 6px 14px;
+  font: inherit;
+  font-size: 14px;
+  font-weight: 800;
+  cursor: pointer;
+}
+.st-hw-msg {
+  min-height: 22px;
+  font-size: 15px;
+  font-weight: 800;
+  color: #5b4880;
+  text-align: center;
+}
+.st-hw-actions {
+  width: 100%;
+}
+.st-hw-compare {
+  display: flex;
+  justify-content: center;
+  gap: 28px;
+  align-items: flex-end;
+  flex-wrap: wrap;
+  margin: 8px 0;
+}
+.st-hw-cmp-col {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+}
+.st-hw-cmp-lbl {
+  font-size: 13px;
+  font-weight: 800;
+  color: #7c6b9c;
+}
+.st-hw-cmp-imgs {
+  display: flex;
+  gap: 6px;
+}
+.st-hw-img {
+  width: 92px;
+  height: 92px;
+  border: 2px solid #dfd2f5;
+  border-radius: 12px;
+  background: #fff;
+}
+.st-hw-ans {
+  font-family: 'Kaiti TC', 'BiauKai', 'DFKai-SB', 'STKaiti', 'KaiTi', serif;
+  font-size: 76px;
+  line-height: 92px;
+  color: #1f8743;
+  font-weight: 600;
+}
+.st-hw-self-note {
+  font-size: 14px;
+  font-weight: 800;
+  color: #7c6b9c;
+  text-align: center;
+  margin: 6px 0 10px;
+}
+.st-hw-self-btns {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+.st-hw-self-btns .btn {
+  margin-top: 0;
+  font-size: 18px;
+  padding: 13px 10px;
+  cursor: pointer;
+}
+.st-btn-red {
+  background: linear-gradient(#ff7d97, #e03e62) !important;
+  box-shadow: 0 5px 0 #a82040 !important;
+  color: #fff !important;
+}
