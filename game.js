@@ -25,7 +25,7 @@ const CLASSES = {
     ],
   },
   mage: {
-    name: '法師', model: 'Mage', hp: 360, atk: 27, def: 6, speed: 6.0,
+    name: '法師', model: 'Mage', hp: 420, atk: 27, def: 9, speed: 6.0,
     show: ['2H_Staff', 'Mage_Hat', 'Mage_Cape'],
     anim: { idle: 'Idle', run: 'Running_A', block: 'Blocking', blockHit: 'Block_Hit', dodge: 'Dodge_Forward', hit: 'Hit_A', death: 'Death_A', win: 'Cheer',
       combo: ['Spellcast_Shoot'] },
@@ -68,31 +68,31 @@ const ENEMY = {
   // 第 2 章 糖霜森林
   sprite:   { name: '小樹精',   hp: 100, atk: 22, def: 1, speed: 2.8, radius: 0.8, build: 'sprite', moves: ['swing'] },
   bee:      { name: '蜜蜂兵',   hp: 110, atk: 24, def: 1, speed: 3.0, radius: 0.7, build: 'bee', moves: ['charge'], fly: true },
-  snail:    { name: '糖果蝸牛', hp: 220, atk: 30, def: 6, speed: 1.8, radius: 0.8, build: 'snail', moves: ['shot'], shot: 'candy', kite: true, n: 3 },
+  snail:    { name: '糖果蝸牛', hp: 220, atk: 26, def: 6, speed: 1.8, radius: 0.8, build: 'snail', moves: ['shot'], shot: 'candy', kite: true, n: 3 },
   beeCaptain:{ name: '毒刺蜂隊長', hp: 5200, atk: 40, def: 8, speed: 3.4, radius: 1.2, build: 'beeCaptain', big: true, fly: true, moves: ['charge', 'charge', 'volley'], shot: 'sting', summon: 'bee' },
   treeGuard:{ name: '古樹守衛', hp: 5200, atk: 40, def: 10, speed: 2.4, radius: 1.6, build: 'treeGuard', big: true, moves: ['swing', 'slam', 'nova'], shot: 'spore', summon: 'sprite' },
-  queenTree:{ name: '蜂后巨樹', hp: 5600, atk: 42, def: 10, speed: 2.0, radius: 2.0, build: 'queenTree', big: true, moves: ['volley', 'nova', 'swing', 'summonOnly'], shot: 'sting', summon: 'bee' },
+  queenTree:{ name: '蜂后巨樹', hp: 4900, atk: 42, def: 10, speed: 2.0, radius: 2.0, build: 'queenTree', big: true, moves: ['volley', 'nova', 'swing', 'summonOnly'], shot: 'sting', summon: 'bee', summonCd: 14 },
   // 第 3 章 晶鹽沙海
   cactus:   { name: '仙人掌拳手', hp: 110, atk: 24, def: 2, speed: 3.0, radius: 0.8, build: 'cactus', moves: ['swing'] },
   archer:   { name: '骷髏弓手',   hp: 110, atk: 24, def: 2, speed: 2.6, radius: 0.6, kay: 'Skeleton_Rogue', tint: ['#ffe0a8', 0.2], moves: ['shot'], shot: 'bone', kite: true },
   scorpion: { name: '沙蠍',       hp: 220, atk: 30, def: 6, speed: 3.0, radius: 0.9, build: 'scorpion', moves: ['charge', 'swing'] },
-  skMage:   { name: '骷髏法師',   hp: 5200, atk: 40, def: 6, speed: 2.6, radius: 1.1, kay: 'Skeleton_Mage', scale: 1.35, tint: ['#b98cff', 0.3], big: true, kite: true, moves: ['volley', 'nova', 'nova'], shot: 'dark', summon: 'archer' },
+  skMage:   { name: '骷髏法師',   hp: 4600, atk: 40, def: 6, speed: 2.6, radius: 1.1, kay: 'Skeleton_Mage', scale: 1.35, tint: ['#b98cff', 0.3], big: true, kite: true, moves: ['volley', 'nova', 'nova'], shot: 'dark', summon: 'archer' },
   rockScorpion:{ name: '岩甲蠍王', hp: 5200, atk: 40, def: 12, speed: 3.0, radius: 1.6, build: 'rockScorpion', big: true, moves: ['charge', 'swing', 'slam'], summon: 'scorpion' },
   hourglassLord:{ name: '砂漏領主', hp: 5480, atk: 41, def: 10, speed: 2.2, radius: 1.6, build: 'hourglassLord', big: true, moves: ['nova', 'volley', 'slam'], shot: 'sand', summon: 'scorpion' },
   // 第 4 章 雪絨高地
   snowball: { name: '雪球怪', hp: 100, atk: 22, def: 1, speed: 2.8, radius: 0.8, build: 'snowball', moves: ['hop'], burst: '#ffffff' },
   iceSpirit:{ name: '冰靈',   hp: 120, atk: 24, def: 2, speed: 2.4, radius: 0.8, build: 'iceSpirit', moves: ['shot'], shot: 'ice', kite: true, fly: true },
   penguin:  { name: '企鵝兵', hp: 220, atk: 30, def: 5, speed: 3.0, radius: 0.7, build: 'penguin', moves: ['charge', 'swing'] },
-  iceWolf:  { name: '冰晶狼', hp: 5200, atk: 40, def: 8, speed: 4.2, radius: 1.3, build: 'iceWolf', scale: 1.3, big: true, moves: ['charge', 'charge', 'swing'], shot: 'ice', summon: 'snowball', burst: '#bfe9ff' },
+  iceWolf:  { name: '冰晶狼', hp: 5200, atk: 40, def: 8, speed: 3.6, radius: 1.3, build: 'iceWolf', scale: 1.3, big: true, moves: ['charge', 'swing', 'volley'], shot: 'ice', summon: 'snowball', burst: '#bfe9ff' },
   snowman:  { name: '雪人大叔', hp: 5200, atk: 40, def: 10, speed: 2.2, radius: 1.5, build: 'snowman', big: true, moves: ['volley', 'slam', 'nova'], shot: 'ice', summon: 'snowball', burst: '#ffffff' },
   frostColossus:{ name: '霜角巨像', hp: 5600, atk: 42, def: 12, speed: 2.0, radius: 1.8, build: 'frostColossus', big: true, moves: ['slam', 'swing', 'nova'], shot: 'ice', summon: 'penguin', burst: '#bfe9ff' },
   // 第 5 章 星塵要塞
   darkKnight:{ name: '暗影騎士', hp: 220, atk: 30, def: 6, speed: 3.2, radius: 0.6, kay: 'Knight', tint: ['#2a2040', 0.65, '#5a2fa0'], show: ['1H_Sword', 'Spike_Shield', 'Knight_Helmet', 'Knight_Cape'], moves: ['swing'] },
   golem:    { name: '符文魔像', hp: 110, atk: 24, def: 6, speed: 2.2, radius: 1.0, build: 'golem', moves: ['swing', 'slam'] },
   wisp:     { name: '星燈幽靈', hp: 110, atk: 24, def: 2, speed: 2.6, radius: 0.7, build: 'wisp', moves: ['shot'], shot: 'star', kite: true, fly: true },
-  darkLord: { name: '暗影騎士長', hp: 5200, atk: 40, def: 10, speed: 3.2, radius: 1.2, kay: 'Knight', scale: 1.4, tint: ['#1a1030', 0.75, '#a02f6a'], show: ['2H_Sword', 'Knight_Helmet', 'Knight_Cape'], big: true, moves: ['swing', 'charge', 'slam'], summon: 'darkKnight' },
-  twinSun:  { name: '雙子護法・日', hp: 2900, atk: 38, def: 8, speed: 2.8, radius: 1.0, kay: 'Mage', scale: 1.3, tint: ['#ffcf8a', 0.45, '#ff7a3d'], show: ['2H_Staff', 'Mage_Hat', 'Mage_Cape'], big: true, kite: true, moves: ['volley', 'nova'], shot: 'fire', summon: 'wisp' },
-  twinMoon: { name: '雙子護法・月', hp: 2900, atk: 38, def: 8, speed: 2.8, radius: 1.0, kay: 'Mage', scale: 1.3, tint: ['#8ab0ff', 0.45, '#5a2fa0'], show: ['1H_Wand', 'Spellbook', 'Mage_Hat', 'Mage_Cape'], big: true, kite: true, moves: ['volley', 'nova'], shot: 'star', summon: 'golem' },
+  darkLord: { name: '暗影騎士長', hp: 5200, atk: 37, def: 10, speed: 3.2, radius: 1.2, kay: 'Knight', scale: 1.4, tint: ['#1a1030', 0.75, '#a02f6a'], show: ['2H_Sword', 'Knight_Helmet', 'Knight_Cape'], big: true, moves: ['swing', 'charge', 'slam'], slamMul: 1.5, summon: 'darkKnight' },
+  twinSun:  { name: '雙子護法・日', hp: 2450, atk: 29, def: 8, speed: 2.8, radius: 1.0, kay: 'Mage', scale: 1.3, tint: ['#ffcf8a', 0.45, '#ff7a3d'], show: ['2H_Staff', 'Mage_Hat', 'Mage_Cape'], big: true, kite: true, moves: ['volley', 'nova'], castCdMul: 1.25, shot: 'fire', summon: 'wisp', summonCap: 2 },
+  twinMoon: { name: '雙子護法・月', hp: 2450, atk: 29, def: 8, speed: 2.8, radius: 1.0, kay: 'Mage', scale: 1.3, tint: ['#8ab0ff', 0.45, '#5a2fa0'], show: ['1H_Wand', 'Spellbook', 'Mage_Hat', 'Mage_Cape'], big: true, kite: true, moves: ['volley', 'nova'], castCdMul: 1.25, shot: 'star', summon: 'golem', summonCap: 2 },
   dragon:   { name: '三頭炎龍', hp: 8500, atk: 41, def: 10, speed: 2.6, radius: 2.2, build: 'tripleDragon', scale: 0.58, big: true, moves: ['breath', 'sweep', 'volley', 'charge', 'slam', 'swing'], shot: 'fire', summon: 'wisp', burst: '#ffb04d' },
   // ===== 擴充小怪（每章再 +6 種，每種有自己的招式） =====
   frogBubble: { name: '泡泡蛙', hp: 110, atk: 22, def: 1, speed: 2.4, radius: 0.8, build: 'frogBubble', moves: ['hop', 'lob'], lob: { r: 1.8, mult: 0.6, zone: 'mud' }, burst: '#a8e0a0' },
@@ -116,14 +116,14 @@ const ENEMY = {
   iceBat: { name: '冰錐蝙蝠', hp: 100, atk: 22, def: 1, speed: 3.0, radius: 0.7, build: 'iceBat', fly: true, kite: true, moves: ['lob'], lob: { n: 3, spread: 2.6, r: 1.3, mult: 0.8, fx: 'ice' } },
   snowNinja: { name: '雪兔忍者', hp: 110, atk: 24, def: 2, speed: 3.4, radius: 0.7, build: 'snowNinja', moves: ['blink', 'swing'] },
   crystalTurtle: { name: '冰晶龜', hp: 240, atk: 26, def: 8, speed: 1.8, radius: 0.9, build: 'crystalTurtle', moves: ['guardAlly', 'swing'] },
-  yetiBaby: { name: '小雪怪寶寶', hp: 230, atk: 30, def: 4, speed: 2.4, radius: 0.9, build: 'yetiBaby', moves: ['snowroll', 'swing'], burst: '#ffffff' },
+  yetiBaby: { name: '小雪怪寶寶', hp: 230, atk: 27, def: 4, speed: 2.4, radius: 0.9, build: 'yetiBaby', moves: ['snowroll', 'swing'], burst: '#ffffff' },
   sealCannon: { name: '海豹砲手', hp: 120, atk: 24, def: 2, speed: 2.2, radius: 0.8, build: 'sealCannon', kite: true, moves: ['lob'], lob: { r: 2.0, mult: 1.1, fx: 'ice' } },
   auroraJelly: { name: '極光水母', hp: 110, atk: 22, def: 1, speed: 2.4, radius: 0.8, build: 'auroraJelly', fly: true, moves: ['pulse'] },
   shadowCat: { name: '影子貓', hp: 110, atk: 26, def: 2, speed: 3.6, radius: 0.7, build: 'shadowCat', moves: ['blink', 'swing'] },
   pumpkinBomb: { name: '南瓜炸彈', hp: 100, atk: 26, def: 1, speed: 3.2, radius: 0.8, build: 'pumpkinBomb', moves: ['boom'], boomFire: true },
   splitBlob: { name: '暗影分裂體', hp: 220, atk: 28, def: 4, speed: 2.6, radius: 0.9, build: 'splitBlob', moves: ['hop'], split: 'splitMini', burst: '#c58cff' },
   splitMini: { name: '小分裂體', hp: 70, atk: 20, def: 1, speed: 3.2, radius: 0.6, build: 'splitBlob', scale: 0.6, moves: ['hop'], burst: '#c58cff' },
-  clockworkSoldier: { name: '發條兵', hp: 230, atk: 28, def: 6, speed: 2.6, radius: 0.7, build: 'clockworkSoldier', moves: ['thrust3', 'swing'] },
+  clockworkSoldier: { name: '發條兵', hp: 230, atk: 25, def: 6, speed: 2.6, radius: 0.7, build: 'clockworkSoldier', moves: ['thrust3', 'swing'] },
   mirrorSprite: { name: '鏡子精', hp: 120, atk: 22, def: 2, speed: 2.4, radius: 0.7, build: 'mirrorSprite', kite: true, fly: true, moves: ['shot', 'decoy'], shot: 'star' },
   mirrorDecoy: { name: '鏡像分身', hp: 40, atk: 18, def: 0, speed: 2.6, radius: 0.6, build: 'mirrorSprite', scale: 0.8, kite: true, fly: true, moves: ['shot'], shot: 'star', decoy: true },
   starOrbBot: { name: '星球機器人', hp: 120, atk: 24, def: 3, speed: 2.2, radius: 0.8, build: 'starOrbBot', kite: true, moves: ['laser'] },
@@ -147,9 +147,9 @@ const CHAPTER_POOL = [null,
 // 每一關固定挑一組（同一關每次一樣、相鄰關卡不同）
 function stageMon(stage, r = P.relOf(stage) - 1) {
   const pl = CHAPTER_POOL[P.chapterOf(stage)], pk = (arr, k) => arr[((k % arr.length) + arr.length) % arr.length];
-  // 把 a×b×c 所有組合編號，每關跳 7 格取一組 → 一章 24 關每關組合都不同
+  // 把 a×b×c 所有組合編號，每關跳 7 格取一組；C 欄加上 (i % la) 打破與 4 的倍數同餘鎖死 → 一章 24 關每關組合仍皆不重複且 Boss 關精英輪替
   const la = pl.a.length, lb = pl.b.length, i = r * 7, bi = Math.floor(i / la);
-  return { A: pk(pl.a, i), B: pk(pl.b, bi), C: pk(pl.c, Math.floor(i / (la * lb))), D: pk(pl.b, bi + 1) };
+  return { A: pk(pl.a, i), B: pk(pl.b, bi), C: pk(pl.c, Math.floor(i / (la * lb)) + ((i % la) + la) % la), D: pk(pl.b, bi + 1) };
 }
 function stageWaves(stage) {
   const ch = P.chapterOf(stage), m = CHAPTER_MON[ch], rel = P.relOf(stage), { A, B, C, D } = stageMon(stage);
@@ -173,7 +173,7 @@ const ROOKIE_ELITE_ATK = 0.85;
 const stageHard = (st) => ({ hp: 1.05 + 0.05 * (P.chapterOf(st) - 1), atk: 1 + 0.05 * Math.min(1, (st - 1) / 12) });
 const BOSS_HP_CH = [1.00, 1.05, 1.13, 1.19, 1.25];    // 各章 Boss 血量倍率（乘上 BOSS_HP；兩職業相同）
 const bossHp = (st) => BOSS_HP * (BOSS_HP_CH[P.chapterOf(st) - 1] ?? 1);
-const COOP = { hp: 1.8, atk: 1.0, cdMul: 0.9, summon: 3 };   // 合作模式難度係數（只在 coopMode 套用）
+const COOP = { mobHp: 1.45, hp: 1.8, atk: 1.0, cdMul: 0.9, summon: 3 };   // 合作模式難度係數（小怪/精英 1.45×、Boss 本體 1.8×；只在 coopMode 套用）
 const REVIVE = { dist: 1.5, time: 3.0, hpPct: 0.30, iframe: 3.0 };   // 合作倒地救援參數
 const TIME_LIMIT = 600;          // 10 分鐘
 const ARENA = 20;                // 場地半徑
@@ -1786,7 +1786,8 @@ function newPlayer(key, xray = false, custom = null) {
     bar, helpEl: null, revRing: null, reviveT: 0,
     adv: ad ? advId : '', advT: ad ? at : 0, aura, starCd: 0,
     a, c, key, bubble, hp: st.hp, maxHp: st.hp, atk: st.atk, def: st.def, crit: st.crit ?? 10, cdr: st.cdr ?? 0, skillBonus: st.skill ?? 0, bless: st.bless ?? 1,
-    dmgPct: st.dmgPct || 0, aspd: st.aspd || 0, wingRegen: st.regen || 0, wingRegenAcc: 0, wingRegenTicks: 0, wingRegenShown: 0,
+    dmgPct: st.dmgPct || 0, aspd: st.aspd || 0, wingRegen: st.regen || 0, dr: st.dr || 0, wingRegenAcc: 0, wingRegenTicks: 0, wingRegenShown: 0,
+    activePet: custom ? (custom.activePet || '') : ((sv && sv.activePet && P.PETS[sv.activePet]) ? sv.activePet : ''), pet: null,
     sl: Object.fromEntries(c.skills.map(k => [k.id, srcSl[k.id] || 1])), regen: 0, guard: 0, petShield: false, petGuard: 0,
     pos: a.root.position, facing: 0, state: 'idle', st: 0, dur: 0,
     combo: 0, queued: false, hitDone: false, iframe: 0, blockT: 0, dodgeCd: 0,
@@ -1844,7 +1845,7 @@ function addPeer(profile = {}) {
       st = {
         hp: profile.hp, atk: profile.atk, def: profile.def ?? 8,
         crit: profile.crit ?? 10, cdr: profile.cdr ?? 0, skill: profile.skill ?? 0,
-        dmgPct: profile.dmgPct ?? 0, aspd: profile.aspd ?? 0, regen: profile.regen ?? 0, bless: profile.bless ?? 1,
+        dmgPct: profile.dmgPct ?? 0, aspd: profile.aspd ?? 0, regen: profile.regen ?? 0, dr: profile.dr ?? 0, bless: profile.bless ?? 1,
       };
     } else {
       st = P.calcStats(P.refProfile(curStage, key, 'base'));
@@ -1863,6 +1864,7 @@ function addPeer(profile = {}) {
     equip: profile.equip || {},
     hairColor: profile.hairColor || P.defaultHairColor(key),
     wingColor: profile.wingColor || 'ice',
+    activePet: profile.activePet && P.PETS[profile.activePet] ? profile.activePet : '',
     sl: profile.sl || {},
     stats: st,
   };
@@ -1891,6 +1893,8 @@ function checkAllDown() {
 
 function removePeer(pl) {
   if (!pl || isLocal(pl)) return false;
+  if (peerPetObj && peerPetObj.owner === pl) { disposePet(peerPetObj); peerPetObj = null; }
+  pl.pet = null;
   const idx = players.indexOf(pl);
   if (idx >= 0) players.splice(idx, 1);
   disposePlayer(pl);
@@ -2028,6 +2032,7 @@ function updateRevive(dt) {
 
 // ================= 原創低多邊形寵物夥伴（飛行繞行／地面跑跳跟隨，營地與戰鬥皆顯示） =================
 let petObj = null;
+let peerPetObj = null;
 const PET_SCALE = 2, PET_D = 1.35, PET_CAMP = 2, PET_CAMP_D = 1.35;   // 寵物一律放大 2 倍，跟隨距離拉開一點
 function makePetModel(petId) {
   const root = new THREE.Group(); root.name = 'pet_' + petId;
@@ -2290,26 +2295,41 @@ function disposePet(pt) {
     (Array.isArray(o.material) ? o.material : [o.material]).forEach(m => m.dispose());
   });
 }
-function spawnPet(petId = sv && sv.activePet) {
-  disposePet(petObj); petObj = null;
-  if (!player || !petId || !P.PETS[petId]) return null;
+function createPetFor(owner, petId) {
+  if (!owner || !petId || !P.PETS[petId]) return null;
   const cfg = P.PETS[petId];
   const m = makePetModel(petId);
   const fly = cfg.move === 'fly';
   const ox = 1.25 * PET_D, oz = 0.25;
-  m.root.position.set(player.pos.x + ox, 0, player.pos.z + oz);
+  m.root.position.set(owner.pos.x + ox, 0, owner.pos.z + oz);
   m.body.position.y = fly ? 1.48 : 0;
   scene.add(m.root);
-  petObj = {
-    id: petId, cfg, fly, root: m.root, body: m.body, shadow: m.shadow, parts: m.parts,
+  const obj = {
+    id: petId, cfg, fly, owner, root: m.root, body: m.body, shadow: m.shadow, parts: m.parts,
     pos: m.root.position, t: 0, ang: 0.35, cd: cfg.id === 'gearegg' ? 1.5 : Math.min(3.5, cfg.cd || 5),
     facing: 0, fetchTarget: null,
   };
+  owner.pet = obj;
+  return obj;
+}
+function spawnPet(petId = sv && sv.activePet) {
+  disposePet(petObj); petObj = null;
+  disposePet(peerPetObj); peerPetObj = null;
+  if (player) player.pet = null;
+  petObj = createPetFor(player, petId);
   return petObj;
 }
+function spawnPeerPet(peerPl, petId = peerPl && peerPl.activePet) {
+  disposePet(peerPetObj); peerPetObj = null;
+  if (peerPl) peerPl.pet = null;
+  peerPetObj = createPetFor(peerPl, petId);
+  return peerPetObj;
+}
 function shootPetBolt(pt, target) {
+  const owner = pt.owner || player;
   const from = new THREE.Vector3(pt.pos.x, (pt.fly ? pt.body.position.y : 0) + 0.3 * PET_SCALE, pt.pos.z);
   const dir = new THREE.Vector3(target.pos.x - from.x, 0, target.pos.z - from.z).normalize();
+  const vel = dir.multiplyScalar(16);
   const col = pt.cfg.shotCol || '#ffd478';
   const k = {
     core: SPORE.core, glow: SPORE.glow,
@@ -2320,14 +2340,19 @@ function shootPetBolt(pt, target) {
   m.position.copy(from);
   scene.add(m);
   projectiles.push({
-    m, friendly: true, pet: true, v: dir.multiplyScalar(16), target,
-    life: 1.3, mult: pt.cfg.atkMul || 0.35, slow: pt.cfg.slow || 0, burn: pt.cfg.burn || 0, color: col, pierce: 0, hit: new Set(),
+    m, friendly: true, pet: true, owner, v: vel, target,
+    life: 1.3, mult: pt.cfg.atkMul || 0.35, slow: pt.cfg.slow || 0, slowR: pt.cfg.slowR || 0, burn: pt.cfg.burn || 0, color: col, pierce: 0, hit: new Set(),
   });
   burst(from, col, 6, 3, 0.9);
+  if (isNetHost()) {
+    netEmit('fx', { k: 'petShot', x: +from.x.toFixed(2), y: +from.y.toFixed(2), z: +from.z.toFixed(2), vx: +vel.x.toFixed(2), vz: +vel.z.toFixed(2), col, slowR: pt.cfg.slowR || 0 });
+  }
 }
-function updatePet(dt) {
-  if (!petObj || !player) return;
-  const pt = petObj, cfg = pt.cfg, P2 = pt.parts;
+function updateOnePet(pt, dt) {
+  if (!pt) return;
+  const owner = pt.owner || player;
+  if (!owner || owner.disposed) return;
+  const cfg = pt.cfg, P2 = pt.parts;
   pt.t += dt;
   const near = state === 'petpick' || state === 'camp', ps = near ? PET_CAMP : PET_SCALE;
   if (pt.body.scale.x !== ps) { pt.body.scale.setScalar(ps); if (pt.shadow) pt.shadow.scale.setScalar((pt.shadow.userData.base || 1) * ps * 0.8); }
@@ -2335,7 +2360,7 @@ function updatePet(dt) {
   // 1. 營地／選寵物預覽／戰鬥中的跟隨與繞行移動
   if (state === 'petpick') {
     // 選寵物畫面：固定展示在主角右側前方，完整露出不遮擋
-    const tx = player.pos.x + 1.38 * PET_CAMP_D, tz = player.pos.z + 0.25;
+    const tx = owner.pos.x + 1.38 * PET_CAMP_D, tz = owner.pos.z + 0.25;
     pt.pos.x += (tx - pt.pos.x) * Math.min(1, dt * 10);
     pt.pos.z += (tz - pt.pos.z) * Math.min(1, dt * 10);
     if (pt.fly) {
@@ -2350,13 +2375,13 @@ function updatePet(dt) {
     if (pt.fly) {
       pt.ang += dt * 0.95;
       const r = 1.52 * PET_CAMP_D;
-      pt.pos.set(player.pos.x + Math.cos(pt.ang) * r, 0, player.pos.z + Math.sin(pt.ang) * r);
+      pt.pos.set(owner.pos.x + Math.cos(pt.ang) * r, 0, owner.pos.z + Math.sin(pt.ang) * r);
       pt.body.position.y = 1.50 + Math.sin(pt.t * 3.4) * 0.15;
       pt.body.rotation.y = Math.atan2(-Math.sin(pt.ang), Math.cos(pt.ang));
     } else {
       // 地面型在營地裡在主角右前方輕鬆蹦跳張望，面向鏡頭方便欣賞
       const sw = Math.sin(pt.t * 0.9) * 0.16;
-      const tx = player.pos.x + 1.34 * PET_CAMP_D + sw, tz = player.pos.z + 0.42 + Math.cos(pt.t * 0.9) * 0.10;
+      const tx = owner.pos.x + 1.34 * PET_CAMP_D + sw, tz = owner.pos.z + 0.42 + Math.cos(pt.t * 0.9) * 0.10;
       pt.pos.x += (tx - pt.pos.x) * Math.min(1, dt * 6);
       pt.pos.z += (tz - pt.pos.z) * Math.min(1, dt * 6);
       const hop = Math.abs(Math.sin(pt.t * 4.8));
@@ -2371,14 +2396,14 @@ function updatePet(dt) {
     if (cfg.pickup && (state === 'play' || state === 'loot')) {
       let bestD = 10;
       for (const k of pickups) {
-        const d = Math.hypot(k.g.position.x - player.pos.x, k.g.position.z - player.pos.z);
+        const d = Math.hypot(k.g.position.x - owner.pos.x, k.g.position.z - owner.pos.z);
         if (d < bestD) { bestD = d; fetchPos = k.g.position; }
       }
       if (!fetchPos && state === 'loot') {
         let bestL = 7.5;
         for (const ld of lootDrops) {
           if (ld.collected || !ld.ready) continue;
-          const d = Math.hypot(ld.pos.x - player.pos.x, ld.pos.z - player.pos.z);
+          const d = Math.hypot(ld.pos.x - owner.pos.x, ld.pos.z - owner.pos.z);
           if (d < bestL) { bestL = d; fetchPos = ld.pos; }
         }
       }
@@ -2394,19 +2419,19 @@ function updatePet(dt) {
     } else if (pt.fly) {
       pt.ang += dt * 1.45;
       const r = 1.38 * PET_D;
-      const tx = player.pos.x + Math.cos(pt.ang) * r, tz = player.pos.z + Math.sin(pt.ang) * r;
+      const tx = owner.pos.x + Math.cos(pt.ang) * r, tz = owner.pos.z + Math.sin(pt.ang) * r;
       const dx = tx - pt.pos.x, dz = tz - pt.pos.z;
       pt.pos.x += dx * Math.min(1, dt * 6.5);
       pt.pos.z += dz * Math.min(1, dt * 6.5);
       pt.body.position.y = 1.45 + Math.sin(pt.t * 3.6) * 0.16;
       pt.body.rotation.y = Math.atan2(-Math.sin(pt.ang), Math.cos(pt.ang));
     } else {
-      // 地面型：跟在主角斜後方小跑跳
-      const sideAng = player.facing - Math.PI * 0.65;
-      const tx = player.pos.x + Math.sin(sideAng) * 1.35 * PET_D, tz = player.pos.z + Math.cos(sideAng) * 1.35 * PET_D;
+      // 地面型：跟在主人斜後方小跑跳
+      const sideAng = owner.facing - Math.PI * 0.65;
+      const tx = owner.pos.x + Math.sin(sideAng) * 1.35 * PET_D, tz = owner.pos.z + Math.cos(sideAng) * 1.35 * PET_D;
       const dx = tx - pt.pos.x, dz = tz - pt.pos.z, d = Math.hypot(dx, dz);
       if (d > 0.28) {
-        const spd = Math.max(player.c.speed * 1.18, d * 4.2) * dt;
+        const spd = Math.max(owner.c.speed * 1.18, d * 4.2) * dt;
         pt.pos.x += dx / d * Math.min(d, spd);
         pt.pos.z += dz / d * Math.min(d, spd);
         pt.body.rotation.y = Math.atan2(dx, dz);
@@ -2414,37 +2439,40 @@ function updatePet(dt) {
         moving = true;
       } else {
         pt.body.position.y = Math.abs(Math.sin(pt.t * 4.2)) * 0.07;
-        pt.body.rotation.y = player.facing;
+        pt.body.rotation.y = owner.facing;
       }
     }
-    // 2. 寵物戰鬥主動能力（僅單人戰鬥中且主角存活；合作模式寵物只跟隨不攻擊也不補血）
-    if (state === 'play' && !coopMode && isAlivePlayer(player)) {
+    // 2. 寵物戰鬥主動能力（單人／合作皆運作；連線模式由房主端統一模擬房主與隊友的寵物，並同步特效至隊友端）
+    if (state === 'play' && !isNetGuest() && isAlivePlayer(owner)) {
+      const who = owner === player ? 0 : 1;
       if (cfg.id === 'starling') {
         pt.cd -= dt;
-        if (pt.cd <= 0 && player.hp < player.maxHp) {
+        if (pt.cd <= 0 && owner.hp < owner.maxHp) {
           pt.cd = cfg.cd;
-          const gain = Math.max(1, Math.round(player.maxHp * cfg.healPct));
-          player.hp = Math.min(player.maxHp, player.hp + gain);
-          floatText('✨+' + gain, player.pos, 'heal');
-          ring(player.pos, '#ffe078', 2.0, 0.38);
+          const gain = Math.max(1, Math.round(owner.maxHp * cfg.healPct));
+          owner.hp = Math.min(owner.maxHp, owner.hp + gain);
+          floatText('✨+' + gain, owner.pos, 'heal');
+          ring(owner.pos, '#ffe078', 2.0, 0.38);
           burst(new THREE.Vector3(pt.pos.x, pt.body.position.y, pt.pos.z), '#ffe88a', 8, 3, 1.0);
+          if (isNetHost()) netEmit('fx', { k: 'petHeal', who, amt: gain });
         }
       } else if (cfg.id === 'gearegg') {
-        if (!player.petShield) {
+        if (!owner.petShield) {
           pt.cd -= dt;
           if (pt.cd <= 0) {
-            player.petShield = true;
-            ring(player.pos, '#64e8d8', 1.8, 0.35);
+            owner.petShield = true;
+            ring(owner.pos, '#64e8d8', 1.8, 0.35);
+            if (isNetHost()) netEmit('fx', { k: 'petShield', who, on: true });
           }
         }
-        if (P2.shieldRing) { P2.shieldRing.visible = !!player.petShield; P2.shieldRing.rotation.z = pt.t * 2.5; }
       } else if (cfg.id === 'cloudpuff') {
         pt.cd -= dt;
         if (pt.cd <= 0) {
           pt.cd = cfg.cd;
-          player.petGuard = cfg.guardDur;
-          ring(player.pos, '#ffd6ec', 2.3, 0.45);
-          burst(new THREE.Vector3(player.pos.x, 1.0, player.pos.z), '#ffffff', 10, 3.2, 1.1);
+          owner.petGuard = cfg.guardDur;
+          ring(owner.pos, '#ffd6ec', 2.3, 0.45);
+          burst(new THREE.Vector3(owner.pos.x, 1.0, owner.pos.z), '#ffffff', 10, 3.2, 1.1);
+          if (isNetHost()) netEmit('fx', { k: 'petGuard', who });
         }
       } else if (cfg.atkMul) {
         pt.cd -= dt;
@@ -2457,8 +2485,10 @@ function updatePet(dt) {
           }
         }
       }
-    } else if (P2.shieldRing) {
-      P2.shieldRing.visible = false;
+    }
+    if (P2.shieldRing) {
+      P2.shieldRing.visible = state === 'play' && isAlivePlayer(owner) && !!owner.petShield;
+      if (P2.shieldRing.visible) P2.shieldRing.rotation.z = pt.t * 2.5;
     }
     // 移動擺動腿部速度
     pt._moving = moving;
@@ -2493,6 +2523,10 @@ function updatePet(dt) {
     });
   }
   if (P2.glow) { P2.glow.material.opacity = 0.42 + 0.18 * Math.sin(pt.t * 4); }
+}
+function updatePet(dt) {
+  if (petObj) updateOnePet(petObj, dt);
+  if (peerPetObj) updateOnePet(peerPetObj, dt);
 }
 
 // ================= 第 3 章結束（第 72 關首通）夥伴召喚 =================
@@ -2791,7 +2825,8 @@ function spawnEnemy(type, pos, elite = false, bossBig = false) {
 }
 function makeBoss(e) {
   const k = stageScale.boss || { hp: 1, atk: 1 };   // 固定難度下皆為 1
-  e.hp = e.maxHp = Math.max(10, Math.round(e.maxHp * k.hp * bossHp(mode === 'challenge' ? P.STAGES : curStage) * COOP_BOSS_HP_MUL)); e.atk = Math.round(e.atk * k.atk);
+  const coopBossMul = coopMode ? COOP.hp / COOP.mobHp : 1;   // 合作模式：小怪用 COOP.mobHp，Boss 本體維持 COOP.hp (1.8×)
+  e.hp = e.maxHp = Math.max(10, Math.round(e.maxHp * k.hp * bossHp(mode === 'challenge' ? P.STAGES : curStage) * coopBossMul * COOP_BOSS_HP_MUL)); e.atk = Math.round(e.atk * k.atk);
   e.boss = true; e.big = true; e.phase = 0;
   e.bar.className = 'ebar elite'; e.bar.innerHTML = `<b>★ ${e.dispName || e.d.name}</b><div><i></i></div>`;
 }
@@ -2883,9 +2918,9 @@ function damageEnemy(e, mult, opts = {}, pl = null) {
   if (e.shieldT > 0) mult *= 0.5;   // 冰晶龜護盾
   if (e.disguise) { e.disguise = false; e.cd = 0; }
   let guarded = false;
-  if (e.d.guardFront && !(e.stun > 0)) {   // 瓢蟲盾兵：從正面打只剩 3 成（技能 6 成），要繞到背後
+  if (e.d.guardFront && !(e.stun > 0)) {   // 瓢蟲盾兵：從正面打剩 5.5 成（技能 8 成），繞到背後更痛
     const a = e.root.rotation.y, dx = att.pos.x - e.pos.x, dz = att.pos.z - e.pos.z, L = Math.hypot(dx, dz) || 1;
-    if ((dx * Math.sin(a) + dz * Math.cos(a)) / L > 0.35) { mult *= opts.skill ? 0.6 : 0.3; guarded = true; }
+    if ((dx * Math.sin(a) + dz * Math.cos(a)) / L > 0.35) { mult *= opts.skill ? 0.8 : 0.55; guarded = true; }
   }
   if (opts.skill) mult *= SKILL_BOOST; else if (opts.basic) mult *= BASIC_MUL;
   const sid = opts.sid || '';   // 技能編號由呼叫端傳入（延遲落下的技能也不會算錯）
@@ -2978,26 +3013,29 @@ function hurtPlayer(src, mult, target = player) {
       if (isLocal(p)) stats.perfect = (stats.perfect || 0) + 1;
       return;
     }
-    const { d } = calcDmg(src ? src.atk : 30, mult * 0.25 * (p.adv === 'paladin' && p.advT >= 2 ? 0.9 : 1), p.def);
+    let { d } = calcDmg(src ? src.atk : 30, mult * 0.25 * (p.adv === 'paladin' && p.advT >= 2 ? 0.9 : 1), p.def);
+    if (p.dr > 0) d = Math.max(1, Math.round(d * (1 - Math.min(40, p.dr) / 100)));
     p.hp -= d; floatText(d, p.pos, 'hurt'); AU.sfx('block');
     p.a.play(p.c.anim.blockHit, { loop: false, speed: 1.4 });
     later(0.3, () => p && !p.disposed && p.state === 'block' && p.a.play(p.c.anim.block));
   } else {
-    if (p.adv === 'star' && p.advT >= 2 && p.starCd <= 0) {   // 星盾：每 10 秒自動擋一次
-      p.starCd = 10; p.iframe = 0.4; floatText('星盾！', p.pos, 'info'); AU.sfx('block');
+    if (p.adv === 'star' && p.advT >= 2 && p.starCd <= 0) {   // 星盾：每 13 秒自動擋一次
+      p.starCd = 13; p.iframe = 0.4; floatText('星盾！', p.pos, 'info'); AU.sfx('block');
       ring(p.pos, '#d9b8ff', 2.6, 0.35); flash(new THREE.Vector3(p.pos.x, 1, p.pos.z), '#e3c2ff', 1.6, 0.3); burst(new THREE.Vector3(p.pos.x, 1.2, p.pos.z), '#e3c2ff', 14, 5);
       return;
     }
     let { d } = calcDmg(src ? src.atk : 30, mult, p.def, 5);
+    if (p.dr > 0) d = Math.max(1, Math.round(d * (1 - Math.min(40, p.dr) / 100)));
     if (p.guard > 0) d = Math.max(1, Math.round(d * 0.7));
     if (p.petGuard > 0) d = Math.max(1, Math.round(d * 0.85));
-    if (isLocal(p) && p.petShield) {
+    if (p.petShield) {
       p.petShield = false;
-      if (petObj && petObj.id === 'gearegg') petObj.cd = petObj.cfg.cd;
+      if (p.pet && p.pet.id === 'gearegg') p.pet.cd = p.pet.cfg.cd;
       d = Math.max(1, Math.round(d * 0.5));
       floatText('🥚 護盾減傷！', p.pos, 'info');
       ring(p.pos, '#64e8d8', 2.4, 0.35);
       burst(new THREE.Vector3(p.pos.x, 1.1, p.pos.z), '#84fff2', 12, 4.5);
+      if (isNetHost()) netEmit('fx', { k: 'petShield', who: p === player ? 0 : 1, on: false, proc: true });
     }
     if (p.adv === 'paladin' && p.advT >= 2) d = Math.max(1, Math.round(d * 0.9));
     p.hp -= d; floatText(d, p.pos, 'hurt'); AU.sfx('hurt');
@@ -3193,7 +3231,7 @@ function meteor(target, dur, blue = false, size = 1) {
   });
 }
 // 火焰爆裂落地：同一次施法多顆隕石重複命中同一目標時遞減，避免後期 3～4 顆全疊在大型 Boss 上爆發過高（Lv1～2 單顆與散怪清場不受影響）
-const FIRE_MULTI = [1, 0.42, 0.14, 0.10];
+const FIRE_MULTI = [1, 0.42, 0.16, 0.18];
 function fireBoom(t, m, r, aw, hitCnt = null, pl = player) {
   const c1 = aw ? '#5fb8ff' : '#ff9a3d', c2 = aw ? '#dff8ff' : '#ffe066', c3 = aw ? '#2f7fff' : '#ff7a2e';
   flash(t.clone().setY(0.8), c1, 3.2 * r, 0.4); flash(t.clone().setY(0.8), '#fff1a8', 1.6, 0.2);
@@ -3373,8 +3411,8 @@ function attackHit(pl = player) {
     if (third) {
       const c = p.pos.clone().addScaledVector(f, 1.5);
       if (p.adv === 'paladin' && p.advT >= 2) {   // 光輝聖騎士：第 3 刀升級成大聖光波
-        shockwave(c, '#ffe066', 3.8, 1.3, 0.42); ring(c, '#fff1a8', 3.6, 0.36); rays(c, '#ffe066', 8, 3.6, 0.35);
-        for (const e of near(c, 3.2)) { damageEnemy(e, hitSet.has(e) ? 0.6 : 0.95, { color: '#ffe066', kb: 0.4, basic: true, pl: p }); hitSet.add(e); }
+        shockwave(c, '#ffe066', 4.4, 1.4, 0.42); ring(c, '#fff1a8', 4.1, 0.36); rays(c, '#ffe066', 8, 4.1, 0.35);
+        for (const e of near(c, 3.8)) { damageEnemy(e, hitSet.has(e) ? 0.85 : 0.95, { color: '#ffe066', kb: 0.4, basic: true, pl: p }); hitSet.add(e); }
       } else {                                    // 全劍士第 3 刀小範圍震波
         shockwave(c, '#ffd04d', 3.0, 0.9, 0.32); ring(c, '#ffe8a0', 2.8, 0.28);
         for (const e of near(c, 2.8)) {
@@ -3971,7 +4009,7 @@ function updateEnemy(e, dt) {
           for (let i = 0; i < n; i++) eShoot(e, a0 + (i - (n - 1) / 2) * sp_, big ? 8.5 : 7.5, 0.75);
         }
       }
-      if (e.st > W + 0.45) done(e, e.state === 'shot' ? rand(2.8, 3.6) : rand(2.6, 3.6) * enr);
+      if (e.st > W + 0.45) done(e, (e.state === 'shot' ? rand(2.8, 3.6) : rand(2.6, 3.6) * enr) * (d.castCdMul || 1));
       break;
     }
     case 'slam': {
@@ -3985,7 +4023,7 @@ function updateEnemy(e, dt) {
         ring(e.landPos, '#ffd0a0', R + 0.8); burst(new THREE.Vector3(e.landPos.x, 0.3, e.landPos.z), d.burst || '#e8d8c0', big ? 22 : 12, 7, 1.4); shake = Math.max(shake, big ? 0.4 : 0.2);
         if (isNetHost()) netEmit('fx', { k: 'slam', x: +e.landPos.x.toFixed(2), z: +e.landPos.z.toFixed(2), r: R, big: !!big, col: d.burst || '#e8d8c0' });
         for (const pl of alivePlayers()) {
-          if (Math.hypot(pl.pos.x - e.landPos.x, pl.pos.z - e.landPos.z) < R) hurtPlayer(e, big ? 1.8 : 1.3, pl);
+          if (Math.hypot(pl.pos.x - e.landPos.x, pl.pos.z - e.landPos.z) < R) hurtPlayer(e, d.slamMul ?? (big ? 1.8 : 1.3), pl);
         }
       }
       if (e.st > 1.15) e.sq = 0.4 * Math.max(0, 1 - (e.st - 1.15) / 0.4);
@@ -4015,7 +4053,7 @@ function pickMove(e, dist, reach) {
   const ok = {
     swing: dist <= reach + 0.4, hop: dist < (big ? 8 : 3.4), charge: dist > 2.5 && dist < 13,
     shot: dist < 11, volley: dist < 14, nova: dist < 12, slam: big ? dist > 3.5 && dist < 11 : dist > 2.2 && dist < 7,
-    summonOnly: e.boss && enemies.filter(o => o.alive && !o.boss).length < (coopMode ? COOP.summon + 1 : 3),
+    summonOnly: e.boss && e.age - (e.lastSummon ?? -99) >= (d.summonCd || 0) && enemies.filter(o => o.alive && !o.boss).length < (coopMode ? COOP.summon + 1 : 3),
     lob: dist < 11, roll: dist > 2 && dist < 12, boom: dist < 2.4, spikes: dist < 10, burrow: dist > 3 && dist < 12, boomerang: dist < 10,
     grab: dist <= reach + 0.4, blink: dist > 3 && dist < 12, snowroll: dist > 2 && dist < 12, pulse: dist < 3.8, thrust3: dist > 1.8 && dist < 9, laser: dist < 9,
     breath: dist < 11, sweep: dist < 11, quake: dist < 13, tail: dist < 7, meteorRain: dist < 15,
@@ -4235,9 +4273,9 @@ const XM = {
       e.lift = Math.sin(Math.min(1, e.st / 0.9) * Math.PI) * 0.4;
       if (e.st > 0.9 && !e.hitDone) {
         e.hitDone = true; const o = e.mendT;
-        if (o && o.alive) { const n = Math.round(o.maxHp * 0.18); o.hp = Math.min(o.maxHp, o.hp + n); floatText('+' + n, o.pos, 'heal'); rise(o.pos, '#8dff9c', 10, 0.9, 'plus'); }
+        if (o && o.alive) { const n = Math.round(o.maxHp * (o.elite ? 0.08 : 0.14)); o.hp = Math.min(o.maxHp, o.hp + n); floatText('+' + n, o.pos, 'heal'); rise(o.pos, '#8dff9c', 10, 0.9, 'plus'); }
       }
-      if (e.st > 1.2) done(e, rand(3.5, 4.5));
+      if (e.st > 1.2) done(e, rand(5.5, 7.0));
     },
   },
   guardAlly: {   // 冰晶龜：替附近的怪套護盾（傷害減半 5 秒）
@@ -4513,6 +4551,11 @@ function disposeEnemy(e) {
   if (e.actor) { e.actor.mixer.stopAllAction(); e.actor.mixer.uncacheRoot(e.actor.model); }
 }
 function summon(boss) {
+  const aliveAdds = enemies.filter(o => o.alive && !o.boss).length;
+  const cap = boss.d.summonCap ? (coopMode ? boss.d.summonCap + 1 : boss.d.summonCap) : Infinity;
+  const cnt = Math.max(0, Math.min(coopMode ? COOP.summon : 2, cap - aliveAdds));
+  if (cnt <= 0) return;
+  boss.lastSummon = boss.age;
   clearTele(boss);
   boss.root.position.y = 0; boss.hitDone = false;
   eAnim(boss, 'summon', { loop: false });
@@ -4520,7 +4563,6 @@ function summon(boss) {
   ring(boss.pos, '#c9b8ff', 5, 0.6);
   if (isNetHost()) netEmit('fx', { k: 'ring', x: +boss.pos.x.toFixed(2), z: +boss.pos.z.toFixed(2), col: '#c9b8ff', r: 5, life: 0.6 });
   const type = boss.d.summon || CHAPTER_MON[P.chapterOf(curStage)].a;
-  const cnt = coopMode ? COOP.summon : 2;
   for (let i = 0; i < cnt; i++) {
     const a = rand(0, 7);
     const sp = new THREE.Vector3(boss.pos.x + Math.cos(a) * 3, 0, boss.pos.z + Math.sin(a) * 3);
@@ -4579,7 +4621,14 @@ function updateProjectiles(dt) {
             gone = true; break;
           }
           if (b.pet) {
-            damageEnemy(e, b.mult, { color: b.color, kb: 0.15, slow: b.slow || 0, burn: b.burn || 0, pl: player }); flash(b.m.position.clone(), b.color || '#ffe078', 0.7, 0.18); burst(b.m.position, b.color || '#ffe078', 6, 3.2, 1.0);
+            damageEnemy(e, b.mult, { color: b.color, kb: 0.15, slow: b.slow || 0, burn: b.burn || 0, pl: b.owner || player });
+            if (b.slowR > 0) {
+              if (!isNetGuest() && b.slow) {
+                for (const o of near(e.pos, b.slowR)) if (o !== e && o.alive) o.slow = Math.max(o.slow, b.slow);
+              }
+              ring(e.pos, b.color || '#8ce6ff', b.slowR, 0.35);
+            }
+            flash(b.m.position.clone(), b.color || '#ffe078', 0.7, 0.18); burst(b.m.position, b.color || '#ffe078', 6, 3.2, 1.0);
             gone = true; break;
           }
           damageEnemy(e, b.mult, { color: b.color, kb: 0.4, basic: true, pl: owner }); flash(b.m.position.clone(), '#9fe8ff', 0.9, 0.2); burst(b.m.position, '#bff4ff', 8, 4, 1.2);
@@ -4851,7 +4900,7 @@ function updateHUD() {
   $('timer').textContent = `${m}:${String(s).padStart(2, '0')}`;
   $('timer').classList.toggle('warn', timeLeft < 60);
   if (!TEST) {
-    if (isHelper) { $('today').textContent = '🤝 幫手模式（不扣時間）'; $('today').classList.remove('warn'); }
+    if (isHelper) { $('today').textContent = `🤝 幫手模式（不扣時間・本週幫忙獎勵剩 ${P.helpRewardsLeft(sv)} 次）`; $('today').classList.remove('warn'); }
     else { const L = graceLeft >= 0 ? graceLeft : P.battleLeft(sv); $('today').textContent = `${graceLeft >= 0 ? '⏰ 加時' : '今日'} ${Math.floor(L / 60)}:${String(Math.floor(L % 60)).padStart(2, '0')}`; $('today').classList.toggle('warn', graceLeft >= 0 || L < 60); }
   }
   const boss = enemies.find(e => e.boss && e.alive);
@@ -5128,7 +5177,7 @@ function startStageNow(opts = {}) {
   const boss = mode !== 'endless' && P.isBossStage(curStage);
   { const s = mode === 'challenge' ? P.STAGES : curStage; stageScale.hp *= chDiff(s); stageScale.atk *= chDiffAtk(s); }   // 各章整體難度（小怪、精英、Boss 都套）
   if (!boss && mode === 'main') { const h = stageHard(curStage); stageScale.hp *= h.hp; stageScale.atk *= h.atk; }   // 一般關稍微難一點
-  if (coopMode) { stageScale.hp *= COOP.hp; stageScale.atk *= COOP.atk; }
+  if (coopMode) { stageScale.hp *= COOP.mobHp; stageScale.atk *= COOP.atk; }
   bossMain = boss && mode === 'main' && !isHelper; bossLong = bossMain || (boss && isHelper) || mode === 'challenge';
   if (bossMain && !TEST) { sv.bossTry = sv.day; P.save(sv); }   // 一進 Boss 關就算今天挑戰過了（中途關掉也算）
   if (isHelper && !TEST) { sv.helpDay = sv.day; P.save(sv); }   // 幫手開戰即記錄今天已幫過（不記 bossTry）
@@ -5142,14 +5191,15 @@ function startStageNow(opts = {}) {
   if (opts.peer) {
     peerObj = addPeer(opts.peer);
   } else if (COOP_BOT) {
-    const bot = addPeer(makeCoopBotProfile());
-    if (bot) bot.isBot = true;
+    peerObj = addPeer(makeCoopBotProfile());
+    if (peerObj) peerObj.isBot = true;
   }
   const isNetCoop = Boolean(opts.coop && (opts.role === 'host' || opts.role === 'guest') && coopMod);
   if (isNetCoop) {
     beginNetSession(opts.role, peerObj);
   }
   spawnPet();
+  if (peerObj && peerObj.activePet) spawnPeerPet(peerObj, peerObj.activePet);
   camZoom = 1; camera.position.copy(player.pos).add(CAM_OFF);
   $('pname').textContent = `Lv.${sv.level} ${P.advName(sv)}` + (player.bless > 1 ? `　祝福 +${Math.round((player.bless - 1) * 100)}%` : '');
   player.c.skills.forEach((sk, i) => { $('b-s' + (i + 1)).querySelector('span').innerHTML = sk.name; });
@@ -5200,6 +5250,7 @@ function cleanup() {
   $('lootbar').classList.add('hidden'); $('loot-alert').classList.add('hidden'); $('btns').classList.remove('hidden');
   disposeAlly(ally); ally = null;
   disposePet(petObj); petObj = null;
+  disposePet(peerPetObj); peerPetObj = null;
   const disposed = new Set();
   for (const pl of players) { disposePlayer(pl); disposed.add(pl); }
   if (player && !disposed.has(player)) disposePlayer(player);
@@ -5236,9 +5287,16 @@ function endGame(win, timeout = false) {
   const helperRun = isHelper;
   const rw = P.stageReward(curStage, win), lvBefore = sv.level;
   const practice = mode === 'challenge';
+  let helpGotReward = false;
   if (helperRun) {
-    rw.exp = Math.round(rw.exp * 0.3);
-    rw.coins = Math.round(rw.coins * 0.3);
+    helpGotReward = TEST ? P.helpRewardsLeft(sv) > 0 : P.consumeHelpReward(sv);
+    if (helpGotReward) {
+      rw.exp = Math.round(rw.exp * 0.3);
+      rw.coins = Math.round(rw.coins * 0.3);
+    } else {
+      rw.exp = 0;
+      rw.coins = 0;
+    }
     rw.stones = 0;
     rw.sp = 0;
   } else if (practice) { const k = P.CHALLENGE[chalStar - 1], r = P.stageReward(P.STAGES, win); const m = win ? k.rw : 1; rw.exp = Math.round(r.exp * m); rw.coins = Math.round(r.coins * m);   // 輸了只給 ★1 的安慰獎（防故意輸高星刷獎勵） rw.stones = win ? r.stones + chalStar - 1 : 0; rw.sp = 0;
@@ -5268,7 +5326,12 @@ function endGame(win, timeout = false) {
     $('rtitle').textContent = firstClear ? '🏆 恭喜破關！' : win ? '🎉 過關！' : timeout === 'day' ? '⏰ 今天時間到' : (timeout ? '⏰ 時間到' : '💫 倒下了');
     const lines = [win ? `第 ${curStage} 關・用時 ${mm}・擊倒 ${kills} 隻・完美格擋 ${stats.perfect || 0} 次` : `第 ${curStage} 關・擊倒 ${kills} 隻・撐了 ${mm}`,
       helperRun ? `經驗 +${rw.exp}　遊戲幣 +${rw.coins}` : (`經驗 +${rw.exp}　遊戲幣 +${rw.coins}　強化石 ×${rw.stones}` + (rw.sp ? `　技能點 +${rw.sp}` : ''))];
-    if (helperRun) lines.unshift('<div class="coop-help-reward">🤝 幫忙獎勵</div>');
+    if (helperRun) {
+      const remHelp = P.helpRewardsLeft(sv);
+      lines.unshift(helpGotReward
+        ? `<div class="coop-help-reward">🤝 幫忙獎勵（本週幫忙獎勵剩 ${remHelp} 次）</div>`
+        : '<div class="coop-help-reward">🤝 幫忙完成！（本週幫忙獎勵剩 0 次，本次無經驗與金幣）</div>');
+    }
     if (ups) lines.push(`<b style="color:#f0729f">升級！Lv.${lvBefore} → Lv.${sv.level}（能力點 +${ups * P.STAT_PER_LV}）</b>`);
     if (ups && P.ADV_LV.some(L => lvBefore < L && sv.level >= L) && P.canAdv(sv)) lines.push(`<b style="color:#f0a020">⭐ 可以${P.advTier(sv) ? '二轉' : '轉職'}了！回營地「${CAMP2 ? '數值' : '角色'}」頁選擇</b>`);
     const fmtDrop = (it) => `<span class="item ${P.RARITY_CLS[it.rarity]}">${P.RARITY_NAME[it.rarity]}・${P.itemName(it, sv.cls)}</span>`;
@@ -5353,6 +5416,7 @@ function openCampNow() {
 function refreshCampPlayer(keepRot = false) {
   const prevRot = keepRot && player ? player.a.root.rotation.y : (CAMP2 ? 0.36 : 0.5);
   disposePet(petObj); petObj = null;
+  disposePet(peerPetObj); peerPetObj = null;
   disposePlayer(player);
   player = newPlayer(sv.cls); player.pos.set(0, 0, 0); player.a.root.rotation.y = prevRot; player.a.play(player.c.anim.idle);
   spawnPet();
@@ -5391,7 +5455,7 @@ function renderCamp() {
     h += advBlock();
     h += `<div class="statgrid"><div>生命<b>${st.hp}</b></div><div>攻擊<b>${st.atk}</b></div><div>防禦<b>${st.def}</b></div>
       <div>爆擊<b>${st.crit.toFixed(1)}%</b></div><div>冷卻縮短<b>${st.cdr.toFixed(1)}%</b></div><div>技能傷害<b>+${st.skill}%</b></div>` +
-      (sv.equip.wing ? `<div>傷害加成<b>+${st.dmgPct}%</b></div><div>攻擊速度<b>+${st.aspd}%</b></div><div>每秒回血<b>${st.regen ? st.regen.toFixed(1) + '%' : '0%'}</b></div>` : '') +
+      (sv.equip.wing || st.dr > 0 ? `<div>傷害加成<b>+${st.dmgPct}%</b></div><div>攻擊速度<b>+${st.aspd}%</b></div><div>每秒回血<b>${st.regen ? +st.regen.toFixed(2) + '%' : '0%'}</b></div><div>受傷減免<b>${st.dr ? +st.dr.toFixed(1) + '%' : '0%'}</b></div>` : '') +
       `</div>`;
     h += `<div class="sec">能力點：${sv.statPts}</div>`;
     for (const [k, d] of Object.entries(P.STATS)) {
@@ -5577,7 +5641,7 @@ function renderCamp2() {
     h += advBlock();
     h += `<div class="statgrid c2-statgrid"><div>生命<b>${st.hp}</b></div><div>攻擊<b>${st.atk}</b></div><div>防禦<b>${st.def}</b></div>
       <div>爆擊<b>${st.crit.toFixed(1)}%</b></div><div>冷卻縮短<b>${st.cdr.toFixed(1)}%</b></div><div>技能傷害<b>+${st.skill}%</b></div>` +
-      (sv.equip.wing ? `<div>傷害加成<b>+${st.dmgPct}%</b></div><div>攻擊速度<b>+${st.aspd}%</b></div><div>每秒回血<b>${st.regen ? st.regen.toFixed(1) + '%' : '0%'}</b></div>` : '') +
+      (sv.equip.wing || st.dr > 0 ? `<div>傷害加成<b>+${st.dmgPct}%</b></div><div>攻擊速度<b>+${st.aspd}%</b></div><div>每秒回血<b>${st.regen ? +st.regen.toFixed(2) + '%' : '0%'}</b></div><div>受傷減免<b>${st.dr ? +st.dr.toFixed(1) + '%' : '0%'}</b></div>` : '') +
       `</div>`;
     h += `<div class="sec">能力點：${sv.statPts}</div>`;
     for (const [k, d] of Object.entries(P.STATS)) {
@@ -6325,7 +6389,7 @@ $('pbody').addEventListener('click', (ev) => {
   if (k === 'cap+') sv.capAdj = (sv.capAdj || 0) + 1;
   if (k === 'bonus' && confirm('今天加開一次補課（多 10 分鐘戰鬥＋5 分鐘營地）？')) { sv.battleUsed = Math.min(sv.battleUsed || 0, P.DAY.battle); sv.campUsed = Math.min(sv.campUsed || 0, P.DAY.camp); sv.bonus = { day: sv.day, battle: P.DAY.battle, camp: P.DAY.camp }; }
   if (k === 'boss') sv.bossTry = '';
-  if (k === 'date' && confirm(`以現在 iPad 的日期（${P.today()}）繼續？`)) { sv.day = P.today(); sv.dateWarn = ''; if (sv.bossTry > sv.day) sv.bossTry = ''; if (sv.helpDay > sv.day) sv.helpDay = ''; if (sv.endless && sv.endless.day > sv.day) sv.endless = null; if (sv.bonus && sv.bonus.day > sv.day) sv.bonus = null; }
+  if (k === 'date' && confirm(`以現在 iPad 的日期（${P.today()}）繼續？`)) { sv.day = P.today(); sv.dateWarn = ''; if (sv.bossTry > sv.day) sv.bossTry = ''; if (sv.helpDay > sv.day) sv.helpDay = ''; if (sv.helpWeek && sv.helpWeek > P.weekKey(sv.day)) { sv.helpWeek = ''; sv.helpWeekCount = 0; } if (sv.endless && sv.endless.day > sv.day) sv.endless = null; if (sv.bonus && sv.bonus.day > sv.day) sv.bonus = null; }
   if (k === 'demo') { startDemo(+b.dataset.st, $('p-demo-cls').value); return; }
   if (k === 'demoStar') { startDemo(P.STAGES, $('p-demo-cls').value, +b.dataset.star); return; }
   if (k === 'pin') { const old = sv.pin; sv.pin = ''; if (!parentLogin()) sv.pin = old; }
@@ -6638,7 +6702,7 @@ document.addEventListener('visibilitychange', () => {
 });
 
 // 測試用：網址加 ?test 可用 window.__game 查狀態
-window.__game = { P, CAMP2, COOP, spawnEnemy: (t, x, z, el, bb) => spawnEnemy(t, new THREE.Vector3(x, 0, z), el, bb), forceMove: (e, m) => startMove(e, m), stageMon, CHAPTER_POOL, get hazards() { return hazards; }, setSave: (x) => { sv = x; }, get sv() { return sv; }, openCamp, openPetPick, selectPickPet, spawnPet, get pet() { return petObj; }, startStage, tab: (t) => { if (CAMP2) { camp2Tab = t === 'char' ? 'stat' : t; renderCamp(); } else { campTab = t; renderCamp(); } }, setCamp2Shop: (v) => { camp2ShopOpen = !!v; if (CAMP2) renderCamp(); }, setCamp2Inspect: (id) => { camp2InspectId = id; if (CAMP2) renderCamp(); }, campAction, refreshCampPlayer, renderClassInfo, showTitle, updateTitlePreview, inheritHintText, teles, get projectiles() { return projectiles; }, get player() { return player; }, get players() { return players; }, get coopMode() { return coopMode; }, get isHelper() { return isHelper; }, get net() { return net; }, get coop() { return coopMod; }, openCoopModal, checkCoopStartEligible, updateCoopBot, addPeer, removePeer, makeCoopBotProfile, get ally() { return ally; }, castSummon, usePotion, startUltStorm, SUMMON_DUR, SUMMON_CD, get enemies() { return enemies; }, get lootDrops() { return lootDrops; }, get lootCollected() { return lootCollected; }, get timeLeft() { return timeLeft; }, get stageTime() { return stageTime; }, get curStage() { return curStage; }, get waveIdx() { return waveIdx; }, get graceLeft() { return graceLeft; }, setGraceLeft: (v) => { graceLeft = v; }, collectAllLoot, get state() { return state; }, input, startGame, get wave() { return waveIdx; }, jump: (i) => { enemies.forEach(e => { disposeEnemy(e); e.bar && e.bar.remove(); }); enemies.length = 0; startWave(i); }, ENEMY, stageWaves, endGame, renderDaily };
+window.__game = { P, CAMP2, COOP, spawnEnemy: (t, x, z, el, bb) => spawnEnemy(t, new THREE.Vector3(x, 0, z), el, bb), forceMove: (e, m) => startMove(e, m), stageMon, CHAPTER_POOL, get hazards() { return hazards; }, setSave: (x) => { sv = x; }, get sv() { return sv; }, openCamp, openPetPick, selectPickPet, spawnPet, get pet() { return petObj; }, get peerPet() { return peerPetObj; }, startStage, tab: (t) => { if (CAMP2) { camp2Tab = t === 'char' ? 'stat' : t; renderCamp(); } else { campTab = t; renderCamp(); } }, setCamp2Shop: (v) => { camp2ShopOpen = !!v; if (CAMP2) renderCamp(); }, setCamp2Inspect: (id) => { camp2InspectId = id; if (CAMP2) renderCamp(); }, campAction, refreshCampPlayer, renderClassInfo, showTitle, updateTitlePreview, inheritHintText, teles, get projectiles() { return projectiles; }, get player() { return player; }, get players() { return players; }, get coopMode() { return coopMode; }, get isHelper() { return isHelper; }, get net() { return net; }, get coop() { return coopMod; }, openCoopModal, checkCoopStartEligible, updateCoopBot, addPeer, removePeer, makeCoopBotProfile, get ally() { return ally; }, castSummon, usePotion, startUltStorm, SUMMON_DUR, SUMMON_CD, get enemies() { return enemies; }, get lootDrops() { return lootDrops; }, get lootCollected() { return lootCollected; }, get timeLeft() { return timeLeft; }, get stageTime() { return stageTime; }, get curStage() { return curStage; }, get waveIdx() { return waveIdx; }, get graceLeft() { return graceLeft; }, setGraceLeft: (v) => { graceLeft = v; }, collectAllLoot, get state() { return state; }, input, startGame, get wave() { return waveIdx; }, jump: (i) => { enemies.forEach(e => { disposeEnemy(e); e.bar && e.bar.remove(); }); enemies.length = 0; startWave(i); }, ENEMY, stageWaves, endGame, renderDaily };
 
 function syncStudyReview() {
   if (!sv) return;
@@ -7437,6 +7501,51 @@ function playRemoteFx(d) {
         });
         break;
       }
+      case 'petHeal': {
+        const pl = d.who === 1 ? player : net.peerPlayer;
+        if (!pl) break;
+        floatText('✨+' + (d.amt || 1), pl.pos, 'heal');
+        ring(pl.pos, '#ffe078', 2.0, 0.38);
+        burst(new THREE.Vector3(pl.pos.x, 1.2, pl.pos.z), '#ffe88a', 8, 3, 1.0);
+        break;
+      }
+      case 'petShield': {
+        const pl = d.who === 1 ? player : net.peerPlayer;
+        if (!pl) break;
+        pl.petShield = Boolean(d.on);
+        if (d.proc) {
+          floatText('🥚 護盾減傷！', pl.pos, 'info');
+          ring(pl.pos, '#64e8d8', 2.4, 0.35);
+          burst(new THREE.Vector3(pl.pos.x, 1.1, pl.pos.z), '#84fff2', 12, 4.5);
+        } else if (d.on) {
+          ring(pl.pos, '#64e8d8', 1.8, 0.35);
+        }
+        break;
+      }
+      case 'petGuard': {
+        const pl = d.who === 1 ? player : net.peerPlayer;
+        if (!pl) break;
+        ring(pl.pos, '#ffd6ec', 2.3, 0.45);
+        burst(new THREE.Vector3(pl.pos.x, 1.0, pl.pos.z), '#ffffff', 10, 3.2, 1.1);
+        break;
+      }
+      case 'petShot': {
+        const col = d.col || '#ffd478';
+        const k = {
+          core: SPORE.core, glow: SPORE.glow,
+          cm: new THREE.MeshBasicMaterial({ color: '#ffffff' }),
+          gm: new THREE.MeshBasicMaterial({ color: col, transparent: true, opacity: 0.65, depthWrite: false, blending: THREE.AdditiveBlending }),
+        };
+        const m = makeBall(k); m.scale.setScalar(0.85);
+        m.position.set(d.x || 0, d.y || 1.0, d.z || 0);
+        scene.add(m);
+        projectiles.push({
+          m, friendly: true, pet: true, v: new THREE.Vector3(d.vx || 0, 0, d.vz || 0),
+          life: 1.3, slowR: d.slowR || 0, color: col, pierce: 0, hit: new Set(),
+        });
+        burst(m.position, col, 6, 3, 0.9);
+        break;
+      }
     }
   } finally {
     net.inRemoteFx = false;
@@ -7455,11 +7564,12 @@ function handleNetDisconnect(reason, opts = {}) {
   if (role === 'host') {
     stopNetSync();
     coopMode = false;
-    stageScale.hp /= COOP.hp;
+    stageScale.hp /= COOP.mobHp;
     for (const e of enemies) {
       if (!e.alive) continue;
-      e.maxHp = Math.max(1, Math.round(e.maxHp / COOP.hp));
-      e.hp = Math.max(1, Math.min(e.maxHp, Math.round(e.hp / COOP.hp)));
+      const mul = e.boss ? COOP.hp : COOP.mobHp;
+      e.maxHp = Math.max(1, Math.round(e.maxHp / mul));
+      e.hp = Math.max(1, Math.min(e.maxHp, Math.round(e.hp / mul)));
     }
     if (peer) removePeer(peer);
     if (coopMod) coopMod.leave().catch(() => {});
@@ -7805,8 +7915,12 @@ function renderCoopModal() {
   const body = $('coop-body');
   if (!body) return;
   if (coopView === 'menu') {
+    const helpNote = sv && sv.cleared >= 8
+      ? `<div class="coop-sub">本週幫忙獎勵剩 <b>${P.helpRewardsLeft(sv)}</b> 次（每週上限 ${P.HELP_WEEKLY_LIMIT} 次）</div>`
+      : '';
     body.innerHTML = `
       <div class="coop-sub">跟另一台 iPad 用 4 碼房號連線</div>
+      ${helpNote}
       <button type="button" class="btn" data-coop="host">🏠 開房間</button>
       <button type="button" class="btn coop-btn-alt" data-coop="join">🔢 輸入房號</button>
       <button type="button" class="btn ghost" data-coop="close">✖ 取消</button>
@@ -7850,8 +7964,9 @@ function renderCoopModal() {
     const peerClsName = escHtml(coopPeer?.clsName || (coopPeer?.cls === 'mage' ? '法師' : '劍士'));
     let helpBannerHtml = '';
     if (el.ok && el.mode === 'help') {
+      const remHelp = P.helpRewardsLeft(sv);
       helpBannerHtml = el.helper === role
-        ? `<div class="coop-help-banner">🤝 幫手模式：一起幫 ${peerClsName} 打第 ${el.stage} 關 Boss</div>`
+        ? `<div class="coop-help-banner">🤝 幫手模式：一起幫 ${peerClsName} 打第 ${el.stage} 關 Boss<br><small>本週幫忙獎勵剩 ${remHelp} 次${remHelp <= 0 ? '（本次無經驗金幣，仍可熱心幫忙）' : ''}</small></div>`
         : `<div class="coop-help-banner">🤝 幫手模式：${peerClsName} 來幫你打第 ${el.stage} 關 Boss</div>`;
     }
     let actionHtml = '';
