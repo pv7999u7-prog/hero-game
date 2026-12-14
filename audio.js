@@ -69,7 +69,7 @@ function noise(out, { type = 'bandpass', f = 1000, to = null, q = 1, vol = 0.3, 
 // ---------- 音效 ----------
 const lastPlay = {};
 const THR_KEY = { crit: 'hit', bigBoom: 'boom', thunder: 'boom', ice: 'boom', kill: 'kill', bossKill: 'kill' };
-const THR_GAP = { hit: 0.06, boom: 0.12, kill: 0.07 };   // 同類聲音最短間隔（一招打一群不會疊到爆音）
+const THR_GAP = { hit: 0.06, boom: 0.12, kill: 0.07, bossWarn: 0.35 };   // 同類聲音最短間隔（一招打一群不會疊到爆音）
 const S = {
   swing: (t) => { noise(sfxBus, { f: 700, to: 2600, q: 1.4, vol: 0.22, dur: 0.11, t }); },
   swing3: (t) => { noise(sfxBus, { f: 400, to: 2200, q: 1.2, vol: 0.32, dur: 0.18, t }); tone(sfxBus, { f: 220, to: 90, type: 'triangle', vol: 0.18, dur: 0.16, t }); },
@@ -80,6 +80,7 @@ const S = {
   block: (t) => { [1180, 1730].forEach(f => tone(sfxBus, { f, type: 'triangle', vol: 0.12, dur: 0.12, rel: 0.15, t })); noise(sfxBus, { type: 'highpass', f: 3000, vol: 0.1, dur: 0.04, t }); },
   perfect: (t) => { S.block(t); [76, 83, 88].forEach((m, i) => tone(sfxBus, { f: mtof(m + 12), type: 'sine', vol: 0.12, dur: 0.12, rel: 0.25, t: t + 0.05 + i * 0.05 })); },
   dodge: (t) => { noise(sfxBus, { type: 'highpass', f: 1800, to: 600, vol: 0.18, dur: 0.18, t }); },
+  perfectDodge: (t) => { noise(sfxBus, { type: 'bandpass', f: 2200, to: 4200, q: 1.5, vol: 0.16, dur: 0.16, t }); [81, 88, 93].forEach((m, i) => tone(sfxBus, { f: mtof(m), type: 'sine', vol: 0.11, dur: 0.1, rel: 0.22, t: t + i * 0.045 })); },
   miss: (t) => { tone(sfxBus, { f: 900, to: 1300, vol: 0.06, dur: 0.06, t }); },
   kill: (t) => { tone(sfxBus, { f: 520, to: 1250, type: 'triangle', vol: 0.14, dur: 0.09, t }); tone(sfxBus, { f: 1760, vol: 0.06, dur: 0.06, rel: 0.12, t: t + 0.06 }); },
   bossKill: (t) => { S.boom(t); [60, 64, 67, 72, 76].forEach((m, i) => tone(sfxBus, { f: mtof(m + 12), type: 'triangle', vol: 0.14, dur: 0.18, rel: 0.4, t: t + 0.25 + i * 0.08 })); },
@@ -102,6 +103,7 @@ const S = {
   cancel: (t) => { tone(sfxBus, { f: 520, to: 330, type: 'square', vol: 0.06, dur: 0.08, lp: 1500, t }); tone(sfxBus, { f: 330, to: 220, type: 'square', vol: 0.06, dur: 0.1, lp: 1500, t: t + 0.09 }); },
   // 戰況
   bossIntro: (t) => { [45, 44, 45, 48].forEach((m, i) => tone(sfxBus, { f: mtof(m), type: 'sawtooth', vol: 0.16, a: 0.03, dur: i === 3 ? 0.7 : 0.18, lp: 1100, t: t + i * 0.22 })); tone(sfxBus, { f: 55, to: 40, vol: 0.35, dur: 1.2, t }); },
+  bossWarn: (t) => { tone(sfxBus, { f: 520, to: 660, type: 'triangle', vol: 0.14, a: 0.01, dur: 0.12, rel: 0.08, t }); tone(sfxBus, { f: 780, to: 1040, type: 'triangle', vol: 0.16, a: 0.01, dur: 0.18, rel: 0.14, t: t + 0.14 }); tone(sfxBus, { f: 390, to: 310, type: 'sawtooth', vol: 0.06, a: 0.01, dur: 0.24, lp: 1200, t }); },
   wave: (t) => { tone(sfxBus, { f: mtof(79), type: 'triangle', vol: 0.1, dur: 0.1, t }); tone(sfxBus, { f: mtof(84), type: 'triangle', vol: 0.1, dur: 0.15, rel: 0.2, t: t + 0.1 }); },
   levelUp: (t) => { [60, 64, 67, 72, 76, 79, 84].forEach((m, i) => tone(sfxBus, { f: mtof(m + 12), type: 'triangle', vol: 0.12, dur: 0.1, rel: 0.3, t: t + i * 0.06 })); },
   win: (t) => { const n = [[72, 0.12], [72, 0.12], [76, 0.12], [79, 0.3], [77, 0.15], [79, 0.15], [84, 0.6]]; let x = t; n.forEach(([m, d]) => { tone(sfxBus, { f: mtof(m), type: 'square', vol: 0.06, dur: d * 0.9, lp: 2800, t: x }); tone(sfxBus, { f: mtof(m - 12), type: 'triangle', vol: 0.1, dur: d * 0.9, t: x }); x += d; }); },

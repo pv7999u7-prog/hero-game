@@ -438,8 +438,20 @@ function updateTeles(dt) {
     }
   }
 }
-let shake = 0, hitstop = 0;
-function stopFrame(t) { hitstop = Math.max(hitstop, t); }
+let shake = 0, hitstop = 0, bossSlow = 0, localHitstop = 0, localBossSlow = 0;
+function stopFrame(t) {
+  if (coopMode || net.active) localHitstop = Math.max(localHitstop, t);
+  else hitstop = Math.max(hitstop, t);
+}
+function startBossSlow() {
+  if (coopMode || net.active) {
+    localBossSlow = Math.max(localBossSlow, 0.3);
+  } else {
+    bossSlow = Math.max(bossSlow, 0.3);
+    hitstop = Math.max(hitstop, 0.12);
+  }
+  edgeFlash('#ffe066');
+}
 function edgeFlash(color = '#fff1a8') { const el = $('edge'); el.style.setProperty('--c', color); el.classList.remove('go'); void el.offsetWidth; el.classList.add('go'); }
 
 
@@ -2947,6 +2959,7 @@ function damageEnemy(e, mult, opts = {}, pl = null) {
     const kb = (opts.kb ?? 0.6) * (e.elite ? 0.3 : 1); e.pos.x += dx / L * kb; e.pos.z += dz / L * kb;
   }
   if (crit && isLocal(att)) { shake = Math.max(shake, 0.15); stopFrame(0.04); }
+  else if (crit && isNetHost() && att === net.peerPlayer) { netSend('fx', { k: 'crit' }, { reliable: false }); }
   if (e.hp <= 0) killEnemy(e, att);
 }
 function killEnemy(e, killer = null) {
@@ -2960,7 +2973,7 @@ function killEnemy(e, killer = null) {
   if (e.tele) e.tele.dead = true;
   e.bar && e.bar.remove();
   burst(new THREE.Vector3(e.pos.x, 0.8, e.pos.z), e.d.burst || '#ffd6e6', e.boss ? 40 : 18, e.boss ? 9 : 6, e.boss ? 2 : 1.4);
-  if (e.boss) { ring(e.pos, '#ffe066', 6, 0.7); shake = Math.max(shake, 0.4); AU.sfx('bossKill'); } else AU.sfx('kill');
+  if (e.boss) { ring(e.pos, '#ffe066', 6, 0.7); shake = Math.max(shake, 0.4); AU.sfx('bossKill'); if (state === 'play') startBossSlow(); } else AU.sfx('kill');
   if (e.tele) { e.tele.dead = true; e.tele = null; }
   if (e.actor) {
     eAnim(e, 'death', { loop: false });
@@ -3000,7 +3013,14 @@ function hurtPlayer(src, mult, target = player) {
   if (isNetGuest()) return;
   const p = target || player;
   if (!p || !isAlivePlayer(p) || state !== 'play') return;
-  if (p.iframe > 0) { floatText('MISS', p.pos, 'info'); AU.sfx('miss'); return; }
+  if (p.iframe > 0) {
+    if (p.state === 'dodge') {
+      if (!p.perfectDodged) { p.perfectDodged = true; triggerPerfectDodge(p); }
+      else { floatText('MISS', p.pos, 'info'); AU.sfx('miss'); }
+      return;
+    }
+    floatText('MISS', p.pos, 'info'); AU.sfx('miss'); return;
+  }
   if (p.state === 'block') {
     if (p.st < PERFECT_BLOCK) {
       floatText('完美格擋！', p.pos, 'info'); AU.sfx('perfect');
@@ -3143,6 +3163,105 @@ function afterimage(from, to, color, n = 6, life = 0.4) {
     const m = new THREE.Mesh(new THREE.CapsuleGeometry(0.45, 1.1, 4, 10), addMat(color, 0.5));
     m.position.set(pt.x, 1.0, pt.z);
     addFx(m, life, (o, k) => { const kk = clamp(k * 1.4 - t * 0.4, 0, 1); o.material.opacity = 0.5 * (1 - kk); o.scale.setScalar(1 + kk * 0.4); });
+  }
+}
+// Boss 攻擊出手前約 0.3 秒：主角盾牌／身上閃光提示「現在格擋／閃避」
+function findShieldAnchor(p, out) {
+  let shield = null;
+  if (p.key === 'knight' && p.a && p.a.model) {
+    p.a.model.traverse(o => { if (!shield && o.visible && /Shield/i.test(o.name)) shield = o; });
+  }
+  if (shield) {
+    shield.getWorldPosition(out);
+    if (Number.isFinite(out.x) && Number.isFinite(out.z)) { out.y = Math.max(out.y, 1.05); return out; }
+  }
+  const fx = Math.sin(p.facing || 0), fz = Math.cos(p.facing || 0);
+  return out.set(p.pos.x + fx * 0.45, 1.25, p.pos.z + fz * 0.45);
+}
+function bossParryFlash(p = player) {
+  if (!p || !p.pos) return;
+  const g = new THREE.Group();
+  const mkMat = (col, op) => { const m = addMat(col, op); m.depthTest = false; return m; };
+  const halo = new THREE.Sprite(new THREE.SpriteMaterial({ map: GLOW_TEX, color: '#fff080', blending: THREE.AdditiveBlending, transparent: true, depthWrite: false, depthTest: false }));
+  halo.scale.setScalar(3.6); halo.renderOrder = 20; g.add(halo);
+  const starG = new THREE.Group();
+  const bar1 = new THREE.Mesh(new THREE.PlaneGeometry(3.0, 0.26), mkMat('#ffffff', 0.98));
+  const bar2 = new THREE.Mesh(new THREE.PlaneGeometry(0.26, 3.0), mkMat('#ffffff', 0.98));
+  const diag1 = new THREE.Mesh(new THREE.PlaneGeometry(1.9, 0.16), mkMat('#ffd84d', 0.92)); diag1.rotation.z = Math.PI / 4;
+  const diag2 = new THREE.Mesh(new THREE.PlaneGeometry(1.9, 0.16), mkMat('#ffd84d', 0.92)); diag2.rotation.z = -Math.PI / 4;
+  const shRing = new THREE.Mesh(new THREE.RingGeometry(0.68, 0.96, 32), mkMat('#ffe066', 0.95));
+  [bar1, bar2, diag1, diag2, shRing].forEach(m => (m.renderOrder = 21));
+  starG.add(bar1, bar2, diag1, diag2, shRing);
+  g.add(starG);
+  const anchor = new THREE.Vector3();
+  if (p.a) p.a.flash('#ffe880', 0.18);
+  addFx(g, 0.34, (o, k) => {
+    findShieldAnchor(p, anchor);
+    o.position.copy(anchor);
+    starG.quaternion.copy(camera.quaternion);
+    const pop = k < 0.22 ? 0.55 + (k / 0.22) * 0.75 : 1.3 - (k - 0.22) * 0.72;
+    const fade = k < 0.28 ? 1 : Math.max(0, 1 - (k - 0.28) / 0.72);
+    halo.scale.setScalar(3.6 * (0.7 + k * 0.75));
+    halo.material.opacity = 0.92 * fade;
+    bar1.scale.set(pop, pop, 1); bar2.scale.set(pop, pop, 1);
+    diag1.scale.setScalar(pop * 0.95); diag2.scale.setScalar(pop * 0.95);
+    bar1.material.opacity = 0.98 * fade; bar2.material.opacity = 0.98 * fade;
+    diag1.material.opacity = 0.92 * fade; diag2.material.opacity = 0.92 * fade;
+    shRing.scale.setScalar(0.68 + k * 1.4);
+    shRing.material.opacity = 0.95 * (1 - k);
+  });
+}
+// 完美閃避金色殘影（不做慢動作）
+function perfectDodgeFx(p, fromPos = null) {
+  if (!p || !p.pos) return;
+  const f = forward(p);
+  let start = fromPos ? fromPos.clone() : null;
+  if (!start || Math.hypot(p.pos.x - start.x, p.pos.z - start.z) < 2.2) {
+    start = new THREE.Vector3(p.pos.x - f.x * 2.8, 0, p.pos.z - f.z * 2.8);
+  }
+  const n = 4;
+  for (let i = 0; i < n; i++) {
+    const t = i / n, pt = start.clone().lerp(p.pos, t);
+    const g = new THREE.Group();
+    const baseOp = 0.32 + t * 0.36;
+    const bodyMat = new THREE.MeshBasicMaterial({ color: '#ffd040', transparent: true, opacity: baseOp, depthWrite: false });
+    const headMat = new THREE.MeshBasicMaterial({ color: '#fff099', transparent: true, opacity: baseOp + 0.08, depthWrite: false });
+    const rimMat = addMat('#ffae1a', baseOp * 0.55);
+    const body = new THREE.Mesh(new THREE.CapsuleGeometry(0.36, 0.85, 4, 10), bodyMat);
+    body.position.y = 0.88;
+    const rim = new THREE.Mesh(new THREE.CapsuleGeometry(0.45, 0.92, 4, 10), rimMat);
+    rim.position.y = 0.88;
+    const head = new THREE.Mesh(new THREE.SphereGeometry(0.3, 10, 8), headMat);
+    head.position.y = 1.62;
+    g.add(body, rim, head);
+    g.position.set(pt.x, 0, pt.z);
+    g.rotation.y = p.facing || 0;
+    addFx(g, 0.55, (o, k) => {
+      const kk = clamp(k * 1.25 - t * 0.25, 0, 1);
+      const fade = 1 - kk;
+      bodyMat.opacity = baseOp * fade;
+      headMat.opacity = (baseOp + 0.08) * fade;
+      rimMat.opacity = baseOp * 0.55 * fade;
+      o.scale.setScalar(1 + kk * 0.18);
+      o.position.y = kk * 0.14;
+    });
+  }
+  ring(p.pos, '#ffd84d', 2.9, 0.4);
+  burst(new THREE.Vector3(p.pos.x, 1.0, p.pos.z), '#ffe066', 20, 6.5, 1.25);
+  if (p.a) p.a.flash('#ffe066', 0.15);
+}
+function triggerPerfectDodge(p = player) {
+  if (!p) return;
+  const from = p.dodgeStart ? p.dodgeStart.clone() : null;
+  perfectDodgeFx(p, from);
+  floatText('完美閃避！', p.pos, 'dodge-perfect');
+  if (isLocal(p)) {
+    AU.sfx('perfectDodge');
+    stats.perfectDodge = (stats.perfectDodge || 0) + 1;
+  }
+  if (isNetHost() && !net.inRemoteFx) {
+    const sx = from ? from.x : p.pos.x, sz = from ? from.z : p.pos.z;
+    netEmit('fx', { k: 'perfectDodge', who: p === player ? 0 : 1, x: +p.pos.x.toFixed(2), z: +p.pos.z.toFixed(2), sx: +sx.toFixed(2), sz: +sz.toFixed(2), r: +(p.facing || 0).toFixed(2) });
   }
 }
 // 扇形刀光（朝 facing）
@@ -3423,7 +3542,10 @@ function attackHit(pl = player) {
       }
     }
     if (hitSet.size > 0) {
-      if (isLocal(p)) shake = Math.max(shake, third ? 0.14 : 0.08);
+      if (isLocal(p)) {
+        shake = Math.max(shake, third ? 0.14 : 0.08);
+        if (third) stopFrame(0.06);
+      }
       // 劍士普攻續航：只有第 3 刀命中時回血一次（0.5% 最大生命，第 1、2 刀不回）
       if (third && !isNetGuest() && p.hp > 0 && p.hp < p.maxHp) {
         const gain = Math.max(1, Math.round(p.maxHp * 0.005));
@@ -3759,6 +3881,7 @@ function updatePlayer(pl, inp, dt) {
     inp.dodge = false;
     if (moving) p.facing = Math.atan2(inp.mx, inp.mz);
     AU.sfx('dodge'); setState(p, 'dodge'); p.dur = 0.42; p.iframe = 0.38; p.dodgeCd = 0.9;
+    p.dodgeStart = p.pos.clone(); p.perfectDodged = false;
     p.a.play(p.c.anim.dodge, { loop: false, speed: 2.2, fade: 0.05 });
     burst(new THREE.Vector3(p.pos.x, 0.2, p.pos.z), '#ffffff', 5, 2);
     if (net.active && isLocal(p) && !net.inRemoteFx) {
@@ -3913,6 +4036,7 @@ function updateEnemy(e, dt) {
   }
   if (e.stun > 0) {
     e.stun -= dt;
+    e.warnMove = null; e.warnFlashed = false;
     if (e.frozen) { e.mats.forEach(m => m.emissive && (m.emissive.set('#3fa9ff'), m.emissiveIntensity = 0.7)); if (e.stun <= 0) { e.frozen = false; restoreEm(e.mats); } }
     if (e.tele) { e.tele.dead = true; e.tele = null; }
     if (e.state !== 'stunned') { e.state = 'stunned'; e.hitDone = false; e.root.position.y = 0; e.actor && e.actor.play('Hit_B', { loop: false }); }
@@ -3928,6 +4052,13 @@ function updateEnemy(e, dt) {
   if (e.elite && !e.enraged && e.hp < e.maxHp * 0.5) { e.enraged = true; banner(`${d.name}（精英）狂暴了！`, 1.2); ring(e.pos, '#ff7a6a', 3, 0.5); }
   const big = e.big, enr = e.enraged ? 0.72 : 1;
   const reach = big ? e.radius + 1.5 : 1.7;
+  if (e.warnMove) {
+    if (e.state !== e.warnMove) { e.warnMove = null; e.warnFlashed = false; }
+    else if (!e.warnFlashed && e.st >= e.warnDur - 0.3) {
+      e.warnFlashed = true;
+      if (isAlivePlayer(player)) bossParryFlash(player);
+    }
+  }
   switch (e.state) {
     case 'chase': {
       if (e.disguise) {   // 杯子蛋糕怪：假裝是甜點，靠近才咬
@@ -4047,7 +4178,7 @@ function pose(e) {      // 程式生成怪的動作：壓扁／伸長、前傾�
   e.body.position.y = e.lift + f; e.body.rotation.x = e.lean; e.body.rotation.z = 0;
 }
 function clearTele(e) { if (e.tele) { e.tele.dead = true; e.tele = null; } }
-function done(e, cd) { if (e.elite) cd *= 0.75; if (coopMode) cd *= COOP.cdMul; e.state = 'chase'; e.st = 0; e.sub = 0; e.hitDone = false; e.hitPlayers = null; e.root.position.y = 0; e.cd = cd; }
+function done(e, cd) { if (e.elite) cd *= 0.75; if (coopMode) cd *= COOP.cdMul; e.state = 'chase'; e.st = 0; e.sub = 0; e.hitDone = false; e.hitPlayers = null; e.warnMove = null; e.warnFlashed = false; e.root.position.y = 0; e.cd = cd; }
 function pickMove(e, dist, reach) {
   const d = e.d, big = e.big;
   const ok = {
@@ -4064,12 +4195,21 @@ function pickMove(e, dist, reach) {
   if (!c.length) return;
   startMove(e, c[Math.floor(Math.random() * c.length)]);
 }
+// Boss 重招預警（只在 e.boss 且具完美格擋／閃避機會的高傷害招式觸發；數值為出手前搖秒數）
+const BOSS_WARN_MOVES = { slam: 1.15, charge: 0.9, nova: 1.0, breath: 1.0, sweep: 1.1, quake: 0.9, tail: 1.1, meteorRain: 1.2 };
 function startMove(e, m) {
   const p = (e.target || player).pos, big = e.big;
   e.st = 0; e.sub = 0; e.hitDone = false; e.hitPlayers = new Set();
+  e.warnMove = null; e.warnDur = 0; e.warnFlashed = false;
   e.ang = Math.atan2(p.x - e.pos.x, p.z - e.pos.z);
   if (m === 'summonOnly') return summon(e);
   e.state = m;
+  if (e.boss && BOSS_WARN_MOVES[m]) {
+    const wd = BOSS_WARN_MOVES[m];
+    e.warnMove = m; e.warnDur = wd; e.warnFlashed = false;
+    AU.sfx('bossWarn');
+    if (isNetHost() && !net.inRemoteFx) netEmit('fx', { k: 'bossWarn', eid: e.nid || 0, move: m, dur: wd });
+  }
   if (XM[m]) { XM[m].start(e, p, big); return; }
   if (m === 'swing') {
     e.tele = telegraph(e.pos, big ? e.radius + 2.4 : 2.3, big ? 0.9 : 0.6, { arc: Math.PI * 0.75, angle: e.ang });
@@ -4892,6 +5032,25 @@ function updateLootDrops(dt) {
 // ================= 主迴圈 =================
 const clock = new THREE.Clock();
 const SPEED = Math.max(1, Math.min(8, +new URLSearchParams(location.search).get('speed') || 1)); // 測試用加速
+let prevBtnCd = {};
+function triggerSkillReady(id) {
+  const btn = $(id);
+  if (!btn) return;
+  btn.classList.remove('cd-ready');
+  void btn.offsetWidth;
+  btn.classList.add('cd-ready');
+  clearTimeout(btn._rdT);
+  btn._rdT = setTimeout(() => btn.classList.remove('cd-ready'), 520);
+}
+function clearSkillBtnFx() {
+  prevBtnCd = {};
+  for (let i = 1; i <= 6; i++) {
+    const btn = $('b-s' + i);
+    if (!btn) continue;
+    clearTimeout(btn._rdT);
+    btn.classList.remove('cd-ready', 'ult-ready');
+  }
+}
 function updateHUD() {
   const p = player;
   $('php').style.width = (p.hp / p.maxHp * 100) + '%';
@@ -4906,10 +5065,23 @@ function updateHUD() {
   const boss = enemies.find(e => e.boss && e.alive);
   if (boss) window.__bossHp = Math.round(boss.hp / boss.maxHp * 100);
   const setCd = (id, v, max) => { const b = $(id).querySelector('.cd'); b.style.setProperty('--p', max ? v / max : 0); };
+  const canCast = state === 'play' && isAlivePlayer(p);
   setCd('b-guard', p.dodgeCd, 0.9);
-  p.c.skills.forEach((sk, i) => setCd('b-s' + (i + 1), p.cds[i], sk.cd));
+  p.c.skills.forEach((sk, i) => {
+    const id = 'b-s' + (i + 1), v = p.cds[i];
+    setCd(id, v, sk.cd);
+    if (canCast && prevBtnCd[id] > 0 && v <= 0) triggerSkillReady(id);
+    prevBtnCd[id] = v;
+  });
+  const ultBtn = $('b-s5');
+  if (ultBtn) ultBtn.classList.toggle('ult-ready', canCast && p.cds[4] <= 0);
   const sb = $('b-s6');
-  if (sb && !sb.classList.contains('hidden')) { setCd('b-s6', p.summonCd, SUMMON_CD); sb.classList.toggle('active', !!ally); }
+  if (sb && !sb.classList.contains('hidden')) {
+    setCd('b-s6', p.summonCd, SUMMON_CD);
+    sb.classList.toggle('active', !!ally);
+    if (canCast && !ally && prevBtnCd['b-s6'] > 0 && p.summonCd <= 0) triggerSkillReady('b-s6');
+    prevBtnCd['b-s6'] = p.summonCd;
+  }
   const pb = $('b-pot');
   if (pb) {
     const cnt = (sv && sv.potions) || 0;
@@ -4959,102 +5131,116 @@ function loop() {
   let dt = Math.min(clock.getDelta(), 1 / 20);
   const rawDt = dt;
   if (state !== 'play' && state !== 'loot' && state !== 'ending' && state !== 'camp' && state !== 'petpick' && !(state === 'title' && CAMP2 && player)) dt = 0;
+  const isCoopSim = coopMode || net.active;
   let frozen = false;
-  if (hitstop > 0 && state === 'play') { hitstop -= dt; frozen = true; }
+  let inSlow = false;
+  let simDt = dt;
+  if (!isCoopSim && state === 'play') {
+    if (bossSlow > 0) { bossSlow = Math.max(0, bossSlow - rawDt); inSlow = true; }
+    if (hitstop > 0) { hitstop = Math.max(0, hitstop - rawDt); frozen = true; }
+    else if (inSlow) { simDt = dt * 0.15; }
+  } else {
+    hitstop = 0; bossSlow = 0;
+    if (localHitstop > 0) localHitstop = Math.max(0, localHitstop - rawDt);
+    if (localBossSlow > 0) localBossSlow = Math.max(0, localBossSlow - rawDt);
+  }
+  const animDt = isCoopSim ? (localHitstop > 0 ? 0 : localBossSlow > 0 ? dt * 0.15 : dt) : simDt;
+  const vfxDt = isCoopSim ? (localHitstop > 0 ? 0 : localBossSlow > 0 ? dt * 0.15 : dt) : simDt;
   if (world) world.update(rawDt, camera.position.x, camera.position.z - 12);
-  DT = dt;
+  DT = simDt;
   // 每 5 秒存一次今天用掉的時間、每秒更新營地的剩餘時間
   if (!TEST && sv && (state === 'play' || state === 'camp')) { saveT += rawDt; if (saveT > 5) { saveT = 0; P.save(sv); } }
   if (state === 'camp' && (renderDaily.t = (renderDaily.t || 0) + rawDt) > 0.5) { renderDaily.t = 0; renderDaily(); }
-  if (player && !frozen) for (let sub = 0; sub < SPEED; sub++) {
-    if (state === 'camp') { if (!CAMP2) player.a.root.rotation.y += dt * 0.35; if (!TEST) sv.campUsed += dt; }
+  const subs = inSlow ? 1 : SPEED;
+  if (player && !frozen) for (let sub = 0; sub < subs; sub++) {
+    if (state === 'camp') { if (!CAMP2) player.a.root.rotation.y += simDt * 0.35; if (!TEST) sv.campUsed += simDt; }
     else if (state === 'petpick') { player.a.root.rotation.y = 0.25 + Math.sin(clock.elapsedTime * 0.6) * 0.10; }
-    else if (state === 'title') { if (!titleRotDrag) player.a.root.rotation.y += dt * 0.42; }
+    else if (state === 'title') { if (!titleRotDrag) player.a.root.rotation.y += simDt * 0.42; }
     else if (state === 'play') {
       if (isNetGuest()) {
-        if (!TEST && net.battleStarted && mode !== 'endless' && !isHelper) sv.battleUsed += dt;
-        if (window.__bot) window.__bot(window.__game, dt);
-        updatePlayer(player, input, dt);
+        if (!TEST && net.battleStarted && mode !== 'endless' && !isHelper) sv.battleUsed += simDt;
+        if (window.__bot) window.__bot(window.__game, simDt);
+        updatePlayer(player, input, simDt);
         syncGuestBlock();
-        if (net.peerPlayer) updateGuestPeer(net.peerPlayer, dt);
-        updateAlly(dt);
-        updateGuestEnemies(dt);
-        updateProjectiles(dt);
-        updateHazards(dt);
-        updatePickups(dt);
-        net.stateAcc += dt;
+        if (net.peerPlayer) updateGuestPeer(net.peerPlayer, simDt);
+        updateAlly(simDt);
+        updateGuestEnemies(simDt, animDt);
+        updateProjectiles(simDt);
+        updateHazards(simDt);
+        updatePickups(simDt);
+        net.stateAcc += simDt;
         if (net.stateAcc >= 0.05) { net.stateAcc = 0; sendGuestState(); }
         checkNetHeartbeat();
       } else {
-        if (!isNetHost() || net.battleStarted) {
-          timeLeft -= dt;
+        if (!inSlow && (!isNetHost() || net.battleStarted)) {
+          timeLeft -= simDt;
           if (mode === 'endless') {      // 無盡：用每天剩下的時間；剩 30 秒宣告最後一波（換波空檔時就是下一波），打完就結束（最多再給 2 分鐘）
             if (!endlessFinal && timeLeft <= P.ENDLESS.warn) { endlessFinal = true; curWaves.length = Math.max(1, waveIdx + (enemies.some(e => e.alive) ? 1 : 2)); banner('⏰ 時間快到了！這是最後一波', 2.5); }
             if (timeLeft <= -P.ENDLESS.hardStop) endGame(false, 'day');
-            if (!TEST && state === 'play') sv.battleUsed += dt;
+            if (!TEST && state === 'play') sv.battleUsed += simDt;
           } else if (timeLeft <= 0) { timeLeft = 0; endGame(false, true); }
           if (!TEST && state === 'play' && mode !== 'endless' && !isHelper) {
-            sv.battleUsed += dt;
+            sv.battleUsed += simDt;
             if (graceLeft < 0 && P.battleLeft(sv) <= 0 && !bossLong) { graceLeft = P.DAY.grace; banner('今天的戰鬥時間到了！再給你 2 分鐘打完這關', 2.5); }
-            if (graceLeft >= 0) { graceLeft -= dt; if (graceLeft <= 0) endGame(false, 'day'); }
+            if (graceLeft >= 0) { graceLeft -= simDt; if (graceLeft <= 0) endGame(false, 'day'); }
           }
         }
-        if (window.__bot) window.__bot(window.__game, dt);
+        if (window.__bot) window.__bot(window.__game, simDt);
         for (const pl of players) {
-          if (pl.isBot) updateCoopBot(pl, dt);
+          if (pl.isBot) updateCoopBot(pl, simDt);
           if (isNetHost() && pl === net.peerPlayer) {
             pl.input.mx = 0; pl.input.mz = 0;
-            updatePlayer(pl, pl.input, dt);
-            syncHostPeerPose(pl, dt);
+            updatePlayer(pl, pl.input, simDt);
+            syncHostPeerPose(pl, simDt);
           } else {
-            updatePlayer(pl, pl.input, dt);
+            updatePlayer(pl, pl.input, simDt);
           }
         }
-        updateRevive(dt);
-        updateAlly(dt);
-        enemies.forEach(e => updateEnemy(e, dt));
+        updateRevive(simDt);
+        updateAlly(simDt);
+        enemies.forEach(e => updateEnemy(e, simDt));
         enemies = enemies.filter(e => !e.gone);
         separate();
-        updateProjectiles(dt);
-        updateHazards(dt);
-        updatePickups(dt);
+        updateProjectiles(simDt);
+        updateHazards(simDt);
+        updatePickups(simDt);
         // 波次
-        if (waveIdx >= 0 && alivePlayers().length > 0 && enemies.every(e => !e.alive)) {
+        if (!inSlow && waveIdx >= 0 && alivePlayers().length > 0 && enemies.every(e => !e.alive)) {
           if (mode === 'endless') endlessCleared(waveIdx + 1);
           if (waveIdx >= curWaves.length - 1) { if (mode === 'endless') endGame(true); else enterLootPhase(); }
           else {
-            waveDelay += dt;
-            if (waveDelay > 0 && waveDelay - dt <= 0) { /* noop */ }
+            waveDelay += simDt;
+            if (waveDelay > 0 && waveDelay - simDt <= 0) { /* noop */ }
             if (waveDelay > 2.2) { waveDelay = 0; spawnFlower(); startWave(waveIdx + 1); }
           }
         }
         if (isNetHost()) {
-          net.snapAcc += dt;
+          net.snapAcc += simDt;
           if (net.snapAcc >= 1 / 15) { net.snapAcc = 0; sendHostSnapshot(); }
           checkNetHeartbeat();
         }
       }
     } else if (state === 'loot') {
       // 停留檢寶期間：關卡計時 timeLeft、每日戰鬥時間 sv.battleUsed 與 graceLeft 皆暫停
-      if (window.__bot) window.__bot(window.__game, dt);
-      for (const pl of players) updatePlayer(pl, pl.input, dt);
-      updateAlly(dt);
-      enemies.forEach(e => updateEnemy(e, dt));
+      if (window.__bot) window.__bot(window.__game, simDt);
+      for (const pl of players) updatePlayer(pl, pl.input, simDt);
+      updateAlly(simDt);
+      enemies.forEach(e => updateEnemy(e, simDt));
       enemies = enemies.filter(e => !e.gone);
-      updateProjectiles(dt);
-      updatePickups(dt);
-      updateLootDrops(dt);
+      updateProjectiles(simDt);
+      updatePickups(simDt);
+      updateLootDrops(simDt);
     } else if (state === 'ending') {
-      enemies.forEach(e => updateEnemy(e, dt));
+      enemies.forEach(e => updateEnemy(e, simDt));
     }
-    updateTimers(dt);
+    updateTimers(simDt);
     if (players.length) {
-      for (const pl of players) { pl.a.update(dt); updateGlow(pl.a, dt); updateAura(pl, dt); }
+      for (const pl of players) { pl.a.update(isLocal(pl) ? animDt : simDt); updateGlow(pl.a, simDt); updateAura(pl, simDt); }
     } else if (player) {
-      player.a.update(dt); updateGlow(player.a, dt); updateAura(player, dt);
+      player.a.update(animDt); updateGlow(player.a, simDt); updateAura(player, simDt);
     }
-    updatePet(dt);
-    updateSparks(dt); updateRings(dt); updateTeles(dt); updateFx(dt); updateFxLight(dt);
+    updatePet(simDt);
+    updateSparks(vfxDt); updateRings(vfxDt); updateTeles(simDt); updateFx(simDt); updateFxLight(simDt);
   }
   if (player && state === 'petpick') {
     const dist = 9.8;
@@ -5211,7 +5397,7 @@ function startStageNow(opts = {}) {
   $('title').classList.add('hidden'); $('result').classList.add('hidden'); $('pet-pick').classList.add('hidden'); $('wing-cmp-modal').classList.add('hidden');
   $('hud').classList.remove('hidden'); $('btns').classList.remove('hidden');
   $('lootbar').classList.add('hidden'); $('loot-alert').classList.add('hidden');
-  window.__hpLog = []; window.__dmgLog = {}; timeLeft = stageTime = bossLong ? P.DAY.bossTime : mode === 'endless' ? (TEST ? (window.__endlessT || TIME_LIMIT) : P.battleLeft(sv)) : TIME_LIMIT; kills = 0; stats = { start: performance.now() };
+  window.__hpLog = []; window.__dmgLog = {}; timeLeft = stageTime = bossLong ? P.DAY.bossTime : mode === 'endless' ? (TEST ? (window.__endlessT || TIME_LIMIT) : P.battleLeft(sv)) : TIME_LIMIT; kills = 0; stats = { start: performance.now(), perfect: 0, perfectDodge: 0 };
   state = 'play';
   waveIdx = -1; waveDelay = 0;
   const ch = P.chapterOf(curStage);
@@ -5245,7 +5431,7 @@ function cleanup() {
   rings.forEach(r => { scene.remove(r.m); r.m.traverse(o => { o.geometry.dispose(); o.material.dispose(); }); }); rings.length = 0;
   teles.forEach(t => (t.dead = true)); updateTeles(0);
   fxs.forEach(f => { scene.remove(f.obj); f.obj.traverse(o => { if (o.isMesh) { o.geometry.dispose(); o.material.dispose(); } else if (o.isSprite) o.material.dispose(); }); }); fxs.length = 0; fxLight.intensity = 0;
-  enemies = []; projectiles = []; pickups = []; hitstop = 0; shake = 0; clearHazards();
+  enemies = []; projectiles = []; pickups = []; hitstop = 0; bossSlow = 0; localHitstop = 0; localBossSlow = 0; shake = 0; clearHazards(); clearSkillBtnFx();
   lootDrops.forEach(d => disposeLootDrop(d)); lootDrops = []; lootCollected = []; lootCollecting = false; lastLootPos = null;
   $('lootbar').classList.add('hidden'); $('loot-alert').classList.add('hidden'); $('btns').classList.remove('hidden');
   disposeAlly(ally); ally = null;
@@ -6754,7 +6940,7 @@ document.addEventListener('visibilitychange', () => {
 });
 
 // 測試用：網址加 ?test 可用 window.__game 查狀態
-window.__game = { P, CAMP2, COOP, spawnEnemy: (t, x, z, el, bb) => spawnEnemy(t, new THREE.Vector3(x, 0, z), el, bb), forceMove: (e, m) => startMove(e, m), stageMon, CHAPTER_POOL, get hazards() { return hazards; }, setSave: (x) => { sv = x; }, get sv() { return sv; }, openCamp, openPetPick, selectPickPet, spawnPet, openWingCmpModal, chooseWingPending, get pet() { return petObj; }, get peerPet() { return peerPetObj; }, startStage, tab: (t) => { if (CAMP2) { camp2Tab = t === 'char' ? 'stat' : t; renderCamp(); } else { campTab = t; renderCamp(); } }, setCamp2Shop: (v) => { camp2ShopOpen = !!v; if (CAMP2) renderCamp(); }, setCamp2Inspect: (id) => { camp2InspectId = id; if (CAMP2) renderCamp(); }, campAction, refreshCampPlayer, renderClassInfo, showTitle, updateTitlePreview, inheritHintText, teles, get projectiles() { return projectiles; }, get player() { return player; }, get players() { return players; }, get coopMode() { return coopMode; }, get isHelper() { return isHelper; }, get net() { return net; }, get coop() { return coopMod; }, openCoopModal, checkCoopStartEligible, updateCoopBot, addPeer, removePeer, makeCoopBotProfile, get ally() { return ally; }, castSummon, usePotion, startUltStorm, SUMMON_DUR, SUMMON_CD, get enemies() { return enemies; }, get lootDrops() { return lootDrops; }, get lootCollected() { return lootCollected; }, get timeLeft() { return timeLeft; }, get stageTime() { return stageTime; }, get curStage() { return curStage; }, get waveIdx() { return waveIdx; }, get graceLeft() { return graceLeft; }, setGraceLeft: (v) => { graceLeft = v; }, collectAllLoot, get state() { return state; }, input, startGame, get wave() { return waveIdx; }, jump: (i) => { enemies.forEach(e => { disposeEnemy(e); e.bar && e.bar.remove(); }); enemies.length = 0; startWave(i); }, ENEMY, stageWaves, endGame, renderDaily };
+window.__game = { P, CAMP2, COOP, spawnEnemy: (t, x, z, el, bb) => spawnEnemy(t, new THREE.Vector3(x, 0, z), el, bb), forceMove: (e, m) => startMove(e, m), stageMon, CHAPTER_POOL, get hazards() { return hazards; }, setSave: (x) => { sv = x; }, get sv() { return sv; }, openCamp, openPetPick, selectPickPet, spawnPet, openWingCmpModal, chooseWingPending, get pet() { return petObj; }, get peerPet() { return peerPetObj; }, startStage, tab: (t) => { if (CAMP2) { camp2Tab = t === 'char' ? 'stat' : t; renderCamp(); } else { campTab = t; renderCamp(); } }, setCamp2Shop: (v) => { camp2ShopOpen = !!v; if (CAMP2) renderCamp(); }, setCamp2Inspect: (id) => { camp2InspectId = id; if (CAMP2) renderCamp(); }, campAction, refreshCampPlayer, renderClassInfo, showTitle, updateTitlePreview, inheritHintText, teles, get projectiles() { return projectiles; }, get player() { return player; }, get players() { return players; }, get coopMode() { return coopMode; }, get isHelper() { return isHelper; }, get net() { return net; }, get coop() { return coopMod; }, openCoopModal, checkCoopStartEligible, updateCoopBot, addPeer, removePeer, makeCoopBotProfile, get ally() { return ally; }, castSummon, usePotion, startUltStorm, SUMMON_DUR, SUMMON_CD, get enemies() { return enemies; }, get lootDrops() { return lootDrops; }, get lootCollected() { return lootCollected; }, get timeLeft() { return timeLeft; }, get stageTime() { return stageTime; }, get curStage() { return curStage; }, get waveIdx() { return waveIdx; }, get graceLeft() { return graceLeft; }, setGraceLeft: (v) => { graceLeft = v; }, collectAllLoot, get state() { return state; }, get stats() { return stats; }, get hitstop() { return hitstop; }, get bossSlow() { return bossSlow; }, get localHitstop() { return localHitstop; }, get localBossSlow() { return localBossSlow; }, triggerBossWarnFlash: () => bossParryFlash(player), triggerPerfectDodge: () => triggerPerfectDodge(player), triggerSkillReady, hurtPlayer, input, startGame, get wave() { return waveIdx; }, jump: (i) => { enemies.forEach(e => { disposeEnemy(e); e.bar && e.bar.remove(); }); enemies.length = 0; startWave(i); }, ENEMY, stageWaves, endGame, renderDaily };
 
 function syncStudyReview() {
   if (!sv) return;
@@ -7360,7 +7546,7 @@ function updateGuestPeer(peer, dt) {
   }
 }
 
-function updateGuestEnemies(dt) {
+function updateGuestEnemies(dt, animDt = dt) {
   const pair = pickGuestInterpPair();
   const m0 = new Map(), m1 = new Map();
   if (pair) {
@@ -7369,8 +7555,15 @@ function updateGuestEnemies(dt) {
   }
   for (const e of enemies) {
     e.age = (e.age || 0) + dt;
-    if (e.actor) e.actor.update(dt);
+    if (e.actor) e.actor.update(animDt);
     if (e.flashT > 0) { e.flashT -= dt; if (e.flashT <= 0) restoreEm(e.mats); }
+    if (e.warnActive) {
+      if (!e.alive || e.state === 'stunned' || state !== 'play') { e.warnActive = false; e.warnRem = 0; }
+      else {
+        e.warnRem -= dt;
+        if (e.warnRem <= 0) { e.warnActive = false; if (isAlivePlayer(player)) bossParryFlash(player); }
+      }
+    }
     if (!e.alive) {
       e.deadT = (e.deadT || 0) + dt;
       if (!e.actor) {
@@ -7598,6 +7791,31 @@ function playRemoteFx(d) {
         burst(m.position, col, 6, 3, 0.9);
         break;
       }
+      case 'bossWarn': {
+        AU.sfx('bossWarn');
+        const delay = Math.max(0.05, (d.dur || 1.0) - 0.3);
+        const e = d.eid ? net.enemyMap.get(d.eid) : null;
+        if (e) { e.warnActive = true; e.warnRem = delay; }
+        else later(delay, () => { if (state === 'play' && isAlivePlayer(player)) bossParryFlash(player); });
+        break;
+      }
+      case 'perfectDodge': {
+        const pl = d.who === 1 ? player : net.peerPlayer;
+        if (!pl) break;
+        const from = Number.isFinite(d.sx) && Number.isFinite(d.sz) ? new THREE.Vector3(d.sx, 0, d.sz) : null;
+        perfectDodgeFx(pl, from);
+        floatText('完美閃避！', pl.pos, 'dodge-perfect');
+        if (isLocal(pl)) {
+          AU.sfx('perfectDodge');
+          stats.perfectDodge = (stats.perfectDodge || 0) + 1;
+        }
+        break;
+      }
+      case 'crit':
+        shake = Math.max(shake, 0.15);
+        stopFrame(0.04);
+        AU.sfx('crit');
+        break;
     }
   } finally {
     net.inRemoteFx = false;
