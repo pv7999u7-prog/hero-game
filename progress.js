@@ -131,7 +131,7 @@ export const HAIR_DYE_PRICE = 300;
 export const WING_DYE_PRICE = 500;
 export const HAIR_COLORS = {
   sky:      { id: 'sky',      name: '天空藍', swatch: '#4ea2f2', pal: ['#1c4f9c', '#4ea2f2', '#bfe4ff'] },
-  lavender: { id: 'lavender', name: '薰衣紫', swatch: '#b9a8ec', pal: ['#7d72b0', '#cfc5f0', '#ffffff'] },
+  lavender: { id: 'lavender', name: '薰衣紫', swatch: '#9872e8', pal: ['#4c2f96', '#9872e8', '#e2d1ff'] },
   sakura:   { id: 'sakura',   name: '櫻花粉', swatch: '#ff9ac2', pal: ['#b84a7c', '#ff9ac2', '#ffe4f0'] },
   honey:    { id: 'honey',    name: '蜂蜜金', swatch: '#f7be45', pal: ['#b37416', '#f7be45', '#fff2b8'] },
   mint:     { id: 'mint',     name: '薄荷綠', swatch: '#5cd9ae', pal: ['#1f7a5e', '#5cd9ae', '#d4fff0'] },

@@ -1,12 +1,13 @@
 // 星光勇者 · 試玩版（第 1 章第 1 關）
 // 角色／骷髏模型：KayKit (Kay Lousberg) CC0；史萊姆、菇菇、場景為程式生成原創造型
 import * as THREE from 'three';
-import { GLTFLoader } from './lib/GLTFLoader.js?v=20261212h';
+import { GLTFLoader } from './lib/GLTFLoader.js?v=20261215a';
 import * as SkeletonUtils from './lib/SkeletonUtils.js';
-import * as P from './progress.js?v=20261212h';
-import { buildWorld as buildStageWorld, STAR_TEX } from './world.js?v=20261212h';
-import { BUILD } from './monsters.js?v=20261212h';
-import * as AU from './audio.js?v=20261212h';
+import * as P from './progress.js?v=20261215a';
+import { buildWorld as buildStageWorld, STAR_TEX } from './world.js?v=20261215a';
+import { BUILD } from './monsters.js?v=20261215a';
+import * as AU from './audio.js?v=20261215a';
+import * as NewHero from './newhero.js?v=20261215a';
 
 // ================= 平衡數值（之後 100 關都從這裡調） =================
 const CLASSES = {
@@ -40,6 +41,7 @@ const CLASSES = {
 // ================= 裝備外觀：每章一套造型（set 1～5），稀有度決定光的顏色，強化 +N 決定亮度 =================
 const RARITY_COL = ['#ffffff', '#5aa8ff', '#b56cff', '#ffc23d'];
 const SET_COL = ['#ffffff', '#7fdc8a', '#f0c060', '#8fd8ff', '#c39bff'];   // 見習／森林守衛／沙海／霜晶／星耀
+// 舊版外觀，已停用（新版劍士／法師改由 newhero.js applyArmorLook + weapons.js 負責）
 const LOOK = {
   knight: {
     weapon: [['1H_Sword', 1], ['1H_Sword', 1.1], ['1H_Sword', 1.2], ['1H_Sword', 1.3], ['2H_Sword', 1.1]],
@@ -52,6 +54,7 @@ const LOOK = {
     armor: [[], [], ['Mage_Cape'], ['Mage_Cape'], ['Mage_Cape']],   // 帽子改成翅膀頭環（circlet）
   },
 };
+// 舊版外觀，已停用（KayKit BODY_PARTS 染色）
 const BODY_PARTS = /_(Body|ArmLeft|ArmRight|LegLeft|LegRight)$/;
 // 怪物資料：ai 招式組 moves（swing 揮擊、hop 跳撲、charge 直線衝撞、shot 射擊、volley 扇形連射、nova 環狀彈幕、slam 跳砸、summon 召喚）
 // build＝程式生成造型（monsters.js），kay＝KayKit 模型；big＝大型（攻擊範圍大）
@@ -250,9 +253,16 @@ const assets = {};
 // 模型按需下載：開場只下載自己的角色（約 4 MB），其他在背景慢慢下載；要用時還沒好才等（手機網路慢也能快點進遊戲）
 const modelP = {}, modelGot = {};
 const MB = () => (Object.values(modelGot).reduce((x, y) => x + y, 0) / 1048576).toFixed(1);
+function heroKeyOfModel(n) { return n === 'Knight' ? 'knight' : n === 'Mage' ? 'mage' : null; }
+function isModelReady(n) {
+  const hk = heroKeyOfModel(n);
+  return Boolean(assets[n] && (!hk || NewHero.isNewHeroReady(hk)));
+}
 function loadModel(n) {
-  return modelP[n] || (modelP[n] = loader.loadAsync(`models/${n}.glb`, (e) => { modelGot[n] = e.loaded || 0; window.__bootProg = Date.now(); if (modelUI) modelUI(); })
+  const p = modelP[n] || (modelP[n] = loader.loadAsync(`models/${n}.glb`, (e) => { modelGot[n] = e.loaded || 0; window.__bootProg = Date.now(); if (modelUI) modelUI(); })
     .then(g => (assets[n] = g)).catch(err => { delete modelP[n]; throw err; }));
+  const hk = heroKeyOfModel(n);
+  return hk ? Promise.all([p, NewHero.preloadNewHero(hk)]).then(([g]) => g) : p;
 }
 let modelUI = null;
 function chapterModels(ch) {
@@ -262,37 +272,52 @@ function chapterModels(ch) {
 }
 // 需要的模型還沒下載好 → 顯示下載畫面等它；失敗回傳 false
 async function ensureModels(names, label = '下載模型中…') {
-  const need = [...new Set(names)].filter(n => !assets[n]);
+  const need = [...new Set(names)].filter(n => !isModelReady(n));
   if (!need.length) return true;
   const L = $('loading'), base = Object.keys(assets).length;
   L.classList.remove('hidden'); $('loadtxt').textContent = label;
-  modelUI = () => { const done = need.filter(n => assets[n]).length; $('loadbar').style.width = (done / need.length * 100) + '%'; const el = $('loadinfo'); if (el) el.textContent = `${label.replace('…', '')} ${done} / ${need.length}（已下載 ${MB()} MB）`; };
+  modelUI = () => { const done = need.filter(n => isModelReady(n)).length; $('loadbar').style.width = (done / need.length * 100) + '%'; const el = $('loadinfo'); if (el) el.textContent = `${label.replace('…', '')} ${done} / ${need.length}（已下載 ${MB()} MB）`; };
   modelUI();
   try { await Promise.all(need.map(n => loadModel(n).then(() => modelUI && modelUI()))); }
   catch (err) { modelUI = null; (window.__bootFail || ((m) => { $('loadtxt').textContent = m; }))('下載失敗：' + err.message); return false; }
   modelUI = null; L.classList.add('hidden'); return true;
 }
-// 背景預先下載（一次一個，不搶頻寬）：另一個職業 → 目前章節的怪 → 其他章節
+// 背景預先下載（一次一個，不搶頻寬）：另一個職業 → 目前章節的怪 → 其他章節（舊版外觀 HeroHead 已停用，不再預載）
 async function prefetchModels() {
-  const ch = sv ? P.chapterOf(sv.stage) : 1, order = ['HeroHead', ...(sv ? chapterModels(ch) : []), 'Knight', 'Mage'];
+  const ch = sv ? P.chapterOf(sv.stage) : 1, order = [...(sv ? chapterModels(ch) : []), 'Knight', 'Mage'];
   for (let c = 1; c <= 5; c++) order.push(...chapterModels(c));
-  for (const n of [...new Set(order)]) { if (assets[n]) continue; try { await loadModel(n); } catch (e) { /* 用到時再試 */ } }
+  for (const n of [...new Set(order)]) { if (isModelReady(n)) continue; try { await loadModel(n); } catch (e) { /* 用到時再試 */ } }
 }
 async function loadAll() {
   assets.blade = await loader.loadAsync('models/Skeleton_Blade.gltf');
-  if (sv || CAMP2) { const ok = await ensureModels([CLASSES[sv ? sv.cls : 'knight'].model, 'HeroHead'], '下載角色中…'); if (!ok) throw new Error('角色模型下載失敗'); }
+  if (sv || CAMP2) { const ok = await ensureModels([CLASSES[sv ? sv.cls : 'knight'].model], '下載角色中…'); if (!ok) throw new Error('角色模型下載失敗'); }
 }
 
 function bladeClone() { const b = assets.blade.scene.clone(); b.traverse(o => (o.userData.shared = true)); return b; }
 class Actor {
-  constructor(gltf, scale = 1) {
+  constructor(gltf, scale = 1, heroCls = null) {
     this.root = new THREE.Group();
-    this.model = SkeletonUtils.clone(gltf.scene);
-    this.model.scale.setScalar(scale);
     this.mats = [];
-    this.model.traverse(o => {
-      if (o.isMesh) { o.material = o.material.clone(); o.frustumCulled = false; o.userData.glb = true; this.mats.push(o.material); }
-    });
+    this.isNewHero = false;
+    this.heroCls = null;
+    this.weaponT = 0;
+    if (heroCls && NewHero.isNewHeroReady(heroCls)) {
+      const baseScale = heroCls === 'mage' ? NewHero.NEW_MAGE_GAME_SCALE : NewHero.NEW_KNIGHT_GAME_SCALE;
+      const heroScale = baseScale * (scale / 1.05);
+      this.model = NewHero.createNewHeroSync(heroCls, { scale: heroScale });
+      this.isNewHero = true;
+      this.heroCls = heroCls;
+      this.model.traverse(o => {
+        if (o.isMesh) { o.frustumCulled = false; o.userData.glb = true; this.mats.push(o.material); }
+      });
+      keepEm(this.mats);
+    } else {
+      this.model = SkeletonUtils.clone(gltf.scene);
+      this.model.scale.setScalar(scale);
+      this.model.traverse(o => {
+        if (o.isMesh) { o.material = o.material.clone(); o.frustumCulled = false; o.userData.glb = true; this.mats.push(o.material); }
+      });
+    }
     this.root.add(this.model);
     this.mixer = new THREE.AnimationMixer(this.model);
     this.clips = {};
@@ -300,6 +325,7 @@ class Actor {
     this.cur = null; this.curName = '';
   }
   show(names) {
+    if (this.isNewHero) return;
     const keep = new Set(names);
     this.model.traverse(o => {
       if (o.isMesh || o.type === 'Object3D' || o.isGroup) {
@@ -325,6 +351,14 @@ class Actor {
   }
   update(dt) {
     this.mixer.update(dt);
+    if (this.isNewHero) {
+      this.weaponT += dt;
+      NewHero.updateArmorFx(this.model, dt);
+      const ud = this.model.userData;
+      if (ud.sword) NewHero.animateWeapon(ud.sword, this.weaponT);
+      if (ud.shield) NewHero.animateWeapon(ud.shield, this.weaponT);
+      if (ud.staff) NewHero.animateWeapon(ud.staff, this.weaponT);
+    }
     if (this.flashT > 0) { this.flashT -= dt; if (this.flashT <= 0) restoreEm(this.mats); }
   }
 }
@@ -513,6 +547,7 @@ const SUMMON_ATK = 1.7;          // 夥伴攻擊加成（只會普攻、場上�
 // 翅膀頭環（原創）：額前細環＋寶石，兩側各一組往上後方翹的羽翼；章節換顏色、稀有度換寶石色、套數越高羽毛越多越大；劍士版配色偏銀／藍
 const FEATHER = (() => { const sh = new THREE.Shape(); sh.moveTo(0, 0); sh.quadraticCurveTo(0.26, 0.35, 0.1, 1.0); sh.quadraticCurveTo(0.0, 0.55, -0.14, 0.28); sh.quadraticCurveTo(-0.1, 0.08, 0, 0);
   return new THREE.ExtrudeGeometry(sh, { depth: 0.035, bevelEnabled: false }); })();
+// 舊版外觀，已停用（新版英雄自帶頭環，不再呼叫 circlet）
 function circlet(set, rarity, cls = 'mage') {
   const g = new THREE.Group(); g.name = 'circlet';
   const isKnight = cls === 'knight';
@@ -598,6 +633,7 @@ function knightHelm(set, rarity) {
   });
   return g;
 }
+// 舊版外觀，已停用（VRoid HeroHead / applyCute 已由 newhero.js 取代，不再被呼叫）
 // 主角頭：VRoid 官方 CC0 範例模型（HairSample_Male）的臉＋頭髮，抽出瘦身成 models/HeroHead.glb（表情、圓下巴、位置已烘焙）
 // 換到 KayKit Q 版身體的 head 骨頭上；身體與動作沿用。頭髮依職業換色；戴頭盔時只顯示帽緣以下的頭髮（hairlow）
 const HEAD_FIT = { hs: 1.1, hy: 0.22, hz: -0.19, cs: 1.08, cy: 0.21, cz: 0.03, cut: 0.78 };
@@ -935,6 +971,47 @@ function makeIceWings(colorId = 'ice', boost = false, awakened = false) {
   return { group: root, ctrl: { left: pivots[0], right: pivots[1], core, crestRing, shards, mats: [paneMat, deepMat], boost, awakened, glows, tipStars, col: wc.glow } };
 }
 function applyGear(a, key, equip, lookOpts = {}) {
+  if (a.isNewHero) {
+    const w = equip.weapon, ar = equip.armor, of = equip.off;
+    const hasWing = !!equip.wing;
+    const plus = w ? (w.plus || 0) : 0;
+    NewHero.setHairColor(a.model, (lookOpts && lookOpts.hairColor) || P.defaultHairColor(key));
+    NewHero.applyArmorLook(a.model, key, ar ? ar.set : 1, ar ? ar.rarity : 0, { hideBackFeathers: hasWing });
+    if (key === 'knight') {
+      NewHero.attachKnightWeapons(a.model, {
+        sword: w ? { ch: w.set, rarity: w.rarity, plus: w.plus } : null,
+        shield: of ? { ch: of.set, rarity: of.rarity, plus: of.plus } : null,
+      });
+    } else {
+      NewHero.attachMageWeapons(a.model, {
+        staff: w ? { ch: w.set, rarity: w.rarity, plus: w.plus } : null,
+      });
+    }
+    const auraCfg = lookOpts && lookOpts.auraStyle && (P.AURA_STYLES || {})[lookOpts.auraStyle] ? P.AURA_STYLES[lookOpts.auraStyle] : null;
+    const effPlus = auraCfg ? Math.max(plus, 7) : plus;
+    const col = new THREE.Color(auraCfg ? auraCfg.col : (w && w.rarity > 0 ? RARITY_COL[w.rarity] : (w ? SET_COL[w.set - 1] : '#ffffff')));
+    if (!auraCfg && w && w.rarity === 0 && w.set === 1) col.set('#8fd8ff');
+    const g = { plus: effPlus, col, parts: [], armor: [], t: 0, sprites: [], stars: [], orbit: null, aura: null, halo: null, armorGlow: false };
+    // 裝備翅膀（冰晶之翼）：掛在新骨架 chest 背後並依比例縮放對齊；+12 時加亮發光
+    const oldW = a.root.getObjectByName('iceWings');
+    if (oldW && oldW.parent) oldW.parent.remove(oldW);
+    if (hasWing) {
+      const mount = NewHero.findBone(a.model, 'chest') || a.root;
+      const iw = makeIceWings((lookOpts && lookOpts.wingColor) || 'ice', plus >= 12, !!(equip.wing && equip.wing.awakened));
+      if (mount === a.root) {
+        iw.group.position.set(0, 1.25, -0.05);
+      } else {
+        const comp = 1.05 / (a.model.scale.y || 1.48);
+        iw.group.scale.multiplyScalar(comp);
+        iw.group.position.set(0, 0.03, -0.04);
+      }
+      mount.add(iw.group);
+      g.iceWings = iw.ctrl;
+    }
+    a.glow = g;
+    return;
+  }
+  // 舊版外觀，已停用（KayKit 裝備染色與 HeroHead / circlet 流程）
   const L = LOOK[key], w = equip.weapon, ar = equip.armor, of = equip.off;
   const hasWing = !!equip.wing;
   const wName = w ? L.weapon[w.set - 1][0] : null, oName = of ? L.off[of.set - 1] : null, aNames = ar ? L.armor[ar.set - 1] : [];
@@ -1035,6 +1112,7 @@ function applyGear(a, key, equip, lookOpts = {}) {
   if (LOOK_PREVIEW) rarityLook(a, key, equip);
 }
 const LOOK_PREVIEW = !new URLSearchParams(location.search).has('oldlook');
+// 舊版外觀，已停用（新版角色稀有度特效改由 newhero.js applyArmorLook 負責）
 // 依裝備稀有度（0 普通／1 精良／2 稀有／3 傳說）附加原創程式幾何裝飾（預設啟用，網址加 ?oldlook 可關閉）
 function rarityLook(a, key, equip) {
   const L = LOOK[key], w = equip.weapon, ar = equip.armor, of = equip.off;
@@ -1644,6 +1722,7 @@ function disposePlayer(pl) {
   if (pl.bar) { pl.bar.remove(); pl.bar = null; }
   if (pl.helpEl) { pl.helpEl.remove(); pl.helpEl = null; }
   disposeReviveRing(pl);
+  if (pl.a.isNewHero) NewHero.disposeArmorFx(pl.a.model);
   scene.remove(pl.a.root); pl.a.mixer.stopAllAction(); pl.a.mixer.uncacheRoot(pl.a.model);
   pl.a.root.traverse(o => {
     if (o.isSprite) { o.material.dispose(); return; }
@@ -1706,7 +1785,7 @@ function attachPlayerXray(a) {
   };
   const isSkipped = (o) => {
     for (let p = o; p && p !== a.model; p = p.parent) {
-      if (p.name === 'iceWings' || p.name === 'rarityLook' || p.name === 'circlet') return true;
+      if (p.name === 'iceWings' || p.name === 'rarityLook' || p.name === 'circlet' || p.name === 'armorRarityFx' || p.name === 'newKnightSword' || p.name === 'newKnightShield' || p.name === 'newMageStaff') return true;
     }
     return /(_EYE|_FACE)$/.test(o.name);
   };
@@ -1748,7 +1827,7 @@ function attachPlayerXray(a) {
 
 function newPlayer(key, xray = false, custom = null) {
   const c = CLASSES[key];
-  const a = new Actor(assets[c.model], 1.05);
+  const a = new Actor(assets[c.model], 1.05, key);
   const srcEquip = custom ? (custom.equip || {}) : sv.equip;
   const lookOpts = custom
     ? { hairColor: custom.hairColor || P.defaultHairColor(key), wingColor: custom.wingColor || 'ice' }
@@ -1759,8 +1838,8 @@ function newPlayer(key, xray = false, custom = null) {
   a.root.add(blobShadow(1.6));
   scene.add(a.root);
   // 法師護盾泡泡
-  const bubble = new THREE.Mesh(new THREE.SphereGeometry(1.15, 20, 14), new THREE.MeshBasicMaterial({ color: '#9fe6ff', transparent: true, opacity: 0.28, depthWrite: false }));
-  bubble.position.y = 1; bubble.visible = false; a.root.add(bubble);
+  const bubble = new THREE.Mesh(new THREE.SphereGeometry(1.22, 20, 14), new THREE.MeshBasicMaterial({ color: '#9fe6ff', transparent: true, opacity: 0.28, depthWrite: false }));
+  bubble.position.y = 1.25; bubble.visible = false; a.root.add(bubble);
   const advId = custom ? (custom.adv || '') : (P.advTier(sv) ? sv.adv : '');
   const at = custom ? (custom.advT || 0) : P.advTier(sv);
   const ad = at && advId && P.ADV[key] && P.ADV[key][advId] ? P.ADV[key][advId] : null;
@@ -1836,7 +1915,7 @@ function showDownUI(pl, on) {
 
 function addPeer(profile = {}) {
   const key = profile.cls === 'mage' ? 'mage' : 'knight';
-  if (!assets[CLASSES[key].model]) return null;
+  if (!isModelReady(CLASSES[key].model)) return null;
   let st = profile.stats;
   if (!st) {
     if (profile.hp && profile.atk) {
@@ -2497,6 +2576,7 @@ function updatePet(dt) {
 // ================= 第 3 章結束（第 72 關首通）夥伴召喚 =================
 function disposeAlly(al) {
   if (!al) return;
+  if (al.a.isNewHero) NewHero.disposeArmorFx(al.a.model);
   scene.remove(al.a.root); al.a.mixer.stopAllAction(); al.a.mixer.uncacheRoot(al.a.model);
   al.a.root.traverse(o => {
     if (o.isSprite) { o.material.dispose(); return; }
@@ -2550,13 +2630,13 @@ function castSummon() {
   if (coopMode) { toast('合作中不能召喚夥伴'); return false; }
   if (!sv || !P.canSummon(sv) || player.summonCd > 0 || ally) return false;
   const st = P.summonStats(sv, curStage), c = CLASSES[st.cls];
-  if (!assets[c.model]) return false;
+  if (!isModelReady(c.model)) return false;
   player.summonCd = SUMMON_CD; AU.sfx('cast_summon');
   const ang = player.facing + Math.PI * 0.35;
   const pos = new THREE.Vector3(player.pos.x + Math.sin(ang) * 1.9, 0, player.pos.z + Math.cos(ang) * 1.9);
   const L = Math.hypot(pos.x, pos.z); if (L > ARENA - 1) pos.multiplyScalar((ARENA - 1) / L);
   const col = st.cls === 'knight' ? '#ffd04d' : '#7fd4ff';
-  const a = new Actor(assets[c.model], 1.0);
+  const a = new Actor(assets[c.model], 1.0, st.cls);
   applyGear(a, st.cls, st.equip);
   a.root.add(blobShadow(1.5));
   const aura = makeAura(col, 1); a.root.add(aura);
@@ -2590,7 +2670,7 @@ function updateAlly(dt) {
     }
     ally.a.root.scale.setScalar(Math.max(0.01, ally.life / 0.5));
     if (Math.random() < 18 * dt) burst(new THREE.Vector3(ally.pos.x + rand(-0.4, 0.4), rand(0.4, 1.4), ally.pos.z + rand(-0.4, 0.4)), ally.col, 1, 1.5, 1.1, -3);
-    ally.a.update(dt); updateAura(ally, dt);
+    ally.a.update(dt); updateGlow(ally.a, dt); updateAura(ally, dt);
     if (ally.life <= 0) dismissAlly(true);
     return;
   }
@@ -2703,7 +2783,7 @@ function updateAlly(dt) {
   const cur = ally.a.root.rotation.y; let diff = ally.facing - cur;
   diff = Math.atan2(Math.sin(diff), Math.cos(diff));
   ally.a.root.rotation.y = cur + diff * Math.min(1, dt * 16);
-  ally.a.update(dt); updateAura(ally, dt);
+  ally.a.update(dt); updateGlow(ally.a, dt); updateAura(ally, dt);
 }
 
 let stageScale = { hp: 1, atk: 1, def: 1 }, curStage = 1, curWaves = [];
@@ -5061,7 +5141,7 @@ function startGame(key) {      // 測試入口：沒有存檔就建一個
 let mode = 'main', graceLeft = -1, saveT = 0, bossMain = false, bossLong = false, chalStar = 1;   // mode：main 主線／endless 無盡練功／challenge 全破後 Boss 挑戰；bossLong：Boss 戰有自己的 12 分鐘，不被每天的時間切掉
 async function startStage(opts = {}) {
   const st = opts.endless ? P.endlessStage(sv) : opts.stage || sv.stage;
-  const need = [CLASSES[sv.cls].model, 'HeroHead', ...chapterModels(P.chapterOf(st))];
+  const need = [CLASSES[sv.cls].model, ...chapterModels(P.chapterOf(st))];
   const wantCoop = Boolean(COOP_BOT || opts.coop || opts.peer);
   const altCls = sv.cls === 'knight' ? 'mage' : 'knight';
   if (P.canSummon(sv)) need.push(CLASSES[altCls].model);
@@ -5325,7 +5405,7 @@ const SLOT_ICONS = {
   mage:   { weapon: '🪄', armor: '🧥', off: '📘', acc: '🔮', wing: '🪽' },
 };
 async function openCamp() {
-  if (!(await ensureModels([CLASSES[sv.cls].model, 'HeroHead'], '下載角色中…'))) return;
+  if (!(await ensureModels([CLASSES[sv.cls].model], '下載角色中…'))) return;
   openCampNow();
 }
 function openCampNow() {
@@ -5869,7 +5949,7 @@ function campAction(act, k, n) {
   else if (act === 'class') {
     const to = sv.cls === 'knight' ? 'mage' : 'knight';
     if (!confirm(`確定要換成${CLASSES[to].name}嗎？\n能力點與技能點會全部退回，現在的裝備會以 6 成價格換成金幣。`)) return;
-    ensureModels([CLASSES[to].model, 'HeroHead'], '下載角色中…').then(ok => { if (!ok) return; const g = P.changeClass(sv, to); refreshCampPlayer(true); toast(`變成${CLASSES[to].name}了！（退回 🪙${g}）`); if (!TEST) P.save(sv); renderCamp(); });
+    ensureModels([CLASSES[to].model], '下載角色中…').then(ok => { if (!ok) return; const g = P.changeClass(sv, to); refreshCampPlayer(true); toast(`變成${CLASSES[to].name}了！（退回 🪙${g}）`); if (!TEST) P.save(sv); renderCamp(); });
     return;
   }
   else if (act === 'skill') { sv.sl[k] = (sv.sl[k] || 1) + 1; sv.skillPts--; const lv = sv.sl[k]; toast(lv === 5 ? '✨ 技能覺醒！' : lv === 3 ? '技能強化！' : `技能升到 Lv${lv}`); }
@@ -6110,16 +6190,17 @@ async function updateTitlePreview(clsKey, hairKey) {
   const hcId = (P.HAIR_COLORS[hairKey] && hairKey) || P.defaultHairColor(clsKey);
   updateTitleBadge(clsKey, hcId);
   if (player && player.isPreview && player.key === clsKey) {
-    applyCute(player.a, hcId);
+    if (player.a.isNewHero) NewHero.setHairColor(player.a.model, hcId);
+    else applyCute(player.a, hcId);
     return;
   }
   const seq = ++titlePreviewSeq;
-  const ok = await ensureModels([CLASSES[clsKey].model, 'HeroHead'], '下載角色預覽中…');
+  const ok = await ensureModels([CLASSES[clsKey].model], '下載角色預覽中…');
   if (!ok || seq !== titlePreviewSeq || state !== 'title') return;
   const prevRot = player && player.isPreview ? player.a.root.rotation.y : 0.28;
   disposePlayer(player);
   const c = CLASSES[clsKey];
-  const a = new Actor(assets[c.model], 1.05);
+  const a = new Actor(assets[c.model], 1.05, clsKey);
   const equip = {
     weapon: P.makeItem('weapon', 1, 0, 0, true),
     armor: P.makeItem('armor', 1, 0, 0, true),
@@ -6545,7 +6626,7 @@ function selectPickPet(petId) {
 }
 async function openPetPick() {
   if (!sv) return;
-  if (!(await ensureModels([CLASSES[sv.cls].model, 'HeroHead'], '準備寵物夥伴中…'))) return;
+  if (!(await ensureModels([CLASSES[sv.cls].model], '準備寵物夥伴中…'))) return;
   openPetPickNow();
 }
 function openPetPickNow() {
@@ -7585,7 +7666,7 @@ function handleCoopMessage(type, data) {
 async function loadCoopMod() {
   if (coopMod) return coopMod;
   if (!coopModPromise) {
-    coopModPromise = import('./coop.js?v=20261212h').then((m) => {
+    coopModPromise = import('./coop.js?v=20261215a').then((m) => {
       coopMod = m;
       if (!coopMsgWired) {
         coopMsgWired = true;
