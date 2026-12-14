@@ -16,8 +16,8 @@ export function stageReward(stage, win) {
   // 120 關版：整學期總經驗、總金幣跟舊的 100 關版差不多（每關少一點、關數多一點）
   const exp = Math.round((67 + stage * 4.2) * (boss ? 1.5 : 1) * (win ? 1 : 0.6));
   const coins = Math.round((42 + stage * 2.8) * 1.2 * (boss ? 1.5 : 1) * (win ? 1 : 0.5));
-  const stones = win ? (boss ? 4 : 1 + (Math.random() < 0.5 ? 1 : 0)) + (chapterOf(stage) === 1 ? 2 : 0) : 1;   // 第 1 章過關多送 2 顆；沒過關只給 1 顆，避免故意輸來刷石頭
-  const sp = win && (boss || relOf(stage) === 12) ? 1 : 0;   // 技能點：每章 3 隻 Boss＋第 12 關（全學期 20 點，加開局 2 點）
+  const stones = win ? (boss ? 4 : 1 + (Math.random() < 0.5 ? 1 : 0)) + (stage <= 12 ? 1 : 0) : 1;   // 前 12 關過關多送 1 顆；沒過關只給 1 顆，避免故意輸來刷石頭
+  const sp = win && (boss || (relOf(stage) === 12 && chapterOf(stage) <= 3)) ? 1 : 0;   // 技能點：每章 3 隻 Boss＋第 1～3 章第 12 關（共 18 點，加開局 2 點＝整學期剛好 20 點）
   return { exp, coins, stones, sp };
 }
 
@@ -84,7 +84,8 @@ export function itemStats(it, cls) {
 }
 export const statLabel = { atk: '攻擊', hp: '生命', def: '防禦', crit: '爆擊%', skill: '技能傷害%' };
 export const itemPrice = (it) => Math.round((60 + 90 * (it.set - 1) ** 1.4) * [1, 2.2, 4.5, 9][it.rarity] * (1 + 0.25 * it.plus));
-export const sellPrice = (it) => it.starter && !it.plus ? 0 : Math.round(itemPrice(it) * 0.4);   // 送的見習裝不能賣錢
+// 賣價壓扁：Ch1 基本不變，Ch5 傳說約 685（避免後期賣裝造成金幣大通膨）
+export const sellPrice = (it) => it.starter && !it.plus ? 0 : Math.round((60 + 90 * (it.set - 1) ** 1.2) * [1, 1.5, 2.2, 3.2][it.rarity] * 0.4 * (1 + 0.15 * it.plus));   // 送的見習裝不能賣錢
 // 強化：+1～+6 一定成功；+7 以上會失敗（失敗不掉級，只花掉材料）
 export const enhanceRate = (plus) => [1, 1, 1, 1, 1, 1, 1, 0.85, 0.75, 0.65, 0.55, 0.45, 0.4][plus + 1] ?? 0;
 export const enhanceCost = (it) => ({ stones: 1 + Math.floor(it.plus / 3), coins: Math.round(25 * it.set * (it.plus + 1)) });
@@ -93,34 +94,34 @@ export const enhanceCost = (it) => ({ stones: 1 + Math.floor(it.plus / 3), coins
 export const WING_STAGE = 48;
 export const WING_AWAKEN_STAGE = 96;
 export const WING_AFFIXES = {
-  dmg:   { name: '傷害',     min: 3,   max: 7,   step: 1,   unit: '%',   avg: 5 },
-  aspd:  { name: '攻速',     min: 6,   max: 14,  step: 1,   unit: '%',   avg: 10 },
-  def:   { name: '防禦',     min: 6,   max: 14,  step: 1,   unit: '%',   avg: 10 },
-  crit:  { name: '爆擊',     min: 5,   max: 10,  step: 1,   unit: '%',   avg: 7.5 },
-  regen: { name: '每秒回血', min: 0.2, max: 0.5, step: 0.1, unit: '%',   avg: 0.35 },
-  hp:    { name: '生命',     min: 6,   max: 12,  step: 1,   unit: '%',   avg: 9 },
+  dmg:   { name: '傷害',     min: 3,    max: 7,    step: 1,    unit: '%',   avg: 5 },
+  aspd:  { name: '攻速',     min: 6,    max: 14,   step: 1,    unit: '%',   avg: 10 },
+  def:   { name: '受傷減免', min: 3,    max: 7,    step: 1,    unit: '%',   avg: 5 },
+  crit:  { name: '爆擊',     min: 5,    max: 10,   step: 1,    unit: '%',   avg: 7.5 },
+  regen: { name: '每秒回血', min: 0.15, max: 0.35, step: 0.05, unit: '%',   avg: 0.25 },
+  hp:    { name: '生命',     min: 6,    max: 12,   step: 1,    unit: '%',   avg: 9 },
 };
 // 覺醒翅膀詞條範圍（比原本高約 30%，共 3 條不重複詞條）
 export const WING_AFFIXES_AWAKENED = {
-  dmg:   { name: '傷害',     min: 4,   max: 9,   step: 1,   unit: '%',   avg: 6.5 },
-  aspd:  { name: '攻速',     min: 8,   max: 18,  step: 1,   unit: '%',   avg: 13 },
-  def:   { name: '防禦',     min: 8,   max: 18,  step: 1,   unit: '%',   avg: 13 },
-  crit:  { name: '爆擊',     min: 7,   max: 13,  step: 1,   unit: '%',   avg: 10 },
-  regen: { name: '每秒回血', min: 0.3, max: 0.7, step: 0.1, unit: '%',   avg: 0.5 },
-  hp:    { name: '生命',     min: 8,   max: 16,  step: 1,   unit: '%',   avg: 12 },
+  dmg:   { name: '傷害',     min: 4,    max: 9,    step: 1,    unit: '%',   avg: 6.5 },
+  aspd:  { name: '攻速',     min: 8,    max: 18,   step: 1,    unit: '%',   avg: 13 },
+  def:   { name: '受傷減免', min: 5,    max: 10,   step: 1,    unit: '%',   avg: 7.5 },
+  crit:  { name: '爆擊',     min: 7,    max: 13,   step: 1,    unit: '%',   avg: 10 },
+  regen: { name: '每秒回血', min: 0.25, max: 0.45, step: 0.05, unit: '%',   avg: 0.35 },
+  hp:    { name: '生命',     min: 8,    max: 16,   step: 1,    unit: '%',   avg: 12 },
 };
-export const WING_REROLL = { base: 600, step: 100, cap: 1200 };   // 600 起、同日每次 +100（上限 1200），每日重置
+export const WING_REROLL = { base: 400, step: 50, cap: 700 };   // 400 起、同日每次 +50（上限 700），每日重置
 export const wingRerollCost = (sv) => Math.min(WING_REROLL.cap, WING_REROLL.base + WING_REROLL.step * ((sv && sv.wingRerolls) || 0));
 
-// ---- 寵物夥伴（首通第 1 章 Boss 第 24 關免費 3 選 1；商城可再買其他隻，整體約 +3～5% 戰力）----
+// ---- 寵物夥伴（首通第 1 章 Boss 第 24 關免費 3 選 1；商城可再買其他隻，整體約 +3～6% 戰力）----
 export const PET_STAGE = 24;
 export const PETS = {
-  starling:  { id: 'starling',  name: '小星靈',   icon: '✨', move: 'fly',    starter: true,  price: 1800, color: '#ffe078', tag: '飛行・補血',       desc: '每 8 秒回復 2.5% 生命',                                 healPct: 0.025, cd: 8 },
-  emberfox:  { id: 'emberfox',  name: '尾火小狐', icon: '🦊', move: 'ground', starter: true,  price: 1800, color: '#ff8a4c', tag: '奔跑・攻速＆燒傷', desc: '攻速 +3%・每 4.5 秒噴小火球（35% 攻擊，再燒傷 3 秒）',     aspd: 3, burn: 0.08, atkMul: 0.35, cd: 4.5, shotCol: '#ff9642' },
-  gearegg:   { id: 'gearegg',   name: '機巧小蛋', icon: '🥚', move: 'fly',    starter: true,  price: 1800, color: '#64d8cb', tag: '懸浮・護盾＆爆擊', desc: '爆擊 +3%・每 18 秒微光護盾減免一次傷害 50%',             crit: 3, shieldMul: 0.5, cd: 18 },
-  cloudpuff: { id: 'cloudpuff', name: '雲朵綿羊', icon: '☁️', move: 'ground', starter: false, price: 2200, color: '#ffc2e0', tag: '奔跑・生命＆減傷', desc: '生命 +4%・每 12 秒展開雲霧減傷 15%（持續 4 秒）',         hpPct: 4, guardMul: 0.85, guardDur: 4, cd: 12 },
-  frostpen:  { id: 'frostpen',  name: '霜晶企鵝', icon: '🐧', move: 'ground', starter: false, price: 2800, color: '#78d2ff', tag: '奔跑・防禦＆緩速', desc: '防禦 +5%・每 5.5 秒丟冰珠（30% 攻擊並緩速 1.5 秒）',      defPct: 5, atkMul: 0.30, slow: 1.5, cd: 5.5, shotCol: '#8ce6ff' },
-  stardrake: { id: 'stardrake', name: '星輝幼龍', icon: '🐉', move: 'fly',    starter: false, price: 3500, color: '#b98cff', tag: '飛行・攻擊＆冷卻', desc: '攻擊 +2.5%・技能冷卻 -5%・每 6 秒射星光彈（35% 攻擊）',   atkPct: 2.5, cdr: 5, atkMul: 0.35, cd: 6, shotCol: '#d49eff' },
+  starling:  { id: 'starling',  name: '小星靈',   icon: '✨', move: 'fly',    starter: true,  price: 1200, color: '#ffe078', tag: '飛行・補血',       desc: '每 8 秒回復 2.5% 生命',                                 healPct: 0.025, cd: 8 },
+  emberfox:  { id: 'emberfox',  name: '尾火小狐', icon: '🦊', move: 'ground', starter: true,  price: 1200, color: '#ff8a4c', tag: '奔跑・攻速＆燒傷', desc: '攻速 +3%・每 4.5 秒噴小火球（35% 攻擊，再燒傷 3 秒）',     aspd: 3, burn: 0.08, atkMul: 0.35, cd: 4.5, shotCol: '#ff9642' },
+  gearegg:   { id: 'gearegg',   name: '機巧小蛋', icon: '🥚', move: 'fly',    starter: true,  price: 1200, color: '#64d8cb', tag: '懸浮・護盾＆爆擊', desc: '爆擊 +3%・每 18 秒微光護盾減免一次傷害 50%',             crit: 3, shieldMul: 0.5, cd: 18 },
+  cloudpuff: { id: 'cloudpuff', name: '雲朵綿羊', icon: '☁️', move: 'ground', starter: false, price: 1500, color: '#ffc2e0', tag: '奔跑・生命＆減傷', desc: '生命 +4%・每 12 秒展開雲霧減傷 15%（持續 4 秒）',         hpPct: 4, guardMul: 0.85, guardDur: 4, cd: 12 },
+  frostpen:  { id: 'frostpen',  name: '霜晶企鵝', icon: '🐧', move: 'ground', starter: false, price: 2000, color: '#78d2ff', tag: '奔跑・減傷＆緩速', desc: '受傷 -6%・每 5.5 秒丟冰珠（45% 攻擊並小範圍緩速 1.5 秒）', dr: 6, atkMul: 0.45, slow: 1.5, slowR: 2.5, cd: 5.5, shotCol: '#8ce6ff' },
+  stardrake: { id: 'stardrake', name: '星輝幼龍', icon: '🐉', move: 'fly',    starter: false, price: 2600, color: '#b98cff', tag: '飛行・攻擊＆冷卻', desc: '攻擊 +4%・技能冷卻 -5%・每 4.5 秒射星光彈（55% 攻擊）',   atkPct: 4, cdr: 5, atkMul: 0.55, cd: 4.5, shotCol: '#d49eff' },
 };
 export const PET_LIST = Object.values(PETS);
 export const STARTER_PETS = PET_LIST.filter(p => p.starter);
@@ -157,11 +158,110 @@ function rollOneWingAffix(k, awakened = false) {
   const v = +(a.min + Math.floor(Math.random() * (steps + 1)) * a.step).toFixed(2);
   return { k, v };
 }
-export function rollWingAffixes(awakened = false) {
+function wingAffixSig(list) {
+  if (!Array.isArray(list)) return '';
+  return list.map(a => `${a.k}:${a.v}`).sort().join('|');
+}
+function generateWingAffixes(awakened = false, prevAffixes = null) {
   const tbl = awakened ? WING_AFFIXES_AWAKENED : WING_AFFIXES;
-  const keys = Object.keys(tbl);
-  for (let i = keys.length - 1; i > 0; i--) { const j = (Math.random() * (i + 1)) | 0; [keys[i], keys[j]] = [keys[j], keys[i]]; }
-  return keys.slice(0, awakened ? 3 : 2).map(k => rollOneWingAffix(k, awakened));
+  const prevSig = prevAffixes ? wingAffixSig(prevAffixes) : '';
+  let out = [];
+  for (let tries = 0; tries < 6; tries++) {
+    const keys = Object.keys(tbl);
+    for (let i = keys.length - 1; i > 0; i--) { const j = (Math.random() * (i + 1)) | 0; [keys[i], keys[j]] = [keys[j], keys[i]]; }
+    out = keys.slice(0, awakened ? 3 : 2).map(k => rollOneWingAffix(k, awakened));
+    if (!prevSig || wingAffixSig(out) !== prevSig) break;
+  }
+  return out;
+}
+function sanitizeWingPending(raw, wing) {
+  if (!wing || !raw) return null;
+  const arr = Array.isArray(raw) ? raw : (Array.isArray(raw.affixes) ? raw.affixes : null);
+  if (!arr || !arr.length) return null;
+  const aw = !!wing.awakened;
+  const tbl = aw ? WING_AFFIXES_AWAKENED : WING_AFFIXES;
+  const seen = new Set(), out = [];
+  for (const a of arr) {
+    if (!a || !tbl[a.k] || seen.has(a.k)) continue;
+    const v = Number(a.v);
+    if (!Number.isFinite(v) || v <= 0) continue;
+    seen.add(a.k);
+    out.push({ k: a.k, v: +v.toFixed(2) });
+  }
+  if (!out.length) return null;
+  return { affixes: out, awakened: aw };
+}
+export function getWingPending(sv) {
+  if (!sv || !sv.equip || !sv.equip.wing || !sv.wingPending) return null;
+  const norm = sanitizeWingPending(sv.wingPending, sv.equip.wing);
+  return norm ? norm.affixes : null;
+}
+export const hasWingPending = (sv) => Boolean(getWingPending(sv));
+export function rollWingAffixes(arg = false) {
+  if (arg && typeof arg === 'object' && arg.equip) {
+    const sv = arg, w = sv.equip.wing;
+    if (!w) return null;
+    const existing = getWingPending(sv);
+    if (existing) return existing;
+    const cost = wingRerollCost(sv);
+    if ((sv.coins || 0) < cost) return null;
+    const aw = !!w.awakened;
+    sv.coins -= cost;
+    sv.wingRerolls = (sv.wingRerolls || 0) + 1;
+    const next = generateWingAffixes(aw, w.affixes);
+    sv.wingPending = { affixes: next.map(x => ({ k: x.k, v: x.v })), awakened: aw };
+    return next;
+  }
+  return generateWingAffixes(Boolean(arg));
+}
+export function applyWingPending(sv, keepNew = false) {
+  if (!sv) return null;
+  const pending = getWingPending(sv);
+  if (!pending || !sv.equip || !sv.equip.wing) { sv.wingPending = null; return null; }
+  if (keepNew) sv.equip.wing.affixes = pending.map(x => ({ k: x.k, v: x.v }));
+  sv.wingPending = null;
+  return sv.equip.wing.affixes;
+}
+export function rerollWing(sv) {
+  const next = rollWingAffixes(sv);
+  if (!next) return null;
+  return applyWingPending(sv, true);
+}
+export function calcWingPower(st) {
+  const off = Math.max(1, st.atk || 1)
+    * (1 + (st.dmgPct || 0) / 100)
+    * (1 + Math.min(100, st.crit || 0) / 100 * 0.6)
+    * (1 + (st.aspd || 0) / 100 * 0.5)
+    * (1 / (1 - Math.min(40, st.cdr || 0) / 100 * 0.4));
+  const surv = (Math.max(1, st.hp || 1) / (1 - Math.min(35, st.dr || 0) / 100))
+    * (1 + (st.regen || 0) / 100 * 35);
+  return Math.sqrt(off * surv);
+}
+const WING_CMP_FIELDS = [
+  { k: 'hp',     label: '生命',     unit: '',  dp: 0 },
+  { k: 'atk',    label: '攻擊',     unit: '',  dp: 0 },
+  { k: 'def',    label: '防禦',     unit: '',  dp: 0 },
+  { k: 'dmgPct', label: '傷害加成', unit: '%', dp: 1 },
+  { k: 'aspd',   label: '攻速',     unit: '%', dp: 1 },
+  { k: 'cdr',    label: '冷卻縮短', unit: '%', dp: 1 },
+  { k: 'crit',   label: '爆擊',     unit: '%', dp: 1 },
+  { k: 'dr',     label: '受傷減免', unit: '%', dp: 1 },
+  { k: 'regen',  label: '每秒回血', unit: '%', dp: 2 },
+];
+export function compareWingAffixes(sv, newAffixes) {
+  const oldSt = calcStats(sv);
+  const w = sv && sv.equip && sv.equip.wing;
+  const altSv = w ? { ...sv, equip: { ...sv.equip, wing: { ...w, affixes: newAffixes } } } : sv;
+  const newSt = calcStats(altSv);
+  const oldPower = calcWingPower(oldSt);
+  const newPower = calcWingPower(newSt);
+  const powerPct = oldPower > 0 ? +((newPower / oldPower - 1) * 100).toFixed(1) : 0;
+  const diffs = [];
+  for (const f of WING_CMP_FIELDS) {
+    const d = +(((newSt[f.k] || 0) - (oldSt[f.k] || 0)).toFixed(f.dp));
+    if (d !== 0) diffs.push({ k: f.k, label: f.label, delta: d, unit: f.unit });
+  }
+  return { oldSt, newSt, oldPower, newPower, powerPct, diffs };
 }
 export function makeWing(affixes = null, awakened = false) {
   return {
@@ -195,6 +295,7 @@ export function awakenWing(sv) {
   w.name = '覺醒・冰晶之翼';
   w.affixes = upgraded;
   sv.wingAwakened = true;
+  sv.wingPending = null;
   return w;
 }
 export function makeAvgWing(awakened = false) {
@@ -208,7 +309,9 @@ export function makeAvgWing(awakened = false) {
 export function formatWingAffix(a) {
   const d = WING_AFFIXES[a.k];
   if (!d) return '';
-  return a.k === 'regen' ? `${d.name} ${a.v}${d.unit}` : `${d.name} +${a.v}${d.unit}`;
+  if (a.k === 'regen' || a.k === 'def') return `${d.name} ${a.v}${d.unit}`;
+  if (a.k === 'aspd') return `${d.name} +${a.v}${d.unit}・冷卻 -${+(a.v * 0.5).toFixed(1)}%`;
+  return `${d.name} +${a.v}${d.unit}`;
 }
 export const wingAffixText = (w) => (w && Array.isArray(w.affixes) ? w.affixes.map(formatWingAffix).filter(Boolean).join('・') : '');
 
@@ -218,14 +321,14 @@ export function makeItem(slot, set, rarity = 0, plus = 0, starter = false) { con
 // 全破後 Boss 挑戰裝備稀有度權重表（普通 / 精良 / 稀有 / 傳說），依星級提高傳說掉率
 export const CHALLENGE_DROP_RARITY = {
   clear: {
-    1: [0, 35, 45, 20],   // ★1：精良 35% / 稀有 45% / 傳說 20%
-    2: [0, 20, 50, 30],   // ★2：精良 20% / 稀有 50% / 傳說 30%
-    3: [0, 10, 50, 40],   // ★3：精良 10% / 稀有 50% / 傳說 40%
+    1: [0, 15, 40, 45],   // ★1：精良 15% / 稀有 40% / 傳說 45%（全破後補齊 Ch5 全身傳說）
+    2: [0, 10, 35, 55],   // ★2：精良 10% / 稀有 35% / 傳說 55%
+    3: [0, 5, 30, 65],    // ★3：精良 5% / 稀有 30% / 傳說 65%
   },
   field: {
-    1: [0, 35, 45, 20],   // ★1：精良 35% / 稀有 45% / 傳說 20%
-    2: [0, 20, 50, 30],   // ★2：精良 20% / 稀有 50% / 傳說 30%
-    3: [0, 10, 50, 40],   // ★3：精良 10% / 稀有 50% / 傳說 40%
+    1: [0, 15, 40, 45],   // ★1：精良 15% / 稀有 40% / 傳說 45%
+    2: [0, 10, 35, 55],   // ★2：精良 10% / 稀有 35% / 傳說 55%
+    3: [0, 5, 30, 65],    // ★3：精良 5% / 稀有 30% / 傳說 65%
   },
 };
 export function rollDrop(stage, practice = false, chalStar = 0) {
@@ -247,9 +350,10 @@ export const FIELD_DROP_CFG = {
   practiceDailyLimit: 0,
   farmDecay: 0.5,                 // 同一關今日重刷每次額外掉寶率減半（100% → 50% → 25%…）
   eliteCount: [[1, 90], [2, 8], [3, 2]],
-  eliteRarity: [50, 33.5, 12, 4.5], // 普通 50 / 精良 33.5 / 稀有 12 / 傳說 4.5
-  bossCount: [[2, 85], [3, 15]],
-  bossRarity: [0, 47.5, 30, 22.5],  // Boss 不掉普通：精良 47.5 / 稀有 30 / 傳說 22.5
+  eliteRarity: [55, 34, 9.5, 1.5],  // 普通 55 / 精良 34 / 稀有 9.5 / 傳說 1.5
+  bossCount: [[1, 65], [2, 35]],
+  bossRarity: [0, 55, 35, 10],      // Boss 不掉普通：精良 55 / 稀有 35 / 傳說 10
+  chalCount: [[2, 80], [3, 20]],    // 全破星龍挑戰地上掉寶件數（維持高掉落以補齊滿裝）
 };
 export const farmCount = (stage, sv) => (sv && sv.farm && sv.farm[stage]) || 0;
 export const farmDropRate = (stage, sv) => Math.pow(FIELD_DROP_CFG.farmDecay, farmCount(stage, sv));
@@ -279,7 +383,7 @@ export function rollFieldDrops(stage, practice = false, sv = null, chalStar = 0)
     if (rate < 1 && Math.random() >= rate) return [];
   }
   const boss = star > 0 || (isBossStage(stage) && !(practice && cfg.practiceAsElite));
-  const count = rollWeightedCount(boss ? cfg.bossCount : cfg.eliteCount);
+  const count = rollWeightedCount(star > 0 ? cfg.chalCount : (boss ? cfg.bossCount : cfg.eliteCount));
   const w = star ? CHALLENGE_DROP_RARITY.field[star] : (boss ? cfg.bossRarity : cfg.eliteRarity);
   const set = chapterOf(stage), out = [];
   for (let i = 0; i < count; i++) {
@@ -293,10 +397,10 @@ export function rollFieldDrops(stage, practice = false, sv = null, chalStar = 0)
 // 每過一波給一點經驗／金幣（一天最多約一關的 60%），第 10、15、20、25… 波有里程碑獎勵（每天每個一次），不推進主線
 export const ENDLESS = { capFrac: 0.6, perWave: 0.03, grow: 0.03, hpGrow: 0.05, atkGrow: 0.03, warn: 30, hardStop: 120 };
 export const ENDLESS_MS = {   // 里程碑：金幣是一關金幣的幾成＋一件裝備（稀有度權重 普通/精良/稀有/傳說）＋強化石
-  10: { coins: 0.1, rar: [40, 44, 13, 3], stones: 0 },
-  15: { coins: 0.15, rar: [0, 56, 32, 12], stones: 1 },
-  20: { coins: 0.2, rar: [0, 0, 70, 30], stones: 1 },
-  25: { coins: 0.25, rar: [0, 0, 40, 60], stones: 2 },
+  10: { coins: 0.1, rar: [45, 43, 11, 1], stones: 0 },
+  15: { coins: 0.15, rar: [0, 64, 34, 2], stones: 1 },
+  20: { coins: 0.2, rar: [0, 0, 92, 8], stones: 1 },
+  25: { coins: 0.25, rar: [0, 0, 78, 22], stones: 2 },
 };
 export const endlessStage = (sv) => Math.max(1, Math.min(STAGES, sv.cleared || 1));
 const eDay = (sv) => (sv.endless && sv.endless.day === sv.day ? sv.endless : (sv.endless = { day: sv.day, exp: 0, coins: 0, ms: [] }));
@@ -341,18 +445,18 @@ export const ADV_LV = [20, 35];
 export const ADV = {
   knight: {
     paladin: { name: ['聖騎士', '光輝聖騎士'], icon: '🛡️', color: '#ffe066', tag: '守護型：血厚、格擋回血、盾擊聖劍更強',
-      t: ['生命 +15%、防禦 +15%｜完美格擋回 5% 生命｜盾擊衝鋒、聖劍審判傷害 +30%', '生命 +25%、防禦 +25%｜受傷 -10%｜第 3 刀放出聖光波'],
-      mul: [{ hp: 1.15, def: 1.15 }, { hp: 1.25, def: 1.25 }] },
+      t: ['生命 +10%、防禦 +10%、攻擊 +4%｜完美格擋回 5% 生命｜盾擊衝鋒、聖劍審判傷害 +30%', '生命 +18%、防禦 +18%、攻擊 +8%｜受傷 -10%｜第 3 刀放出大聖光波'],
+      mul: [{ hp: 1.10, def: 1.10, atk: 1.04 }, { hp: 1.18, def: 1.18, atk: 1.08 }] },
     berserker: { name: ['狂戰士', '怒焰狂戰士'], icon: '🔥', color: '#ff5a3c', tag: '猛攻型：越受傷越猛、打怪吸血',
-      t: ['攻擊 +10%、爆擊 +8%｜生命越低攻擊越高（最多 +30%）｜旋風斬傷害 +30%', '攻擊 +18%、爆擊 +12%｜打倒怪物回 4% 生命｜旋風斬變火焰龍捲（再 +15%）'],
-      mul: [{ atk: 1.10, crit: 8 }, { atk: 1.18, crit: 12 }] },
+      t: ['攻擊 +10%、爆擊 +8%｜生命越低攻擊越高（最多 +30%）｜旋風斬傷害 +30%', '攻擊 +14%、爆擊 +10%｜打倒怪物回 4% 生命｜旋風斬變火焰龍捲（再 +15%）'],
+      mul: [{ atk: 1.10, crit: 8 }, { atk: 1.14, crit: 10 }] },
   },
   mage: {
     elem: { name: ['元素大法師', '元素賢者'], icon: '☄️', color: '#ff8a3d', tag: '爆發型：火焰冰霜更強、普攻會爆炸',
-      t: ['技能傷害 +10%｜火焰爆裂、冰霜新星傷害 +30%｜普攻命中小爆炸', '技能傷害 +15%｜火焰爆裂多一顆隕石｜冰霜新星冰凍更久'],
-      mul: [{ skill: 10 }, { skill: 15 }] },
+      t: ['攻擊 +6%、技能傷害 +10%｜火焰爆裂、冰霜新星傷害 +30%｜普攻命中小爆炸', '攻擊 +12%、技能傷害 +15%｜火焰爆裂多一顆隕石｜冰霜新星冰凍更久'],
+      mul: [{ atk: 1.06, skill: 10 }, { atk: 1.12, skill: 15 }] },
     star: { name: ['星辰祭司', '星辰大祭司'], icon: '🌟', color: '#c58cff', tag: '守護型：血厚、冷卻快、自動星盾',
-      t: ['生命 +15%、冷卻 -8%｜治癒之光多回 10%｜普攻穿透 2 隻', '生命 +25%、冷卻 -12%｜每 10 秒自動星盾擋下一次沒格擋到的攻擊｜星隕風暴多 4 顆'],
+      t: ['生命 +15%、冷卻 -8%｜治癒之光多回 10%｜普攻穿透 2 隻', '生命 +25%、冷卻 -12%｜每 13 秒自動星盾擋下一次沒格擋到的攻擊｜星隕風暴多 4 顆'],
       mul: [{ hp: 1.15, cdr: 8 }, { hp: 1.25, cdr: 12 }] },
   },
 };
@@ -367,13 +471,19 @@ export function doAdvance(sv, path) {        // 一轉（選路線）或二轉�
 }
 
 // ---- 角色數值 ----
-const BASE = { knight: { hp: 560, atk: 24, def: 14 }, mage: { hp: 360, atk: 27, def: 6 } };
-export function calcStats(sv) {
-  const b = BASE[sv.cls], L = sv.level - 1, st = sv.stats;
+const BASE = { knight: { hp: 560, atk: 24, def: 14 }, mage: { hp: 420, atk: 27, def: 9 } };
+// 怪物強度計算用的固定基準常數（沿用原始 1 級與一轉基準，確保調整職業／轉職數值不連動大幅改動 enemyScale）
+const REF1 = { knight: { hp: 560, atk: 24, def: 14 }, mage: { hp: 360, atk: 27, def: 6 } };
+const REF_ADV = {
+  knight: { paladin: { mul: [{ hp: 1.15, def: 1.15 }, { hp: 1.25, def: 1.25 }] } },
+  mage: { elem: { mul: [{ skill: 10 }, { skill: 15 }] } },
+};
+export function calcStats(sv, baseTbl = BASE, advTbl = ADV) {
+  const b = baseTbl[sv.cls], L = sv.level - 1, st = sv.stats;
   const out = {
     hp: b.hp + 18 * L + 14 * st.vit, atk: b.atk + 0.6 * L, def: b.def + 0.5 * L + 0.4 * st.vit,
     crit: 10 + 0.5 * st.agi, cdr: Math.min(30, 0.5 * st.agi), skill: Math.min(35, st.int * 1),
-    dmgPct: 0, aspd: 0, regen: 0,
+    dmgPct: 0, aspd: 0, regen: 0, dr: 0,
   };
   out.atk += sv.cls === 'knight' ? 2 * st.str + st.int : st.str + 2 * st.int;
   for (const slot of SLOTS) {
@@ -382,18 +492,20 @@ export function calcStats(sv) {
     for (const k in s) out[k] = (out[k] || 0) + s[k];
   }
   const t = advTier(sv);
-  if (t) { const m = ADV[sv.cls][sv.adv].mul[t - 1];
+  if (t && advTbl[sv.cls] && advTbl[sv.cls][sv.adv]) {
+    const m = advTbl[sv.cls][sv.adv].mul[t - 1];
     for (const k of ['hp', 'atk', 'def']) if (m[k]) out[k] *= m[k];
     for (const k of ['crit', 'skill', 'cdr']) if (m[k]) out[k] += m[k];
-    out.cdr = Math.min(40, out.cdr); }
+    out.cdr = Math.min(40, out.cdr);
+  }
   const wing = sv.equip && sv.equip.wing;
   if (wing && Array.isArray(wing.affixes)) {
     for (const { k, v } of wing.affixes) {
       if (k === 'hp') out.hp *= 1 + v / 100;
-      else if (k === 'def') out.def *= 1 + v / 100;
+      else if (k === 'def') out.dr += Math.min(10, v);
       else if (k === 'crit') out.crit += v;
       else if (k === 'dmg') out.dmgPct += v;
-      else if (k === 'aspd') out.aspd += v;
+      else if (k === 'aspd') { out.aspd += v; out.cdr = Math.min(40, +(out.cdr + v * 0.5).toFixed(1)); }
       else if (k === 'regen') out.regen += v;
     }
   }
@@ -404,8 +516,10 @@ export function calcStats(sv) {
     if (pet.defPct) out.def *= 1 + pet.defPct / 100;
     if (pet.crit) out.crit += pet.crit;
     if (pet.aspd) out.aspd += pet.aspd;
-    if (pet.cdr) out.cdr = Math.min(40, out.cdr + pet.cdr);
+    if (pet.cdr) out.cdr = Math.min(40, +(out.cdr + pet.cdr).toFixed(1));
+    if (pet.dr) out.dr += pet.dr;
   }
+  out.dr = Math.min(35, +out.dr.toFixed(1));
   // 保底祝福：同一關連續失敗，每次 +10%（最多 +50%）
   const bless = 1 + 0.1 * Math.min(5, sv.fails || 0);
   out.bless = bless;
@@ -433,6 +547,8 @@ export function coopProfileStats(sv) {
     };
   }
   const at = advTier(sv);
+  const titleId = sv.title && isAchvUnlocked(sv, sv.title) ? sv.title : '';
+  const auraId = sv.auraStyle && isAuraUnlocked(sv, sv.auraStyle) ? sv.auraStyle : '';
   return {
     cls,
     clsName: cls === 'knight' ? '劍士' : '法師',
@@ -444,6 +560,10 @@ export function coopProfileStats(sv) {
     cleared: sv.cleared || 0,
     hairColor: sv.hairColor || defaultHairColor(cls),
     wingColor: sv.wingColor || 'ice',
+    activePet: sv.activePet && PETS[sv.activePet] ? sv.activePet : '',
+    title: titleId,
+    titleText: titleId ? titleNameById(titleId) : '',
+    auraStyle: auraId,
     equip,
     sl,
     stats: { ...st },
@@ -468,7 +588,7 @@ export function summonStats(sv, stage) {
 const REF_END_PLUS = { base: [7, 8, 9, 10, 10], mid: [9, 10, 11, 11, 12] };
 function refLevel(stage) {
   let lv = 1, exp = 0;
-  for (let s = 1; s < stage; s++) { exp += stageReward(s, true).exp; while (lv < MAX_LV && exp >= expNeed(lv)) { exp -= expNeed(lv); lv++; } }
+  for (let s = 1; s < stage; s++) { exp += Math.round(stageReward(s, true).exp * 1.15); while (lv < MAX_LV && exp >= expNeed(lv)) { exp -= expNeed(lv); lv++; } }
   return lv;
 }
 // 參考角色的技能：開局點數＋到這關為止拿到的技能點，自動配
@@ -510,14 +630,14 @@ function refPlayer(stage, cls) {
   // 基準怪物強度只用精良（rarity=1）計算，避免被高稀有度放大，拉開滿裝與基準的差距
   const eq = { wing: sv.equip.wing };
   for (const slot of SLOTS) eq[slot] = { ...sv.equip[slot], rarity: 1 };
-  const now = calcStats({ ...sv, equip: eq });
+  const now = calcStats({ ...sv, equip: eq }, REF1, REF_ADV);
   const set = chapterOf(stage), rel = relOf(stage);
   if (set === 1 || rel > 6) return now;
   // 換章前 6 關：還穿著上一章終點的裝備，慢慢換新 → 怪物強度平滑上升，不會一進新章就暴增
   const pPlus = REF_END_PLUS.base[set - 2];
   const eq0 = { wing: sv.equip.wing };
   for (const slot of SLOTS) eq0[slot] = { slot, set: set - 1, rarity: 1, plus: pPlus };
-  const old = calcStats({ ...sv, equip: eq0 }), k = (rel - 1) / 6, out = {};
+  const old = calcStats({ ...sv, equip: eq0 }, REF1, REF_ADV), k = (rel - 1) / 6, out = {};
   for (const key in now) out[key] = old[key] + (now[key] - old[key]) * k;
   return out;
 }
@@ -527,18 +647,17 @@ export function inheritPlus(oldIt, newIt) {
   const target = newIt.set === oldIt.set ? oldIt.plus : Math.max(0, oldIt.plus - 3);
   return target > newIt.plus ? target : 0;
 }
-const REF1 = BASE;   // 怪物原始數值是照「沒裝備的 1 級角色」調的
 export function refSave(stage, cls) {   // 測試與試玩用：基準（base）角色的存檔
   return refProfile(stage, cls, 'base');
 }
 export function enemyScale(stage) {
-  // 怪物原始數值是照「沒裝備的 1 級角色」調的。這裡改以基準（base）角色為怪物強度基準：
+  // 怪物原始數值是照「沒裝備的 1 級角色」調的。這裡改以基準（base）角色為怪物強度基準（固定用 REF1，不隨職業基礎補強變動）：
   //  打倒怪物要的刀數比例（怪物血量）、被打幾下會倒（怪物攻擊），兩個職業取比較弱的那個。
   const A0 = 30, D0 = 4, extra = 1 + 0.00125 * (stage - 1);
   let hp = Infinity, atk = Infinity;
-  const defS = Math.sqrt(refPlayer(stage, 'knight').atk / BASE.knight.atk);
+  const defS = Math.sqrt(refPlayer(stage, 'knight').atk / REF1.knight.atk);
   for (const cls of ['knight', 'mage']) {
-    const b = BASE[cls], r = refPlayer(stage, cls);
+    const b = REF1[cls], r = refPlayer(stage, cls);
     hp = Math.min(hp, (r.atk - 0.5 * D0 * defS) / (b.atk - 0.5 * D0) * refSkillMul(stage, cls));   // 技能等級也算進去
     const rate = (A0 - 0.5 * b.def) / b.hp;                       // 原本每下扣血比例
     atk = Math.min(atk, (rate * r.hp + 0.5 * r.def) / A0);
@@ -562,11 +681,16 @@ export function newSave(cls, hairColor = '') {
   return {
     v: 1, cls, level: 1, exp: 0, statPts: 0, stats: { str: 0, int: 0, vit: 0, agi: 0 },
     skillPts: 2, sl: {}, coins: 100, stones: 3, potions: 0, stage: 1, fails: 0, cleared: 0,
-    born: today(), startDate: SEMESTER_START, noWeekend: false, capAdj: 0, bossTry: '', helpDay: '', bonus: null, dateWarn: '', endless: null, bestWave: 0,
-    day: '', battleUsed: 0, campUsed: 0, failPaid: false, stoneBuy: 0, wingGot: false, wingAwakened: false, wingRerolls: 0, practiceLootUsed: 0, farm: {}, adv: null, advT: 0,
+    born: today(), startDate: SEMESTER_START, endDate: SEMESTER_END, noWeekend: false, capAdj: 0, bossTry: '', helpDay: '', helpWeek: '', helpWeekCount: 0, bonus: null, dateWarn: '', endless: null, bestWave: 0,
+    day: '', battleUsed: 0, campUsed: 0, failPaid: false, stoneBuy: 0, wingGot: false, wingAwakened: false, wingRerolls: 0, wingPending: null, practiceLootUsed: 0, farm: {}, adv: null, advT: 0,
     pets: [], activePet: '', petPicked: false, petPickPending: false, summonGot: false,
     hairColor: HAIR_COLORS[hairColor] ? hairColor : defaultHairColor(cls),
     wingColor: 'ice',
+    stageBest: {},
+    achv: {},
+    achvStats: { perfectBlock: 0, perfectDodge: 0, coopWins: 0, coopHelps: 0, coopResonance: 0 },
+    title: '',
+    auraStyle: '',
     equip: { weapon: makeItem('weapon', 1, 0, 0, true), armor: makeItem('armor', 1, 0, 0, true), off: makeItem('off', 1, 0, 0, true), acc: makeItem('acc', 1, 0, 0, true), wing: null },
     bag: [], log: [],
   };
@@ -595,9 +719,21 @@ export function load() {
       summonGot: Boolean(s.summonGot || (Number(s.cleared) || 0) >= SUMMON_STAGE),
       hairColor: s.hairColor && HAIR_COLORS[s.hairColor] ? s.hairColor : defaultHairColor(s.cls),
       wingColor: s.wingColor && WING_COLORS[s.wingColor] ? s.wingColor : 'ice',
+      stageBest: s.stageBest && typeof s.stageBest === 'object' && !Array.isArray(s.stageBest) ? { ...s.stageBest } : {},
+      achv: s.achv && typeof s.achv === 'object' && !Array.isArray(s.achv) ? { ...s.achv } : {},
+      achvStats: {
+        perfectBlock: 0, perfectDodge: 0, coopWins: 0, coopHelps: 0, coopResonance: 0,
+        ...(s.achvStats && typeof s.achvStats === 'object' ? s.achvStats : {}),
+      },
+      title: typeof s.title === 'string' ? s.title : '',
+      auraStyle: typeof s.auraStyle === 'string' && AURA_STYLES[s.auraStyle] ? s.auraStyle : '',
+      helpWeek: typeof s.helpWeek === 'string' ? s.helpWeek : '',
+      helpWeekCount: Math.max(0, Number(s.helpWeekCount) || 0),
       farm: s.farm && typeof s.farm === 'object' && !Array.isArray(s.farm) ? { ...s.farm } : {},
+      endDate: typeof s.endDate === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(s.endDate) ? s.endDate : SEMESTER_END,
     };
     if (sv.wingAwakened && sv.equip.wing) { sv.equip.wing.awakened = true; if (!sv.equip.wing.name || sv.equip.wing.name === '冰晶之翼') sv.equip.wing.name = '覺醒・冰晶之翼'; }
+    sv.wingPending = sanitizeWingPending(s.wingPending, sv.equip && sv.equip.wing);
     // 物品編號接續最大值，避免撞號
     uid = Math.max(uid, ...sv.bag.map(i => i.id || 0), ...Object.values(sv.equip).filter(Boolean).map(i => i.id || 0));
     return sv;
@@ -608,11 +744,35 @@ export function load() {
 // 進度上限：開學第 N 天最多打到第 N 關（不能超前）。漏掉的天數可以在同一天的 10 分鐘內補打；
 // 打到上限後就只能玩「無盡練功」。Boss 關一天只能挑戰一次（輸了明天有祝福再來）。
 export const SEMESTER_START = '2027-02-11';   // 下學期開學日（家長專區可改）
-export const DAY = { battle: 600, camp: 300, grace: 120, bossNeed: 540, bossTime: 720, stageTime: 600, stoneLimit: 3 };
+export const SEMESTER_END = '2027-06-30';     // 下學期休業式／學期結束日（家長專區可改）
+export const DAY = { battle: 600, camp: 300, grace: 120, bossNeed: 540, bossTime: 720, stageTime: 600, stoneLimit: 2 };
+export const HELP_WEEKLY_LIMIT = 3;
 const pad = (n) => String(n).padStart(2, '0');
 const ymd = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
 export function today() { return ymd(new Date()); }
 const parse = (s) => { const [y, m, d] = s.split('-').map(Number); return new Date(y, m - 1, d); };
+// 週一為一週起點（YYYY-MM-DD），用來計算每週幫手獎勵上限
+export function weekKey(dateStr = today()) {
+  const d = parse(dateStr || today());
+  const wd = (d.getDay() + 6) % 7;
+  d.setDate(d.getDate() - wd);
+  return ymd(d);
+}
+export function helpRewardsUsed(sv, dateStr = (sv && sv.day) || today()) {
+  if (!sv || !sv.helpWeek || sv.helpWeek !== weekKey(dateStr)) return 0;
+  return Math.max(0, Math.min(HELP_WEEKLY_LIMIT, Number(sv.helpWeekCount) || 0));
+}
+export function helpRewardsLeft(sv, dateStr = (sv && sv.day) || today()) {
+  return Math.max(0, HELP_WEEKLY_LIMIT - helpRewardsUsed(sv, dateStr));
+}
+export function consumeHelpReward(sv, dateStr = (sv && sv.day) || today()) {
+  if (!sv) return false;
+  const wk = weekKey(dateStr);
+  if (sv.helpWeek !== wk) { sv.helpWeek = wk; sv.helpWeekCount = 0; }
+  if (sv.helpWeekCount >= HELP_WEEKLY_LIMIT) return false;
+  sv.helpWeekCount++;
+  return true;
+}
 // 從 a 到 b（含兩端）有幾天；noWeekend 時只算週一到週五
 export function daysBetween(a, b, noWeekend = false) {
   const A = parse(a), B = parse(b);
@@ -648,6 +808,8 @@ export function rollDay(sv) {
   sv.dateWarn = '';
   if (t === sv.day) return false;
   sv.day = t; sv.battleUsed = 0; sv.campUsed = 0; sv.failPaid = false; sv.stoneBuy = 0; sv.wingRerolls = 0; sv.practiceLootUsed = 0; sv.farm = {};
+  const wk = weekKey(t);
+  if (sv.helpWeek !== wk) { sv.helpWeek = wk; sv.helpWeekCount = 0; }
   if (sv.bonus && sv.bonus.day !== t) sv.bonus = null;
   return true;
 }
@@ -679,20 +841,20 @@ export function changeClass(sv, cls) {
 }
 
 // ================= 複習獎勵「星光小瑪莉」 =================
-// 複習完才發：分數 ≥ pass 玩 2 次，否則 1 次（每天一次發放，同一天分數更高可補到 2 次）
-// 機率（權重合計 100）：小獎 80%（金幣／強化石／血罐／精良裝）、稀有裝 15%、傳說裝 3%、大獎 2%
+// 今日學習 5 科都做完才發：總分 ≥ pass(90) 玩 2 次，否則 1 次（同一天分數更高可補到 2 次）
+// 機率（權重合計 100）：小獎 90%（金幣／強化石／血罐／精良裝）、稀有裝 8%、傳說裝 1.2%、大獎 0.8%
 export const SLOT = {
   pass: 90,
   kinds: {
-    coin:   { w: 30, icon: '🪙', name: '金幣' },
-    coin3:  { w: 10, icon: '💰', name: '大把金幣' },
-    stone:  { w: 18, icon: '💎', name: '強化石' },
-    stone2: { w: 6,  icon: '💎💎', name: '強化石 ×2' },
-    potion: { w: 12, icon: '🧪', name: '回復血罐' },
-    gear1:  { w: 4,  icon: '🗡️', name: '精良裝備' },
-    gear2:  { w: 15, icon: '🛡️', name: '稀有裝備' },
-    gear3:  { w: 3,  icon: '👑', name: '傳說裝備' },
-    jackpot:{ w: 2,  icon: '🌟', name: '超級大獎' },
+    coin:   { w: 24, icon: '🪙', name: '金幣' },
+    coin3:  { w: 5,  icon: '💰', name: '大把金幣' },
+    stone:  { w: 23, icon: '💎', name: '強化石' },
+    stone2: { w: 7,  icon: '💎💎', name: '強化石 ×2' },
+    potion: { w: 23, icon: '🧪', name: '回復血罐' },
+    gear1:  { w: 8,  icon: '🗡️', name: '精良裝備' },
+    gear2:  { w: 8,  icon: '🛡️', name: '稀有裝備' },
+    gear3:  { w: 1.2,icon: '👑', name: '傳說裝備' },
+    jackpot:{ w: 0.8,icon: '🌟', name: '超級大獎' },
   },
   // 外圈 24 格（順時針，從左上角開始）
   cells: ['jackpot', 'coin', 'stone', 'gear2', 'coin', 'potion', 'gear1',
@@ -701,10 +863,11 @@ export const SLOT = {
           'potion', 'gear2', 'coin', 'stone', 'gear3'],
 };
 const reviewToday = (sv) => (sv.review && sv.review.day === sv.day ? sv.review : null);
-export function grantReview(sv, score) {
+export function grantReview(sv, score, maxSpins = 2) {
   rollDay(sv);
   score = Math.max(0, Math.min(100, Math.round(+score || 0)));
-  const n = score >= SLOT.pass ? 2 : 1;
+  const cap = maxSpins === 1 ? 1 : 2;
+  const n = (cap >= 2 && score >= SLOT.pass) ? 2 : 1;
   const r = reviewToday(sv) || (sv.review = { day: sv.day, score: 0, spins: 0, used: 0 });
   r.score = Math.max(r.score, score); r.spins = Math.max(r.spins, n);
   return r;
@@ -718,16 +881,16 @@ export function rollSlot(sv) {
   for (const [k, v] of Object.entries(SLOT.kinds)) { if ((x -= v.w) < 0) { kind = k; break; } }
   const idxs = SLOT.cells.map((c, i) => (c === kind ? i : -1)).filter(i => i >= 0);
   const idx = idxs[(Math.random() * idxs.length) | 0];
-  const ch = chapterOf(sv.stage), base = stonePrice(sv.stage);
+  const ch = chapterOf(sv.stage), base = Math.round(stonePrice(sv.stage) * 0.55);
   const gear = (rar) => { const it = makeItem(SLOTS[(Math.random() * 4) | 0], ch, rar); sv.bag.push(it); return it; };
   let text = '', item = null;
   if (kind === 'coin') { sv.coins += base; text = `🪙 金幣 +${base}`; }
-  else if (kind === 'coin3') { sv.coins += base * 3; text = `💰 金幣 +${base * 3}`; }
+  else if (kind === 'coin3') { const c3 = Math.round(base * 2.5); sv.coins += c3; text = `💰 金幣 +${c3}`; }
   else if (kind === 'stone') { sv.stones += 1; text = '💎 強化石 +1'; }
   else if (kind === 'stone2') { sv.stones += 2; text = '💎 強化石 +2'; }
   else if (kind === 'potion') {
     if ((sv.potions || 0) < POTION.maxCarry) { sv.potions = (sv.potions || 0) + 1; text = `🧪 回復血罐 +1（${sv.potions}/${POTION.maxCarry}）`; }
-    else { const c = potionPrice(sv.stage); sv.coins += c; text = `🧪 血罐已經帶滿了 → 換成 🪙${c}`; }
+    else { const c = Math.round(potionPrice(sv.stage) * 0.35); sv.coins += c; text = `🧪 血罐已經帶滿了 → 換成 🪙${c}`; }
   }
   else if (kind === 'gear1') { item = gear(1); text = '精良裝備'; }
   else if (kind === 'gear2') { item = gear(2); text = '稀有裝備'; }
@@ -735,4 +898,328 @@ export function rollSlot(sv) {
   else if (kind === 'jackpot') { item = gear(3); sv.stones += 2; sv.coins += base * 2; text = `🌟 超級大獎！傳說裝備＋💎2＋🪙${base * 2}`; }
   r.used++;
   return { idx, kind, text, item };
+}
+
+// ================= 戰鬥評價、成就、稱號、光效外觀、合作高光卡（純外觀／紀錄，零戰力與零經濟加成） =================
+export const RATING_CFG = {
+  // 評等門檻（滿分 100）：B 起跳（明顯吃力過關）、>= 54 為 A、>= 80 為 S、>= 92 為 S+
+  grades: [
+    { grade: 'S+', min: 92, rank: 4 },
+    { grade: 'S',  min: 80, rank: 3 },
+    { grade: 'A',  min: 54, rank: 2 },
+    { grade: 'B',  min: 0,  rank: 1 },
+  ],
+  baseClear: 40,                                   // 過關基本分
+  // 各類型參考時間（秒）：依章節（第 1～5 章）或挑戰星級（★1～★3）
+  refTime: {
+    normal:    [275, 285, 295, 305, 315],          // 一般關
+    midBoss:   [370, 390, 410, 430, 450],          // 中 Boss（第 8、16 關）
+    chBoss:    [500, 510, 520, 530, 540],          // 章 Boss（第 24 關）
+    challenge: [500, 540, 590],                    // Boss 挑戰 ★1 / ★2 / ★3
+  },
+  // 用時分段（依參考時間比例，嚴格分段）
+  timeTiers: [
+    { frac: 0.66, pts: 28, label: '神速通關', icon: '⚡' },
+    { frac: 0.78, pts: 15, label: '迅速通關', icon: '⏱️' },
+    { frac: 0.93, pts: 10, label: '穩定通關', icon: '🕒' },
+    { frac: 1.00, pts: 4,  label: '準時通關', icon: '⌛' },
+  ],
+  hpNoDmgFrac: 0.995,                              // 幾乎無傷（未受有效傷害）：+22 分
+  hpNoDmgPts: 22,
+  hpHighFrac: 0.76,                                // 最低血量 >= 76%：+15 分
+  hpHighPts: 15,
+  hpSafeFrac: 0.48,                                // 最低血量 >= 48%：+8 分
+  hpSafePts: 8,
+  // 完美格擋＋完美閃避合計（兩職業同等計分，需達更多次數）
+  techTiers: [
+    { count: 5, pts: 24, label: '華麗操作', icon: '🌟' },
+    { count: 2, pts: 15, label: '精準操作', icon: '💫' },
+    { count: 1, pts: 5,  label: '靈敏反擊', icon: '✨' },
+  ],
+  noPotionPts: 10,                                 // 沒喝血罐：+10 分
+  // 明顯吃力過關（最低血 <15% 或喝 >=3 罐）：小幅扣分，使極度苦戰才落入 B 級
+  struggleHpFrac: 0.15,
+  strugglePotions: 3,
+  strugglePenalty: 6,
+};
+
+export const GRADE_RANK = { B: 1, A: 2, S: 3, 'S+': 4 };
+export const formatRatingTime = (secs) => {
+  const s = Math.max(0, Math.round(Number(secs) || 0));
+  return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
+};
+export const stageBestKey = (stage, mode = 'main', chalStar = 1) =>
+  mode === 'challenge' ? `c${stage}_${Math.max(1, Math.min(3, Number(chalStar) || 1))}` : String(stage);
+
+export function stageRefTime(stage, mode = 'main', chalStar = 1) {
+  const rt = RATING_CFG.refTime;
+  if (mode === 'challenge') return rt.challenge[Math.max(0, Math.min(2, (Number(chalStar) || 1) - 1))];
+  const chIdx = Math.max(0, Math.min(4, chapterOf(stage) - 1));
+  const rel = relOf(stage);
+  if (rel === 24) return rt.chBoss[chIdx];
+  if (rel === 8 || rel === 16) return rt.midBoss[chIdx];
+  return rt.normal[chIdx];
+}
+
+export function calcBattleRating({ stage, mode = 'main', chalStar = 1, secs = 0, minHpFrac = 1, tookDmg = false, perfectBlock = 0, perfectDodge = 0, potionsUsed = 0 }) {
+  if (mode === 'endless') return null;
+  const C = RATING_CFG;
+  const refSec = stageRefTime(stage, mode, chalStar);
+  const reasons = [];
+  let score = C.baseClear;
+  reasons.push({ label: '順利過關', pts: C.baseClear, icon: '🏁' });
+
+  const s = Math.max(0, Math.round(Number(secs) || 0));
+  for (const tt of C.timeTiers) {
+    const lim = Math.round(refSec * tt.frac);
+    if (s <= lim) {
+      score += tt.pts;
+      reasons.push({ label: `${tt.label}（${formatRatingTime(s)} ≤ ${formatRatingTime(lim)}）`, pts: tt.pts, icon: tt.icon });
+      break;
+    }
+  }
+
+  const mhf = Math.max(0, Math.min(1, Number.isFinite(minHpFrac) ? minHpFrac : 1));
+  if (!tookDmg && mhf >= C.hpNoDmgFrac) {
+    score += C.hpNoDmgPts;
+    reasons.push({ label: '無傷通關', pts: C.hpNoDmgPts, icon: '✨' });
+  } else if (mhf >= C.hpHighFrac) {
+    score += C.hpHighPts;
+    reasons.push({ label: `血量充沛（最低 ${Math.round(mhf * 100)}%）`, pts: C.hpHighPts, icon: '💚' });
+  } else if (mhf >= C.hpSafeFrac) {
+    score += C.hpSafePts;
+    reasons.push({ label: `血量穩健（最低 ${Math.round(mhf * 100)}%）`, pts: C.hpSafePts, icon: '❤️' });
+  }
+
+  const pb = Math.max(0, Number(perfectBlock) || 0);
+  const pd = Math.max(0, Number(perfectDodge) || 0);
+  const tech = pb + pd;
+  for (const tk of C.techTiers) {
+    if (tech >= tk.count) {
+      score += tk.pts;
+      reasons.push({ label: `${tk.label}（完美格擋 ${pb}＋閃避 ${pd}）`, pts: tk.pts, icon: tk.icon });
+      break;
+    }
+  }
+
+  const pot = Math.max(0, Number(potionsUsed) || 0);
+  if (pot <= 0) {
+    score += C.noPotionPts;
+    reasons.push({ label: '零血罐通關', pts: C.noPotionPts, icon: '🧪' });
+  }
+
+  if (C.strugglePenalty > 0 && (mhf < C.struggleHpFrac || pot >= C.strugglePotions)) {
+    score -= C.strugglePenalty;
+    reasons.push({ label: '苦戰過關', pts: -C.strugglePenalty, icon: '💦' });
+  }
+
+  const capped = Math.max(0, Math.min(100, score));
+  const tier = C.grades.find(g => capped >= g.min) || C.grades[C.grades.length - 1];
+  return { grade: tier.grade, rank: tier.rank, score: capped, rawScore: score, refSec, secs: s, reasons };
+}
+
+export function recordStageBest(sv, key, grade, secs) {
+  if (!sv || !key || !GRADE_RANK[grade]) return { isNewGrade: false, isNewTime: false, rec: null };
+  if (!sv.stageBest || typeof sv.stageBest !== 'object') sv.stageBest = {};
+  const prev = sv.stageBest[key];
+  const s = Math.max(1, Math.round(Number(secs) || 0));
+  let isNewGrade = false, isNewTime = false;
+  if (!prev) {
+    sv.stageBest[key] = { grade, time: s };
+    isNewGrade = true; isNewTime = true;
+  } else {
+    if ((GRADE_RANK[grade] || 0) > (GRADE_RANK[prev.grade] || 0)) { prev.grade = grade; isNewGrade = true; }
+    if (!prev.time || s < prev.time) { prev.time = s; isNewTime = true; }
+  }
+  return { isNewGrade, isNewTime, rec: sv.stageBest[key] };
+}
+
+// ---- 光效外觀 3 款（零數值，由指定成就解鎖） ----
+export const AURA_STYLES = {
+  shadow_purple: {
+    id: 'shadow_purple', name: '暗影紫焰', achv: 'pdodge_50',
+    col: '#b35cff', accent: '#f2b8ff', dark: '#35105e',
+    swatch: 'linear-gradient(135deg,#e6a8ff,#9b42ff 55%,#3a1066)',
+    desc: '武器與身上環繞深邃紫焰光暈（純外觀）',
+  },
+  star_blue: {
+    id: 'star_blue', name: '星際藍光', achv: 'splus_10',
+    col: '#42c8ff', accent: '#c8f5ff', dark: '#0d3b66',
+    swatch: 'linear-gradient(135deg,#c8f5ff,#36b8ff 55%,#123d7a)',
+    desc: '武器與身上散發清澈星際藍芒（純外觀）',
+  },
+  flame_gold: {
+    id: 'flame_gold', name: '烈焰金紅', achv: 'boss_ch5',
+    col: '#ff5c38', accent: '#ffd24d', dark: '#6b1808',
+    swatch: 'linear-gradient(135deg,#ffe27a,#ff6836 55%,#8f160c)',
+    desc: '武器與身上綻放熾熱金紅烈焰（純外觀）',
+  },
+};
+export const AURA_STYLE_LIST = Object.values(AURA_STYLES);
+
+// ---- 讀取學習區累計完成天數（從 hero-study-v1 讀取；沒資料時回傳 0 忽略） ----
+const STUDY_SUBJ_IDS = ['chi', 'mat', 'soc', 'sci', 'eng'];
+export function readStudyDays() {
+  try {
+    if (typeof localStorage === 'undefined') return 0;
+    const raw = localStorage.getItem('hero-study-v1');
+    if (!raw) return 0;
+    const obj = JSON.parse(raw);
+    if (!obj || typeof obj !== 'object' || !obj.days || typeof obj.days !== 'object') return 0;
+    let cnt = 0;
+    for (const dayRec of Object.values(obj.days)) {
+      if (!dayRec || typeof dayRec !== 'object') continue;
+      const doneAll = STUDY_SUBJ_IDS.every(sid => Array.isArray(dayRec[sid]) && dayRec[sid].length > 0);
+      if (doneAll) cnt++;
+    }
+    return cnt;
+  } catch {
+    return 0;
+  }
+}
+
+export function countSPlusStages(sv) {
+  if (!sv || !sv.stageBest || typeof sv.stageBest !== 'object') return 0;
+  let n = 0;
+  for (const v of Object.values(sv.stageBest)) {
+    if (v && v.grade === 'S+') n++;
+  }
+  return n;
+}
+
+// ---- 成就總表（集中定義，日後加新成就只需新增一筆；所有獎勵只給稱號／光效外觀） ----
+export const ACHIEVEMENTS = [
+  // 學習成就
+  { id: 'study_7',     cat: '學習', icon: '📖', name: '七日勤學',     desc: '每日學習累計完成 7 天',         target: 7,  title: '勤學學徒',   prog: (sv, ext) => ext.studyDays },
+  { id: 'study_14',    cat: '學習', icon: '📚', name: '雙週書香',     desc: '每日學習累計完成 14 天',        target: 14, title: '星光書蟲',   prog: (sv, ext) => ext.studyDays },
+  { id: 'study_30',    cat: '學習', icon: '🎓', name: '滿月學霸',     desc: '每日學習累計完成 30 天',        target: 30, title: '博學智者',   prog: (sv, ext) => ext.studyDays },
+  { id: 'study_60',    cat: '學習', icon: '🌟', name: '六十日星辰',   desc: '每日學習累計完成 60 天',        target: 60, title: '學霸傳奇',   prog: (sv, ext) => ext.studyDays },
+  // 戰鬥評價
+  { id: 'splus_1',     cat: '評價', icon: '🏅', name: '首次 S+',      desc: '任一關卡獲得 S+ 戰鬥評價',       target: 1,  title: '完美初陣',   prog: (sv) => countSPlusStages(sv) },
+  { id: 'splus_10',    cat: '評價', icon: '💎', name: '十關 S+',      desc: '累計 10 個關卡獲得 S+ 評價',    target: 10, title: '星級菁英',   aura: 'star_blue',     prog: (sv) => countSPlusStages(sv) },
+  { id: 'splus_30',    cat: '評價', icon: '👑', name: '三十關 S+',    desc: '累計 30 個關卡獲得 S+ 評價',    target: 30, title: '無瑕傳說',   prog: (sv) => countSPlusStages(sv) },
+  // 操作技術
+  { id: 'pblock_50',   cat: '技術', icon: '🛡️', name: '銅牆鐵壁',     desc: '完美格擋累計達 50 次',          target: 50, title: '鋼鐵壁壘',   prog: (sv) => (sv.achvStats && sv.achvStats.perfectBlock) || 0 },
+  { id: 'pdodge_50',   cat: '技術', icon: '💨', name: '疾風幻影',     desc: '完美閃避累計達 50 次',          target: 50, title: '幻影步法',   aura: 'shadow_purple', prog: (sv) => (sv.achvStats && sv.achvStats.perfectDodge) || 0 },
+  // 章節 Boss
+  { id: 'boss_ch1',    cat: '章節', icon: '🌿', name: '草原破陣',     desc: '打倒第 1 章章 Boss（第 24 關）', target: 1,  title: '草原守護者', prog: (sv) => (sv.cleared || 0) >= 24 ? 1 : 0 },
+  { id: 'boss_ch2',    cat: '章節', icon: '🌲', name: '森林破曉',     desc: '打倒第 2 章章 Boss（第 48 關）', target: 1,  title: '森林破曉者', prog: (sv) => (sv.cleared || 0) >= 48 ? 1 : 0 },
+  { id: 'boss_ch3',    cat: '章節', icon: '🏜️', name: '沙海征服',     desc: '打倒第 3 章章 Boss（第 72 關）', target: 1,  title: '沙海征服者', prog: (sv) => (sv.cleared || 0) >= 72 ? 1 : 0 },
+  { id: 'boss_ch4',    cat: '章節', icon: '❄️', name: '雪嶺破冰',     desc: '打倒第 4 章章 Boss（第 96 關）', target: 1,  title: '雪嶺破冰者', prog: (sv) => (sv.cleared || 0) >= 96 ? 1 : 0 },
+  { id: 'boss_ch5',    cat: '章節', icon: '🏰', name: '星塵凱旋',     desc: '打倒第 5 章章 Boss（第 120 關）',target: 1,  title: '星塵屠龍者', aura: 'flame_gold',    prog: (sv) => (sv.cleared || 0) >= 120 ? 1 : 0 },
+  // 星龍挑戰
+  { id: 'dragon_1',    cat: '星龍', icon: '🐉', name: '赤金討伐',     desc: '打倒 ★1 赤金三頭龍',            target: 1,  title: '赤金勇者',   prog: (sv) => ((sv.bossStar && sv.bossStar[STAGES]) || 0) >= 1 ? 1 : 0 },
+  { id: 'dragon_2',    cat: '星龍', icon: '🔥', name: '蒼焰討伐',     desc: '打倒 ★2 蒼焰三頭龍',            target: 1,  title: '蒼焰騎士',   prog: (sv) => ((sv.bossStar && sv.bossStar[STAGES]) || 0) >= 2 ? 1 : 0 },
+  { id: 'dragon_3',    cat: '星龍', icon: '🌌', name: '暗黑討伐',     desc: '打倒 ★3 暗黑三頭龍',            target: 1,  title: '星龍主宰',   prog: (sv) => ((sv.bossStar && sv.bossStar[STAGES]) || 0) >= 3 ? 1 : 0 },
+  // 合作
+  { id: 'coop_win_5',  cat: '合作', icon: '👫', name: '默契搭檔',     desc: '合作打贏 Boss 累計 5 次',       target: 5,  title: '黃金搭檔',   prog: (sv) => (sv.achvStats && sv.achvStats.coopWins) || 0 },
+  { id: 'coop_help_3', cat: '合作', icon: '🤝', name: '熱心助人',     desc: '幫手模式協助隊友累計 3 次',     target: 3,  title: '熱心幫手',   prog: (sv) => (sv.achvStats && sv.achvStats.coopHelps) || 0 },
+  { id: 'coop_res_3',  cat: '合作', icon: '✨', name: '星光交織',     desc: '合作觸發星光共鳴累計 3 次',     target: 3,  title: '星光共鳴者', prog: (sv) => (sv.achvStats && sv.achvStats.coopResonance) || 0 },
+];
+export const ACHV_MAP = Object.fromEntries(ACHIEVEMENTS.map(a => [a.id, a]));
+
+export function isAchvUnlocked(sv, id) {
+  if (!sv || !id || !ACHV_MAP[id]) return false;
+  return Boolean(sv.achv && sv.achv[id]);
+}
+export function isAuraUnlocked(sv, auraId) {
+  const st = AURA_STYLES[auraId];
+  return Boolean(st && isAchvUnlocked(sv, st.achv));
+}
+export function titleNameById(id) {
+  return (id && ACHV_MAP[id] && ACHV_MAP[id].title) || '';
+}
+export function titleText(sv) {
+  if (!sv || !sv.title || !isAchvUnlocked(sv, sv.title)) return '';
+  return titleNameById(sv.title);
+}
+
+// 同步並檢查新解鎖成就（絕不改動任何金幣、強化石、裝備、經驗或時間）
+export function syncAchievements(sv, ext = null) {
+  if (!sv) return [];
+  if (!sv.achv || typeof sv.achv !== 'object') sv.achv = {};
+  const ctx = ext || { studyDays: readStudyDays() };
+  const newly = [];
+  for (const a of ACHIEVEMENTS) {
+    if (sv.achv[a.id]) continue;
+    const cur = Math.max(0, Number(a.prog(sv, ctx)) || 0);
+    if (cur >= a.target) {
+      sv.achv[a.id] = Date.now();
+      newly.push(a);
+    }
+  }
+  return newly;
+}
+
+export function getAchvListState(sv, ext = null) {
+  const ctx = ext || { studyDays: readStudyDays() };
+  return ACHIEVEMENTS.map(a => {
+    const raw = Math.max(0, Number(a.prog(sv || {}, ctx)) || 0);
+    const unlocked = Boolean((sv && sv.achv && sv.achv[a.id]) || raw >= a.target);
+    const cur = unlocked ? a.target : Math.min(a.target, raw);
+    return { ...a, cur, unlocked };
+  });
+}
+
+// ---- 合作高光卡（不重疊、全正向、絕不顯示傷害數字比較） ----
+export const COOP_CARDS = {
+  revive:    { id: 'revive',    icon: '👼', title: '救援天使', desc: '關鍵時刻拉了隊友一把，是最可靠的光！', color: '#42c985' },
+  resonance: { id: 'resonance', icon: '✨', title: '共鳴核心', desc: '與隊友默契滿分，點亮全場星光共鳴！', color: '#a86bff' },
+  dodge:     { id: 'dodge',     icon: '💨', title: '閃避之星', desc: '身法靈巧如風，漂亮躲過強敵攻擊！', color: '#3cb8ff' },
+  block:     { id: 'block',     icon: '🛡️', title: '格擋大師', desc: '穩穩接住強敵猛擊，銅牆鐵壁守護全場！', color: '#f2b830' },
+  breaker:   { id: 'breaker',   icon: '⚔️', title: '破盾主力', desc: '火力全開正面突破，成為攻克強敵的關鍵！', color: '#ff6b6b' },
+  grit:      { id: 'grit',      icon: '🔥', title: '堅持到底', desc: '危機重重也不放棄，穩穩撐住到最後！', color: '#ff8a3d' },
+  vanguard:  { id: 'vanguard',  icon: '🌟', title: '穩健先鋒', desc: '全程保持絕佳節奏，帶動隊伍向前衝！', color: '#f0729f' },
+  partner:   { id: 'partner',   icon: '🤝', title: '默契搭檔', desc: '與隊友並肩作戰到底，合作表現超棒！', color: '#6b8aff' },
+};
+
+export function pickCoopHighlightCards(s0 = {}, s1 = {}, resonance = 0) {
+  const playersStats = [s0, s1];
+  const dmg0 = (Number(s0.bossDmg) || 0) > 0 || (Number(s1.bossDmg) || 0) > 0
+    ? (Number(s0.bossDmg) || 0) : (Number(s0.totalDmg) || 0);
+  const dmg1 = (Number(s0.bossDmg) || 0) > 0 || (Number(s1.bossDmg) || 0) > 0
+    ? (Number(s1.bossDmg) || 0) : (Number(s1.totalDmg) || 0);
+
+  const scoreFor = (idx) => {
+    const s = playersStats[idx] || {};
+    const o = playersStats[1 - idx] || {};
+    const myDmg = idx === 0 ? dmg0 : dmg1;
+    const oDmg = idx === 0 ? dmg1 : dmg0;
+    const rev = Number(s.revives) || 0;
+    const pd = Number(s.perfectDodge) || 0;
+    const pb = Number(s.perfectBlock) || 0;
+    const res = Number(resonance) || 0;
+    const minHp = Number.isFinite(s.minHpFrac) ? s.minHpFrac : 1;
+    const oMinHp = Number.isFinite(o.minHpFrac) ? o.minHpFrac : 1;
+    const surv = s.survived !== false;
+
+    return {
+      revive:    rev > 0 ? 120 + rev * 30 : -1,
+      resonance: res > 0 ? 78 + res * 18 + (Number(s.ults) || 0) * 4 : -1,
+      dodge:     pd > 0 ? 52 + pd * 16 : -1,
+      block:     pb > 0 ? 52 + pb * 16 : -1,
+      breaker:   myDmg > 0 && myDmg >= oDmg ? 64 : -1,
+      grit:      surv && minHp < 0.65 ? 48 + Math.round((1 - minHp) * 35) + (minHp <= oMinHp ? 10 : 0) : -1,
+      vanguard:  surv && minHp >= 0.55 ? 32 + Math.round(minHp * 16) : 14,
+      partner:   12,
+    };
+  };
+
+  const sc0 = scoreFor(0);
+  const sc1 = scoreFor(1);
+  const ids = Object.keys(COOP_CARDS);
+  let bestPair = ['vanguard', 'partner'];
+  let bestSum = -1e9;
+  for (const a of ids) {
+    if (sc0[a] < 0) continue;
+    for (const b of ids) {
+      if (b === a || sc1[b] < 0) continue;
+      const sum = sc0[a] + sc1[b];
+      if (sum > bestSum) { bestSum = sum; bestPair = [a, b]; }
+    }
+  }
+  return [
+    { ...COOP_CARDS[bestPair[0]] },
+    { ...COOP_CARDS[bestPair[1]] },
+  ];
 }

@@ -2,10 +2,10 @@
 // 沿用 KayKit 41 骨骨架與既有 AnimationClip，支援 weapons.js 武器掛點、progress.js 髮色切換、
 // 以及依章節（set 1～5）與稀有度（rarity 0～3）即時換色與周圍發光特效（applyArmorLook / updateArmorFx）
 import * as THREE from 'three';
-import { GLTFLoader } from './lib/GLTFLoader.js?v=20261215a';
+import { GLTFLoader } from './lib/GLTFLoader.js?v=20261215b';
 import * as SkeletonUtils from './lib/SkeletonUtils.js';
-import * as P from './progress.js?v=20261215a';
-import { buildSword, buildShield, buildStaff, WEAPON_FIT, animateWeapon } from './weapons.js?v=20261215a';
+import * as P from './progress.js?v=20261215b';
+import { buildSword, buildShield, buildStaff, WEAPON_FIT, animateWeapon } from './weapons.js?v=20261215b';
 
 const DEFAULT_MODEL_URL          = new URL('./assets/hero/knight_rigged.glb', import.meta.url).href;
 const DEFAULT_MASK_URL           = new URL('./assets/hero/knight_hairmask.png', import.meta.url).href;

@@ -156,6 +156,7 @@ function cleanStats(st) {
     dmgPct: num(st.dmgPct, 0),
     aspd: num(st.aspd, 0),
     regen: num(st.regen, 0),
+    dr: num(st.dr, 0),
     bless: num(st.bless, 1),
   };
 }
@@ -177,9 +178,14 @@ function cleanProfile(profile) {
     battleLeft: num(profile?.battleLeft, 0),
     hairColor: String(profile?.hairColor || ''),
     wingColor: String(profile?.wingColor || 'ice'),
+    activePet: String(profile?.activePet || ''),
+    title: String(profile?.title || '').slice(0, 32),
+    titleText: String(profile?.titleText || '').slice(0, 32),
+    auraStyle: String(profile?.auraStyle || '').slice(0, 32),
     equip: cleanEquip(profile?.equip),
     sl: cleanSl(profile?.sl),
     canStart: profile?.canStart !== false,
+    studyDone: profile?.studyDone !== false,
   };
   const st = cleanStats(profile?.stats);
   if (st) out.stats = st;
