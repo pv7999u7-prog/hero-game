@@ -6999,7 +6999,8 @@ function renderParent() {
     今天（${sv.day}）戰鬥剩 ${mmss(P.battleLeft(sv))}、營地剩 ${mmss(P.campLeft(sv))}${sv.bossTry === sv.day ? '　Boss 今天挑戰過了' : ''}
     ${P.trial(sv) ? '<br><small>現在是試玩期（開學前從建立存檔那天算）。開學那天建議回標題「重新開始」。</small>' : ''}
     ${sv.dateWarn ? `<br><b style="color:#e0335a">⚠️ iPad 日期（${sv.dateWarn}）比上次玩的日期（${sv.day}）還早，主線已鎖住</b>` : ''}</div>
-  <div class="prow"><span>開學日<small>從這天開始，第 N 天最多打到第 N 關</small></span><input type="date" id="p-start" value="${sv.startDate}"></div>
+  <div class="prow"><span>開學日<small>從這天開始，第 N 天最多打到第 N 關（學習第 1 週為暖身週）</small></span><input type="date" id="p-start" value="${sv.startDate}"></div>
+  <div class="prow"><span>學期結束日（休業式）<small>期末考隔天到這天為學期總結週</small></span><input type="date" id="p-end" value="${sv.endDate || P.SEMESTER_END}"></div>
   <div class="prow"><span>週末不算天數<small>勾選後週六日不增加可打關數（但週末仍可補進度）</small></span><input type="checkbox" id="p-wk" ${sv.noWeekend ? 'checked' : ''}></div>
   <div class="prow"><span>進度上限調整：<b>${sv.capAdj > 0 ? '+' : ''}${sv.capAdj || 0}</b> 關<small>請假、出遊回來想多給或少給幾關</small></span><span><button class="mini" data-p="cap-">－1</button> <button class="mini" data-p="cap+">＋1</button></span></div>
   <div class="prow"><span>今天加一次補課<small>多 10 分鐘戰鬥＋5 分鐘營地，只在落後時能開（先補主線）</small></span><button class="mini" data-p="bonus" ${bonus || !lag ? 'disabled' : ''}>${bonus ? '今天已加開' : '加開'}</button></div>
@@ -7016,7 +7017,14 @@ $('pbody').addEventListener('change', (ev) => {
   if (parentTab !== 'game') return;
   if (ev.target.id === 'p-demo-cls') { demoCls = ev.target.value; return; }
   if (ev.target.id === 'p-demo-tier') { demoTier = ev.target.value; return; }
-  if (ev.target.id === 'p-start' && /^\d{4}-\d\d-\d\d$/.test(ev.target.value)) sv.startDate = ev.target.value;
+  if (ev.target.id === 'p-start' && /^\d{4}-\d\d-\d\d$/.test(ev.target.value)) {
+    sv.startDate = ev.target.value;
+    Study.setSemesterDates({ startDate: sv.startDate });
+  }
+  if (ev.target.id === 'p-end' && /^\d{4}-\d\d-\d\d$/.test(ev.target.value)) {
+    sv.endDate = ev.target.value;
+    Study.setSemesterDates({ endDate: sv.endDate });
+  }
   if (ev.target.id === 'p-wk') sv.noWeekend = ev.target.checked;
   if (!TEST) P.save(sv); renderParent();
 });
@@ -7347,16 +7355,23 @@ function syncStudyReview() {
   if (!sv) return;
   const sc = Study.getTodayReviewScore();
   if (sc === null) return;
-  P.grantReview(sv, sc);
+  P.grantReview(sv, sc, Study.getTodayReviewMaxSpins());
   if (!TEST) P.save(sv);
   updateSlotBtn();
 }
 
 Study.initStudy({
   getSave: () => sv,
-  onStudyComplete: (score) => {
+  setSemesterDates: ({ startDate, endDate } = {}) => {
     if (!sv) return;
-    P.grantReview(sv, score);
+    if (startDate && /^\d{4}-\d\d-\d\d$/.test(startDate)) sv.startDate = startDate;
+    if (endDate && /^\d{4}-\d\d-\d\d$/.test(endDate)) sv.endDate = endDate;
+    if (!TEST) P.save(sv);
+  },
+  getAchievements: () => (typeof P.getAchvListState === 'function' ? P.getAchvListState(sv) : null),
+  onStudyComplete: (score, opts = {}) => {
+    if (!sv) return;
+    P.grantReview(sv, score, opts && opts.maxSpins === 1 ? 1 : 2);
     if (!TEST) P.save(sv);
     updateSlotBtn();
     if (state === 'camp') renderDaily();

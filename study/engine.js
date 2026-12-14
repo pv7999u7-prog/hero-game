@@ -1,5 +1,5 @@
-// 每日學習核心引擎：時間預算、交錯出題、新題型、計分、存檔、錯題本、教學進度、段考分段複習（純資料邏輯，不碰 DOM）
-import { today, SLOT } from '../progress.js?v=20261212f';
+// 每日學習核心引擎：時間預算、整學期模式、交錯出題、新題型、計分、存檔、錯題本、教學進度、段考分段複習（純資料邏輯，不碰 DOM）
+import { today, SLOT, SEMESTER_START, SEMESTER_END } from '../progress.js?v=20261212f';
 import { DEFAULT_EXAMS } from './data/exams.js';
 
 export const STUDY = {
@@ -16,6 +16,20 @@ export const STUDY = {
     examD1PerSubject: 180,  // 段考 D-1 輕量複習：每科 3 分鐘（秒）
     examD1Cards: 4,         // 段考 D-1 最常忘卡片上限
     examD1MaxQ: 5,          // 段考 D-1 錯題上限
+    warmupPerSubject: 180,  // 暖身週：STUDY.time.perSubject 的一半（3 分鐘）
+    warmupDailyTotal: 900,  // 暖身週：每天 5 科總目標 15 分鐘（秒）
+    warmupHardStop: 240,    // 暖身週：4 分鐘上限（秒）
+    warmupMinQ: 3,          // 暖身週每回最少題數
+    warmupMaxQ: 5,          // 暖身週每回最多題數
+    warmupDefaultQ: 4,      // 暖身週預設題數
+    warmupCards: 2,         // 暖身週背誦卡上限
+    summaryPerSubject: 150, // 總結週：每科約 2.5 分鐘（2～3 分）
+    summaryDailyTotal: 750, // 總結週：總共約 12.5 分鐘（10～15 分）
+    summaryHardStop: 210,   // 總結週：3.5 分鐘上限（秒）
+    summaryMinQ: 2,         // 總結週每回最少題數
+    summaryMaxQ: 4,         // 總結週每回最多題數
+    summaryDefaultQ: 3,     // 總結週預設題數
+    summaryCards: 3,        // 總結週最常忘背誦卡大複習上限
   },
   roundSize: 8,             // 預設每回題數（與 STUDY.time.defaultQ 同步）
   diffMul: { 1: 1.0, 2: 1.1, 3: 1.2 },
@@ -35,6 +49,10 @@ export const STUDY = {
   cardMaxNewPerRound: 3,   // 其中新卡最多 3 張
   examDays: 10,            // 考前 10 天（含考試當天之前）進入段考複習期，背誦卡亦停加新卡
   cardExamCrunchMax: 4,    // 段考複習期背誦卡維持最多 4 張以控在 30 分鐘內
+  warmupMaxDays: 7,        // 暖身週最多 7 天自動結束
+  postExamReviewDays: 3,   // 期中考隔天起 3 天考後檢討
+  challengeSize: 10,       // 學期挑戰賽全學期混合 10 題
+  prevTermLabel: '上學期', // 115 上學期資料標記
 };
 
 const dataCache = new Map();
@@ -84,6 +102,14 @@ function freshState() {
     pendingLearn: [],   // [{ id, s, ch, sec, q, day, suspicious, prevCorrect }]
     cards: {},          // cardId -> { s, ch, box, next, n, r, w, last, lastSec?, recent?: [{ day, ok, sec? }] }
     exams: {},          // '5'|'7' -> [{ id, name, date, scope: { [subjId]: chKey[] } }]（未設定則讀 study/data/exams.js）
+    semester: {
+      startDate: '',    // 留空時讀遊戲存檔 startDate 或 progress.js SEMESTER_START
+      endDate: '',      // 留空時讀遊戲存檔 endDate 或 progress.js SEMESTER_END
+    },
+    term: {
+      warmupEndedFor: '', // 已結束暖身週的開學日 YYYY-MM-DD（家長按鈕或勾第一個已教節次）
+      challengeBest: {},  // '5'|'7' -> { bestScore, bestCorrect, total, plays, lastScore, lastDay }
+    },
   };
 }
 
@@ -147,6 +173,16 @@ export function loadState() {
       pendingLearn: Array.isArray(pObj.pendingLearn) ? pObj.pendingLearn : [],
       cards: pObj.cards && typeof pObj.cards === 'object' ? pObj.cards : {},
       exams: {},
+      semester: {
+        startDate: isYmd(pObj.semester?.startDate) ? pObj.semester.startDate.trim() : '',
+        endDate: isYmd(pObj.semester?.endDate) ? pObj.semester.endDate.trim() : '',
+      },
+      term: {
+        warmupEndedFor: isYmd(pObj.term?.warmupEndedFor) ? pObj.term.warmupEndedFor.trim() : '',
+        challengeBest: pObj.term?.challengeBest && typeof pObj.term.challengeBest === 'object'
+          ? { ...pObj.term.challengeBest }
+          : {},
+      },
     };
     if (pObj.exams && typeof pObj.exams === 'object') {
       for (const gk of ['5', '7']) {
@@ -527,6 +563,70 @@ export function formatScoreNum(n) {
   return Number.isInteger(r) ? String(r) : r.toFixed(1);
 }
 
+// ---- 學期日期與暖身週管理 ----
+function readSaveSemesterDates() {
+  try {
+    if (typeof localStorage === 'undefined') return { startDate: '', endDate: '' };
+    const raw = localStorage.getItem('hero-save-v1');
+    if (!raw) return { startDate: '', endDate: '' };
+    const obj = JSON.parse(raw);
+    return {
+      startDate: isYmd(obj?.startDate) ? obj.startDate.trim() : '',
+      endDate: isYmd(obj?.endDate) ? obj.endDate.trim() : '',
+    };
+  } catch {
+    return { startDate: '', endDate: '' };
+  }
+}
+
+export function getSemesterDates() {
+  const st = getState();
+  const svDates = readSaveSemesterDates();
+  const startDate = isYmd(st.semester?.startDate)
+    ? st.semester.startDate.trim()
+    : (svDates.startDate || SEMESTER_START);
+  const endDate = isYmd(st.semester?.endDate)
+    ? st.semester.endDate.trim()
+    : (svDates.endDate || SEMESTER_END);
+  return { startDate, endDate };
+}
+
+export function setSemesterDates({ startDate, endDate } = {}) {
+  const st = getState();
+  if (!st.semester || typeof st.semester !== 'object') st.semester = { startDate: '', endDate: '' };
+  if (startDate !== undefined) {
+    st.semester.startDate = isYmd(startDate) ? startDate.trim() : '';
+  }
+  if (endDate !== undefined) {
+    st.semester.endDate = isYmd(endDate) ? endDate.trim() : '';
+  }
+  saveState(st);
+  return getSemesterDates();
+}
+
+export function endWarmup() {
+  const st = getState();
+  const { startDate } = getSemesterDates();
+  if (!st.term || typeof st.term !== 'object') st.term = { warmupEndedFor: '', challengeBest: {} };
+  st.term.warmupEndedFor = startDate;
+  saveState(st);
+  return true;
+}
+
+export function resetWarmup() {
+  const st = getState();
+  if (!st.term || typeof st.term !== 'object') st.term = { warmupEndedFor: '', challengeBest: {} };
+  st.term.warmupEndedFor = '';
+  saveState(st);
+  return true;
+}
+
+export function isPrevTermDay(dayStr) {
+  if (!isYmd(dayStr)) return false;
+  const { startDate } = getSemesterDates();
+  return dayStr < startDate;
+}
+
 // ---- 今日進度與解鎖判定（今日科目分數＝當天第一回分數；之後再做算加練，不影響今日分數） ----
 export function getDaySummary(dayStr = currentDay(), subjects = null) {
   const st = getState();
@@ -534,6 +634,8 @@ export function getDaySummary(dayStr = currentDay(), subjects = null) {
     ? subjects.map(s => s.id)
     : STUDY.subjectIds;
   const dayRec = st.days[dayStr] || {};
+  const termInfo = getTermMode(st.grade, dayStr);
+  const formalScore = termInfo.formalScore;
   const bySubj = {};
   let doneCount = 0;
   let sumFirst = 0;
@@ -541,32 +643,32 @@ export function getDaySummary(dayStr = currentDay(), subjects = null) {
   for (const sid of subjIds) {
     const rounds = Array.isArray(dayRec[sid]) ? dayRec[sid] : [];
     const done = rounds.length > 0;
-    const firstScore = done ? (Number(rounds[0].score) || 0) : null;
+    const firstScore = done ? (formalScore ? (Number(rounds[0].score) || 0) : null) : null;
     const totalSec = rounds.reduce((acc, r) => acc + (Number(r?.elapsedSec) || 0), 0);
     bySubj[sid] = {
       done,
       count: rounds.length,
       firstScore,
       score: firstScore,
-      bestScore: firstScore, // 保留相容欄位（其值固定為第一回分數）
+      bestScore: firstScore, // 保留相容欄位（其值固定為第一回分數；暖身週／總結週無正式分數為 null）
       totalSec,
       rounds,
     };
     if (done) {
       doneCount++;
-      sumFirst += firstScore;
+      if (formalScore && firstScore !== null) sumFirst += firstScore;
     }
   }
 
   const totalSubjects = subjIds.length;
   const remainCount = totalSubjects - doneCount;
   const allDone = remainCount === 0;
-  const rawTotalAvg = allDone ? sumFirst / totalSubjects : null;
+  const rawTotalAvg = (allDone && formalScore) ? sumFirst / totalSubjects : null;
   const totalScore = rawTotalAvg !== null ? Math.round(rawTotalAvg * 10) / 10 : null;
-  const partialAvg = doneCount > 0 ? sumFirst / doneCount : null;
+  const partialAvg = (doneCount > 0 && formalScore) ? sumFirst / doneCount : null;
   const slotPass = SLOT.pass;
   const earnedSpins = allDone
-    ? (totalScore >= slotPass ? 2 : 1)
+    ? (formalScore ? (totalScore >= slotPass ? 2 : 1) : 1)
     : 0;
   const slotQualified = earnedSpins > 0;
   const todaySec = getTodayStudySeconds(dayStr);
@@ -578,6 +680,9 @@ export function getDaySummary(dayStr = currentDay(), subjects = null) {
     totalSubjects,
     remainCount,
     allDone,
+    formalScore,
+    termMode: termInfo.mode,
+    termInfo,
     rawTotalAvg,
     totalScore,
     partialAvg: partialAvg !== null ? Math.round(partialAvg * 10) / 10 : null,
@@ -605,7 +710,7 @@ export function isStudyLocked(dayStr = currentDay()) {
 }
 
 // ---- 教學進度（章節節次） ----
-export function getTaughtSecs(chapter) {
+export function getTaughtSecs(chapter, dayStr = currentDay()) {
   if (!chapter || !Array.isArray(chapter.secs) || chapter.secs.length === 0) return null;
   const st = getState();
   const saved = st.taughtSecs[chapter.key];
@@ -613,13 +718,29 @@ export function getTaughtSecs(chapter) {
     const valid = new Set(chapter.secs.map(s => s.id));
     return saved.filter(id => valid.has(id));
   }
+  if (getTermMode(st.grade, dayStr).mode === 'warmup') {
+    return [];
+  }
   return chapter.secs.map(s => s.id);
 }
 
-export function setTaughtSec(chapter, secId, enabled, siblingChapters = null) {
+export function setTaughtSec(chapter, secId, enabled, siblingChapters = null, dayStr = currentDay()) {
   if (!chapter || !Array.isArray(chapter.secs) || chapter.secs.length === 0) return [];
   const st = getState();
-  if (!enabled && Array.isArray(siblingChapters)) {
+  const wasWarmup = getTermMode(st.grade, dayStr).mode === 'warmup';
+
+  if (wasWarmup && enabled) {
+    // 暖身週勾選第一個已教節次：其餘未設定的同科章節先設為未教，並立即結束暖身週進入平常模式
+    if (Array.isArray(siblingChapters)) {
+      for (const c of siblingChapters) {
+        if (c.secs && c.secs.length > 0 && c.key !== chapter.key && !Array.isArray(st.taughtSecs[c.key])) {
+          st.taughtSecs[c.key] = [];
+        }
+      }
+    }
+    if (!st.term || typeof st.term !== 'object') st.term = { warmupEndedFor: '', challengeBest: {} };
+    st.term.warmupEndedFor = getSemesterDates().startDate;
+  } else if (!enabled && Array.isArray(siblingChapters)) {
     const anySaved = siblingChapters.some(c => c.secs && c.secs.length > 0 && Array.isArray(st.taughtSecs[c.key]));
     if (!anySaved) {
       for (const c of siblingChapters) {
@@ -629,13 +750,24 @@ export function setTaughtSec(chapter, secId, enabled, siblingChapters = null) {
       }
     }
   }
-  const cur = new Set(getTaughtSecs(chapter));
+  const prevList = Array.isArray(st.taughtSecs[chapter.key])
+    ? st.taughtSecs[chapter.key].filter(id => chapter.secs.some(s => s.id === id))
+    : (wasWarmup ? [] : chapter.secs.map(s => s.id));
+  const cur = new Set(prevList);
   if (enabled) cur.add(secId);
   else cur.delete(secId);
   const ordered = chapter.secs.map(s => s.id).filter(id => cur.has(id));
   st.taughtSecs[chapter.key] = ordered;
   saveState(st);
   return ordered;
+}
+
+function isItemInTaughtSecs(item, ch, tSet) {
+  if (!ch || !Array.isArray(ch.secs) || ch.secs.length === 0 || !tSet) return true;
+  if (tSet.size === 0) return false;
+  if (item.sec) return tSet.has(item.sec);
+  // 整章綜合題／卡：僅在該章節次全部教完時納入
+  return tSet.size >= ch.secs.length;
 }
 
 // ---- 目前章節與較早章節鎖定判定 ----
@@ -758,16 +890,16 @@ export function isPlayableQuestion(q) {
   return false;
 }
 
-export function countPlayableForChapter(data, subjId, chapter) {
-  const taught = getTaughtSecs(chapter);
+export function countPlayableForChapter(data, subjId, chapter, dayStr = currentDay()) {
+  const taught = getTaughtSecs(chapter, dayStr);
   const taughtSet = taught ? new Set(taught) : null;
   let total = 0;
   let avail = 0;
   for (const q of data.questions) {
     if (q.s !== subjId || q.ch !== chapter.key || !isPlayableQuestion(q)) continue;
-    if (taughtSet && q.sec && !taughtSet.has(q.sec)) continue;
+    if (!isItemInTaughtSecs(q, chapter, taughtSet)) continue;
     total++;
-    if (!isPendingCooldown(q.id)) avail++;
+    if (!isPendingCooldown(q.id, dayStr)) avail++;
   }
   return { total, avail };
 }
@@ -815,22 +947,186 @@ export function pickQuestions(data, subjId, chKeys, lv = 1, count = STUDY.time.d
   const chapters = subj?.chapters || [];
   const chMap = new Map(chapters.map(c => [c.key, c]));
   const chIdxMap = new Map(chapters.map((c, idx) => [c.key, idx]));
-  const examPlan = getExamReviewPlan(subj, grade, dayStr);
+  const termInfo = getTermMode(grade, dayStr);
+  const examPlan = termInfo.mode === 'exam_review' ? getExamReviewPlan(subj, grade, dayStr) : null;
 
   // 建立各章節已教節次過濾器
   const taughtByCh = new Map();
   for (const ch of chapters) {
     if (ch.secs && ch.secs.length > 0) {
-      taughtByCh.set(ch.key, new Set(getTaughtSecs(ch)));
+      taughtByCh.set(ch.key, new Set(getTaughtSecs(ch, dayStr)));
     }
   }
   const isEligibleBasic = (q) => {
     if (!q || q.s !== subjId || !isPlayableQuestion(q)) return false;
+    const chObj = chMap.get(q.ch);
     const tSet = taughtByCh.get(q.ch);
-    if (tSet && q.sec && !tSet.has(q.sec)) return false;
+    if (!isItemInTaughtSecs(q, chObj, tSet)) return false;
     if (isPendingCooldown(q.id, dayStr)) return false;
     return true;
   };
+  const isEligibleNoSec = (q) => {
+    if (!q || q.s !== subjId || !isPlayableQuestion(q)) return false;
+    if (isPendingCooldown(q.id, dayStr)) return false;
+    return true;
+  };
+
+  // ---- 暖身週：上學期複習（保留 115 上題庫與錯題本，標成「上學期」）＋本學期第一章輕量預習（只出 lv1 基礎題） ----
+  if (termInfo.mode === 'warmup') {
+    const firstChKey = chapters[0]?.key || '';
+    const wbLv1 = getWrongQuestions(data, subjId, { dayStr })
+      .map(x => x.q)
+      .filter(q => (q.lv || 1) === 1 && !isPendingCooldown(q.id, dayStr));
+    const prevTermPool = data.questions.filter(
+      q => isEligibleNoSec(q) && (q.lv || 1) === 1 && q.ch !== firstChKey
+    );
+    const previewPool = data.questions.filter(
+      q => isEligibleNoSec(q) && (q.lv || 1) === 1 && q.ch === firstChKey
+    );
+    const prevOrdered = bucketSortByLevel(prevTermPool, st.qHist, dayStr, 1).ordered;
+    const previewOrdered = bucketSortByLevel(previewPool, st.qHist, dayStr, 1).ordered;
+
+    const targetPrev = Math.ceil(count / 2);
+    const targetPreview = Math.max(1, count - targetPrev);
+    const picked = [];
+    const usedIds = new Set();
+    const sources = {};
+    let writeCnt = 0;
+    let prevGot = 0;
+    let previewGot = 0;
+
+    const tryWarmAdd = (q, src) => {
+      if (!q || usedIds.has(q.id)) return false;
+      if (q.t === 'write' && writeCnt >= STUDY.time.maxWritePerRound) return false;
+      usedIds.add(q.id);
+      picked.push(q);
+      sources[q.id] = src;
+      if (q.t === 'write') writeCnt++;
+      if (src === 'warmup_preview') previewGot++;
+      else prevGot++;
+      return true;
+    };
+
+    // 先抽上學期錯題本（lv1）與上學期題庫
+    for (const q of wbLv1) {
+      if (prevGot >= targetPrev || picked.length >= count) break;
+      tryWarmAdd(q, 'prev_term_wrong');
+    }
+    for (const q of prevOrdered) {
+      if (prevGot >= targetPrev || picked.length >= count) break;
+      tryWarmAdd(q, 'prev_term');
+    }
+    // 再抽本學期第一章輕量預習（只出 lv1）
+    for (const q of previewOrdered) {
+      if (previewGot >= targetPreview || picked.length >= count) break;
+      tryWarmAdd(q, 'warmup_preview');
+    }
+    // 補足至 count 題
+    for (const q of [...previewOrdered, ...prevOrdered, ...wbLv1]) {
+      if (picked.length >= count) break;
+      tryWarmAdd(q, q.ch === firstChKey ? 'warmup_preview' : 'prev_term');
+    }
+
+    const reserve = [];
+    for (const q of [...previewOrdered, ...prevOrdered]) {
+      if (usedIds.has(q.id)) continue;
+      reserve.push(q);
+      usedIds.add(q.id);
+    }
+
+    shuffleInPlace(picked);
+    return {
+      questions: picked,
+      reserve,
+      fallbackUsed: false,
+      fallbackMsg: '',
+      autoFillUsed: false,
+      autoFillMsg: '',
+      totalEligible: prevTermPool.length + previewPool.length,
+      targetGot: picked.length,
+      examPhase: null,
+      termMode: 'warmup',
+      composition: { primary: previewGot, earlier: prevGot, wrong: 0 },
+      warmupMeta: { prevCount: prevGot, previewCount: previewGot, firstChKey },
+      sources,
+    };
+  }
+
+  // ---- 學期總結週：不出新內容，專注全學期錯題與已學最常忘題目 ----
+  if (termInfo.mode === 'summary') {
+    const wbList = getWrongQuestions(data, subjId, { dayStr }).map(x => x.q);
+    const histWrong = [];
+    const histLearned = [];
+    for (const q of data.questions) {
+      if (!isEligibleNoSec(q)) continue;
+      const h = st.qHist[q.id];
+      if (!h || !h.n) continue;
+      if ((h.w || 0) > 0) histWrong.push({ q, w: h.w, r: h.r || 0, n: h.n });
+      else histLearned.push({ q, last: h.last || '' });
+    }
+    histWrong.sort((a, b) => (b.w - a.w) || ((a.r / Math.max(1, a.n)) - (b.r / Math.max(1, b.n))));
+    histLearned.sort((a, b) => String(a.last).localeCompare(String(b.last)));
+    const fallbackTaught = bucketSortByLevel(
+      data.questions.filter(q => isEligibleBasic(q)),
+      st.qHist,
+      dayStr,
+      lvl
+    ).ordered;
+    const fallbackAll = fallbackTaught.length > 0
+      ? fallbackTaught
+      : bucketSortByLevel(data.questions.filter(q => isEligibleNoSec(q)), st.qHist, dayStr, 1).ordered;
+
+    const picked = [];
+    const usedIds = new Set();
+    const sources = {};
+    let writeCnt = 0;
+    const trySumAdd = (q, src) => {
+      if (!q || usedIds.has(q.id)) return false;
+      if (q.t === 'write' && writeCnt >= STUDY.time.maxWritePerRound) return false;
+      usedIds.add(q.id);
+      picked.push(q);
+      sources[q.id] = src;
+      if (q.t === 'write') writeCnt++;
+      return true;
+    };
+    for (const q of wbList) {
+      if (picked.length >= count) break;
+      trySumAdd(q, 'wrong');
+    }
+    for (const item of histWrong) {
+      if (picked.length >= count) break;
+      trySumAdd(item.q, 'summary_review');
+    }
+    for (const item of histLearned) {
+      if (picked.length >= count) break;
+      trySumAdd(item.q, 'summary_review');
+    }
+    for (const q of fallbackAll) {
+      if (picked.length >= count) break;
+      trySumAdd(q, 'summary_review');
+    }
+    const reserve = [];
+    for (const q of [...histWrong.map(x => x.q), ...histLearned.map(x => x.q), ...fallbackAll]) {
+      if (usedIds.has(q.id)) continue;
+      reserve.push(q);
+      usedIds.add(q.id);
+    }
+    shuffleInPlace(picked);
+    return {
+      questions: picked,
+      reserve,
+      fallbackUsed: false,
+      fallbackMsg: '',
+      autoFillUsed: false,
+      autoFillMsg: '',
+      totalEligible: wbList.length + histWrong.length + histLearned.length,
+      targetGot: picked.length,
+      examPhase: null,
+      termMode: 'summary',
+      composition: { primary: 0, earlier: picked.length - picked.filter(q => sources[q.id] === 'wrong').length, wrong: picked.filter(q => sources[q.id] === 'wrong').length },
+      sources,
+    };
+  }
 
   // ---- 段考 D-1（輕量複習：只做錯題本，不出一般題） ----
   if (examPlan && examPlan.phase === 'light') {
@@ -865,9 +1161,12 @@ export function pickQuestions(data, subjId, chKeys, lv = 1, count = STUDY.time.d
       reserve,
       fallbackUsed: false,
       fallbackMsg: '',
+      autoFillUsed: false,
+      autoFillMsg: '',
       totalEligible: wbList.length,
       targetGot: picked.length,
       examPhase: 'light',
+      termMode: 'exam_review',
       composition: { primary: 0, earlier: 0, wrong: picked.length },
       sources,
     };
@@ -943,70 +1242,139 @@ export function pickQuestions(data, subjId, chKeys, lv = 1, count = STUDY.time.d
     primaryOrdered = interleavedPrimary;
   }
 
-  // 計算三池配額（一般：60% 主攻 / 25% 較早 / 15% 錯題；段考主攻段：80% 當段 / 20% 錯題；段考模擬：85% 全範圍 / 15% 錯題）
-  let targetWrong = 0;
-  let targetEarlier = 0;
-  if (interleave) {
-    if (examPlan && examPlan.phase === 'segment') {
-      targetWrong = Math.round(count * 0.2);
-      targetEarlier = 0;
-    } else if (examPlan && examPlan.phase === 'mock') {
-      targetWrong = Math.round(count * 0.15);
-      targetEarlier = 0;
-    } else {
-      const targetPrimary = Math.round(count * 0.6);
-      targetWrong = Math.round(count * 0.15);
-      targetEarlier = Math.max(0, count - targetPrimary - targetWrong);
-    }
-  }
-
   const picked = [];
+  const postPicked = [];
   const usedIds = new Set();
   const sources = {};
   const composition = { primary: 0, earlier: 0, wrong: 0 };
   let writeCount = 0;
   let targetLvGot = 0;
 
-  const tryAdd = (q, src) => {
+  const tryAddTo = (arr, q, src, compBucket = src) => {
     if (!q || usedIds.has(q.id)) return false;
     if (q.t === 'write' && writeCount >= STUDY.time.maxWritePerRound) return false;
     usedIds.add(q.id);
-    picked.push(q);
+    arr.push(q);
     sources[q.id] = src;
-    composition[src]++;
+    if (compBucket in composition) composition[compBucket]++;
     if (q.t === 'write') writeCount++;
     if ((q.lv || 1) === lvl) targetLvGot++;
     return true;
   };
+  const tryAdd = (q, src, compBucket = src) => tryAddTo(picked, q, src, compBucket);
 
-  // 1. 先抽錯題本（最多 targetWrong 題）
-  let gotWrong = 0;
-  for (const q of wrongPool) {
-    if (gotWrong >= targetWrong || picked.length >= count) break;
-    if (tryAdd(q, 'wrong')) gotWrong++;
+  // ---- 考後檢討（期中考隔天起 3 天，每科第一回先出該考試範圍內考前答錯過或最常忘題目，最多一回一半） ----
+  const isPostExamFirstRound = termInfo.mode === 'post_exam'
+    && (opts.isFirstRound !== undefined ? opts.isFirstRound : !hasCompletedRoundToday(subjId, dayStr));
+  if (isPostExamFirstRound && termInfo.exam) {
+    const maxPostQ = Math.floor(count / 2);
+    const weak = getPostExamWeakItems(data, [], subjId, termInfo.exam, dayStr);
+    for (const item of weak.questions) {
+      if (postPicked.length >= maxPostQ) break;
+      if (isPendingCooldown(item.q.id, dayStr)) continue;
+      tryAddTo(postPicked, item.q, 'post_exam_review', 'wrong');
+    }
   }
 
-  // 2. 抽較早章節（最多 targetEarlier 題，系統自動抽不需 PIN）
-  let gotEarlier = 0;
-  for (const q of earlierSorted.ordered) {
-    if (gotEarlier >= targetEarlier || picked.length >= count) break;
-    if (tryAdd(q, 'earlier')) gotEarlier++;
-  }
+  const remainCount = Math.max(0, count - postPicked.length);
+  const autoFillDetail = { used: false, addedWrong: 0, addedRecentExam: 0, addedEarlier: 0, addedPrevTerm: 0 };
 
-  // 3. 剩餘名額全部補主攻章節（包含不足的錯題／較早章節配額）
-  for (const q of primaryOrdered) {
-    if (picked.length >= count) break;
-    tryAdd(q, 'primary');
-  }
+  // ---- 平常模式通用補題規則：主攻章節已教題目不足一回時，依序補 錯題本 → 最近一次考試範圍 → 其他較早章節（免家長確認） ----
+  const primaryShort = !examPlan && interleave && primaryAll.length < remainCount;
 
-  // 4. 若主攻題庫本身仍不足，依序從較早章節、錯題本補滿
-  for (const q of earlierSorted.ordered) {
-    if (picked.length >= count) break;
-    tryAdd(q, 'earlier');
-  }
-  for (const q of wrongPool) {
-    if (picked.length >= count) break;
-    tryAdd(q, 'wrong');
+  if (primaryShort) {
+    // 先放入全部主攻章節可用題
+    for (const q of primaryOrdered) {
+      if (picked.length >= remainCount) break;
+      tryAdd(q, 'primary', 'primary');
+    }
+    // 1. 補錯題本
+    for (const q of wrongPool) {
+      if (picked.length >= remainCount) break;
+      if (tryAdd(q, 'wrong', 'wrong')) autoFillDetail.addedWrong++;
+    }
+    // 2. 補最近一次考試範圍（系統自動補，免家長確認）
+    if (picked.length < remainCount) {
+      const lastExam = getLastPastExam(grade, dayStr);
+      const lastScope = lastExam ? new Set(lastExam.exam.scope?.[subjId] || []) : new Set();
+      if (lastScope.size > 0) {
+        const recentExamAll = data.questions.filter(
+          q => lastScope.has(q.ch) && !primarySet.has(q.ch) && isEligibleNoSec(q)
+        );
+        const recentSorted = bucketSortByLevel(recentExamAll, st.qHist, dayStr, lvl).ordered;
+        for (const q of recentSorted) {
+          if (picked.length >= remainCount) break;
+          if (tryAdd(q, 'recent_exam', 'earlier')) autoFillDetail.addedRecentExam++;
+        }
+      }
+    }
+    // 3. 補其他較早章節（免家長確認）
+    if (picked.length < remainCount) {
+      for (const q of earlierSorted.ordered) {
+        if (picked.length >= remainCount) break;
+        if (tryAdd(q, 'earlier', 'earlier')) autoFillDetail.addedEarlier++;
+      }
+    }
+    // 4. 若仍在第 1 章且尚無較早章節／考過試，從上學期複習題保底補滿
+    if (picked.length < remainCount) {
+      const prevFallbackAll = data.questions.filter(
+        q => !primarySet.has(q.ch) && isEligibleNoSec(q)
+      );
+      const prevSorted = bucketSortByLevel(prevFallbackAll, st.qHist, dayStr, lvl).ordered;
+      for (const q of prevSorted) {
+        if (picked.length >= remainCount) break;
+        if (tryAdd(q, 'prev_term', 'earlier')) autoFillDetail.addedPrevTerm++;
+      }
+    }
+    const addedReview = autoFillDetail.addedWrong + autoFillDetail.addedRecentExam + autoFillDetail.addedEarlier + autoFillDetail.addedPrevTerm;
+    if (addedReview > 0) autoFillDetail.used = true;
+  } else {
+    // 題目夠時維持原本 60/25/15（或段考 80/20、85/15）組成
+    let targetWrong = 0;
+    let targetEarlier = 0;
+    if (interleave) {
+      if (examPlan && examPlan.phase === 'segment') {
+        targetWrong = Math.round(remainCount * 0.2);
+        targetEarlier = 0;
+      } else if (examPlan && examPlan.phase === 'mock') {
+        targetWrong = Math.round(remainCount * 0.15);
+        targetEarlier = 0;
+      } else {
+        const targetPrimary = Math.round(remainCount * 0.6);
+        targetWrong = Math.round(remainCount * 0.15);
+        targetEarlier = Math.max(0, remainCount - targetPrimary - targetWrong);
+      }
+    }
+
+    // 1. 先抽錯題本（最多 targetWrong 題）
+    let gotWrong = 0;
+    for (const q of wrongPool) {
+      if (gotWrong >= targetWrong || picked.length >= remainCount) break;
+      if (tryAdd(q, 'wrong', 'wrong')) gotWrong++;
+    }
+
+    // 2. 抽較早章節（最多 targetEarlier 題，系統自動抽不需 PIN）
+    let gotEarlier = 0;
+    for (const q of earlierSorted.ordered) {
+      if (gotEarlier >= targetEarlier || picked.length >= remainCount) break;
+      if (tryAdd(q, 'earlier', 'earlier')) gotEarlier++;
+    }
+
+    // 3. 剩餘名額全部補主攻章節（包含不足的錯題／較早章節配額）
+    for (const q of primaryOrdered) {
+      if (picked.length >= remainCount) break;
+      tryAdd(q, 'primary', 'primary');
+    }
+
+    // 4. 若主攻題庫本身仍不足，依序從錯題本、較早章節補滿
+    for (const q of wrongPool) {
+      if (picked.length >= remainCount) break;
+      tryAdd(q, 'wrong', 'wrong');
+    }
+    for (const q of earlierSorted.ordered) {
+      if (picked.length >= remainCount) break;
+      tryAdd(q, 'earlier', 'earlier');
+    }
   }
 
   // 候補題池（供「還沒教」換題使用，優先放主攻剩餘非手寫題）
@@ -1017,13 +1385,15 @@ export function pickQuestions(data, subjId, chKeys, lv = 1, count = STUDY.time.d
     usedIds.add(q.id);
   }
 
-  // 打亂本回題目順序
+  // 打亂順序（考後檢討題目放前面，其餘照平常順序打亂）
+  shuffleInPlace(postPicked);
   shuffleInPlace(picked);
+  const finalQuestions = [...postPicked, ...picked];
 
   let fallbackUsed = false;
   let fallbackMsg = '';
-  const primaryTargetGot = picked.filter(q => sources[q.id] === 'primary' && (q.lv || 1) === lvl).length;
-  if (lvl > 1 && targetLvGot < Math.min(count, picked.length)) {
+  const primaryTargetGot = finalQuestions.filter(q => sources[q.id] === 'primary' && (q.lv || 1) === lvl).length;
+  if (lvl > 1 && targetLvGot < Math.min(count, finalQuestions.length)) {
     fallbackUsed = true;
     const label = `${STUDY.diffStars[lvl]} ${STUDY.diffName[lvl]}`;
     fallbackMsg = targetLvGot === 0
@@ -1031,14 +1401,21 @@ export function pickQuestions(data, subjId, chKeys, lv = 1, count = STUDY.time.d
       : `所選範圍 ${label} 題目僅 ${targetLvGot} 題，已自動補入低難度題目。`;
   }
 
+  const autoFillMsg = autoFillDetail.used ? '新章節題目還不多，今天幫你加了一些複習題' : '';
+
   return {
-    questions: picked,
+    questions: finalQuestions,
     reserve,
     fallbackUsed,
     fallbackMsg,
+    autoFillUsed: autoFillDetail.used,
+    autoFillMsg,
+    autoFillDetail,
     totalEligible: primaryAll.length + earlierAll.length,
     targetGot: primaryTargetGot,
     examPhase: examPlan ? examPlan.phase : null,
+    termMode: termInfo.mode,
+    postExamCount: postPicked.length,
     composition,
     sources,
   };
@@ -1049,58 +1426,67 @@ export function recordAnswer(q, isCorrect, dayStr = currentDay(), opts = {}) {
   const st = getState();
   const ok = Boolean(isCorrect);
   const secondTryOk = Boolean(opts && opts.secondTryOk);
+  const skipWrongBook = Boolean(opts && opts.skipWrongBook);
+  const isWarmupPreview = Boolean(opts && opts.isWarmupPreview);
+  const isChallenge = Boolean(opts && opts.isChallenge);
   const secVal = clampSec(opts && opts.sec);
 
-  const h = st.qHist[q.id] || (st.qHist[q.id] = { s: q.s, n: 0, r: 0, w: 0, last: '', recent: [] });
-  h.s = q.s;
-  h.n++;
-  if (ok && !secondTryOk) h.r++;
-  else h.w++;
-  h.last = dayStr;
-  if (secVal !== null) h.lastSec = secVal;
-  if (!Array.isArray(h.recent)) h.recent = [];
-  const recItem = { day: dayStr, ok: ok && !secondTryOk };
-  if (secVal !== null) recItem.sec = secVal;
-  if (secondTryOk) recItem.secondTryOk = true;
-  h.recent.push(recItem);
-  if (h.recent.length > 10) h.recent = h.recent.slice(-10);
+  if (!isWarmupPreview && !isChallenge) {
+    const h = st.qHist[q.id] || (st.qHist[q.id] = { s: q.s, n: 0, r: 0, w: 0, last: '', recent: [] });
+    h.s = q.s;
+    h.n++;
+    if (ok && !secondTryOk) h.r++;
+    else h.w++;
+    h.last = dayStr;
+    if (secVal !== null) h.lastSec = secVal;
+    if (!Array.isArray(h.recent)) h.recent = [];
+    const recItem = { day: dayStr, ok: ok && !secondTryOk };
+    if (secVal !== null) recItem.sec = secVal;
+    if (secondTryOk) recItem.secondTryOk = true;
+    h.recent.push(recItem);
+    if (h.recent.length > 10) h.recent = h.recent.slice(-10);
 
-  // 記錄各科每題作答秒數歷史（所有題型含數字輸入、排序、打字、手寫都算進中位數）
-  if (secVal !== null && q.s) {
-    if (!st.timeHist || typeof st.timeHist !== 'object') st.timeHist = {};
-    if (!Array.isArray(st.timeHist[q.s])) st.timeHist[q.s] = [];
-    st.timeHist[q.s].push(secVal);
-    if (st.timeHist[q.s].length > 30) st.timeHist[q.s] = st.timeHist[q.s].slice(-30);
+    // 記錄各科每題作答秒數歷史（所有題型含數字輸入、排序、打字、手寫都算進中位數）
+    if (secVal !== null && q.s) {
+      if (!st.timeHist || typeof st.timeHist !== 'object') st.timeHist = {};
+      if (!Array.isArray(st.timeHist[q.s])) st.timeHist[q.s] = [];
+      st.timeHist[q.s].push(secVal);
+      if (st.timeHist[q.s].length > 30) st.timeHist[q.s] = st.timeHist[q.s].slice(-30);
+    }
+
+    // 記錄每日各科作答統計（供近 7 天答對率使用）
+    const d = st.days[dayStr] || (st.days[dayStr] = {});
+    const ds = d._stats || (d._stats = {});
+    const ss = ds[q.s] || (ds[q.s] = { n: 0, r: 0 });
+    ss.n++;
+    if (ok && !secondTryOk) ss.r++;
+    else if (secondTryOk) ss.r += 0.5;
   }
 
-  // 記錄每日各科作答統計（供近 7 天答對率使用）
-  const d = st.days[dayStr] || (st.days[dayStr] = {});
-  const ds = d._stats || (d._stats = {});
-  const ss = ds[q.s] || (ds[q.s] = { n: 0, r: 0 });
-  ss.n++;
-  if (ok && !secondTryOk) ss.r++;
-  else if (secondTryOk) ss.r += 0.5;
-
-  // 錯題本：答錯或第二次才答對都加入錯題本；在錯題本裡一次答對不同天 2 次才移出
+  // 錯題本：暖身週預習題／skipWrongBook 答錯不進錯題本；一般答錯或第二次才答對加入錯題本
   let clearedFromWrongBook = false;
   let addedToWrongBook = false;
-  if (!ok || secondTryOk) {
-    st.wrongBook[q.id] = {
-      s: q.s,
-      ch: q.ch,
-      addedDay: dayStr,
-      correctDays: [],
-    };
-    addedToWrongBook = true;
-  } else if (st.wrongBook[q.id]) {
-    const wb = st.wrongBook[q.id];
-    if (!Array.isArray(wb.correctDays)) wb.correctDays = [];
-    if (!wb.correctDays.includes(dayStr)) {
-      wb.correctDays.push(dayStr);
-    }
-    if (wb.correctDays.length >= STUDY.wrongClearDays) {
-      delete st.wrongBook[q.id];
-      clearedFromWrongBook = true;
+  if (!isChallenge) {
+    if (!ok || secondTryOk) {
+      if (!skipWrongBook && !isWarmupPreview) {
+        st.wrongBook[q.id] = {
+          s: q.s,
+          ch: q.ch,
+          addedDay: dayStr,
+          correctDays: [],
+        };
+        addedToWrongBook = true;
+      }
+    } else if (st.wrongBook[q.id]) {
+      const wb = st.wrongBook[q.id];
+      if (!Array.isArray(wb.correctDays)) wb.correctDays = [];
+      if (!wb.correctDays.includes(dayStr)) {
+        wb.correctDays.push(dayStr);
+      }
+      if (wb.correctDays.length >= STUDY.wrongClearDays) {
+        delete st.wrongBook[q.id];
+        clearedFromWrongBook = true;
+      }
     }
   }
 
@@ -1398,21 +1784,89 @@ export function isCardTypingMode(card) {
 }
 
 export function pickCardsForRound(cards, data, subjId, grade = getState().grade, dayStr = currentDay()) {
-  const activeExam = getActiveExam(grade, dayStr);
+  const termInfo = getTermMode(grade, dayStr);
+  const activeExam = termInfo.mode === 'exam_review' ? termInfo.activeExam : null;
   const crunch = Boolean(activeExam);
   const subj = data?.subjects?.find(s => s.id === subjId);
-  const examPlan = getExamReviewPlan(subj, grade, dayStr);
+  const examPlan = crunch ? getExamReviewPlan(subj, grade, dayStr) : null;
 
   if (!Array.isArray(cards) || !cards.length) {
-    return { cards: [], dueCount: 0, newCount: 0, skippedSecondRound: false, examCrunch: crunch, examPhase: examPlan?.phase || null, activeExam };
+    return { cards: [], dueCount: 0, newCount: 0, skippedSecondRound: false, examCrunch: crunch, examPhase: examPlan?.phase || null, termMode: termInfo.mode, activeExam };
   }
   if (hasCompletedRoundToday(subjId, dayStr)) {
-    return { cards: [], dueCount: 0, newCount: 0, skippedSecondRound: true, examCrunch: crunch, examPhase: examPlan?.phase || null, activeExam };
+    return { cards: [], dueCount: 0, newCount: 0, skippedSecondRound: true, examCrunch: crunch, examPhase: examPlan?.phase || null, termMode: termInfo.mode, activeExam };
   }
 
   const st = getState();
   const subjCards = cards.filter(c => c && c.s === subjId);
   const examScope = activeExam ? new Set(activeExam.exam.scope?.[subjId] || []) : new Set();
+
+  // ---- 暖身週：複習上學期背誦卡（最多 STUDY.time.warmupCards 張，不開新學期進度） ----
+  if (termInfo.mode === 'warmup') {
+    const firstChKey = subj?.chapters?.[0]?.key || '';
+    const learned = [];
+    const prevUnseen = [];
+    for (const c of subjCards) {
+      const rec = st.cards[c.id];
+      if (rec && (rec.n || 0) > 0) learned.push({ card: c, rec });
+      else if (c.ch !== firstChKey) prevUnseen.push(c);
+    }
+    learned.sort((a, b) => {
+      const wCmp = (b.rec.w || 0) - (a.rec.w || 0);
+      if (wCmp !== 0) return wCmp;
+      return (a.rec.box || 0) - (b.rec.box || 0);
+    });
+    const picked = learned.slice(0, STUDY.time.warmupCards).map(x => x.card);
+    if (picked.length < STUDY.time.warmupCards) {
+      const used = new Set(picked.map(c => c.id));
+      for (const c of prevUnseen) {
+        if (picked.length >= STUDY.time.warmupCards) break;
+        if (!used.has(c.id)) {
+          picked.push(c);
+          used.add(c.id);
+        }
+      }
+    }
+    return {
+      cards: picked,
+      dueCount: picked.length,
+      newCount: 0,
+      skippedSecondRound: false,
+      examCrunch: false,
+      examPhase: null,
+      termMode: 'warmup',
+      prevTermCards: true,
+      activeExam: null,
+    };
+  }
+
+  // ---- 學期總結週：不出新內容，只做全學期最常忘背誦卡大複習 ----
+  if (termInfo.mode === 'summary') {
+    const learned = [];
+    for (const c of subjCards) {
+      const rec = st.cards[c.id];
+      if (!rec || (rec.n || 0) <= 0) continue;
+      learned.push({ card: c, rec });
+    }
+    const forgotten = learned.filter(x => (x.rec.w || 0) > 0);
+    const pool = forgotten.length > 0 ? forgotten : learned;
+    pool.sort((a, b) => {
+      const wCmp = (b.rec.w || 0) - (a.rec.w || 0);
+      if (wCmp !== 0) return wCmp;
+      return (a.rec.box || 0) - (b.rec.box || 0);
+    });
+    const picked = pool.slice(0, STUDY.time.summaryCards).map(x => x.card);
+    return {
+      cards: picked,
+      dueCount: picked.length,
+      newCount: 0,
+      skippedSecondRound: false,
+      examCrunch: false,
+      examPhase: null,
+      termMode: 'summary',
+      activeExam: null,
+    };
+  }
 
   // 段考 D-1：輕量複習，只出最常忘的卡片（最多 4 張，不加新卡）
   if (examPlan && examPlan.phase === 'light') {
@@ -1442,6 +1896,7 @@ export function pickCardsForRound(cards, data, subjId, grade = getState().grade,
       skippedSecondRound: false,
       examCrunch: true,
       examPhase: 'light',
+      termMode: 'exam_review',
       activeExam,
     };
   }
@@ -1450,9 +1905,24 @@ export function pickCardsForRound(cards, data, subjId, grade = getState().grade,
   const maxNew = crunch ? 0 : Math.min(STUDY.cardMaxNewPerRound, maxTotal);
   const todaySegSet = examPlan && examPlan.phase === 'segment' ? new Set(examPlan.todayChapters) : new Set();
 
+  // ---- 考後檢討：第一回先出該考試範圍內考前答錯過或最常忘的卡片（最多一回的一半），其餘照平常 ----
+  const postPicked = [];
+  const usedCardIds = new Set();
+  if (termInfo.mode === 'post_exam' && termInfo.exam) {
+    const maxPostCards = Math.floor(maxTotal / 2);
+    const weak = getPostExamWeakItems(data, cards, subjId, termInfo.exam, dayStr);
+    for (const item of weak.cards) {
+      if (postPicked.length >= maxPostCards) break;
+      if (usedCardIds.has(item.card.id)) continue;
+      usedCardIds.add(item.card.id);
+      postPicked.push(item.card);
+    }
+  }
+
   // 1. 到期複習卡：不限目前章節／不需家長確認；段考複習期優先從當段／考試範圍出，再依最舊到期日優先
   const dueCands = [];
   for (const c of subjCards) {
+    if (usedCardIds.has(c.id)) continue;
     const rec = st.cards[c.id];
     if (!rec || !rec.next) continue;
     if (rec.next <= dayStr) {
@@ -1476,39 +1946,44 @@ export function pickCardsForRound(cards, data, subjId, grade = getState().grade,
     if (boxCmp !== 0) return boxCmp;
     return (b.rec.w || 0) - (a.rec.w || 0);
   });
-  const duePicked = dueCands.slice(0, maxTotal).map(x => x.card);
+  const duePicked = dueCands.slice(0, Math.max(0, maxTotal - postPicked.length)).map(x => x.card);
+  for (const c of duePicked) usedCardIds.add(c.id);
 
   // 2. 新卡：僅從「已教」範圍（章節 <= 目前章節，且符合已教節次勾選）補入；段考複習期不加新卡
   const newPicked = [];
-  const slotsLeft = Math.min(maxNew, maxTotal - duePicked.length);
+  const slotsLeft = Math.min(maxNew, Math.max(0, maxTotal - postPicked.length - duePicked.length));
   if (slotsLeft > 0) {
     const chapters = subj?.chapters || [];
     const curIdx = subj ? getCurrentChapterIndex(subj, grade) : 0;
     const allowedChSet = new Set(chapters.slice(0, curIdx + 1).map(c => c.key));
+    const chMap = new Map(chapters.map(c => [c.key, c]));
     const taughtByCh = new Map();
     for (let i = 0; i <= curIdx && i < chapters.length; i++) {
       const ch = chapters[i];
       if (ch.secs && ch.secs.length > 0) {
-        taughtByCh.set(ch.key, new Set(getTaughtSecs(ch)));
+        taughtByCh.set(ch.key, new Set(getTaughtSecs(ch, dayStr)));
       }
     }
     for (const c of subjCards) {
       if (newPicked.length >= slotsLeft) break;
-      if (st.cards[c.id]) continue;
+      if (usedCardIds.has(c.id) || st.cards[c.id]) continue;
       if (allowedChSet.size > 0 && !allowedChSet.has(c.ch)) continue;
       const tSet = taughtByCh.get(c.ch);
-      if (tSet && c.sec && !tSet.has(c.sec)) continue;
+      if (!isItemInTaughtSecs(c, chMap.get(c.ch), tSet)) continue;
+      usedCardIds.add(c.id);
       newPicked.push(c);
     }
   }
 
   return {
-    cards: [...duePicked, ...newPicked],
-    dueCount: duePicked.length,
+    cards: [...postPicked, ...duePicked, ...newPicked],
+    dueCount: postPicked.length + duePicked.length,
+    postExamCount: postPicked.length,
     newCount: newPicked.length,
     skippedSecondRound: false,
     examCrunch: crunch,
     examPhase: examPlan?.phase || null,
+    termMode: termInfo.mode,
     activeExam,
   };
 }
@@ -1567,5 +2042,528 @@ export function getCardStatsBySubject(cards, subjId, dayStr = currentDay()) {
     mastered,
     dueToday,
     mostForgotten: forgotten.slice(0, 5),
+  };
+}
+
+// ---- 整學期模式判定（暖身週／平常／段考複習期／考後檢討／學期總結週／學期結束） ----
+function isFinalExamObj(ex, datedExams) {
+  if (!ex) return false;
+  const id = String(ex.id || '').toLowerCase();
+  const name = String(ex.name || '');
+  if (id.includes('fin') || /期末/.test(name)) return true;
+  if (id.includes('mid') || /期中|第一次|第二次/.test(name)) return false;
+  if (Array.isArray(datedExams) && datedExams.length >= 2 && datedExams[datedExams.length - 1].id === ex.id) {
+    return true;
+  }
+  return false;
+}
+
+export function getLastPastExam(grade = getState().grade, dayStr = currentDay()) {
+  const list = getExams(grade).filter(ex => isYmd(ex.date));
+  let best = null;
+  for (const exam of list) {
+    const daysAfter = daysSince(exam.date, dayStr);
+    if (daysAfter < 1) continue;
+    if (!best || daysAfter < best.daysAfter) {
+      best = { exam, daysAfter };
+    }
+  }
+  return best;
+}
+
+export function getTermMode(grade = getState().grade, dayStr = currentDay()) {
+  const st = getState();
+  const g = Number(grade || st.grade) === 7 ? 7 : 5;
+  const { startDate, endDate } = getSemesterDates();
+  const datedExams = getExams(g)
+    .filter(ex => isYmd(ex.date))
+    .slice()
+    .sort((a, b) => a.date.localeCompare(b.date));
+
+  // 1. 學期結束後（> 休業式／學期結束日）
+  if (isYmd(endDate) && dayStr > endDate) {
+    return {
+      mode: 'ended',
+      icon: '🏖️',
+      label: '學期已結束',
+      shortLabel: '學期結束',
+      badgeText: '🏖️ 學期已結束',
+      subtitle: '本學期圓滿完成！可隨時查看學期成績單、重玩學期挑戰賽或自由複習',
+      dayNum: daysSince(endDate, dayStr),
+      daysTotal: 0,
+      formalScore: true,
+      perSubjectBudgetSec: STUDY.time.perSubject,
+      dailyBudgetSec: STUDY.time.dailyTotal,
+      hardStopSec: STUDY.time.hardStop,
+      targetMinText: '自由複習',
+      pushTag: '',
+      showReportCard: true,
+      showChallenge: true,
+      exam: null,
+      activeExam: null,
+      startDate,
+      endDate,
+    };
+  }
+
+  // 2. 段考複習期（期中考前 10 天／期末考前 10 天）
+  const activeExam = getActiveExam(g, dayStr);
+  if (activeExam) {
+    const isD1 = activeExam.daysLeft <= 1;
+    return {
+      mode: 'exam_review',
+      icon: '🔥',
+      label: '段考複習期',
+      shortLabel: '段考複習',
+      badgeText: `🔥 ${activeExam.exam.name}倒數 ${activeExam.daysLeft} 天・段考複習期`,
+      subtitle: isD1
+        ? '考前輕量複習：每科 3 分鐘，只做錯題本＋最常忘背誦卡'
+        : (activeExam.daysLeft <= 3 ? '全範圍交錯模擬小考（不加新背誦卡）' : '分段主攻複習＋前一天錯題（不加新背誦卡）'),
+      dayNum: Math.max(1, STUDY.examDays - activeExam.daysLeft + 1),
+      daysTotal: STUDY.examDays + 1,
+      formalScore: true,
+      perSubjectBudgetSec: isD1 ? STUDY.time.examD1PerSubject : STUDY.time.perSubject,
+      dailyBudgetSec: isD1 ? STUDY.time.examD1PerSubject * 5 : STUDY.time.dailyTotal,
+      hardStopSec: isD1 ? Math.round(STUDY.time.hardStop / 2) : STUDY.time.hardStop,
+      targetMinText: isD1 ? '約 15 分鐘' : '30 分鐘',
+      pushTag: '段考複習期',
+      showReportCard: false,
+      showChallenge: false,
+      exam: activeExam.exam,
+      activeExam,
+      startDate,
+      endDate,
+    };
+  }
+
+  // 3. 學期總結週（期末考隔天到學期結束日）
+  const finExams = datedExams.filter(ex => isFinalExamObj(ex, datedExams) && ex.date >= startDate && ex.date <= endDate);
+  const finExam = finExams.length ? finExams[finExams.length - 1] : null;
+  if (finExam && dayStr > finExam.date && dayStr <= endDate) {
+    const dayNum = daysSince(finExam.date, dayStr);
+    const totalDays = Math.max(1, daysSince(finExam.date, endDate));
+    return {
+      mode: 'summary',
+      icon: '🎓',
+      label: '學期總結週',
+      shortLabel: '總結週',
+      badgeText: `🎓 學期總結週 第 ${dayNum} 天`,
+      subtitle: '不出新內容：全學期最常忘背誦卡大複習＋學期挑戰賽（約 10～15 分鐘）',
+      dayNum,
+      daysTotal: totalDays,
+      formalScore: false,
+      perSubjectBudgetSec: STUDY.time.summaryPerSubject,
+      dailyBudgetSec: STUDY.time.summaryDailyTotal,
+      hardStopSec: STUDY.time.summaryHardStop,
+      targetMinText: '約 10～15 分鐘',
+      pushTag: '總結週',
+      showReportCard: true,
+      showChallenge: true,
+      exam: finExam,
+      activeExam: null,
+      startDate,
+      endDate,
+    };
+  }
+
+  // 4. 考後檢討（期中考隔天起 3 天，第 4 天回平常）
+  let recentMid = null;
+  for (const ex of datedExams) {
+    if (isFinalExamObj(ex, datedExams)) continue;
+    const diff = daysSince(ex.date, dayStr);
+    if (diff >= 1 && diff <= STUDY.postExamReviewDays) {
+      if (!recentMid || diff < recentMid.diff) recentMid = { exam: ex, diff };
+    }
+  }
+  if (recentMid) {
+    return {
+      mode: 'post_exam',
+      icon: '📝',
+      label: '考後檢討',
+      shortLabel: '考後檢討',
+      badgeText: `📝 考後檢討 第 ${recentMid.diff}/${STUDY.postExamReviewDays} 天`,
+      subtitle: `針對「${recentMid.exam.name}」考前答錯過與最常忘內容加強複習（第一回最多一半），其餘照平常`,
+      dayNum: recentMid.diff,
+      daysTotal: STUDY.postExamReviewDays,
+      formalScore: true,
+      perSubjectBudgetSec: STUDY.time.perSubject,
+      dailyBudgetSec: STUDY.time.dailyTotal,
+      hardStopSec: STUDY.time.hardStop,
+      targetMinText: '30 分鐘',
+      pushTag: '考後檢討',
+      showReportCard: false,
+      showChallenge: false,
+      exam: recentMid.exam,
+      activeExam: null,
+      startDate,
+      endDate,
+    };
+  }
+
+  // 5. 暖身週（開學日起最多 7 天，到家長按「開始正式進度」或任一科勾第一個已教節次為止）
+  const sinceStart = daysSince(startDate, dayStr);
+  const warmupEnded = st.term?.warmupEndedFor === startDate;
+  if (dayStr >= startDate && sinceStart >= 0 && sinceStart < STUDY.warmupMaxDays && !warmupEnded) {
+    const dayNum = sinceStart + 1;
+    return {
+      mode: 'warmup',
+      icon: '🌱',
+      label: '暖身週',
+      shortLabel: '暖身週',
+      badgeText: `🌱 暖身週 第 ${dayNum} 天`,
+      subtitle: '上學期複習＋第一章輕量預習（基礎題、答錯不扣分不進錯題本、約 15 分鐘）',
+      dayNum,
+      daysTotal: STUDY.warmupMaxDays,
+      formalScore: false,
+      perSubjectBudgetSec: STUDY.time.warmupPerSubject,
+      dailyBudgetSec: STUDY.time.warmupDailyTotal,
+      hardStopSec: STUDY.time.warmupHardStop,
+      targetMinText: '約 15 分鐘',
+      pushTag: '暖身週',
+      showReportCard: false,
+      showChallenge: false,
+      exam: null,
+      activeExam: null,
+      startDate,
+      endDate,
+    };
+  }
+
+  // 6. 平常模式
+  return {
+    mode: 'normal',
+    icon: '📘',
+    label: '平常模式',
+    shortLabel: '平常',
+    badgeText: '📘 平常模式',
+    subtitle: '自選主攻章節，題目不夠就自動補複習',
+    dayNum: 0,
+    daysTotal: 0,
+    formalScore: true,
+    perSubjectBudgetSec: STUDY.time.perSubject,
+    dailyBudgetSec: STUDY.time.dailyTotal,
+    hardStopSec: STUDY.time.hardStop,
+    targetMinText: '30 分鐘',
+    pushTag: '',
+    showReportCard: false,
+    showChallenge: false,
+    exam: null,
+    activeExam: null,
+    startDate,
+    endDate,
+  };
+}
+
+// ---- 考後檢討：找出該考試範圍內「考前段考複習期答錯過或最常忘」的題目與卡片 ----
+export function getPostExamWeakItems(data, cards, subjId, exam, dayStr = currentDay()) {
+  const st = getState();
+  const scopeSet = new Set(Array.isArray(exam?.scope?.[subjId]) ? exam.scope[subjId] : []);
+  const winStart = isYmd(exam?.date) ? addDays(exam.date, -STUDY.examDays) : '';
+  const winEnd = isYmd(exam?.date) ? exam.date : dayStr;
+  const inWindow = (d) => Boolean(winStart && isYmd(d) && d >= winStart && d <= winEnd);
+
+  const weakQuestions = [];
+  for (const q of (data?.questions || [])) {
+    if (!q || q.s !== subjId || !isPlayableQuestion(q)) continue;
+    if (scopeSet.size > 0 && !scopeSet.has(q.ch)) continue;
+    const h = st.qHist[q.id];
+    const wb = st.wrongBook[q.id];
+    const recent = Array.isArray(h?.recent) ? h.recent : [];
+    const winWrongs = recent.filter(r => (!r.ok || r.secondTryOk) && inWindow(r.day)).length;
+    const wbInWin = Boolean(wb && inWindow(wb.addedDay));
+    const totalW = Number(h?.w) || 0;
+    if (winWrongs > 0 || wbInWin || wb || totalW > 0) {
+      weakQuestions.push({
+        q,
+        winWrongs,
+        inWrongBook: Boolean(wb),
+        totalW: Math.max(totalW, winWrongs, wb ? 1 : 0),
+        acc: h && h.n > 0 ? (h.r || 0) / h.n : 0,
+      });
+    }
+  }
+  weakQuestions.sort((a, b) => {
+    if ((b.winWrongs > 0) !== (a.winWrongs > 0)) return b.winWrongs > 0 ? 1 : -1;
+    if (b.winWrongs !== a.winWrongs) return b.winWrongs - a.winWrongs;
+    if (b.inWrongBook !== a.inWrongBook) return b.inWrongBook ? 1 : -1;
+    if (b.totalW !== a.totalW) return b.totalW - a.totalW;
+    return a.acc - b.acc;
+  });
+
+  const weakCards = [];
+  for (const c of (Array.isArray(cards) ? cards : [])) {
+    if (!c || c.s !== subjId) continue;
+    if (scopeSet.size > 0 && !scopeSet.has(c.ch)) continue;
+    const rec = st.cards[c.id];
+    if (!rec) continue;
+    const recent = Array.isArray(rec.recent) ? rec.recent : [];
+    const winWrongs = recent.filter(r => !r.ok && inWindow(r.day)).length;
+    const totalW = Number(rec.w) || 0;
+    if (winWrongs > 0 || totalW > 0) {
+      weakCards.push({
+        card: c,
+        winWrongs,
+        totalW: Math.max(totalW, winWrongs),
+        box: Number(rec.box) || 0,
+      });
+    }
+  }
+  weakCards.sort((a, b) => {
+    if ((b.winWrongs > 0) !== (a.winWrongs > 0)) return b.winWrongs > 0 ? 1 : -1;
+    if (b.winWrongs !== a.winWrongs) return b.winWrongs - a.winWrongs;
+    if (b.totalW !== a.totalW) return b.totalW - a.totalW;
+    return a.box - b.box;
+  });
+
+  return { questions: weakQuestions, cards: weakCards };
+}
+
+export function getPostExamWeakPoints(data, cards, exam, dayStr = currentDay(), limitPerSubj = 3) {
+  const subjects = data?.subjects || [];
+  const bySubject = [];
+  const flatTop = [];
+
+  for (const subj of subjects) {
+    const chMap = new Map((subj.chapters || []).map(c => [c.key, c.name]));
+    const weak = getPostExamWeakItems(data, cards, subj.id, exam, dayStr);
+    const items = [];
+    for (const wq of weak.questions) {
+      if (items.length >= limitPerSubj) break;
+      items.push({
+        type: 'q',
+        id: wq.q.id,
+        s: subj.id,
+        subjName: subj.name,
+        ch: wq.q.ch,
+        chName: chMap.get(wq.q.ch) || wq.q.ch,
+        text: wq.q.q,
+        wrongCount: wq.totalW,
+        winWrongs: wq.winWrongs,
+      });
+    }
+    for (const wc of weak.cards) {
+      if (items.length >= limitPerSubj) break;
+      items.push({
+        type: 'card',
+        id: wc.card.id,
+        s: subj.id,
+        subjName: subj.name,
+        ch: wc.card.ch,
+        chName: chMap.get(wc.card.ch) || wc.card.ch,
+        text: `${wc.card.front} → ${wc.card.answer}`,
+        wrongCount: wc.totalW,
+        winWrongs: wc.winWrongs,
+      });
+    }
+    bySubject.push({
+      s: subj.id,
+      subjName: subj.name,
+      icon: subj.icon,
+      items,
+    });
+    for (const it of items) flatTop.push(it);
+  }
+
+  flatTop.sort((a, b) => (b.winWrongs - a.winWrongs) || (b.wrongCount - a.wrongCount));
+  return {
+    examName: exam?.name || '段考',
+    examDate: exam?.date || '',
+    bySubject,
+    top3: flatTop.slice(0, 3),
+  };
+}
+
+// ---- 學期挑戰賽（全學期範圍混合 10 題，可重玩、記最高分、不影響今日分數） ----
+export function pickSemesterChallengeQuestions(data, count = STUDY.challengeSize) {
+  const subjects = data?.subjects || [];
+  const perSubj = Math.max(1, Math.floor(count / Math.max(1, subjects.length)));
+  const picked = [];
+  const used = new Set();
+  let writeCnt = 0;
+
+  for (const subj of subjects) {
+    const pool = (data?.questions || []).filter(q => q && q.s === subj.id && isPlayableQuestion(q));
+    shuffleInPlace(pool);
+    let got = 0;
+    for (const q of pool) {
+      if (got >= perSubj || picked.length >= count) break;
+      if (used.has(q.id)) continue;
+      if (q.t === 'write' && writeCnt >= STUDY.time.maxWritePerRound) continue;
+      used.add(q.id);
+      picked.push(q);
+      if (q.t === 'write') writeCnt++;
+      got++;
+    }
+  }
+  if (picked.length < count) {
+    const rest = (data?.questions || []).filter(q => q && isPlayableQuestion(q) && !used.has(q.id));
+    shuffleInPlace(rest);
+    for (const q of rest) {
+      if (picked.length >= count) break;
+      if (q.t === 'write' && writeCnt >= STUDY.time.maxWritePerRound) continue;
+      used.add(q.id);
+      picked.push(q);
+      if (q.t === 'write') writeCnt++;
+    }
+  }
+  shuffleInPlace(picked);
+  return picked;
+}
+
+export function getChallengeBest(grade = getState().grade) {
+  const st = getState();
+  const k = String(Number(grade || st.grade) === 7 ? 7 : 5);
+  const rec = st.term?.challengeBest?.[k];
+  if (!rec) return { bestScore: null, bestCorrect: 0, total: STUDY.challengeSize, plays: 0, lastScore: null, lastDay: '' };
+  return { ...rec };
+}
+
+export function recordChallengeScore(grade = getState().grade, score = 0, correct = 0, total = STUDY.challengeSize, dayStr = currentDay()) {
+  const st = getState();
+  if (!st.term || typeof st.term !== 'object') st.term = { warmupEndedFor: '', challengeBest: {} };
+  if (!st.term.challengeBest || typeof st.term.challengeBest !== 'object') st.term.challengeBest = {};
+  const k = String(Number(grade || st.grade) === 7 ? 7 : 5);
+  const prev = st.term.challengeBest[k];
+  const sc = Math.max(0, Math.min(100, Math.round(Number(score) || 0)));
+  const isNewBest = !prev || prev.bestScore === null || sc > prev.bestScore;
+  const next = {
+    bestScore: prev && prev.bestScore !== null ? Math.max(prev.bestScore, sc) : sc,
+    bestCorrect: isNewBest ? Math.round((Number(correct) || 0) * 10) / 10 : (prev?.bestCorrect || 0),
+    total: Number(total) || STUDY.challengeSize,
+    plays: (Number(prev?.plays) || 0) + 1,
+    lastScore: sc,
+    lastDay: dayStr,
+  };
+  st.term.challengeBest[k] = next;
+  saveState(st);
+  return { ...next, isNewBest };
+}
+
+// ---- 學期成績單（各科掌握度、答對率走勢、背誦卡數量與熟練數、成就系統讀取） ----
+export function buildSemesterReportCard(data, cards, achvList = null, dayStr = currentDay()) {
+  const st = getState();
+  const grade = Number(data?.grade || st.grade) === 7 ? 7 : 5;
+  const { startDate, endDate } = getSemesterDates();
+  const subjects = data?.subjects || [];
+
+  // 1. 各科掌握度與背誦卡統計
+  const bySubject = [];
+  let totalCardsAll = 0;
+  let totalCardsLearned = 0;
+  let totalCardsMastered = 0;
+  let totalQAns = 0;
+  let totalQRight = 0;
+
+  for (const subj of subjects) {
+    let qN = 0;
+    let qR = 0;
+    for (const h of Object.values(st.qHist || {})) {
+      if (!h || h.s !== subj.id) continue;
+      qN += Number(h.n) || 0;
+      qR += Number(h.r) || 0;
+    }
+    const qAcc = qN > 0 ? Math.round((qR / qN) * 100) : null;
+    const cs = getCardStatsBySubject(cards, subj.id, dayStr);
+    const cardMasterPct = cs.learned > 0 ? Math.round((cs.mastered / cs.learned) * 100) : null;
+    let mastery = 0;
+    if (qAcc !== null && cardMasterPct !== null) {
+      mastery = Math.round(qAcc * 0.7 + cardMasterPct * 0.3);
+    } else if (qAcc !== null) {
+      mastery = qAcc;
+    } else if (cardMasterPct !== null) {
+      mastery = cardMasterPct;
+    }
+    const level = (qN === 0 && cs.learned === 0)
+      ? '尚未作答'
+      : (mastery >= 85 ? '精通' : (mastery >= 70 ? '良好' : '加油'));
+    bySubject.push({
+      id: subj.id,
+      name: subj.name,
+      icon: subj.icon,
+      qAnswered: qN,
+      qAcc,
+      mastery,
+      level,
+      cardsTotal: cs.total,
+      cardsLearned: cs.learned,
+      cardsMastered: cs.mastered,
+    });
+    totalCardsAll += cs.total;
+    totalCardsLearned += cs.learned;
+    totalCardsMastered += cs.mastered;
+    totalQAns += qN;
+    totalQRight += qR;
+  }
+
+  // 2. 答對率走勢（依有作答紀錄的日期排序，最多取最近 14 個學習日）
+  const trendAll = [];
+  const dayKeys = Object.keys(st.days || {}).filter(isYmd).sort();
+  for (const dk of dayKeys) {
+    const rec = st.days[dk];
+    if (!rec) continue;
+    let n = 0;
+    let r = 0;
+    if (rec._stats && typeof rec._stats === 'object') {
+      for (const sObj of Object.values(rec._stats)) {
+        n += Number(sObj?.n) || 0;
+        r += Number(sObj?.r) || 0;
+      }
+    }
+    if (n === 0) {
+      for (const sid of STUDY.subjectIds) {
+        const rounds = Array.isArray(rec[sid]) ? rec[sid] : [];
+        for (const rd of rounds) {
+          n += Number(rd?.answered) || 0;
+          r += Number(rd?.correct) || 0;
+        }
+      }
+    }
+    if (n > 0) {
+      trendAll.push({ date: dk, acc: Math.round((r / n) * 100), answered: n });
+    }
+  }
+  const accTrend = trendAll.slice(-14);
+
+  // 3. 成就系統（有提供或存在就讀取，不存在就略過）
+  let achievements = null;
+  if (Array.isArray(achvList)) {
+    const unlocked = achvList.filter(a => a && a.unlocked).map(a => ({
+      id: a.id,
+      icon: a.icon || '🏅',
+      name: a.name || a.id,
+      title: a.title || '',
+      cat: a.cat || '',
+    }));
+    achievements = {
+      unlockedCount: unlocked.length,
+      totalCount: achvList.length,
+      unlocked,
+    };
+  }
+
+  const overallAcc = totalQAns > 0 ? Math.round((totalQRight / totalQAns) * 100) : null;
+  const studyDaysCount = dayKeys.filter(dk => {
+    const rec = st.days[dk];
+    return rec && STUDY.subjectIds.every(sid => Array.isArray(rec[sid]) && rec[sid].length > 0);
+  }).length;
+
+  return {
+    grade,
+    gradeName: grade === 7 ? '國一' : '小五',
+    startDate,
+    endDate,
+    generatedDay: dayStr,
+    studyDaysCount,
+    overallAcc,
+    totalQAnswered: totalQAns,
+    bySubject,
+    accTrend,
+    cards: {
+      total: totalCardsAll,
+      learned: totalCardsLearned,
+      mastered: totalCardsMastered,
+    },
+    challengeBest: getChallengeBest(grade),
+    achievements,
   };
 }

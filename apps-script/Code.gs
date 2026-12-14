@@ -539,8 +539,32 @@ function pushToAll(msg) {
 function buildCompletionPush(record) {
   const g = normGrade(record.grade);
   const gName = gradeLabel(g);
+  const modeTag = record.termModeTag ? '【' + String(record.termModeTag) + '】' : '';
+  const formalScore = record.formalScore !== false;
+
+  if (record.type === 'term_summary' && record.reportCardSummary) {
+    const rc = record.reportCardSummary;
+    const subjTxt = (rc.bySubject || []).map(function (s) {
+      return (s.name || s.id) + ' ' + (Number(s.mastery) || 0) + '%';
+    }).join('・');
+    const cardTxt = rc.cards ? ('背誦卡熟練 ' + (Number(rc.cards.mastered) || 0) + '/' + (Number(rc.cards.total) || 0)) : '';
+    const achvTxt = rc.achievements ? ('成就 ' + (Number(rc.achievements.unlockedCount) || 0) + '/' + (Number(rc.achievements.totalCount) || 0)) : '';
+    let body = [subjTxt, cardTxt, achvTxt].filter(Boolean).join('｜');
+    if (body.length > 180) body = body.slice(0, 179) + '…';
+    return {
+      title: '🎓 ' + gName + '【總結週】學期成績單摘要',
+      body: body || '點擊開啟爸媽看板查看完整學期成績單。',
+      tag: 'study-summary-' + g + '-' + record.date,
+      url: './?grade=' + g + '&date=' + encodeURIComponent(record.date),
+      grade: g,
+      date: record.date,
+    };
+  }
+
   const scoreStr = formatScoreNum(record.totalScore);
-  const title = '📚 ' + gName + ' 今日學習完成｜最後評分 ' + scoreStr + ' 分';
+  const title = formalScore
+    ? ('📚 ' + gName + modeTag + ' 今日學習完成｜最後評分 ' + scoreStr + ' 分')
+    : ('📚 ' + gName + modeTag + ' 今日學習完成');
 
   const scores = record.scores || {};
   const subjParts = [];
@@ -555,6 +579,20 @@ function buildCompletionPush(record) {
   const cards = record.cards || {};
   if (Number(cards.total) > 0) {
     segs.push('背誦 ' + Number(cards.remember || 0) + '/' + Number(cards.total));
+  }
+
+  if (record.postExamReview && Array.isArray(record.postExamReview.top3) && record.postExamReview.top3.length) {
+    const weakTxt = record.postExamReview.top3.slice(0, 3).map(function (it) {
+      return (it.subjName || subjNameOf(g, it.s)) + ':' + shortText(it.text || '', 16);
+    }).join('、');
+    segs.push('考後檢討：' + weakTxt);
+  }
+
+  if (record.reportCardSummary && Array.isArray(record.reportCardSummary.bySubject)) {
+    const rcTxt = record.reportCardSummary.bySubject.map(function (s) {
+      return (s.name || s.id) + (Number(s.mastery) || 0) + '%';
+    }).join(' ');
+    segs.push('學期成績單：' + rcTxt);
   }
 
   const topWrong = Array.isArray(record.topWrong) ? record.topWrong : [];
@@ -780,6 +818,11 @@ function handleReport(body) {
     grade: g,
     gradeName: gradeLabel(g),
     completedAt: completedAt,
+    type: body.type || 'daily',
+    termMode: String(body.termMode || (existingMeta && existingMeta.termMode) || 'normal'),
+    termModeTag: String(body.termModeTag || (existingMeta && existingMeta.termModeTag) || ''),
+    termModeLabel: String(body.termModeLabel || (existingMeta && existingMeta.termModeLabel) || ''),
+    formalScore: body.formalScore !== undefined ? Boolean(body.formalScore) : (existingMeta ? existingMeta.formalScore !== false : true),
     allDone: mergedAllDone,
     doneCount: mergedDoneCount,
     totalSubjects: totalSubjects,
@@ -788,12 +831,15 @@ function handleReport(body) {
     cards: cards,
     topWrong: topWrong,
     untaught: untaught,
+    postExamReview: body.postExamReview || (existingMeta && existingMeta.postExamReview) || null,
+    reportCardSummary: body.reportCardSummary || (existingMeta && existingMeta.reportCardSummary) || null,
     updatedAt: nowTaipei('yyyy/MM/dd HH:mm'),
   };
 
-  // 第一次完成時推播給所有訂閱者；之後分數更新只寫表不推播
-  const shouldPush = mergedAllDone && !alreadyPushed;
-  const pushedFlag = (alreadyPushed || shouldPush) ? 'Y' : '';
+  // 第一次完成時（或總結週第一天成績單摘要）推播給所有訂閱者；之後分數更新只寫表不推播
+  const isSummaryPush = body.type === 'term_summary' && Boolean(body.reportCardSummary);
+  const shouldPush = isSummaryPush || (mergedAllDone && !alreadyPushed);
+  const pushedFlag = (alreadyPushed || (mergedAllDone && shouldPush)) ? 'Y' : '';
 
   const cardText = cards.total > 0 ? (cards.remember + '/' + cards.total) : '0/0';
   const rowValues = [

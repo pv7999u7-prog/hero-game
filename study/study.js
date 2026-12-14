@@ -11,6 +11,8 @@ const HW_URL = 'https://inputtools.google.com/request?ime=handwriting&app=mobile
 
 let hooks = {
   getSave: () => null,
+  setSemesterDates: () => {},
+  getAchievements: () => null,
   onStudyComplete: () => {},
   onUnlockChange: () => {},
   verifyParentPin: () => ({ ok: false, msg: '無法驗證家長密碼' }),
@@ -75,9 +77,13 @@ function fmtDuration(sec) {
   return r > 0 ? `${m} 分 ${r} 秒` : `${m} 分鐘`;
 }
 
-function showNoticeToast(msg) {
+function clearNoticeToast() {
   const prev = document.querySelector('.st-toast');
   if (prev) prev.remove();
+}
+
+function showNoticeToast(msg) {
+  clearNoticeToast();
   const el = document.createElement('div');
   el.className = 'st-toast';
   el.textContent = msg;
@@ -181,10 +187,34 @@ export function needsGrade() {
   return E.needsGrade();
 }
 
+function safeGetAchievements() {
+  try {
+    if (typeof hooks.getAchievements === 'function') {
+      const list = hooks.getAchievements();
+      return Array.isArray(list) ? list : null;
+    }
+  } catch { /* ignore if achievement system does not exist */ }
+  return null;
+}
+
+export function setSemesterDates(patch = {}) {
+  return E.setSemesterDates(patch);
+}
+
+export function getTermMode(dayStr = E.currentDay()) {
+  return E.getTermMode(E.getState().grade, dayStr);
+}
+
 export function getTodayReviewScore() {
   const sum = E.getDaySummary(undefined, curData?.subjects);
-  if (!sum.allDone || sum.totalScore === null) return null;
+  if (!sum.allDone) return null;
+  if (!sum.formalScore || sum.totalScore === null) return 0;
   return Math.floor(sum.totalScore);
+}
+
+export function getTodayReviewMaxSpins() {
+  const sum = E.getDaySummary(undefined, curData?.subjects);
+  return sum.formalScore ? 2 : 1;
 }
 
 function getSlotStatus(sum) {
@@ -198,6 +228,7 @@ function getSlotStatus(sum) {
 
 export async function openStudy(opts = {}) {
   stopQuizTimer();
+  clearNoticeToast();
   const el = ensureScreen();
   const st = E.getState();
   el.classList.remove('hidden');
@@ -210,6 +241,10 @@ export async function openStudy(opts = {}) {
   }
 
   await ensureCurData(st.grade);
+  const termInfo = E.getTermMode(st.grade);
+  if (termInfo.mode === 'summary' && termInfo.dayNum === 1) {
+    Push.maybeSendSummaryReportCardPush(E.getState(), curData, curCards, safeGetAchievements(), E.currentDay()).catch(() => {});
+  }
   if (opts.subjId) {
     openSubjectView(opts.subjId);
   } else {
@@ -220,6 +255,7 @@ export async function openStudy(opts = {}) {
 
 export function closeStudy() {
   stopQuizTimer();
+  clearNoticeToast();
   roundEarlierApproved = false;
   pinModal = null;
   const el = ensureScreen();
@@ -244,7 +280,8 @@ function openSubjectView(subjId) {
   pinModal = null;
   const subj = curData.subjects.find(s => s.id === subjId);
   const curIdx = E.getCurrentChapterIndex(subj, curData.grade);
-  const examPlan = E.getExamReviewPlan(subj, curData.grade);
+  const termInfo = E.getTermMode(curData.grade);
+  const examPlan = termInfo.mode === 'exam_review' ? E.getExamReviewPlan(subj, curData.grade) : null;
 
   if (examPlan && examPlan.phase === 'segment' && examPlan.todayChapters.length > 0) {
     selectedChKeys = new Set(examPlan.todayChapters);
@@ -252,6 +289,8 @@ function openSubjectView(subjId) {
     selectedChKeys = new Set(examPlan.scopeChapters);
   } else if (examPlan && examPlan.scopeChapters.length > 0) {
     selectedChKeys = new Set(examPlan.scopeChapters);
+  } else if (termInfo.mode === 'warmup') {
+    selectedChKeys = new Set(subj?.chapters?.length ? [subj.chapters[0].key] : []);
   } else {
     selectedChKeys = new Set(
       (subj?.chapters || [])
@@ -259,7 +298,7 @@ function openSubjectView(subjId) {
         .map(c => c.key)
     );
   }
-  selectedLv = E.recommendDiff(subjId);
+  selectedLv = termInfo.mode === 'warmup' ? 1 : E.recommendDiff(subjId);
   view = 'subject';
   render();
 }
@@ -415,31 +454,31 @@ function resetItemTransientState() {
   quiz.itemStartedAt = Date.now();
 }
 
-function startQuiz({ review = false } = {}) {
-  const subj = curData.subjects.find(s => s.id === curSubjId);
-  if (!subj) return;
-
-  if (review) {
-    const wList = E.getWrongQuestions(curData, curSubjId);
-    if (!wList.length) {
-      showNoticeToast('這一科目前沒有待複習的錯題！');
+function startQuiz({ review = false, challenge = false } = {}) {
+  if (challenge) {
+    const pickedQs = E.pickSemesterChallengeQuestions(curData, E.STUDY.challengeSize);
+    if (!pickedQs.length) {
+      showNoticeToast('目前沒有可用題目可以進行學期挑戰賽！');
       return;
     }
-    const items = wList.slice(0, E.STUDY.time.defaultQ).map(x => prepareDisplayQuestion(x.q, x.q.lv || 1, 'wrong'));
+    const items = pickedQs.map(q => prepareDisplayQuestion(q, q.lv || 1, 'challenge'));
     quiz = {
-      review: true,
-      subjId: curSubjId,
-      subjName: subj.name,
-      subjIcon: subj.icon,
+      review: false,
+      isChallenge: true,
+      subjId: 'all',
+      subjName: '學期挑戰賽',
+      subjIcon: '🏆',
       lv: 1,
       budgetSec: E.STUDY.time.perSubject,
-      hardStopSec: E.STUDY.time.hardStop,
+      hardStopSec: E.STUDY.time.hardStop * 2,
       startedAt: Date.now(),
       itemStartedAt: Date.now(),
       cardSec: 0,
       qSec: 0,
       stoppedByTime: false,
       examPhase: null,
+      termMode: E.getTermMode(curData.grade).mode,
+      untaughtUnlimited: false,
       selectedChKeys: [],
       initialQCount: items.length,
       items,
@@ -456,12 +495,69 @@ function startQuiz({ review = false } = {}) {
       wrongList: [],
       clearedCount: 0,
       fallbackMsg: '',
+      autoFillMsg: '',
+      composition: { primary: items.length, earlier: 0, wrong: 0 },
+    };
+    resetItemTransientState();
+    view = 'quiz';
+    render();
+    startQuizTimer();
+    return;
+  }
+
+  const subj = curData.subjects.find(s => s.id === curSubjId);
+  if (!subj) return;
+
+  if (review) {
+    const wList = E.getWrongQuestions(curData, curSubjId);
+    if (!wList.length) {
+      showNoticeToast('這一科目前沒有待複習的錯題！');
+      return;
+    }
+    const items = wList.slice(0, E.STUDY.time.defaultQ).map(x => prepareDisplayQuestion(x.q, x.q.lv || 1, 'wrong'));
+    quiz = {
+      review: true,
+      isChallenge: false,
+      subjId: curSubjId,
+      subjName: subj.name,
+      subjIcon: subj.icon,
+      lv: 1,
+      budgetSec: E.STUDY.time.perSubject,
+      hardStopSec: E.STUDY.time.hardStop,
+      startedAt: Date.now(),
+      itemStartedAt: Date.now(),
+      cardSec: 0,
+      qSec: 0,
+      stoppedByTime: false,
+      examPhase: null,
+      termMode: E.getTermMode(curData.grade).mode,
+      untaughtUnlimited: false,
+      selectedChKeys: [],
+      initialQCount: items.length,
+      items,
+      reserve: [],
+      idx: 0,
+      cardTotal: 0,
+      cardAnswered: 0,
+      cardCorrect: 0,
+      qAnswered: 0,
+      qCorrect: 0,
+      answered: 0,
+      correct: 0,
+      untaughtUsed: 0,
+      wrongList: [],
+      clearedCount: 0,
+      fallbackMsg: '',
+      autoFillMsg: '',
       composition: { primary: 0, earlier: 0, wrong: items.length },
     };
   } else {
-    const examPlan = E.getExamReviewPlan(subj, curData.grade);
+    const termInfo = E.getTermMode(curData.grade);
+    const isWarmup = termInfo.mode === 'warmup';
+    const isSummary = termInfo.mode === 'summary';
+    const examPlan = termInfo.mode === 'exam_review' ? E.getExamReviewPlan(subj, curData.grade) : null;
     const isD1Light = Boolean(examPlan && examPlan.phase === 'light');
-    if (!isD1Light) {
+    if (!isD1Light && !isWarmup && !isSummary) {
       const lockedKey = [...selectedChKeys].find(k => E.isChapterLocked(subj, k, curData.grade));
       if (lockedKey && !roundEarlierApproved) {
         const ch = subj.chapters.find(c => c.key === lockedKey);
@@ -477,23 +573,39 @@ function startQuiz({ review = false } = {}) {
       }
     }
 
-    const budgetSec = isD1Light ? E.STUDY.time.examD1PerSubject : E.STUDY.time.perSubject;
+    const roundLv = isWarmup ? 1 : selectedLv;
+    const budgetSec = isD1Light
+      ? E.STUDY.time.examD1PerSubject
+      : (isWarmup ? E.STUDY.time.warmupPerSubject : (isSummary ? E.STUDY.time.summaryPerSubject : E.STUDY.time.perSubject));
+    const hardStopSec = isWarmup
+      ? E.STUDY.time.warmupHardStop
+      : (isSummary ? E.STUDY.time.summaryHardStop : E.STUDY.time.hardStop);
     const cardPick = E.pickCardsForRound(curCards, curData, curSubjId, curData.grade);
-    const cardItems = cardPick.cards.map(prepareDisplayCard);
+    const cardItems = cardPick.cards.map(c => ({
+      ...prepareDisplayCard(c),
+      prevTermCard: Boolean(cardPick.prevTermCards),
+    }));
     const estCardSec = cardItems.length * 22;
-    const initQCount = isD1Light
-      ? E.calcQuestionCount(curSubjId, estCardSec, { budgetSec, minQ: 1, maxQ: E.STUDY.time.examD1MaxQ, defaultQ: E.STUDY.time.examD1MaxQ })
-      : E.calcQuestionCount(curSubjId, cardItems.length === 0 ? 0 : estCardSec, { budgetSec });
+    let initQCount;
+    if (isD1Light) {
+      initQCount = E.calcQuestionCount(curSubjId, estCardSec, { budgetSec, minQ: 1, maxQ: E.STUDY.time.examD1MaxQ, defaultQ: E.STUDY.time.examD1MaxQ });
+    } else if (isWarmup) {
+      initQCount = E.calcQuestionCount(curSubjId, estCardSec, { budgetSec, minQ: E.STUDY.time.warmupMinQ, maxQ: E.STUDY.time.warmupMaxQ, defaultQ: E.STUDY.time.warmupDefaultQ });
+    } else if (isSummary) {
+      initQCount = E.calcQuestionCount(curSubjId, estCardSec, { budgetSec, minQ: E.STUDY.time.summaryMinQ, maxQ: E.STUDY.time.summaryMaxQ, defaultQ: E.STUDY.time.summaryDefaultQ });
+    } else {
+      initQCount = E.calcQuestionCount(curSubjId, cardItems.length === 0 ? 0 : estCardSec, { budgetSec });
+    }
 
     const selChs = [...selectedChKeys];
-    const picked = E.pickQuestions(curData, curSubjId, selChs, selectedLv, initQCount, { grade: curData.grade });
+    const picked = E.pickQuestions(curData, curSubjId, selChs, roundLv, initQCount, { grade: curData.grade });
 
     if (isD1Light) {
       if (cardItems.length === 0 && picked.questions.length === 0) {
         // D-1 沒有錯題也沒有已學卡片：直接完成本科輕量複習，不卡住孩子
         const shouldShowDone = !E.isDoneSummaryShown();
         const rec = E.recordRound(curSubjId, {
-          lv: selectedLv,
+          lv: roundLv,
           answered: 1,
           correct: 1,
           qAnswered: 0,
@@ -502,17 +614,21 @@ function startQuiz({ review = false } = {}) {
           cardCorrect: 0,
           elapsedSec: 5,
         });
-        if (rec.summary.allDone && rec.summary.totalScore !== null) {
-          hooks.onStudyComplete(Math.floor(rec.summary.totalScore));
+        if (rec.summary.allDone) {
+          const sc = rec.summary.formalScore && rec.summary.totalScore !== null ? Math.floor(rec.summary.totalScore) : 0;
+          hooks.onStudyComplete(sc, { maxSpins: rec.summary.formalScore ? 2 : 1, formalScore: rec.summary.formalScore });
         }
-        Push.maybeReportStudyCompletion(E.getState(), curData, curCards, E.currentDay()).catch(() => {});
+        Push.maybeReportStudyCompletion(E.getState(), curData, curCards, E.currentDay(), safeGetAchievements()).catch(() => {});
         lastResult = {
           review: false,
+          isChallenge: false,
           isPractice: rec.isPractice,
+          formalScore: rec.summary.formalScore,
+          termMode: rec.summary.termMode,
           subjId: curSubjId,
           subjName: subj.name,
           subjIcon: subj.icon,
-          lv: selectedLv,
+          lv: roundLv,
           answered: 0,
           correct: 0,
           cardTotal: 0,
@@ -533,30 +649,33 @@ function startQuiz({ review = false } = {}) {
         render();
         return;
       }
-    } else if (!picked.questions.length) {
+    } else if (!picked.questions.length && !cardItems.length) {
       showNoticeToast('目前選擇的範圍沒有可用題目，請勾選更多章節或節次！');
       return;
     }
 
-    const qItems = picked.questions.map(q => prepareDisplayQuestion(q, selectedLv, picked.sources?.[q.id] || 'primary'));
+    const qItems = picked.questions.map(q => prepareDisplayQuestion(q, roundLv, picked.sources?.[q.id] || 'primary'));
 
     // 家長確認只對這一回有效，開始本回做題即消耗
     roundEarlierApproved = false;
     pinModal = null;
     quiz = {
       review: false,
+      isChallenge: false,
       subjId: curSubjId,
       subjName: subj.name,
       subjIcon: subj.icon,
-      lv: selectedLv,
+      lv: roundLv,
       budgetSec,
-      hardStopSec: E.STUDY.time.hardStop,
+      hardStopSec,
       startedAt: Date.now(),
       itemStartedAt: Date.now(),
       cardSec: 0,
       qSec: 0,
       stoppedByTime: false,
       examPhase: examPlan ? examPlan.phase : null,
+      termMode: termInfo.mode,
+      untaughtUnlimited: isWarmup,
       selectedChKeys: selChs,
       initialQCount: qItems.length,
       items: [...cardItems, ...qItems],
@@ -573,6 +692,8 @@ function startQuiz({ review = false } = {}) {
       wrongList: [],
       clearedCount: 0,
       fallbackMsg: picked.fallbackMsg,
+      autoFillMsg: picked.autoFillMsg || '',
+      postExamCount: picked.postExamCount || 0,
       composition: picked.composition || { primary: qItems.length, earlier: 0, wrong: 0 },
     };
   }
@@ -594,11 +715,20 @@ function currentItemSec() {
 }
 
 function adjustQuestionsAfterCards() {
-  if (!quiz || quiz.review || quiz.cardTotal <= 0) return;
+  if (!quiz || quiz.review || quiz.isChallenge || quiz.cardTotal <= 0) return;
   const isD1Light = quiz.examPhase === 'light';
-  const targetN = isD1Light
-    ? E.calcQuestionCount(quiz.subjId, quiz.cardSec, { budgetSec: quiz.budgetSec, minQ: 1, maxQ: E.STUDY.time.examD1MaxQ, defaultQ: E.STUDY.time.examD1MaxQ })
-    : E.calcQuestionCount(quiz.subjId, quiz.cardSec, { budgetSec: quiz.budgetSec });
+  const isWarmup = quiz.termMode === 'warmup';
+  const isSummary = quiz.termMode === 'summary';
+  let targetN;
+  if (isD1Light) {
+    targetN = E.calcQuestionCount(quiz.subjId, quiz.cardSec, { budgetSec: quiz.budgetSec, minQ: 1, maxQ: E.STUDY.time.examD1MaxQ, defaultQ: E.STUDY.time.examD1MaxQ });
+  } else if (isWarmup) {
+    targetN = E.calcQuestionCount(quiz.subjId, quiz.cardSec, { budgetSec: quiz.budgetSec, minQ: E.STUDY.time.warmupMinQ, maxQ: E.STUDY.time.warmupMaxQ, defaultQ: E.STUDY.time.warmupDefaultQ });
+  } else if (isSummary) {
+    targetN = E.calcQuestionCount(quiz.subjId, quiz.cardSec, { budgetSec: quiz.budgetSec, minQ: E.STUDY.time.summaryMinQ, maxQ: E.STUDY.time.summaryMaxQ, defaultQ: E.STUDY.time.summaryDefaultQ });
+  } else {
+    targetN = E.calcQuestionCount(quiz.subjId, quiz.cardSec, { budgetSec: quiz.budgetSec });
+  }
   if (targetN === quiz.initialQCount) return;
 
   const picked = E.pickQuestions(curData, quiz.subjId, quiz.selectedChKeys, quiz.lv, targetN, { grade: curData.grade });
@@ -609,6 +739,7 @@ function adjustQuestionsAfterCards() {
   quiz.reserve = picked.reserve.slice();
   quiz.initialQCount = newQItems.length;
   quiz.fallbackMsg = picked.fallbackMsg;
+  quiz.autoFillMsg = picked.autoFillMsg || '';
   quiz.composition = picked.composition || quiz.composition;
 }
 
@@ -653,17 +784,21 @@ function finalizeCardAnswer(cur, ok, chosenText) {
 function finalizeQuestionAnswer(cur, outcome, chosenText) {
   // outcome: 'ok' (1分) | 'retry_ok' (0.5分、進錯題本) | 'self_ok' (0.5分、離線自對) | 'wrong' (0分、進錯題本)
   const itemSec = currentItemSec();
+  const isWarmupPreview = quiz.termMode === 'warmup' && cur.source === 'warmup_preview';
+  const isChallenge = Boolean(quiz.isChallenge);
   quiz.qSec += itemSec;
   quiz.answeredNow = true;
   quiz.lastOutcome = outcome;
-  const credit = outcome === 'ok' ? 1 : (outcome === 'retry_ok' || outcome === 'self_ok' ? 0.5 : 0);
+  // 暖身週第一章預習題：答錯不扣分、不進錯題本
+  const rawCredit = outcome === 'ok' ? 1 : (outcome === 'retry_ok' || outcome === 'self_ok' ? 0.5 : 0);
+  const credit = isWarmupPreview ? 1 : rawCredit;
   quiz.lastCredit = credit;
   quiz.answered++;
   quiz.qAnswered++;
   quiz.correct = Math.round((quiz.correct + credit) * 10) / 10;
   quiz.qCorrect = Math.round((quiz.qCorrect + credit) * 10) / 10;
 
-  if (outcome === 'wrong' || outcome === 'retry_ok') {
+  if ((outcome === 'wrong' || outcome === 'retry_ok') && !isWarmupPreview) {
     quiz.wrongList.push({
       isCard: false,
       q: cur.q,
@@ -677,7 +812,14 @@ function finalizeQuestionAnswer(cur, outcome, chosenText) {
     cur.q,
     outcome === 'ok' || outcome === 'self_ok',
     undefined,
-    { sec: itemSec, secondTryOk: outcome === 'retry_ok', selfCheckOk: outcome === 'self_ok' }
+    {
+      sec: itemSec,
+      secondTryOk: outcome === 'retry_ok',
+      selfCheckOk: outcome === 'self_ok',
+      skipWrongBook: isWarmupPreview,
+      isWarmupPreview,
+      isChallenge,
+    }
   );
   if (res.clearedFromWrongBook) quiz.clearedCount++;
 
@@ -1078,8 +1220,8 @@ async function handleWriteSubmit() {
 }
 
 function handleUntaught() {
-  if (!quiz || quiz.review || quiz.answeredNow || quiz.attempt > 0) return;
-  if (quiz.untaughtUsed >= E.STUDY.maxUntaught) return;
+  if (!quiz || quiz.review || quiz.isChallenge || quiz.answeredNow || quiz.attempt > 0) return;
+  if (!quiz.untaughtUnlimited && quiz.untaughtUsed >= E.STUDY.maxUntaught) return;
   const cur = quiz.items[quiz.idx];
   if (cur.isCard) return;
   const entry = E.markUntaught(cur.q);
@@ -1088,7 +1230,9 @@ function handleUntaught() {
   if (entry.suspicious) {
     showNoticeToast('提醒：你之前答對過這題喔！已先跳過並記錄給家長看');
   } else {
-    showNoticeToast('已加入待學清單，3 天內不再出這題，為你換下一題');
+    showNoticeToast(quiz.untaughtUnlimited
+      ? '暖身預習跳過這題（不限次數），為你換下一題'
+      : '已加入待學清單，3 天內不再出這題，為你換下一題');
   }
 
   const curWriteCnt = quiz.items.filter(it => !it.isCard && it.q && it.q.t === 'write').length;
@@ -1096,7 +1240,8 @@ function handleUntaught() {
   if (repIdx < 0 && quiz.reserve.length > 0) repIdx = 0;
   const replacement = repIdx >= 0 ? quiz.reserve.splice(repIdx, 1)[0] : null;
   if (replacement) {
-    quiz.items[quiz.idx] = prepareDisplayQuestion(replacement, quiz.lv, 'primary');
+    const repSrc = quiz.termMode === 'warmup' ? cur.source : 'primary';
+    quiz.items[quiz.idx] = prepareDisplayQuestion(replacement, quiz.lv, repSrc);
     resetItemTransientState();
   } else {
     quiz.items.splice(quiz.idx, 1);
@@ -1130,12 +1275,33 @@ function finishQuiz() {
   stopQuizTimer();
   const elapsedSec = Math.max(1, currentElapsedSec());
 
-  if (quiz.review) {
+  if (quiz.isChallenge) {
+    const score = quiz.answered > 0 ? Math.round((quiz.correct / quiz.answered) * 100) : 0;
+    const chalRec = E.recordChallengeScore(curData.grade, score, quiz.correct, quiz.answered);
+    lastResult = {
+      review: false,
+      isChallenge: true,
+      isPractice: false,
+      formalScore: false,
+      subjId: 'all',
+      subjName: '學期挑戰賽',
+      subjIcon: '🏆',
+      answered: quiz.answered,
+      correct: quiz.correct,
+      score,
+      challengeRec: chalRec,
+      elapsedSec,
+      wrongList: quiz.wrongList,
+      summary: E.getDaySummary(undefined, curData?.subjects),
+    };
+  } else if (quiz.review) {
     E.recordReviewTime(quiz.subjId, elapsedSec);
     const acc = quiz.answered > 0 ? Math.round((quiz.correct / quiz.answered) * 1000) / 10 : 0;
     lastResult = {
       review: true,
+      isChallenge: false,
       isPractice: false,
+      formalScore: true,
       subjId: quiz.subjId,
       subjName: quiz.subjName,
       subjIcon: quiz.subjIcon,
@@ -1168,13 +1334,19 @@ function finishQuiz() {
       qSec: quiz.qSec,
       stoppedByTime: quiz.stoppedByTime,
     });
-    if (rec.summary.allDone && rec.summary.totalScore !== null) {
-      hooks.onStudyComplete(Math.floor(rec.summary.totalScore));
+    if (rec.summary.allDone) {
+      const sc = rec.summary.formalScore && rec.summary.totalScore !== null
+        ? Math.floor(rec.summary.totalScore)
+        : 0;
+      hooks.onStudyComplete(sc, { maxSpins: rec.summary.formalScore ? 2 : 1, formalScore: rec.summary.formalScore });
     }
-    Push.maybeReportStudyCompletion(E.getState(), curData, curCards, E.currentDay()).catch(() => {});
+    Push.maybeReportStudyCompletion(E.getState(), curData, curCards, E.currentDay(), safeGetAchievements()).catch(() => {});
     lastResult = {
       review: false,
+      isChallenge: false,
       isPractice: rec.isPractice,
+      formalScore: rec.summary.formalScore,
+      termMode: rec.summary.termMode,
       subjId: quiz.subjId,
       subjName: quiz.subjName,
       subjIcon: quiz.subjIcon,
@@ -1243,19 +1415,142 @@ function renderGradePicker(el) {
   });
 }
 
+function renderTermModeBannerHtml(termInfo) {
+  if (!termInfo) return '';
+  return `
+    <div class="st-term-banner mode-${esc(termInfo.mode)}" id="st-term-mode-banner" data-term-mode="${esc(termInfo.mode)}">
+      <div class="st-term-head">
+        <span class="st-term-badge" id="st-term-mode-badge">${esc(termInfo.badgeText)}</span>
+        <span class="st-term-budget">⏱️ 每日建議 ${esc(termInfo.targetMinText)}</span>
+      </div>
+      ${termInfo.subtitle ? `<div class="st-term-sub">${esc(termInfo.subtitle)}</div>` : ''}
+    </div>
+  `;
+}
+
+function renderReportTrendSvg(accTrend) {
+  const list = Array.isArray(accTrend) ? accTrend : [];
+  const W = 340;
+  const H = 104;
+  const padL = 28;
+  const padR = 12;
+  const padT = 14;
+  const padB = 22;
+  const cw = W - padL - padR;
+  const ch = H - padT - padB;
+  const xOf = (i) => padL + (list.length > 1 ? (i / (list.length - 1)) * cw : cw / 2);
+  const yOf = (v) => padT + ch - (Math.max(0, Math.min(100, Number(v))) / 100) * ch;
+  let pathD = '';
+  const dots = [];
+  list.forEach((pt, i) => {
+    const x = xOf(i);
+    const y = yOf(pt.acc);
+    pathD += (i === 0 ? 'M ' : ' L ') + x.toFixed(1) + ' ' + y.toFixed(1);
+    dots.push({ x, y, acc: pt.acc, date: pt.date });
+  });
+  const y80 = yOf(80);
+  const xLabels = [];
+  if (list.length) {
+    const idxs = list.length <= 2 ? [0, list.length - 1] : [0, Math.floor(list.length / 2), list.length - 1];
+    for (const idx of [...new Set(idxs)]) {
+      xLabels.push({ x: xOf(idx), text: list[idx].date.slice(5).replace('-', '/') });
+    }
+  }
+  return `
+    <svg class="st-report-svg" viewBox="0 0 ${W} ${H}" role="img" aria-label="答對率走勢圖">
+      <line x1="${padL}" y1="${y80.toFixed(1)}" x2="${W - padR}" y2="${y80.toFixed(1)}" stroke="#e3d8f5" stroke-width="1" stroke-dasharray="3 3" />
+      <line x1="${padL}" y1="${padT + ch}" x2="${W - padR}" y2="${padT + ch}" stroke="#ddd2f0" stroke-width="1" />
+      <text x="2" y="${(padT + 4).toFixed(1)}" font-size="9" fill="#8f7fae">100%</text>
+      <text x="5" y="${(y80 + 3).toFixed(1)}" font-size="9" fill="#b48ad6">80%</text>
+      <text x="10" y="${(padT + ch + 3).toFixed(1)}" font-size="9" fill="#8f7fae">0%</text>
+      ${pathD ? `<path d="${pathD}" fill="none" stroke="#5b8ef5" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" />` : ''}
+      ${dots.map((d, idx) => `
+        <circle cx="${d.x.toFixed(1)}" cy="${d.y.toFixed(1)}" r="3.5" fill="#5b8ef5" stroke="#fff" stroke-width="1.5" />
+        ${idx === dots.length - 1 ? `<text x="${d.x.toFixed(1)}" y="${Math.max(10, d.y - 6).toFixed(1)}" text-anchor="middle" font-size="10" font-weight="800" fill="#3a68d6">${d.acc}%</text>` : ''}
+      `).join('')}
+      ${!dots.length ? `<text x="${W / 2}" y="${H / 2}" text-anchor="middle" font-size="11" fill="#8f7fae">尚無學期答對率走勢資料</text>` : ''}
+      ${xLabels.map(l => `<text x="${l.x.toFixed(1)}" y="${H - 5}" text-anchor="middle" font-size="9" fill="#8b7aa8">${esc(l.text)}</text>`).join('')}
+    </svg>
+  `;
+}
+
+function renderReportCardHtml(report, boxId = 'st-report-card') {
+  if (!report) return '';
+  const chal = report.challengeBest || {};
+  const achv = report.achievements;
+  return `
+    <div class="st-card st-report-card" id="${esc(boxId)}">
+      <div class="st-sec-title">
+        <span>🎓 學期成績單（${esc(report.gradeName)}・${esc(report.startDate)} ～ ${esc(report.endDate)}）</span>
+        <small style="color:#6a4fa3;font-size:13px">累計完成 ${report.studyDaysCount} 天${report.overallAcc !== null ? `・總答對率 ${report.overallAcc}%` : ''}</small>
+      </div>
+
+      <div class="st-rc-sub-title">📊 各科掌握度</div>
+      <div class="st-rc-subj-list">
+        ${report.bySubject.map(s => `
+          <div class="st-rc-subj-row" data-rc-subj="${s.id}">
+            <div class="st-rc-subj-name">${s.icon} ${esc(s.name)}</div>
+            <div class="st-rc-bar"><i style="width:${s.mastery}%"></i></div>
+            <div class="st-rc-subj-val"><b>${s.mastery}%</b> <small>${esc(s.level)}</small></div>
+          </div>
+        `).join('')}
+      </div>
+
+      <div class="st-rc-sub-title" style="margin-top:12px">📈 答對率走勢</div>
+      ${renderReportTrendSvg(report.accTrend)}
+
+      <div class="st-rc-sub-title" style="margin-top:12px">📝 背誦卡數量與熟練數</div>
+      <div class="st-rc-card-summary">
+        <span>總卡數 <b>${report.cards.total}</b> 張</span>
+        <span>已學 <b>${report.cards.learned}</b> 張</span>
+        <span>熟練 (Lv≥4) <b>${report.cards.mastered}</b> 張</span>
+        ${chal.bestScore !== null && chal.bestScore !== undefined ? `<span>🏆 學期挑戰賽最高 <b>${chal.bestScore}</b> 分</span>` : ''}
+      </div>
+
+      ${achv ? `
+        <div class="st-rc-sub-title" style="margin-top:12px">🏅 解鎖的成就（${achv.unlockedCount} / ${achv.totalCount}）</div>
+        <div class="st-rc-achv-list">
+          ${achv.unlocked.length > 0
+            ? achv.unlocked.map(a => `<span class="st-rc-achv-pill">${esc(a.icon)} ${esc(a.name)}</span>`).join('')
+            : '<small style="color:#8a7aa8">本學期尚未解鎖成就，繼續加油！</small>'}
+        </div>
+      ` : ''}
+    </div>
+  `;
+}
+
 function renderHome(el) {
   const st = E.getState();
   const sum = E.getDaySummary(undefined, curData.subjects);
+  const termInfo = sum.termInfo || E.getTermMode(curData.grade);
   const pct = Math.round((sum.doneCount / sum.totalSubjects) * 100);
   const hasSv = Boolean(hooks.getSave());
-  const activeExam = E.getActiveExam(curData.grade);
-  const targetMins = Math.round(E.STUDY.time.dailyTotal / 60);
-  const scoreDisplay = sum.allDone
-    ? E.formatScoreNum(sum.totalScore)
-    : (sum.partialAvg !== null ? `${E.formatScoreNum(sum.partialAvg)}（進行中）` : '--');
-  const homeHint = !sum.allDone
-    ? `完成全部 ${sum.totalSubjects} 科即可解鎖今天的打怪任務！（每科只算第一回分數）`
-    : `🎉 今日 ${sum.totalSubjects} 科全部完成！想要多熟練可以再加練（加練不影響今日分數）。`;
+  const activeExam = termInfo.mode === 'exam_review' ? termInfo.activeExam : null;
+  const chalBest = E.getChallengeBest(curData.grade);
+  const reportCard = termInfo.showReportCard
+    ? E.buildSemesterReportCard(curData, curCards, safeGetAchievements())
+    : null;
+
+  const scoreDisplay = !sum.formalScore
+    ? (sum.allDone ? '完成！' : `${sum.doneCount}/${sum.totalSubjects} 科`)
+    : (sum.allDone
+      ? E.formatScoreNum(sum.totalScore)
+      : (sum.partialAvg !== null ? `${E.formatScoreNum(sum.partialAvg)}（進行中）` : '--'));
+
+  let homeHint = '';
+  if (!sum.allDone) {
+    if (termInfo.mode === 'warmup') {
+      homeHint = `🌱 暖身週（每科約 3 分鐘，不計正式分）：完成全部 ${sum.totalSubjects} 科即可出發打怪！`;
+    } else if (termInfo.mode === 'summary') {
+      homeHint = `🎓 總結週（每科約 2～3 分鐘，不計正式分）：完成全部 ${sum.totalSubjects} 科即可出發打怪！`;
+    } else {
+      homeHint = `完成全部 ${sum.totalSubjects} 科即可解鎖今天的打怪任務！（每科只算第一回分數）`;
+    }
+  } else {
+    homeHint = !sum.formalScore
+      ? `🎉 今日 ${sum.totalSubjects} 科全部完成！已解鎖打怪，也可自由加練。`
+      : `🎉 今日 ${sum.totalSubjects} 科全部完成！想要多熟練可以再加練（加練不影響今日分數）。`;
+  }
 
   el.innerHTML = `
     <div class="st-wrap">
@@ -1269,19 +1564,20 @@ function renderHome(el) {
         </div>
       </div>
 
+      ${renderTermModeBannerHtml(termInfo)}
       ${activeExam ? `<div class="st-exam-banner" id="st-exam-banner">${esc(formatExamBanner(activeExam))}</div>` : ''}
 
       <div class="st-summary">
         <div class="st-sum-top">
           <div class="st-score-box">
-            <span class="st-score-lbl">今日總分</span>
+            <span class="st-score-lbl">${sum.formalScore ? '今日總分' : `${esc(termInfo.shortLabel)}進度`}</span>
             <span class="st-score-num ${sum.allDone ? 'pass' : ''}" id="st-total-score">${scoreDisplay}</span>
           </div>
           <div class="st-remain-badge ${sum.allDone ? 'done' : ''}" id="st-remain-badge">
             ${sum.allDone ? '🎉 全部完成！已解鎖打怪' : `還差 ${sum.remainCount} 科完成`}
           </div>
         </div>
-        <div class="st-today-time" id="st-today-time">⏱️ 今天已學 <b>${sum.todayMin}</b> 分鐘（建議 ${targetMins} 分鐘）</div>
+        <div class="st-today-time" id="st-today-time">⏱️ 今天已學 <b>${sum.todayMin}</b> 分鐘（建議 ${esc(termInfo.targetMinText)}）</div>
         <div class="st-prog-bar"><i style="width:${pct}%"></i></div>
         <div class="st-sum-hint" id="st-home-hint">${homeHint}</div>
         ${sum.allDone ? `
@@ -1291,11 +1587,27 @@ function renderHome(el) {
         ` : ''}
       </div>
 
+      ${termInfo.showChallenge ? `
+        <div class="st-card st-chal-card" id="st-challenge-card">
+          <div class="st-chal-info">
+            <div class="st-chal-title">🏆 學期挑戰賽（全學期範圍混合 ${E.STUDY.challengeSize} 題）</div>
+            <div class="st-chal-sub">
+              ${chalBest.bestScore !== null ? `最高分：<b>${chalBest.bestScore} 分</b>（已挑戰 ${chalBest.plays} 次）` : '尚未挑戰，快來試試看這學期的實力吧！'}
+              ・可無限重玩，重玩不影響今日分數
+            </div>
+          </div>
+          <button class="btn" id="st-start-challenge" style="width:auto;padding:10px 18px;font-size:17px;white-space:nowrap">🚀 開始挑戰</button>
+        </div>
+      ` : ''}
+
       <div class="st-subj-grid">
         ${curData.subjects.map(s => {
           const rec = sum.bySubj[s.id];
           const wCnt = E.countWrongBySubject(s.id);
           const exCnt = activeExam ? E.getExamScopeForSubject(s.id, curData.grade).size : 0;
+          const doneTxt = !sum.formalScore
+            ? `✅ 完成（${esc(termInfo.shortLabel)}）`
+            : `✅ 完成・${rec.firstScore} 分`;
           return `
             <button class="st-subj-card ${rec.done ? 'done' : ''}" data-subj="${s.id}">
               <div class="st-sc-head">
@@ -1307,8 +1619,10 @@ function renderHome(el) {
               </div>
               <div class="st-sc-foot">
                 <span class="st-status-pill ${rec.done ? 'done' : ''}">
-                  ${rec.done ? `✅ 完成・${rec.firstScore} 分` : '⬜ 未做'}
+                  ${rec.done ? doneTxt : '⬜ 未做'}
                 </span>
+                ${termInfo.mode === 'warmup' ? '<span class="st-exam-pill" style="background:#e9fced;color:#1f7a3e">🌱 上學期＋預習</span>' : ''}
+                ${termInfo.mode === 'post_exam' ? '<span class="st-exam-pill" style="background:#fff2dd;color:#a85e00">📝 考後檢討</span>' : ''}
                 ${exCnt > 0 ? `<span class="st-exam-pill">📌 考試範圍 ${exCnt} 章</span>` : ''}
                 ${wCnt > 0 ? `<span class="st-wrong-pill">📕 錯題 ${wCnt}</span>` : ''}
               </div>
@@ -1316,6 +1630,8 @@ function renderHome(el) {
           `;
         }).join('')}
       </div>
+
+      ${reportCard ? renderReportCardHtml(reportCard, 'st-report-card') : ''}
     </div>
   `;
 
@@ -1332,6 +1648,10 @@ function renderHome(el) {
       else hooks.goTitle();
     });
   }
+  const chalBtn = el.querySelector('#st-start-challenge');
+  if (chalBtn) {
+    chalBtn.addEventListener('click', () => startQuiz({ challenge: true }));
+  }
 
   el.querySelectorAll('[data-subj]').forEach(btn => {
     btn.addEventListener('click', () => openSubjectView(btn.dataset.subj));
@@ -1341,25 +1661,57 @@ function renderHome(el) {
 function renderSubject(el) {
   const subj = curData.subjects.find(s => s.id === curSubjId);
   if (!subj) { view = 'home'; render(); return; }
-  const recLv = E.recommendDiff(curSubjId);
+  const termInfo = E.getTermMode(curData.grade);
+  const isWarmup = termInfo.mode === 'warmup';
+  const isSummary = termInfo.mode === 'summary';
+  const isPostExam = termInfo.mode === 'post_exam';
+  if (isWarmup) selectedLv = 1;
+  const recLv = isWarmup ? 1 : E.recommendDiff(curSubjId);
   const wrongList = E.getWrongQuestions(curData, curSubjId);
   const sum = E.getDaySummary(undefined, curData.subjects);
   const todaySubj = sum.bySubj[curSubjId];
   const curIdx = E.getCurrentChapterIndex(subj, curData.grade);
   const curCh = subj.chapters[curIdx];
-  const activeExam = E.getActiveExam(curData.grade);
-  const examPlan = E.getExamReviewPlan(subj, curData.grade);
-  const examScope = E.getExamScopeForSubject(curSubjId, curData.grade);
+  const activeExam = termInfo.mode === 'exam_review' ? termInfo.activeExam : null;
+  const examPlan = termInfo.mode === 'exam_review' ? E.getExamReviewPlan(subj, curData.grade) : null;
+  const examScope = activeExam ? E.getExamScopeForSubject(curSubjId, curData.grade) : new Set();
   const todaySegSet = new Set(examPlan?.todayChapters || []);
   const cardPreview = E.pickCardsForRound(curCards, curData, curSubjId, curData.grade);
   const isD1Light = Boolean(examPlan && examPlan.phase === 'light');
-  const budgetSec = isD1Light ? E.STUDY.time.examD1PerSubject : E.STUDY.time.perSubject;
-  const estQ = isD1Light
-    ? Math.min(wrongList.length, E.STUDY.time.examD1MaxQ)
-    : E.calcQuestionCount(curSubjId, cardPreview.cards.length * 22, { budgetSec });
+  const budgetSec = isD1Light
+    ? E.STUDY.time.examD1PerSubject
+    : (isWarmup ? E.STUDY.time.warmupPerSubject : (isSummary ? E.STUDY.time.summaryPerSubject : E.STUDY.time.perSubject));
+  let estQ;
+  if (isD1Light) {
+    estQ = Math.min(wrongList.length, E.STUDY.time.examD1MaxQ);
+  } else if (isWarmup) {
+    estQ = E.calcQuestionCount(curSubjId, cardPreview.cards.length * 22, { budgetSec, minQ: E.STUDY.time.warmupMinQ, maxQ: E.STUDY.time.warmupMaxQ, defaultQ: E.STUDY.time.warmupDefaultQ });
+  } else if (isSummary) {
+    estQ = E.calcQuestionCount(curSubjId, cardPreview.cards.length * 22, { budgetSec, minQ: E.STUDY.time.summaryMinQ, maxQ: E.STUDY.time.summaryMaxQ, defaultQ: E.STUDY.time.summaryDefaultQ });
+  } else {
+    estQ = E.calcQuestionCount(curSubjId, cardPreview.cards.length * 22, { budgetSec });
+  }
+
+  let primaryAvailCount = 0;
+  if (!isWarmup && !isSummary && !examPlan) {
+    for (const ch of subj.chapters) {
+      if (selectedChKeys.has(ch.key)) {
+        primaryAvailCount += E.countPlayableForChapter(curData, curSubjId, ch).avail;
+      }
+    }
+  }
+  const willAutoFill = !isWarmup && !isSummary && !examPlan && selectedChKeys.size > 0 && primaryAvailCount < estQ;
 
   let startLabel = '';
-  if (isD1Light) {
+  if (isWarmup) {
+    startLabel = cardPreview.cards.length > 0
+      ? `🌱 開始暖身（📚 上學期背誦 ${cardPreview.cards.length} 張＋約 ${estQ} 題）`
+      : `🌱 開始暖身（上學期複習＋第一章預習・約 ${estQ} 題）`;
+  } else if (isSummary) {
+    startLabel = cardPreview.cards.length > 0
+      ? `🎓 開始總結複習（📝 最常忘背誦 ${cardPreview.cards.length} 張＋約 ${estQ} 題）`
+      : `🎓 開始總結複習（全學期複習約 ${estQ} 題）`;
+  } else if (isD1Light) {
     startLabel = (cardPreview.cards.length === 0 && estQ === 0)
       ? '✅ 本科無錯題・直接完成考前輕量複習'
       : `🚀 考前輕量複習（📝 最常忘 ${cardPreview.cards.length} 張＋錯題 ${estQ} 題）`;
@@ -1384,6 +1736,10 @@ function renderSubject(el) {
     });
   }
 
+  const statusPillTxt = !sum.formalScore
+    ? (todaySubj.done ? `已完成（${termInfo.shortLabel}）` : '今天尚未作答')
+    : (todaySubj.done ? `今日分數 ${todaySubj.firstScore} 分（再做算加練）` : '今天尚未作答');
+
   el.innerHTML = `
     <div class="st-wrap">
       <div class="st-topbar">
@@ -1393,11 +1749,12 @@ function renderSubject(el) {
         </div>
         <div class="st-topbar-r">
           <span class="st-status-pill ${todaySubj.done ? 'done' : ''}">
-            ${todaySubj.done ? `今日分數 ${todaySubj.firstScore} 分（再做算加練）` : '今天尚未作答'}
+            ${esc(statusPillTxt)}
           </span>
         </div>
       </div>
 
+      ${termInfo.mode !== 'normal' && !activeExam ? renderTermModeBannerHtml(termInfo) : ''}
       ${activeExam ? `<div class="st-exam-banner" id="st-exam-banner">${esc(formatExamBanner(activeExam, examPlan))}</div>` : ''}
 
       ${wrongList.length > 0 ? `
@@ -1414,13 +1771,27 @@ function renderSubject(el) {
         <div class="st-sec-title">
           <span>1. 選擇難度</span>
           <small style="font-size:13px;color:#8a7aa8">
-            ${isD1Light
-              ? `考前輕量（建議 3 分鐘）：最常忘卡片 ${cardPreview.cards.length} 張＋錯題 ${estQ} 題`
-              : (cardPreview.cards.length > 0
-                ? `目標 6 分鐘：📝 背誦 ${cardPreview.cards.length} 張（複習 ${cardPreview.dueCount}＋新卡 ${cardPreview.newCount}）＋約 ${estQ} 題`
-                : `目標 6 分鐘：約 ${estQ} 題（依作答速度自動調整 5～10 題）`)}
+            ${isWarmup
+              ? `暖身週（目標 3 分鐘）：📚 上學期背誦 ${cardPreview.cards.length} 張＋上學期複習與第一章輕量預習約 ${estQ} 題`
+              : (isSummary
+                ? `總結週（目標 2～3 分鐘）：不出新內容，最常忘背誦 ${cardPreview.cards.length} 張＋全學期複習約 ${estQ} 題`
+                : (isD1Light
+                  ? `考前輕量（建議 3 分鐘）：最常忘卡片 ${cardPreview.cards.length} 張＋錯題 ${estQ} 題`
+                  : (cardPreview.cards.length > 0
+                    ? `目標 6 分鐘：📝 背誦 ${cardPreview.cards.length} 張（複習 ${cardPreview.dueCount}＋新卡 ${cardPreview.newCount}）＋約 ${estQ} 題`
+                    : `目標 6 分鐘：約 ${estQ} 題（依作答速度自動調整 5～10 題）`)))}
           </small>
         </div>
+        ${isWarmup ? `
+          <div class="st-notice" style="margin-bottom:10px" id="st-warmup-note">
+            🌱 暖身週：保留 115 上學期題庫／背誦卡／錯題本（標成「上學期」）＋第一章輕量預習（只出 ★ 基礎題、答錯不扣分不進錯題本、「還沒教」不限次數）。
+          </div>
+        ` : ''}
+        ${isPostExam ? `
+          <div class="st-notice" style="margin-bottom:10px" id="st-post-exam-note">
+            📝 考後檢討（第 ${termInfo.dayNum}/${termInfo.daysTotal} 天）：今日第一回將先出「${esc(termInfo.exam?.name || '期中考')}」範圍內考前答錯過或最常忘的題目與卡片（最多一半），其餘照平常。
+          </div>
+        ` : ''}
         ${examPlan ? `
           <div class="st-notice" style="margin-bottom:10px" id="st-exam-phase-note">
             🔥 ${esc(activeExam.exam.name)}倒數 ${activeExam.daysLeft} 天：<b>${esc(examPlan.label)}</b>（考前不加新背誦卡）
@@ -1428,11 +1799,11 @@ function renderSubject(el) {
         ` : ''}
         <div class="st-diff-grid">
           ${[1, 2, 3].map(lv => `
-            <button class="st-diff-btn ${selectedLv === lv ? 'on' : ''}" data-lv="${lv}">
+            <button class="st-diff-btn ${selectedLv === lv ? 'on' : ''}" data-lv="${lv}" ${(isWarmup && lv > 1) ? 'disabled style="opacity:.45;cursor:not-allowed"' : ''}>
               ${recLv === lv ? '<span class="st-rec-tag">推薦</span>' : ''}
               <span class="st-stars">${E.STUDY.diffStars[lv]}</span>
               <b>${E.STUDY.diffName[lv]}</b>
-              <small>${lv === 3 ? '×1.2・達85%再+5' : `分數 ×${E.STUDY.diffMul[lv]}`}${curSubjId === 'mat' && lv >= 2 ? '・數字輸入' : ''}</small>
+              <small>${isWarmup && lv > 1 ? '暖身週僅出基礎題' : (lv === 3 ? '×1.2・達85%再+5' : `分數 ×${E.STUDY.diffMul[lv]}`)}${!isWarmup && curSubjId === 'mat' && lv >= 2 ? '・數字輸入' : ''}</small>
             </button>
           `).join('')}
         </div>
@@ -1449,13 +1820,18 @@ function renderSubject(el) {
             <button class="mini gray" id="st-ch-none" style="color:#555">全不選</button>
           </span>
         </div>
+        ${willAutoFill ? `
+          <div class="st-notice" id="st-subj-autofill-note">💡 新章節題目還不多，今天幫你加了一些複習題</div>
+        ` : ''}
         <div class="st-interleave-note">
-          💡 交錯練習：本回自動混合 60% 主攻章節＋25% 較早章節複習（免密碼）＋15% 錯題本，幫助長期記憶！
+          ${isWarmup
+            ? '🌱 暖身週自動混合上學期複習＋第一章預習；任一科勾選第一個已教節次後，將自動切換為平常進度模式！'
+            : '💡 交錯練習：本回自動混合 60% 主攻章節＋25% 較早章節複習（免密碼）＋15% 錯題本；題目不足時系統自動補複習題！'}
         </div>
         <div class="st-ch-list">
           ${orderedChapters.map(({ ch, origIdx, inExamScope, inTodaySeg }) => {
             const on = selectedChKeys.has(ch.key);
-            const needsPin = E.isChapterLocked(subj, ch.key, curData.grade);
+            const needsPin = !isWarmup && !isSummary && E.isChapterLocked(subj, ch.key, curData.grade);
             const locked = needsPin && !roundEarlierApproved;
             const isCur = origIdx === curIdx && curIdx > 0;
             const cnt = E.countPlayableForChapter(curData, curSubjId, ch);
@@ -1475,7 +1851,7 @@ function renderSubject(el) {
                 </label>
                 ${ch.secs && ch.secs.length > 0 ? `
                   <div class="st-secs-wrap">
-                    <span class="st-secs-lbl">已教節次（還沒教的節次請取消勾選）：</span>
+                    <span class="st-secs-lbl">${isWarmup ? '已教節次（勾選第一個已教節次將結束暖身週）：' : '已教節次（還沒教的節次請取消勾選）：'}</span>
                     ${ch.secs.map(sec => {
                       const secOn = taughtSet.has(sec.id);
                       return `
@@ -1528,6 +1904,7 @@ function renderSubject(el) {
 
   el.querySelectorAll('[data-lv]').forEach(btn => {
     btn.addEventListener('click', () => {
+      if (btn.disabled) return;
       selectedLv = Number(btn.dataset.lv);
       render();
     });
@@ -1821,6 +2198,7 @@ function renderQuiz(el) {
           <div class="st-q-meta">
             <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap">
               <span class="st-chip st-card-tag" id="st-card-badge">📝 背誦</span>
+              ${cur.prevTermCard ? '<span class="st-chip st-src-prev">📚 上學期</span>' : ''}
               <span class="st-chip">${esc(chObj ? chObj.name : card.ch)}${secObj ? `・${esc(secObj.id)} ${esc(secObj.name)}` : (card.sec ? `・${esc(card.sec)}` : '')}</span>
             </div>
             <span class="st-chip lv">${esc(kindLabel)}・${cur.isNew ? '✨ 新卡' : `🔁 Lv.${cur.box}`}${cur.mode === 'type' ? '・拼字' : ''}</span>
@@ -1912,21 +2290,34 @@ function renderQuiz(el) {
   const q = cur.q;
   const qNum = quiz.idx - quiz.cardTotal + 1;
   const qTotal = total - quiz.cardTotal;
-  const chObj = subj?.chapters.find(c => c.key === q.ch);
+  const qSubj = quiz.isChallenge ? curData.subjects.find(s => s.id === q.s) : subj;
+  const chObj = qSubj?.chapters.find(c => c.key === q.ch);
   const secObj = chObj?.secs?.find(x => x.id === q.sec);
   const untaughtLeft = Math.max(0, E.STUDY.maxUntaught - quiz.untaughtUsed);
   const qTts = getQuestionTtsInfo(q);
   const modeLabelMap = { num: '🔢 數字輸入', order: '🧩 排序題', type: '⌨️ 英文打字', write: '✍️ 手寫生字' };
-  const sourceTag = cur.source === 'earlier'
-    ? '<span class="st-chip st-src-earlier">🔁 複習舊章</span>'
-    : (cur.source === 'wrong' && !quiz.review ? '<span class="st-chip st-src-wrong">📕 錯題複習</span>' : '');
+  const isWarmupPreview = quiz.termMode === 'warmup' && cur.source === 'warmup_preview';
+  let sourceTag = '';
+  if (cur.source === 'prev_term') sourceTag = '<span class="st-chip st-src-prev">📚 上學期複習</span>';
+  else if (cur.source === 'prev_term_wrong') sourceTag = '<span class="st-chip st-src-prev">📕 上學期錯題</span>';
+  else if (cur.source === 'warmup_preview') sourceTag = '<span class="st-chip st-src-preview">🌱 第一章預習（不扣分）</span>';
+  else if (cur.source === 'post_exam_review') sourceTag = '<span class="st-chip st-src-post">📝 考後檢討</span>';
+  else if (cur.source === 'recent_exam') sourceTag = '<span class="st-chip st-src-recent">📌 上次段考複習</span>';
+  else if (cur.source === 'summary_review') sourceTag = '<span class="st-chip st-src-post">🎓 學期總複習</span>';
+  else if (cur.source === 'earlier') sourceTag = '<span class="st-chip st-src-earlier">🔁 複習舊章</span>';
+  else if (cur.source === 'wrong' && !quiz.review) sourceTag = '<span class="st-chip st-src-wrong">📕 錯題複習</span>';
 
   let fbCls = 'ok';
   let fbHead = '✅ 答對了！太棒了！';
   if (answered) {
-    if (quiz.lastOutcome === 'retry_ok') {
+    if (isWarmupPreview && quiz.lastOutcome !== 'ok') {
       fbCls = 'partial';
-      fbHead = '✨ 第二次答對了！（得 0.5 分・已加入錯題本之後再複習）';
+      fbHead = `🌱 預習答錯沒關係，不扣分也不進錯題本！正確答案是：${esc(cur.answerText)}`;
+    } else if (quiz.lastOutcome === 'retry_ok') {
+      fbCls = 'partial';
+      fbHead = quiz.isChallenge
+        ? '✨ 第二次答對了！（得 0.5 分）'
+        : '✨ 第二次答對了！（得 0.5 分・已加入錯題本之後再複習）';
     } else if (quiz.lastOutcome === 'self_ok') {
       fbCls = 'partial';
       fbHead = '✅ 自己對答案寫對了！（得 0.5 分）';
@@ -1939,13 +2330,16 @@ function renderQuiz(el) {
   const nextLabel = quiz.stoppedByTime
     ? '結束本回 →'
     : (quiz.idx + 1 < total ? '下一題 →' : '查看結果 →');
+  const quizTitleSuffix = quiz.isChallenge
+    ? ''
+    : (quiz.review ? '・📕 錯題複習' : (quiz.termMode === 'warmup' ? '・🌱 暖身週' : `・${E.STUDY.diffStars[quiz.lv]}`));
 
   el.innerHTML = `
     <div class="st-wrap">
       <div class="st-topbar">
         <div class="st-topbar-l">
           <button class="st-nav-btn" id="st-quit-quiz">← 離開</button>
-          <span class="st-title" style="font-size:21px">${quiz.subjIcon} ${esc(quiz.subjName)}${quiz.review ? '・📕 錯題複習' : `・${E.STUDY.diffStars[quiz.lv]}`}</span>
+          <span class="st-title" style="font-size:21px">${quiz.subjIcon} ${esc(quiz.subjName)}${quizTitleSuffix}</span>
         </div>
         <div class="st-topbar-r">
           <span class="st-grade-pill" id="st-q-progress">第 ${qNum} / ${qTotal} 題</span>
@@ -1955,11 +2349,13 @@ function renderQuiz(el) {
       ${renderTimeBarHtml()}
       <div class="st-prog-bar" style="margin-bottom:14px"><i style="width:${pct}%"></i></div>
 
+      ${quiz.autoFillMsg ? `<div class="st-notice" id="st-autofill-notice">💡 ${esc(quiz.autoFillMsg)}</div>` : ''}
       ${quiz.fallbackMsg ? `<div class="st-notice">ℹ️ ${esc(quiz.fallbackMsg)}</div>` : ''}
 
       <div class="st-card">
         <div class="st-q-meta">
           <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap">
+            ${quiz.isChallenge && qSubj ? `<span class="st-chip st-card-tag">${qSubj.icon} ${esc(qSubj.name)}</span>` : ''}
             <span class="st-chip">${esc(chObj ? chObj.name : q.ch)}${secObj ? `・${esc(secObj.id)} ${esc(secObj.name)}` : (q.sec ? `・${esc(q.sec)}` : '')}</span>
             ${modeLabelMap[cur.mode] ? `<span class="st-chip st-mode-tag">${modeLabelMap[cur.mode]}</span>` : ''}
             ${sourceTag}
@@ -1975,10 +2371,12 @@ function renderQuiz(el) {
 
         ${renderQuestionBodyHtml(cur, answered, letters)}
 
-        ${!answered && !quiz.review && quiz.attempt === 0 ? `
+        ${!answered && !quiz.review && !quiz.isChallenge && quiz.attempt === 0 ? `
           <div class="st-q-tools">
-            <button class="st-untaught-btn" id="st-untaught-btn" ${untaughtLeft <= 0 ? 'disabled' : ''}>
-              ${untaughtLeft > 0 ? `🙋 這題還沒教（剩 ${untaughtLeft} 次）` : '🙋 這題還沒教（本回已達上限）'}
+            <button class="st-untaught-btn" id="st-untaught-btn" ${(!quiz.untaughtUnlimited && untaughtLeft <= 0) ? 'disabled' : ''}>
+              ${quiz.untaughtUnlimited
+                ? `🙋 這題還沒教（暖身預習不限次數・已略過 ${quiz.untaughtUsed} 題）`
+                : (untaughtLeft > 0 ? `🙋 這題還沒教（剩 ${untaughtLeft} 次）` : '🙋 這題還沒教（本回已達上限）')}
             </button>
           </div>
         ` : ''}
@@ -2002,9 +2400,10 @@ function renderQuiz(el) {
   `;
 
   el.querySelector('#st-quit-quiz').addEventListener('click', () => {
+    const wasChal = Boolean(quiz && quiz.isChallenge);
     stopQuizTimer();
     quiz = null;
-    view = 'subject';
+    view = wasChal ? 'home' : 'subject';
     render();
   });
   const ttsWord = el.querySelector('#st-tts-word');
@@ -2060,26 +2459,42 @@ function renderResult(el) {
   const r = lastResult;
   if (!r) { view = 'home'; render(); return; }
   const sum = E.getDaySummary(undefined, curData?.subjects);
+  const termInfo = sum.termInfo || E.getTermMode(curData?.grade);
   const subjRec = sum.bySubj[r.subjId];
-  const showDoneBtn = !r.review && r.justFinishedAll && !E.isDoneSummaryShown();
-  const resHint = r.isPractice
-    ? `💪 這是今天的加練！今日「${esc(r.subjName)}」分數維持第一回的 <b>${subjRec?.firstScore ?? '--'} 分</b>（不影響今日分數）`
-    : (sum.allDone
-      ? `🎉 今日 ${sum.totalSubjects} 科全部完成！今日總分 <b>${E.formatScoreNum(sum.totalScore)} 分</b>`
-      : `今日進度：已完成 ${sum.doneCount} / ${sum.totalSubjects} 科（還差 ${sum.remainCount} 科）`);
+  const showDoneBtn = !r.review && !r.isChallenge && r.justFinishedAll && !E.isDoneSummaryShown();
+  const isNonFormal = !r.review && !r.isChallenge && r.formalScore === false;
+  const resHint = r.isChallenge
+    ? `🏆 學期挑戰賽歷史最高分：<b>${r.challengeRec?.bestScore ?? r.score} 分</b>（已挑戰 ${r.challengeRec?.plays || 1} 次，重玩不影響今日分數）`
+    : (isNonFormal
+      ? (sum.allDone
+        ? `🎉 今日 ${sum.totalSubjects} 科全部完成！（${esc(termInfo.shortLabel)}不計正式分數）`
+        : `${esc(termInfo.shortLabel)}進度：已完成 ${sum.doneCount} / ${sum.totalSubjects} 科（還差 ${sum.remainCount} 科，不計正式分數）`)
+      : (r.isPractice
+        ? `💪 這是今天的加練！今日「${esc(r.subjName)}」分數維持第一回的 <b>${subjRec?.firstScore ?? '--'} 分</b>（不影響今日分數）`
+        : (sum.allDone
+          ? `🎉 今日 ${sum.totalSubjects} 科全部完成！今日總分 <b>${E.formatScoreNum(sum.totalScore)} 分</b>`
+          : `今日進度：已完成 ${sum.doneCount} / ${sum.totalSubjects} 科（還差 ${sum.remainCount} 科）`)));
 
   el.innerHTML = `
     <div class="st-wrap">
       <div class="st-topbar">
         <div class="st-topbar-l">
-          <h1 class="st-title">${r.subjIcon} ${esc(r.subjName)}・${r.review ? '錯題複習結果' : (r.isPractice ? '加練結果' : '測驗結果')}</h1>
+          <h1 class="st-title">${r.subjIcon} ${esc(r.subjName)}・${r.isChallenge ? '挑戰結果' : (r.review ? '錯題複習結果' : (r.isPractice ? '加練結果' : (isNonFormal ? `${termInfo.shortLabel}完成` : '測驗結果')))}</h1>
         </div>
       </div>
 
       ${r.stoppedByTime ? `<div class="st-time-stop-banner" id="st-time-stop-msg">🌟 今天這科先到這裡，做得好！</div>` : ''}
 
       <div class="st-card st-res-hero">
-        ${r.review ? `
+        ${r.isChallenge ? `
+          <div class="st-res-score" id="st-result-score">${r.score}<small> 分</small></div>
+          <div class="st-res-meta">
+            <span class="st-res-pill">答對 ${fmtPts(r.correct)} / ${r.answered} 題</span>
+            <span class="st-res-pill">⏱️ 用時 ${fmtDuration(r.elapsedSec)}</span>
+            <span class="st-res-pill" style="background:#fff3cc;color:#a85e00">🏆 最高分 ${r.challengeRec?.bestScore ?? r.score} 分${r.challengeRec?.isNewBest ? '（新紀錄！）' : ''}</span>
+          </div>
+          <div class="st-sum-hint" id="st-res-hint" style="margin-top:8px">${resHint}</div>
+        ` : (r.review ? `
           <div class="st-res-score">${r.acc}<small>%</small></div>
           <div class="st-res-meta">
             <span class="st-res-pill">得分 ${fmtPts(r.correct)} / ${r.answered} 題</span>
@@ -2093,6 +2508,15 @@ function renderResult(el) {
             <span class="st-res-pill">考前輕量複習：本科目前沒有錯題與待複習卡片！</span>
           </div>
           <div class="st-sum-hint" id="st-res-hint" style="margin-top:8px">${resHint}</div>
+        ` : (isNonFormal ? `
+          <div class="st-res-score" id="st-result-score">完成</div>
+          <div class="st-res-meta">
+            <span class="st-res-pill">${esc(termInfo.icon)} ${esc(termInfo.label)}（無正式分數）</span>
+            <span class="st-res-pill">完成 ${r.answered} 題・⏱️ ${fmtDuration(r.elapsedSec)}</span>
+            ${r.cardTotal > 0 ? `<span class="st-res-pill" style="background:#eef7ff;color:#2366b8">📝 背誦 ${r.cardCorrect}/${r.cardTotal} ＋ 練習 ${r.qAnswered} 題</span>` : ''}
+            ${r.untaught > 0 ? `<span class="st-res-pill">🙋 略過未教 ${r.untaught} 題</span>` : ''}
+          </div>
+          <div class="st-sum-hint" id="st-res-hint" style="margin-top:8px">${resHint}</div>
         ` : `
           <div class="st-res-score" id="st-result-score">${r.calc.score}<small> 分</small></div>
           <div class="st-res-meta">
@@ -2104,13 +2528,15 @@ function renderResult(el) {
             ${r.untaught > 0 ? `<span class="st-res-pill">🙋 略過未教 ${r.untaught} 題（不計分）</span>` : ''}
           </div>
           <div class="st-sum-hint" id="st-res-hint" style="margin-top:8px">${resHint}</div>
-        `)}
+        `)))}
 
         <div class="st-home-actions" style="margin-top:16px">
           ${showDoneBtn
             ? '<button class="btn study-btn-green" id="st-res-done">🎉 今日學習完成！查看總結 →</button>'
             : '<button class="btn" id="st-res-home">📚 回學習首頁</button>'}
-          <button class="btn ghost" id="st-res-again">🔄 再加練一回</button>
+          ${r.isChallenge
+            ? '<button class="btn ghost" id="st-chal-again">🔄 再挑戰一次</button>'
+            : '<button class="btn ghost" id="st-res-again">🔄 再加練一回</button>'}
         </div>
       </div>
 
@@ -2149,33 +2575,41 @@ function renderResult(el) {
   }
   const homeBtn = el.querySelector('#st-res-home');
   if (homeBtn) homeBtn.addEventListener('click', () => { view = 'home'; render(); });
-  el.querySelector('#st-res-again').addEventListener('click', () => openSubjectView(r.subjId));
+  const chalAgainBtn = el.querySelector('#st-chal-again');
+  if (chalAgainBtn) chalAgainBtn.addEventListener('click', () => startQuiz({ challenge: true }));
+  const againBtn = el.querySelector('#st-res-again');
+  if (againBtn) againBtn.addEventListener('click', () => openSubjectView(r.subjId));
 }
 
 function renderDoneSummary(el) {
   const sum = E.getDaySummary(undefined, curData?.subjects);
+  const termInfo = sum.termInfo || E.getTermMode(curData?.grade);
   const hasSv = Boolean(hooks.getSave());
   const spins = sum.earnedSpins;
 
   el.innerHTML = `
     <div class="st-wrap st-done-wrap">
       <div class="st-card st-done-card">
-        <div class="st-done-ic">🎉</div>
-        <h1 class="st-done-title">今日學習完成！</h1>
-        <div class="st-done-score" id="st-done-score">最後評分 <b>${E.formatScoreNum(sum.totalScore)}</b> 分</div>
+        <div class="st-done-ic">${sum.formalScore ? '🎉' : esc(termInfo.icon)}</div>
+        <h1 class="st-done-title">${sum.formalScore ? '今日學習完成！' : `${esc(termInfo.label)}完成！`}</h1>
+        ${sum.formalScore
+          ? `<div class="st-done-score" id="st-done-score">最後評分 <b>${E.formatScoreNum(sum.totalScore)}</b> 分</div>`
+          : `<div class="st-done-score" id="st-done-score">${esc(termInfo.badgeText)}（不計正式分數）</div>`}
         <div class="st-done-subjs">
           ${curData.subjects.map(s => {
             const rec = sum.bySubj[s.id];
             return `
               <div class="st-done-subj">
                 <span>${s.icon} ${esc(s.name)}</span>
-                <b>${rec.done ? `${rec.firstScore} 分` : '--'}</b>
+                <b>${rec.done ? (sum.formalScore ? `${rec.firstScore} 分` : '✅ 完成') : '--'}</b>
               </div>
             `;
           }).join('')}
         </div>
         <div class="st-done-slot-note" id="st-done-slot-note">
-          營地的星光小瑪莉可以轉 <b>${spins}</b> 次${spins < 2 ? `（總分達 ${SLOT.pass} 分可轉 2 次）` : ''}
+          ${sum.formalScore
+            ? `營地的星光小瑪莉可以轉 <b>${spins}</b> 次${spins < 2 ? `（總分達 ${SLOT.pass} 分可轉 2 次）` : ''}`
+            : `營地的星光小瑪莉可以轉 <b>1</b> 次（${esc(termInfo.shortLabel)}沒有正式分數，固定轉 1 次）`}
         </div>
         <div class="st-home-actions" style="margin-top:18px">
           <button class="btn study-btn-green" id="st-done-camp">${hasSv ? '⛺ 回營地' : '🏠 回標題'}</button>
@@ -2205,12 +2639,20 @@ export async function renderParentStudy(container) {
   container.innerHTML = `<div class="pstat">載入學習資料中…</div>`;
   const [data, cards] = await Promise.all([E.loadGradeData(grade), E.loadGradeCards(grade)]);
   const sum = E.getDaySummary(undefined, data.subjects);
+  const termInfo = sum.termInfo || E.getTermMode(grade);
+  const semDates = E.getSemesterDates();
   const timeStats = E.getTimeStats(14);
   const slot = getSlotStatus(sum);
   const exams = E.getExams(grade);
-  const activeExam = E.getActiveExam(grade);
+  const activeExam = termInfo.mode === 'exam_review' ? termInfo.activeExam : E.getActiveExam(grade);
   const nextExam = E.getNextExam(grade);
   const customExams = E.hasCustomExams(grade);
+  const postExamWeak = termInfo.mode === 'post_exam' && termInfo.exam
+    ? E.getPostExamWeakPoints(data, cards, termInfo.exam)
+    : null;
+  const reportCard = termInfo.showReportCard
+    ? E.buildSemesterReportCard(data, cards, safeGetAchievements())
+    : null;
   if (parentExpandedExamIdx >= exams.length) parentExpandedExamIdx = -1;
   if (!data.subjects.some(s => s.id === parentExamScopeSubj)) {
     parentExamScopeSubj = data.subjects[0]?.id || 'chi';
@@ -2254,10 +2696,56 @@ export async function renderParentStudy(container) {
   container.innerHTML = `
     <div class="pstat" id="ps-summary-stat">
       目前年級：<b>${st.grade ? (st.grade === 7 ? '國一' : '小五') : '尚未選擇'}</b>　今日完成 <b>${sum.doneCount} / ${sum.totalSubjects}</b> 科
-      ${sum.allDone ? `　今日總分 <b>${E.formatScoreNum(sum.totalScore)} 分</b>` : ''}<br>
-      每天總用時：今日 <b>${timeStats.todayMin} 分鐘</b>${timeStats.avgDailySec !== null ? `（近 14 天平均 <b>${fmtDuration(timeStats.avgDailySec)}</b>）` : ''}・建議 30 分鐘<br>
+      ${sum.allDone && sum.formalScore ? `　今日總分 <b>${E.formatScoreNum(sum.totalScore)} 分</b>` : ''}<br>
+      目前模式：<b>${esc(termInfo.badgeText)}</b>（建議 ${esc(termInfo.targetMinText)}）<br>
+      每天總用時：今日 <b>${timeStats.todayMin} 分鐘</b>${timeStats.avgDailySec !== null ? `（近 14 天平均 <b>${fmtDuration(timeStats.avgDailySec)}</b>）` : ''}・建議 ${esc(termInfo.targetMinText)}<br>
       星光小瑪莉：<b>${slot.rev ? `可抽 ${slot.rev.spins} 次（已抽 ${slot.rev.used} 次，剩 ${slot.left} 次）` : (sum.allDone ? `可抽 ${sum.earnedSpins} 次` : '尚未完成今日學習（0 次）')}</b>
     </div>
+
+    <div class="sec" id="ps-term-sec">🗓️ 學期模式與日期設定</div>
+    <div class="st-p-sec-box" id="ps-term-box">
+      <div class="prow" style="padding:4px 0">
+        <span>開學日<small>開學第 1 週自動進入暖身週（最多 7 天）</small></span>
+        <input type="date" id="ps-sem-start" value="${esc(semDates.startDate)}">
+      </div>
+      <div class="prow" style="padding:4px 0">
+        <span>學期結束日（休業式）<small>期末考隔天到此日為學期總結週</small></span>
+        <input type="date" id="ps-sem-end" value="${esc(semDates.endDate)}">
+      </div>
+      <div class="prow" style="padding:6px 0;border-bottom:0">
+        <span>目前狀態：<b>${esc(termInfo.badgeText)}</b><small>${esc(termInfo.subtitle)}</small></span>
+        ${termInfo.mode === 'warmup'
+          ? '<button class="mini" type="button" id="ps-end-warmup" style="padding:6px 12px">🚀 開始正式進度</button>'
+          : ''}
+      </div>
+    </div>
+
+    ${postExamWeak ? `
+      <div class="sec" id="ps-post-exam-sec">📝 考後檢討：各科還沒搞懂的知識點（列前 3）</div>
+      <div class="st-p-sec-box" id="ps-post-exam-box">
+        ${postExamWeak.bySubject.some(s => s.items.length > 0)
+          ? postExamWeak.bySubject.map(s => {
+              if (!s.items.length) return '';
+              return `
+                <div class="st-p-ch-block" data-ps-post-subj="${s.s}">
+                  <b style="font-size:13px">${s.icon} ${esc(s.subjName)}</b>
+                  ${s.items.map((it, idx) => `
+                    <div class="st-p-forgot-item">
+                      <span>${idx + 1}. [${esc(it.chName)}] ${esc(shortFront(it.text))}</span>
+                      <span class="st-forgot-cnt">錯 ${it.wrongCount} 次</span>
+                    </div>
+                  `).join('')}
+                </div>
+              `;
+            }).join('')
+          : '<small style="color:#8a7aa8">本次段考範圍內尚無明顯答錯紀錄，表現很棒！</small>'}
+      </div>
+    ` : ''}
+
+    ${reportCard ? `
+      <div class="sec" id="ps-report-sec">🎓 學期成績單</div>
+      ${renderReportCardHtml(reportCard, 'ps-report-card')}
+    ` : ''}
 
     <div class="prow">
       <span>年級設定<small>切換小五或國一的題庫</small></span>
@@ -2268,13 +2756,13 @@ export async function renderParentStudy(container) {
     </div>
 
     <div class="prow">
-      <span>出發前須完成今日學習<small>開啟時，今天 5 科都做完才能按營地「出發！」</small></span>
+      <span>出發前須完成今日學習<small>開啟時，今天 5 科都做完才能按營地「出發！」（暖身週／總結週縮短但仍須完成）</small></span>
       <input type="checkbox" id="ps-lock" ${st.settings.studyLock ? 'checked' : ''} style="width:22px;height:22px">
     </div>
 
     <div class="prow">
-      <span>獎勵小遊戲規則<small>每科只採第一回分數，5 科完成自動同步至星光小瑪莉</small></span>
-      <b>小瑪莉：5 科完成抽 1 次、總分 ≥ ${SLOT.pass} 分抽 2 次</b>
+      <span>獎勵小遊戲規則<small>平常／段考每科採第一回分數；暖身週與總結週無正式分數固定轉 1 次</small></span>
+      <b>小瑪莉：5 科完成抽 1 次、平常總分 ≥ ${SLOT.pass} 分抽 2 次</b>
     </div>
 
     <div class="sec" id="ps-exams-sec">📅 段考日期與範圍設定（${grade === 7 ? '國一' : '小五'}）</div>
@@ -2501,6 +2989,34 @@ export async function renderParentStudy(container) {
     </div>
   `;
 
+  const semStartEl = container.querySelector('#ps-sem-start');
+  if (semStartEl) {
+    semStartEl.addEventListener('change', () => {
+      if (/^\d{4}-\d{2}-\d{2}$/.test(semStartEl.value)) {
+        E.setSemesterDates({ startDate: semStartEl.value });
+        hooks.setSemesterDates({ startDate: semStartEl.value });
+        renderParentStudy(container);
+      }
+    });
+  }
+  const semEndEl = container.querySelector('#ps-sem-end');
+  if (semEndEl) {
+    semEndEl.addEventListener('change', () => {
+      if (/^\d{4}-\d{2}-\d{2}$/.test(semEndEl.value)) {
+        E.setSemesterDates({ endDate: semEndEl.value });
+        hooks.setSemesterDates({ endDate: semEndEl.value });
+        renderParentStudy(container);
+      }
+    });
+  }
+  const endWarmupBtn = container.querySelector('#ps-end-warmup');
+  if (endWarmupBtn) {
+    endWarmupBtn.addEventListener('click', () => {
+      E.endWarmup();
+      showNoticeToast('🚀 已結束暖身週，切換為平常正式進度！');
+      renderParentStudy(container);
+    });
+  }
   container.querySelector('#ps-grade').addEventListener('change', async (ev) => {
     const g = Number(ev.target.value);
     E.setGrade(g);

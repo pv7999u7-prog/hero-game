@@ -90,21 +90,39 @@ export function clearSentRecordForDay(grade, dateStr = E.currentDay()) {
   saveSentMap(map);
 }
 
+function numOrNeg(v) {
+  return (v !== null && v !== undefined && v !== '' && !Number.isNaN(Number(v))) ? Number(v) : -1;
+}
+
+function summarySentKeyOf(grade, examDateOrDay) {
+  return `summary:${Number(grade) === 7 ? 7 : 5}:${examDateOrDay}`;
+}
+
 function markSent(payload) {
   const map = loadSentMap();
+  if (payload.type === 'term_summary') {
+    const sk = summarySentKeyOf(payload.grade, payload.summaryKey || payload.date);
+    map[sk] = { sent: true, at: Date.now() };
+    saveSentMap(map);
+    return;
+  }
   const k = sentKeyOf(payload.grade, payload.date);
   const prev = map[k];
   const mergedScores = { ...(prev?.scores || {}), ...(payload.scores || {}) };
   for (const sid of Object.keys(mergedScores)) {
-    const a = Number(prev?.scores?.[sid] ?? -1);
-    const b = Number(payload.scores?.[sid] ?? -1);
+    const a = numOrNeg(prev?.scores?.[sid]);
+    const b = numOrNeg(payload.scores?.[sid]);
     mergedScores[sid] = Math.max(a, b);
   }
   const bestTotal = Math.max(
-    Number(prev?.totalScore ?? -1),
-    Number(payload.totalScore ?? -1)
+    numOrNeg(prev?.totalScore),
+    numOrNeg(payload.totalScore)
   );
   map[k] = { totalScore: bestTotal, scores: mergedScores, at: Date.now() };
+  if (payload.reportCardSummary) {
+    const sk = summarySentKeyOf(payload.grade, payload.summaryKey || payload.date);
+    map[sk] = { sent: true, at: Date.now() };
+  }
   saveSentMap(map);
 }
 
@@ -112,9 +130,9 @@ export function shouldSendReport(grade, dateStr, totalScore, scores) {
   const map = loadSentMap();
   const prev = map[sentKeyOf(grade, dateStr)];
   if (!prev) return true;
-  if (Number(totalScore) > Number(prev.totalScore ?? -1)) return true;
+  if (numOrNeg(totalScore) > numOrNeg(prev.totalScore)) return true;
   for (const [sid, val] of Object.entries(scores || {})) {
-    if (val !== null && val !== undefined && Number(val) > Number(prev.scores?.[sid] ?? -1)) {
+    if (val !== null && val !== undefined && numOrNeg(val) > numOrNeg(prev.scores?.[sid])) {
       return true;
     }
   }
@@ -127,7 +145,7 @@ function nowTimeHm() {
   return `${p(d.getHours())}:${p(d.getMinutes())}`;
 }
 
-export function buildReportPayload(st, data, cards, dayStr = E.currentDay()) {
+export function buildReportPayload(st, data, cards, dayStr = E.currentDay(), achvList = null) {
   const grade = Number(st?.grade || data?.grade) === 7 ? 7 : 5;
   const gradeName = grade === 7 ? '國一' : '小五';
   const subjMap = new Map();
@@ -135,6 +153,7 @@ export function buildReportPayload(st, data, cards, dayStr = E.currentDay()) {
   const subjName = (sid) => subjMap.get(sid) || SUBJ_NAMES[grade]?.[sid] || sid;
 
   const sum = E.getDaySummary(dayStr, data?.subjects);
+  const termInfo = sum.termInfo || E.getTermMode(grade, dayStr);
   const scores = {};
   for (const sid of E.STUDY.subjectIds) {
     const rec = sum.bySubj[sid];
@@ -241,12 +260,67 @@ export function buildReportPayload(st, data, cards, dayStr = E.currentDay()) {
     });
   }
 
+  // 考後檢討：各科還沒搞懂的知識點（列前 3）
+  let postExamReview = null;
+  if (termInfo.mode === 'post_exam' && termInfo.exam) {
+    const weak = E.getPostExamWeakPoints(data, cards, termInfo.exam, dayStr, 3);
+    postExamReview = {
+      examName: weak.examName,
+      dayNum: termInfo.dayNum,
+      bySubject: weak.bySubject.map(s => ({
+        s: s.s,
+        subjName: s.subjName,
+        items: s.items.map(it => ({
+          type: it.type,
+          ch: it.ch,
+          chName: it.chName,
+          text: it.text,
+          wrongCount: it.wrongCount,
+        })),
+      })),
+      top3: weak.top3.map(it => ({
+        s: it.s,
+        subjName: it.subjName,
+        chName: it.chName,
+        text: it.text,
+        wrongCount: it.wrongCount,
+      })),
+    };
+  }
+
+  // 學期總結週第一天：附帶學期成績單摘要
+  let reportCardSummary = null;
+  let summaryKey = '';
+  if (termInfo.mode === 'summary' && termInfo.dayNum === 1) {
+    const rc = E.buildSemesterReportCard(data, cards, achvList, dayStr);
+    summaryKey = termInfo.exam?.date || dayStr;
+    reportCardSummary = {
+      startDate: rc.startDate,
+      endDate: rc.endDate,
+      studyDaysCount: rc.studyDaysCount,
+      overallAcc: rc.overallAcc,
+      bySubject: rc.bySubject.map(s => ({
+        id: s.id,
+        name: s.name,
+        mastery: s.mastery,
+        level: s.level,
+      })),
+      cards: rc.cards,
+      challengeBest: rc.challengeBest,
+      achievements: rc.achievements,
+    };
+  }
+
   return {
     action: 'report',
     grade,
     gradeName,
     date: dayStr,
     completedAt: nowTimeHm(),
+    termMode: termInfo.mode,
+    termModeTag: termInfo.pushTag || '',
+    termModeLabel: termInfo.badgeText || '',
+    formalScore: sum.formalScore,
     allDone: sum.allDone,
     doneCount: sum.doneCount,
     totalSubjects: sum.totalSubjects,
@@ -261,6 +335,9 @@ export function buildReportPayload(st, data, cards, dayStr = E.currentDay()) {
     },
     topWrong,
     untaught,
+    postExamReview,
+    reportCardSummary,
+    summaryKey,
     details,
   };
 }
@@ -329,7 +406,7 @@ export async function flushReportQueue() {
   return { sent, remaining: remain.length };
 }
 
-export async function maybeReportStudyCompletion(st, data, cards, dayStr = E.currentDay()) {
+export async function maybeReportStudyCompletion(st, data, cards, dayStr = E.currentDay(), achvList = null) {
   const cfg = loadPushConfig();
   if (!cfg.url) return { skipped: true, reason: 'no_url' };
 
@@ -339,7 +416,7 @@ export async function maybeReportStudyCompletion(st, data, cards, dayStr = E.cur
     return { skipped: true, reason: 'not_done' };
   }
 
-  const payload = buildReportPayload(st, data, cards, dayStr);
+  const payload = buildReportPayload(st, data, cards, dayStr, achvList);
   if (!shouldSendReport(payload.grade, payload.date, payload.totalScore, payload.scores)) {
     await flushReportQueue();
     return { skipped: true, reason: 'not_improved' };
@@ -349,9 +426,40 @@ export async function maybeReportStudyCompletion(st, data, cards, dayStr = E.cur
     const res = await postJson(cfg.url, { ...payload, key: cfg.sharedKey });
     markSent(payload);
     // 若佇列裡有同日同年級舊項目，順便移除並重送其他待送項目
-    const q = getPendingQueue().filter(x => !(Number(x.grade) === Number(payload.grade) && x.date === payload.date));
+    const q = getPendingQueue().filter(x => !(Number(x.grade) === Number(payload.grade) && x.date === payload.date && x.type !== 'term_summary'));
     savePendingQueue(q);
     if (q.length) await flushReportQueue();
+    return { ok: true, response: res };
+  } catch (err) {
+    enqueueReport(payload);
+    return { ok: false, queued: true, error: String(err?.message || err) };
+  }
+}
+
+// 學期總結週第一天送一次學期成績單摘要給爸媽（不重複發送）
+export async function maybeSendSummaryReportCardPush(st, data, cards, achvList = null, dayStr = E.currentDay()) {
+  const cfg = loadPushConfig();
+  if (!cfg.url) return { skipped: true, reason: 'no_url' };
+  const grade = Number(st?.grade || data?.grade) === 7 ? 7 : 5;
+  const termInfo = E.getTermMode(grade, dayStr);
+  if (termInfo.mode !== 'summary' || termInfo.dayNum !== 1) {
+    return { skipped: true, reason: 'not_summary_day1' };
+  }
+  const summaryKey = termInfo.exam?.date || dayStr;
+  const sentMap = loadSentMap();
+  if (sentMap[summarySentKeyOf(grade, summaryKey)]) {
+    return { skipped: true, reason: 'already_sent' };
+  }
+
+  const base = buildReportPayload(st, data, cards, dayStr, achvList);
+  const payload = {
+    ...base,
+    type: 'term_summary',
+    summaryKey,
+  };
+  try {
+    const res = await postJson(cfg.url, { ...payload, key: cfg.sharedKey });
+    markSent(payload);
     return { ok: true, response: res };
   } catch (err) {
     enqueueReport(payload);

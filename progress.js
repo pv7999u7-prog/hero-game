@@ -681,7 +681,7 @@ export function newSave(cls, hairColor = '') {
   return {
     v: 1, cls, level: 1, exp: 0, statPts: 0, stats: { str: 0, int: 0, vit: 0, agi: 0 },
     skillPts: 2, sl: {}, coins: 100, stones: 3, potions: 0, stage: 1, fails: 0, cleared: 0,
-    born: today(), startDate: SEMESTER_START, noWeekend: false, capAdj: 0, bossTry: '', helpDay: '', helpWeek: '', helpWeekCount: 0, bonus: null, dateWarn: '', endless: null, bestWave: 0,
+    born: today(), startDate: SEMESTER_START, endDate: SEMESTER_END, noWeekend: false, capAdj: 0, bossTry: '', helpDay: '', helpWeek: '', helpWeekCount: 0, bonus: null, dateWarn: '', endless: null, bestWave: 0,
     day: '', battleUsed: 0, campUsed: 0, failPaid: false, stoneBuy: 0, wingGot: false, wingAwakened: false, wingRerolls: 0, wingPending: null, practiceLootUsed: 0, farm: {}, adv: null, advT: 0,
     pets: [], activePet: '', petPicked: false, petPickPending: false, summonGot: false,
     hairColor: HAIR_COLORS[hairColor] ? hairColor : defaultHairColor(cls),
@@ -730,6 +730,7 @@ export function load() {
       helpWeek: typeof s.helpWeek === 'string' ? s.helpWeek : '',
       helpWeekCount: Math.max(0, Number(s.helpWeekCount) || 0),
       farm: s.farm && typeof s.farm === 'object' && !Array.isArray(s.farm) ? { ...s.farm } : {},
+      endDate: typeof s.endDate === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(s.endDate) ? s.endDate : SEMESTER_END,
     };
     if (sv.wingAwakened && sv.equip.wing) { sv.equip.wing.awakened = true; if (!sv.equip.wing.name || sv.equip.wing.name === '冰晶之翼') sv.equip.wing.name = '覺醒・冰晶之翼'; }
     sv.wingPending = sanitizeWingPending(s.wingPending, sv.equip && sv.equip.wing);
@@ -743,6 +744,7 @@ export function load() {
 // 進度上限：開學第 N 天最多打到第 N 關（不能超前）。漏掉的天數可以在同一天的 10 分鐘內補打；
 // 打到上限後就只能玩「無盡練功」。Boss 關一天只能挑戰一次（輸了明天有祝福再來）。
 export const SEMESTER_START = '2027-02-11';   // 下學期開學日（家長專區可改）
+export const SEMESTER_END = '2027-06-30';     // 下學期休業式／學期結束日（家長專區可改）
 export const DAY = { battle: 600, camp: 300, grace: 120, bossNeed: 540, bossTime: 720, stageTime: 600, stoneLimit: 2 };
 export const HELP_WEEKLY_LIMIT = 3;
 const pad = (n) => String(n).padStart(2, '0');
@@ -861,10 +863,11 @@ export const SLOT = {
           'potion', 'gear2', 'coin', 'stone', 'gear3'],
 };
 const reviewToday = (sv) => (sv.review && sv.review.day === sv.day ? sv.review : null);
-export function grantReview(sv, score) {
+export function grantReview(sv, score, maxSpins = 2) {
   rollDay(sv);
   score = Math.max(0, Math.min(100, Math.round(+score || 0)));
-  const n = score >= SLOT.pass ? 2 : 1;
+  const cap = maxSpins === 1 ? 1 : 2;
+  const n = (cap >= 2 && score >= SLOT.pass) ? 2 : 1;
   const r = reviewToday(sv) || (sv.review = { day: sv.day, score: 0, spins: 0, used: 0 });
   r.score = Math.max(r.score, score); r.spins = Math.max(r.spins, n);
   return r;

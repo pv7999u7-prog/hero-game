@@ -364,6 +364,14 @@
     const cardRate = Number(cards.total) > 0 ? Math.round((Number(cards.remember || 0) / Number(cards.total)) * 100) : null;
     const topWrong = (rec && Array.isArray(rec.topWrong)) ? rec.topWrong : [];
     const untaught = (rec && Array.isArray(rec.untaught)) ? rec.untaught : [];
+    const termModeTag = (rec && rec.termModeTag) ? String(rec.termModeTag) : '';
+    const formalScore = !(rec && rec.formalScore === false);
+    const postExamReview = rec && rec.postExamReview && Array.isArray(rec.postExamReview.bySubject)
+      ? rec.postExamReview
+      : null;
+    const reportCardSummary = rec && rec.reportCardSummary && Array.isArray(rec.reportCardSummary.bySubject)
+      ? rec.reportCardSummary
+      : null;
     const isFocused = state.focusGrade === gradeKey;
 
     return `
@@ -372,6 +380,7 @@
           <div class="pb-child-title">
             <span class="pb-child-ic">${gIcon}</span>
             <h2>${esc(gName)}</h2>
+            ${termModeTag ? `<span class="pb-chip warn">${esc(termModeTag)}</span>` : ''}
           </div>
           <span class="pb-status-pill ${allDone ? 'done' : 'wait'}">
             ${allDone ? '✅ 已完成' : `⏳ 未完成・${doneCount}/${totalSubj} 科`}
@@ -380,9 +389,9 @@
 
         <div class="pb-score-row">
           <div class="pb-score-main">
-            <span class="pb-score-lbl">最後評分</span>
-            <span class="pb-score-num ${totalScore !== null && Number(totalScore) >= 80 ? 'pass' : ''}">${esc(fmtScore(totalScore))}</span>
-            ${totalScore !== null ? '<span class="pb-score-lbl">分</span>' : ''}
+            <span class="pb-score-lbl">${formalScore ? '最後評分' : (termModeTag || '今日模式')}</span>
+            <span class="pb-score-num ${totalScore !== null && Number(totalScore) >= 80 ? 'pass' : ''}">${formalScore ? esc(fmtScore(totalScore)) : (allDone ? '完成' : `${doneCount}/${totalSubj}`)}</span>
+            ${formalScore && totalScore !== null ? '<span class="pb-score-lbl">分</span>' : ''}
           </div>
           <div class="pb-score-time">
             <div>${esc(dateKey || '今日')}</div>
@@ -454,6 +463,42 @@
               `).join('')
             : '<div class="pb-empty">目前沒有標記「還沒教」的題目</div>'}
         </div>
+
+        ${postExamReview ? `
+          <div class="pb-sec-h"><span>📝 考後檢討：各科還沒搞懂的知識點</span><small style="color:#8a7aa8">前 3</small></div>
+          <div class="pb-list">
+            ${postExamReview.bySubject.some((s) => Array.isArray(s.items) && s.items.length > 0)
+              ? postExamReview.bySubject.map((s) => {
+                  const items = Array.isArray(s.items) ? s.items.slice(0, 3) : [];
+                  if (!items.length) return '';
+                  return items.map((it) => `
+                    <div class="pb-item">
+                      <div class="pb-item-meta">
+                        <span class="pb-chip">${esc(s.subjName || subjNames[s.s] || s.s)}</span>
+                        <span class="pb-chip err">錯 ${Number(it.wrongCount) || 1} 次</span>
+                      </div>
+                      <div>${it.chName ? `[${esc(it.chName)}] ` : ''}${esc(it.text || '')}</div>
+                    </div>
+                  `).join('');
+                }).join('')
+              : '<div class="pb-empty">本次考後檢討沒有待加強題目</div>'}
+          </div>
+        ` : ''}
+
+        ${reportCardSummary ? `
+          <div class="pb-sec-h"><span>🎓 學期成績單摘要</span></div>
+          <div class="pb-card-stat">
+            <div class="pb-card-top">
+              <span>各科掌握度</span>
+              <b>${reportCardSummary.overallAcc !== null && reportCardSummary.overallAcc !== undefined ? `總答對率 ${reportCardSummary.overallAcc}%` : `完成 ${Number(reportCardSummary.studyDaysCount) || 0} 天`}</b>
+            </div>
+            <div class="pb-card-sub">
+              ${reportCardSummary.bySubject.map((s) => `${esc(s.name)} ${Number(s.mastery) || 0}%`).join('・')}
+            </div>
+            ${reportCardSummary.cards ? `<div class="pb-card-sub">背誦卡：已學 ${Number(reportCardSummary.cards.learned) || 0}・熟練 ${Number(reportCardSummary.cards.mastered) || 0} / ${Number(reportCardSummary.cards.total) || 0} 張</div>` : ''}
+            ${reportCardSummary.achievements ? `<div class="pb-card-sub">🏅 解鎖成就：${Number(reportCardSummary.achievements.unlockedCount) || 0} / ${Number(reportCardSummary.achievements.totalCount) || 0}</div>` : ''}
+          </div>
+        ` : ''}
       </section>
     `;
   }
