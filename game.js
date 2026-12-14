@@ -5771,9 +5771,9 @@ function endGame(win, timeout = false) {
     const lines = [win ? `第 ${curStage} 關・用時 ${mm}・擊倒 ${kills} 隻・完美格擋 ${stats.perfect || 0} 次・完美閃避 ${stats.perfectDodge || 0} 次` : `第 ${curStage} 關・擊倒 ${kills} 隻・撐了 ${mm}`,
       helperRun ? `經驗 +${rw.exp}　遊戲幣 +${rw.coins}` : (`經驗 +${rw.exp}　遊戲幣 +${rw.coins}　強化石 ×${rw.stones}` + (rw.sp ? `　技能點 +${rw.sp}` : ''))];
     if (battleRating) {
-      const gCls = battleRating.grade === 'S+' ? 'g-sp' : battleRating.grade === 'S' ? 'g-s' : 'g-a';
+      const gCls = battleRating.grade === 'S+' ? 'g-sp' : battleRating.grade === 'S' ? 'g-s' : battleRating.grade === 'A' ? 'g-a' : 'g-b';
       const bestTag = bestRes.isNewGrade || bestRes.isNewTime ? '<span class="rate-new">🏆 新紀錄！</span>' : '';
-      const reasonsHtml = battleRating.reasons.map(r => `<span class="rate-chip">${r.icon} ${escHtml(r.label)} <b>+${r.pts}</b></span>`).join('');
+      const reasonsHtml = battleRating.reasons.map(r => `<span class="rate-chip${r.pts < 0 ? ' neg' : ''}">${r.icon} ${escHtml(r.label)} <b>${r.pts >= 0 ? '+' : ''}${r.pts}</b></span>`).join('');
       lines.unshift(`<div class="rate-box ${gCls}">
         <div class="rate-top">
           <div class="rate-grade">${battleRating.grade}</div>
@@ -5977,7 +5977,7 @@ function renderAchvTabHtml() {
         const [stPart, starPart] = k.slice(1).split('_');
         lbl = `挑戰第 ${stPart} 關 ${'★'.repeat(Number(starPart) || 1)}`;
       }
-      const gCls = rec.grade === 'S+' ? 'g-sp' : rec.grade === 'S' ? 'g-s' : 'g-a';
+      const gCls = rec.grade === 'S+' ? 'g-sp' : rec.grade === 'S' ? 'g-s' : rec.grade === 'A' ? 'g-a' : 'g-b';
       h += `<div class="achv-best-chip"><span>${lbl}</span><b class="${gCls}">最佳：${rec.grade} ${P.formatRatingTime(rec.time)}</b></div>`;
     }
     h += `</div>`;

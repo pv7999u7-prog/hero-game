@@ -902,13 +902,14 @@ export function rollSlot(sv) {
 
 // ================= 戰鬥評價、成就、稱號、光效外觀、合作高光卡（純外觀／紀錄，零戰力與零經濟加成） =================
 export const RATING_CFG = {
-  // 評等門檻（滿分 100）：A 起跳、>= 75 為 S、>= 90 為 S+
+  // 評等門檻（滿分 100）：B 起跳（明顯吃力過關）、>= 54 為 A、>= 80 為 S、>= 92 為 S+
   grades: [
-    { grade: 'S+', min: 90, rank: 3 },
-    { grade: 'S',  min: 75, rank: 2 },
-    { grade: 'A',  min: 0,  rank: 1 },
+    { grade: 'S+', min: 92, rank: 4 },
+    { grade: 'S',  min: 80, rank: 3 },
+    { grade: 'A',  min: 54, rank: 2 },
+    { grade: 'B',  min: 0,  rank: 1 },
   ],
-  baseClear: 53,                                   // 過關基本分
+  baseClear: 40,                                   // 過關基本分
   // 各類型參考時間（秒）：依章節（第 1～5 章）或挑戰星級（★1～★3）
   refTime: {
     normal:    [275, 285, 295, 305, 315],          // 一般關
@@ -916,24 +917,33 @@ export const RATING_CFG = {
     chBoss:    [500, 510, 520, 530, 540],          // 章 Boss（第 24 關）
     challenge: [500, 540, 590],                    // Boss 挑戰 ★1 / ★2 / ★3
   },
-  timeFastFrac: 0.72,                              // 用時 <= 參考時間 × 72%：+20 分
-  timeFastPts: 20,
-  timeOkPts: 14,                                   // 用時 <= 參考時間：+14 分
-  hpNoDmgFrac: 0.995,                              // 幾乎無傷（未受有效傷害）：+15 分
-  hpNoDmgPts: 15,
-  hpHighFrac: 0.60,                                // 最低血量 >= 60%：+10 分
-  hpHighPts: 10,
-  hpSafeFrac: 0.35,                                // 最低血量 >= 35%：+5 分
-  hpSafePts: 5,
-  // 完美格擋＋完美閃避合計（兩職業同等計分，法師不因少格擋吃虧）
-  techHighCount: 3,
-  techHighPts: 13,
-  techLowCount: 1,
-  techLowPts: 6,
-  noPotionPts: 5,                                  // 沒喝血罐：+5 分
+  // 用時分段（依參考時間比例，嚴格分段）
+  timeTiers: [
+    { frac: 0.66, pts: 28, label: '神速通關', icon: '⚡' },
+    { frac: 0.78, pts: 15, label: '迅速通關', icon: '⏱️' },
+    { frac: 0.93, pts: 10, label: '穩定通關', icon: '🕒' },
+    { frac: 1.00, pts: 4,  label: '準時通關', icon: '⌛' },
+  ],
+  hpNoDmgFrac: 0.995,                              // 幾乎無傷（未受有效傷害）：+22 分
+  hpNoDmgPts: 22,
+  hpHighFrac: 0.76,                                // 最低血量 >= 76%：+15 分
+  hpHighPts: 15,
+  hpSafeFrac: 0.48,                                // 最低血量 >= 48%：+8 分
+  hpSafePts: 8,
+  // 完美格擋＋完美閃避合計（兩職業同等計分，需達更多次數）
+  techTiers: [
+    { count: 5, pts: 24, label: '華麗操作', icon: '🌟' },
+    { count: 2, pts: 15, label: '精準操作', icon: '💫' },
+    { count: 1, pts: 5,  label: '靈敏反擊', icon: '✨' },
+  ],
+  noPotionPts: 10,                                 // 沒喝血罐：+10 分
+  // 明顯吃力過關（最低血 <15% 或喝 >=3 罐）：小幅扣分，使極度苦戰才落入 B 級
+  struggleHpFrac: 0.15,
+  strugglePotions: 3,
+  strugglePenalty: 6,
 };
 
-export const GRADE_RANK = { A: 1, S: 2, 'S+': 3 };
+export const GRADE_RANK = { B: 1, A: 2, S: 3, 'S+': 4 };
 export const formatRatingTime = (secs) => {
   const s = Math.max(0, Math.round(Number(secs) || 0));
   return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
@@ -960,12 +970,13 @@ export function calcBattleRating({ stage, mode = 'main', chalStar = 1, secs = 0,
   reasons.push({ label: '順利過關', pts: C.baseClear, icon: '🏁' });
 
   const s = Math.max(0, Math.round(Number(secs) || 0));
-  if (s <= Math.round(refSec * C.timeFastFrac)) {
-    score += C.timeFastPts;
-    reasons.push({ label: `神速通關（${formatRatingTime(s)} ≤ ${formatRatingTime(Math.round(refSec * C.timeFastFrac))}）`, pts: C.timeFastPts, icon: '⚡' });
-  } else if (s <= refSec) {
-    score += C.timeOkPts;
-    reasons.push({ label: `迅速通關（${formatRatingTime(s)} ≤ ${formatRatingTime(refSec)}）`, pts: C.timeOkPts, icon: '⏱️' });
+  for (const tt of C.timeTiers) {
+    const lim = Math.round(refSec * tt.frac);
+    if (s <= lim) {
+      score += tt.pts;
+      reasons.push({ label: `${tt.label}（${formatRatingTime(s)} ≤ ${formatRatingTime(lim)}）`, pts: tt.pts, icon: tt.icon });
+      break;
+    }
   }
 
   const mhf = Math.max(0, Math.min(1, Number.isFinite(minHpFrac) ? minHpFrac : 1));
@@ -974,29 +985,35 @@ export function calcBattleRating({ stage, mode = 'main', chalStar = 1, secs = 0,
     reasons.push({ label: '無傷通關', pts: C.hpNoDmgPts, icon: '✨' });
   } else if (mhf >= C.hpHighFrac) {
     score += C.hpHighPts;
-    reasons.push({ label: `血量穩健（最低 ${Math.round(mhf * 100)}%）`, pts: C.hpHighPts, icon: '💚' });
+    reasons.push({ label: `血量充沛（最低 ${Math.round(mhf * 100)}%）`, pts: C.hpHighPts, icon: '💚' });
   } else if (mhf >= C.hpSafeFrac) {
     score += C.hpSafePts;
-    reasons.push({ label: `安全通關（最低 ${Math.round(mhf * 100)}%）`, pts: C.hpSafePts, icon: '❤️' });
+    reasons.push({ label: `血量穩健（最低 ${Math.round(mhf * 100)}%）`, pts: C.hpSafePts, icon: '❤️' });
   }
 
   const pb = Math.max(0, Number(perfectBlock) || 0);
   const pd = Math.max(0, Number(perfectDodge) || 0);
   const tech = pb + pd;
-  if (tech >= C.techHighCount) {
-    score += C.techHighPts;
-    reasons.push({ label: `華麗操作（完美格擋 ${pb}＋閃避 ${pd}）`, pts: C.techHighPts, icon: '🌟' });
-  } else if (tech >= C.techLowCount) {
-    score += C.techLowPts;
-    reasons.push({ label: `精準操作（完美格擋 ${pb}＋閃避 ${pd}）`, pts: C.techLowPts, icon: '💫' });
+  for (const tk of C.techTiers) {
+    if (tech >= tk.count) {
+      score += tk.pts;
+      reasons.push({ label: `${tk.label}（完美格擋 ${pb}＋閃避 ${pd}）`, pts: tk.pts, icon: tk.icon });
+      break;
+    }
   }
 
-  if ((Number(potionsUsed) || 0) <= 0) {
+  const pot = Math.max(0, Number(potionsUsed) || 0);
+  if (pot <= 0) {
     score += C.noPotionPts;
     reasons.push({ label: '零血罐通關', pts: C.noPotionPts, icon: '🧪' });
   }
 
-  const capped = Math.min(100, score);
+  if (C.strugglePenalty > 0 && (mhf < C.struggleHpFrac || pot >= C.strugglePotions)) {
+    score -= C.strugglePenalty;
+    reasons.push({ label: '苦戰過關', pts: -C.strugglePenalty, icon: '💦' });
+  }
+
+  const capped = Math.max(0, Math.min(100, score));
   const tier = C.grades.find(g => capped >= g.min) || C.grades[C.grades.length - 1];
   return { grade: tier.grade, rank: tier.rank, score: capped, rawScore: score, refSec, secs: s, reasons };
 }

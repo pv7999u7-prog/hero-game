@@ -778,11 +778,13 @@ html,body{margin:0;height:100%;overflow:hidden;-webkit-text-size-adjust:100%;tex
 .rate-box.g-sp{background:linear-gradient(135deg,#fff8d6,#ffe8f4 55%,#ece5ff);border-color:#f2b632;box-shadow:0 4px 16px rgba(242,182,50,.28)}
 .rate-box.g-s{background:linear-gradient(135deg,#eef7ff,#f5ecff);border-color:#74a8ff}
 .rate-box.g-a{background:linear-gradient(135deg,#f0fff6,#eef9ff);border-color:#68cf96}
+.rate-box.g-b{background:linear-gradient(135deg,#fff8ef,#fff3eb);border-color:#ebb06c}
 .rate-top{display:flex;align-items:center;gap:12px}
 .rate-grade{min-width:74px;height:66px;border-radius:16px;display:flex;align-items:center;justify-content:center;font-size:40px;font-weight:900;line-height:1;letter-spacing:-1px;color:#fff;text-shadow:0 3px 0 rgba(0,0,0,.22)}
 .rate-box.g-sp .rate-grade{background:linear-gradient(160deg,#ffd84d,#ff7a3c 60%,#ec4899);box-shadow:0 4px 14px rgba(255,122,60,.45)}
 .rate-box.g-s .rate-grade{background:linear-gradient(160deg,#68c0ff,#6a7cff);box-shadow:0 4px 12px rgba(106,124,255,.38)}
 .rate-box.g-a .rate-grade{background:linear-gradient(160deg,#52d68a,#28a870);box-shadow:0 4px 12px rgba(40,168,112,.34)}
+.rate-box.g-b .rate-grade{background:linear-gradient(160deg,#f5b96b,#dd8443);box-shadow:0 4px 12px rgba(221,132,67,.34)}
 .rate-meta{flex:1;min-width:0}
 .rate-score{font-size:15px;font-weight:900;color:#4a3b6b}
 .rate-score b{font-size:20px;color:#e0487a}
@@ -791,6 +793,7 @@ html,body{margin:0;height:100%;overflow:hidden;-webkit-text-size-adjust:100%;tex
 .rate-reasons{display:flex;flex-wrap:wrap;gap:5px;margin-top:8px}
 .rate-chip{display:inline-flex;align-items:center;gap:3px;padding:3px 8px;border-radius:999px;background:rgba(255,255,255,.88);border:1px solid rgba(120,100,170,.2);color:#4a3b6b;font-size:11.5px;font-weight:800}
 .rate-chip b{color:#e05285}
+.rate-chip.neg b{color:#b85a2a}
 
 /* 新解鎖成就提示 */
 .achv-unlock-box{margin:8px 0 4px;padding:8px 11px;border-radius:14px;background:linear-gradient(135deg,#fff7d6,#fef0ff);border:1.5px solid #ecc04c;text-align:left}
@@ -824,6 +827,7 @@ html,body{margin:0;height:100%;overflow:hidden;-webkit-text-size-adjust:100%;tex
 .achv-best-chip b.g-sp{color:#d97200}
 .achv-best-chip b.g-s{color:#3574e8}
 .achv-best-chip b.g-a{color:#269c65}
+.achv-best-chip b.g-b{color:#c97332}
 .achv-list{display:flex;flex-direction:column;gap:6px}
 .achv-card{display:flex;align-items:flex-start;gap:8px;padding:7px 9px;border-radius:12px;background:#f8f6fc;border:1.5px solid #e6dff2}
 .achv-card.done{background:linear-gradient(135deg,#fffdf2,#fff5fb);border-color:#f0c658}
