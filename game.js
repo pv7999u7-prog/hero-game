@@ -517,6 +517,8 @@ function makePeerInput() {
 }
 let lootDrops = [], lootCollected = [], lootCollecting = false, lastLootPos = null, pausePrevState = 'play';
 let waveIdx = -1, waveDelay = 0, stageTime = TIME_LIMIT, timeLeft = TIME_LIMIT, kills = 0, stats = {};
+let coopMatch = { ultT: [0, 0], lastResT: -99, resonance: 0, cards: null };
+let lastBattleRating = null, lastCoopCards = null;
 const input = { mx: 0, mz: 0, atk: false, atkPressed: false, dodge: false, block: false, summon: false, potion: false, skill: [false, false, false, false, false], skillAge: [0, 0, 0, 0, 0] };
 const SUMMON_DUR = 10;           // 召喚夥伴持續秒數（短暫救援）
 const SUMMON_CD = 180;           // 召喚冷卻秒數（3 分鐘）
@@ -972,34 +974,36 @@ function applyGear(a, key, equip, lookOpts = {}) {
     else if (o.name === oName) { o.material.color.set('#ffffff').lerp(tintOf(of), 0.55); if (of.plus >= 4) glowParts.push(o); }
     else if (ar && (aNames.includes(o.name) || BODY_PARTS.test(o.name))) { o.material.color.set('#ffffff').lerp(tintOf(ar), BODY_PARTS.test(o.name) ? 0.25 : 0.6); armorParts.push(o); }
   });
+  const auraCfg = lookOpts && lookOpts.auraStyle && P.AURA_STYLES[lookOpts.auraStyle] ? P.AURA_STYLES[lookOpts.auraStyle] : null;
   const plus = w ? w.plus : 0;
-  const col = new THREE.Color(w && w.rarity > 0 ? RARITY_COL[w.rarity] : (w ? SET_COL[w.set - 1] : '#ffffff'));
-  if (w && w.rarity === 0 && w.set === 1) col.set('#8fd8ff');
-  const hex = '#' + col.getHexString(), dark = '#' + col.clone().multiplyScalar(0.3).getHexString();
+  const effPlus = auraCfg ? Math.max(plus, 7) : plus;
+  const col = new THREE.Color(auraCfg ? auraCfg.col : (w && w.rarity > 0 ? RARITY_COL[w.rarity] : (w ? SET_COL[w.set - 1] : '#ffffff')));
+  if (!auraCfg && w && w.rarity === 0 && w.set === 1) col.set('#8fd8ff');
+  const hex = '#' + col.getHexString(), dark = auraCfg ? auraCfg.dark : '#' + col.clone().multiplyScalar(0.3).getHexString();
   // 強化發光分級（與 Antigravity 討論後）：
   // +4 武器呼吸光＋尖端星芒｜+7 雙層光暈＋菱形火花｜+9 三顆星鑽環繞＋上升星粒子＋移動星塵｜+12 腳下雙層星陣＋背後光輪＋光翼
-  const g = { plus, col, parts: glowParts, armor: armorParts, t: 0, sprites: [], stars: [], orbit: null, aura: null, halo: null, armorGlow: ar && ar.plus >= 9 };
+  const g = { plus: effPlus, col, parts: glowParts, armor: armorParts, t: 0, sprites: [], stars: [], orbit: null, aura: null, halo: null, armorGlow: (ar && ar.plus >= 9) || !!auraCfg };
   const wMesh = glowParts.find(o => o.name === wName);
-  if (wMesh && plus >= 4) {
+  if (wMesh && effPlus >= 4) {
     wMesh.geometry.computeBoundingBox(); const bb = wMesh.geometry.boundingBox;
     const ws = new THREE.Vector3(); wMesh.updateWorldMatrix(true, false); wMesh.getWorldScale(ws); const k = 1 / (ws.x || 1);
     const len = bb.max.y - bb.min.y, tipY = bb.max.y - len * 0.08;
     g.k = k; g.tipY = tipY; g.len = len;
     // 尖端星芒
-    const tip = new THREE.Sprite(new THREE.SpriteMaterial({ map: STAR_TEX, color: '#ffffff', blending: THREE.AdditiveBlending, transparent: true, depthWrite: false }));
-    tip.position.set(0, tipY, 0); tip.userData.base = (plus >= 12 ? 1.6 : plus >= 9 ? 1.3 : plus >= 7 ? 1.0 : 0.7) * k; wMesh.add(tip); g.stars.push(tip);
-    if (plus >= 7) {
-      const n = plus >= 9 ? 3 : 2;
+    const tip = new THREE.Sprite(new THREE.SpriteMaterial({ map: STAR_TEX, color: auraCfg ? auraCfg.accent : '#ffffff', blending: THREE.AdditiveBlending, transparent: true, depthWrite: false }));
+    tip.position.set(0, tipY, 0); tip.userData.base = (effPlus >= 12 ? 1.6 : effPlus >= 9 ? 1.3 : effPlus >= 7 ? 1.0 : 0.7) * k; wMesh.add(tip); g.stars.push(tip);
+    if (effPlus >= 7) {
+      const n = effPlus >= 9 ? 3 : 2;
       for (let i = 0; i < n; i++) {
         const y = bb.min.y + len * (0.4 + 0.55 * (i + 0.5) / n);
         const outer = new THREE.Sprite(new THREE.SpriteMaterial({ map: GLOW_TEX, color: hex, blending: THREE.AdditiveBlending, transparent: true, depthWrite: false }));
-        const core = new THREE.Sprite(new THREE.SpriteMaterial({ map: GLOW_TEX, color: '#ffffff', blending: THREE.AdditiveBlending, transparent: true, depthWrite: false }));
+        const core = new THREE.Sprite(new THREE.SpriteMaterial({ map: GLOW_TEX, color: auraCfg ? auraCfg.accent : '#ffffff', blending: THREE.AdditiveBlending, transparent: true, depthWrite: false }));
         outer.position.set(0, y, 0); core.position.set(0, y, 0);
-        outer.userData.base = (plus >= 12 ? 1.9 : plus >= 9 ? 1.6 : 1.25) * k; core.userData.base = outer.userData.base * 0.4; core.userData.core = true;
+        outer.userData.base = (effPlus >= 12 ? 1.9 : effPlus >= 9 ? 1.6 : 1.25) * k; core.userData.base = outer.userData.base * 0.4; core.userData.core = true;
         wMesh.add(outer, core); g.sprites.push(outer, core);
       }
     }
-    if (plus >= 9) {
+    if (effPlus >= 9) {
       const orbit = new THREE.Group(); orbit.position.set(0, bb.min.y + len * 0.65, 0); wMesh.add(orbit);
       for (let i = 0; i < 3; i++) {
         const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: STAR_TEX, color: i === 1 ? '#ffffff' : hex, blending: THREE.AdditiveBlending, transparent: true, depthWrite: false }));
@@ -1046,6 +1050,23 @@ function applyGear(a, key, equip, lookOpts = {}) {
   }
   a.glow = g;
   if (LOOK_PREVIEW) rarityLook(a, key, equip);
+  // 光效外觀換色：沿用現有 rarityLook 裝飾換色，不新增突出幾何避免穿模
+  if (auraCfg) {
+    const aCol = new THREE.Color(auraCfg.col), aAcc = new THREE.Color(auraCfg.accent);
+    a.root.traverse(o => {
+      if (o.name !== 'rarityLook') return;
+      o.traverse(c => {
+        if (c.isSprite && c.material && c.material.color) { c.material.color.lerp(aCol, 0.72); }
+        else if (c.isMesh && c.material) {
+          const mats = Array.isArray(c.material) ? c.material : [c.material];
+          mats.forEach(m => {
+            if (m.color) m.color.lerp(aAcc, 0.35);
+            if (m.emissive) { m.emissive.lerp(aCol, 0.8); m.emissiveIntensity = Math.max(m.emissiveIntensity || 0, 0.55); }
+          });
+        }
+      });
+    });
+  }
 }
 const LOOK_PREVIEW = !new URLSearchParams(location.search).has('oldlook');
 // 依裝備稀有度（0 普通／1 精良／2 稀有／3 傳說）附加原創程式幾何裝飾（預設啟用，網址加 ?oldlook 可關閉）
@@ -1655,6 +1676,7 @@ function disposePlayer(pl) {
   pl.disposed = true;
   pl.state = 'dead';
   if (pl.bar) { pl.bar.remove(); pl.bar = null; }
+  if (pl.titleBar) { pl.titleBar.remove(); pl.titleBar = null; }
   if (pl.helpEl) { pl.helpEl.remove(); pl.helpEl = null; }
   disposeReviveRing(pl);
   scene.remove(pl.a.root); pl.a.mixer.stopAllAction(); pl.a.mixer.uncacheRoot(pl.a.model);
@@ -1763,9 +1785,12 @@ function newPlayer(key, xray = false, custom = null) {
   const c = CLASSES[key];
   const a = new Actor(assets[c.model], 1.05);
   const srcEquip = custom ? (custom.equip || {}) : sv.equip;
+  const auraId = custom
+    ? (custom.auraStyle && P.AURA_STYLES[custom.auraStyle] ? custom.auraStyle : '')
+    : (sv && sv.auraStyle && P.isAuraUnlocked(sv, sv.auraStyle) ? sv.auraStyle : '');
   const lookOpts = custom
-    ? { hairColor: custom.hairColor || P.defaultHairColor(key), wingColor: custom.wingColor || 'ice' }
-    : { hairColor: sv.hairColor, wingColor: sv.wingColor };
+    ? { hairColor: custom.hairColor || P.defaultHairColor(key), wingColor: custom.wingColor || 'ice', auraStyle: auraId }
+    : { hairColor: sv.hairColor, wingColor: sv.wingColor, auraStyle: auraId };
   applyGear(a, key, srcEquip, lookOpts);
   if (xray) attachPlayerXray(a);
   const st = custom ? custom.stats : P.calcStats(sv);
@@ -1778,24 +1803,37 @@ function newPlayer(key, xray = false, custom = null) {
   const at = custom ? (custom.advT || 0) : P.advTier(sv);
   const ad = at && advId && P.ADV[key] && P.ADV[key][advId] ? P.ADV[key][advId] : null;
   if (at && advId === 'star' && at >= 2) { bubble.material.color.set('#d9b8ff'); }
-  const aura = ad ? makeAura(ad.color, at) : null; if (aura) a.root.add(aura);
+  const auraStyleCfg = auraId ? P.AURA_STYLES[auraId] : null;
+  const auraCol = auraStyleCfg ? auraStyleCfg.col : (ad ? ad.color : null);
+  const auraTier = auraStyleCfg ? Math.max(1, at) : at;
+  const aura = auraCol ? makeAura(auraCol, auraTier) : null; if (aura) a.root.add(aura);
   const srcSl = custom ? (custom.sl || {}) : sv.sl;
   const local = !custom;
-  let bar = null;
+  const pTitle = local ? P.titleText(sv) : (custom.titleText || P.titleNameById(custom.title) || '');
+  let bar = null, titleBar = null;
   if (!local) {
     bar = document.createElement('div');
     bar.className = 'pbar';
     const dispName = custom.name || `Lv.${custom.lv || 1} ${custom.advName || c.name}`;
-    bar.innerHTML = '<b></b><div><i></i></div>';
+    bar.innerHTML = '<span class="pbar-title"></span><b></b><div><i></i></div>';
+    const tb = bar.querySelector('.pbar-title');
+    if (pTitle) tb.textContent = `✦ ${pTitle}`; else tb.style.display = 'none';
     bar.querySelector('b').textContent = dispName;
     fxLayer.appendChild(bar);
+  } else if (coopMode && pTitle) {
+    titleBar = document.createElement('div');
+    titleBar.className = 'pbar-local-title';
+    titleBar.textContent = `✦ ${pTitle}`;
+    fxLayer.appendChild(titleBar);
   }
   return {
     isLocal: local,
     input: local ? input : makePeerInput(),
     lv: custom ? (custom.lv || 1) : sv.level,
     name: custom ? (custom.name || `Lv.${custom.lv || 1} ${custom.advName || c.name}`) : `Lv.${sv.level} ${P.advName(sv)}`,
-    bar, helpEl: null, revRing: null, reviveT: 0,
+    titleText: pTitle, auraStyle: auraId,
+    bar, titleBar, helpEl: null, revRing: null, reviveT: 0,
+    cStat: { bossDmg: 0, totalDmg: 0, revives: 0, perfectBlock: 0, perfectDodge: 0, minHpFrac: 1, survived: true, ults: 0 },
     adv: ad ? advId : '', advT: ad ? at : 0, aura, starCd: 0,
     a, c, key, bubble, hp: st.hp, maxHp: st.hp, atk: st.atk, def: st.def, crit: st.crit ?? 10, cdr: st.cdr ?? 0, skillBonus: st.skill ?? 0, bless: st.bless ?? 1,
     dmgPct: st.dmgPct || 0, aspd: st.aspd || 0, wingRegen: st.regen || 0, dr: st.dr || 0, wingRegenAcc: 0, wingRegenTicks: 0, wingRegenShown: 0,
@@ -1877,6 +1915,9 @@ function addPeer(profile = {}) {
     hairColor: profile.hairColor || P.defaultHairColor(key),
     wingColor: profile.wingColor || 'ice',
     activePet: profile.activePet && P.PETS[profile.activePet] ? profile.activePet : '',
+    title: profile.title || '',
+    titleText: profile.titleText || P.titleNameById(profile.title) || '',
+    auraStyle: profile.auraStyle && P.AURA_STYLES[profile.auraStyle] ? profile.auraStyle : '',
     sl: profile.sl || {},
     stats: st,
   };
@@ -2018,6 +2059,7 @@ function updateRevive(dt) {
     if (helper) {
       pl.reviveT = (pl.reviveT || 0) + dt;
       if (pl.reviveT >= REVIVE.time) {
+        if (helper && helper.cStat) helper.cStat.revives++;
         pl.hp = Math.max(1, Math.round(pl.maxHp * REVIVE.hpPct));
         pl.iframe = REVIVE.iframe;
         pl.reviveT = 0;
@@ -2943,6 +2985,7 @@ function damageEnemy(e, mult, opts = {}, pl = null) {
   const atk = am * att.atk * (att.buff > 0 ? att.buffMul || 1.3 : 1) * (opts.skill ? 1 + att.skillBonus / 100 : 1);
   const { d, crit } = calcDmg(atk, mult, e.def, att.crit);
   e.hp -= d;
+  if (att && att.cStat) { att.cStat.totalDmg += d; if (e.boss) att.cStat.bossDmg += d; }
   if (e.boss && players.length > 1) { e.dmgHist = e.dmgHist || []; e.dmgHist.push({ pl: att, d, t: e.age || 0 }); }
   floatText(d, e.pos, (crit ? 'crit' : '') + (opts.skill ? ' skill' : '')); AU.sfx(guarded ? 'block' : crit ? 'crit' : 'hit');
   if (guarded && (e.guardTxt || 0) < e.age) { e.guardTxt = e.age + 1.2; floatText('🛡️ 擋！繞到背後打', e.pos, 'info'); }
@@ -3030,12 +3073,15 @@ function hurtPlayer(src, mult, target = player) {
       if (p.adv === 'paladin') heal(Math.round(p.maxHp * 0.05), p);
       p.a.play(p.c.anim.blockHit, { loop: false, speed: 1.4 });
       later(0.3, () => p && !p.disposed && p.state === 'block' && p.a.play(p.c.anim.block));
+      if (p.cStat) p.cStat.perfectBlock++;
       if (isLocal(p)) stats.perfect = (stats.perfect || 0) + 1;
+      if (isNetHost() && p === net.peerPlayer) netEmit('fx', { k: 'perfectBlock', who: 1 });
       return;
     }
     let { d } = calcDmg(src ? src.atk : 30, mult * 0.25 * (p.adv === 'paladin' && p.advT >= 2 ? 0.9 : 1), p.def);
     if (p.dr > 0) d = Math.max(1, Math.round(d * (1 - Math.min(40, p.dr) / 100)));
     p.hp -= d; floatText(d, p.pos, 'hurt'); AU.sfx('block');
+    { const frac = Math.max(0, p.hp) / Math.max(1, p.maxHp); if (p.cStat && frac < p.cStat.minHpFrac) p.cStat.minHpFrac = frac; if (isLocal(p)) { stats.tookDmg = true; if (frac < (stats.minHpFrac ?? 1)) stats.minHpFrac = frac; } }
     p.a.play(p.c.anim.blockHit, { loop: false, speed: 1.4 });
     later(0.3, () => p && !p.disposed && p.state === 'block' && p.a.play(p.c.anim.block));
   } else {
@@ -3059,6 +3105,7 @@ function hurtPlayer(src, mult, target = player) {
     }
     if (p.adv === 'paladin' && p.advT >= 2) d = Math.max(1, Math.round(d * 0.9));
     p.hp -= d; floatText(d, p.pos, 'hurt'); AU.sfx('hurt');
+    { const frac = Math.max(0, p.hp) / Math.max(1, p.maxHp); if (p.cStat && frac < p.cStat.minHpFrac) p.cStat.minHpFrac = frac; if (isLocal(p)) { stats.tookDmg = true; if (frac < (stats.minHpFrac ?? 1)) stats.minHpFrac = frac; } }
     if (isLocal(p) && window.__dmgLog) { const k = (src ? src.type : '?') + (mult > 1.5 ? '-slam' : ''); window.__dmgLog[k] = (window.__dmgLog[k] || 0) + d; }
     p.a.flash('#ff4060', 0.15);
     if (isLocal(p)) shake = Math.max(shake, 0.25);
@@ -3252,6 +3299,7 @@ function perfectDodgeFx(p, fromPos = null) {
 }
 function triggerPerfectDodge(p = player) {
   if (!p) return;
+  if (p.cStat) p.cStat.perfectDodge++;
   const from = p.dodgeStart ? p.dodgeStart.clone() : null;
   perfectDodgeFx(p, from);
   floatText('完美閃避！', p.pos, 'dodge-perfect');
@@ -3615,6 +3663,10 @@ function castSkill(i, aim, pl = player, inp = pl?.input) {
       x: +p.pos.x.toFixed(2), z: +p.pos.z.toFixed(2), r: +p.facing.toFixed(2),
     }, { reliable: true });
   }
+  if (i === 4) {
+    if (p.cStat) p.cStat.ults++;
+    if (!isNetGuest() && players.length > 1) checkCoopResonance(p);
+  }
   const sr = SR(p), s3 = S3(p), aw = AW(p);
   switch (sk.id) {
     case 'spin':
@@ -3817,6 +3869,7 @@ function usePotion() {
     return false;
   }
   sv.potions = Math.max(0, (sv.potions || 0) - 1);
+  stats.potionsUsed = (stats.potionsUsed || 0) + 1;
   player.potionCd = P.POTION.cd;
   heal(Math.round(player.maxHp * P.POTION.healPct), player); AU.sfx('potion');
   ring(player.pos, '#ff7aa8', 2.8, 0.45);
@@ -4934,7 +4987,9 @@ function enterLootPhase() {
   if (state !== 'play') return;
   if (isNetHost() && !net.ended) {
     net.ended = true;
-    netSend('end', { win: true, loot: true }, { reliable: true });
+    const cards = buildCoopCards();
+    coopMatch.cards = cards;
+    netSend('end', { win: true, loot: true, cards, resonance: coopMatch.resonance }, { reliable: true });
     stopNetSync();
   }
   if (isHelper) { endGame(true); return; }
@@ -5102,6 +5157,10 @@ function updateHUD() {
       const [x, y, vis] = toScreen(tmpV.set(pl.pos.x, 2.35, pl.pos.z).clone());
       pl.bar.style.left = x + 'px'; pl.bar.style.top = Math.max(70, y) + 'px'; pl.bar.style.display = vis ? '' : 'none';
       pl.bar.querySelector('i').style.width = (Math.max(0, pl.hp) / pl.maxHp * 100) + '%';
+    }
+    if (pl.titleBar) {
+      const [x, y, vis] = toScreen(tmpV.set(pl.pos.x, 2.32, pl.pos.z).clone());
+      pl.titleBar.style.left = x + 'px'; pl.titleBar.style.top = Math.max(62, y) + 'px'; pl.titleBar.style.display = vis ? '' : 'none';
     }
     if (pl.helpEl) {
       const [x, y, vis] = toScreen(tmpV.set(pl.pos.x, pl.bar ? 2.85 : 2.35, pl.pos.z).clone());
@@ -5284,8 +5343,10 @@ function loop() {
     updateHUD();
   }
   updateFloats(dt);
+  updateCampNameplate();
   if (!player) { updateSparks(dt); updateRings(dt); updateTeles(dt); }
   if (bannerT > 0) { bannerT -= dt || 0.016; if (bannerT <= 0) $('banner').classList.remove('show'); }
+  if (resFxT > 0) { resFxT -= rawDt || 0.016; if (resFxT <= 0) { const rfx = $('res-fx'); if (rfx) { rfx.classList.remove('show'); rfx.classList.add('hidden'); } } }
   renderer.render(scene, camera);
 }
 
@@ -5387,7 +5448,8 @@ function startStageNow(opts = {}) {
   spawnPet();
   if (peerObj && peerObj.activePet) spawnPeerPet(peerObj, peerObj.activePet);
   camZoom = 1; camera.position.copy(player.pos).add(CAM_OFF);
-  $('pname').textContent = `Lv.${sv.level} ${P.advName(sv)}` + (player.bless > 1 ? `　祝福 +${Math.round((player.bless - 1) * 100)}%` : '');
+  const titleTxt = P.titleText(sv);
+  $('pname').textContent = (titleTxt ? `「${titleTxt}」 ` : '') + `Lv.${sv.level} ${P.advName(sv)}` + (player.bless > 1 ? `　祝福 +${Math.round((player.bless - 1) * 100)}%` : '');
   player.c.skills.forEach((sk, i) => { $('b-s' + (i + 1)).querySelector('span').innerHTML = sk.name; });
   $('b-guard').querySelector('span').innerHTML = key === 'mage' ? '閃避<br>護盾' : '閃避<br>格擋';
   const sb = $('b-s6');
@@ -5397,7 +5459,10 @@ function startStageNow(opts = {}) {
   $('title').classList.add('hidden'); $('result').classList.add('hidden'); $('pet-pick').classList.add('hidden'); $('wing-cmp-modal').classList.add('hidden');
   $('hud').classList.remove('hidden'); $('btns').classList.remove('hidden');
   $('lootbar').classList.add('hidden'); $('loot-alert').classList.add('hidden');
-  window.__hpLog = []; window.__dmgLog = {}; timeLeft = stageTime = bossLong ? P.DAY.bossTime : mode === 'endless' ? (TEST ? (window.__endlessT || TIME_LIMIT) : P.battleLeft(sv)) : TIME_LIMIT; kills = 0; stats = { start: performance.now(), perfect: 0, perfectDodge: 0 };
+  window.__hpLog = []; window.__dmgLog = {}; timeLeft = stageTime = bossLong ? P.DAY.bossTime : mode === 'endless' ? (TEST ? (window.__endlessT || TIME_LIMIT) : P.battleLeft(sv)) : TIME_LIMIT; kills = 0;
+  stats = { start: performance.now(), perfect: 0, perfectDodge: 0, potionsUsed: 0, minHpFrac: 1, tookDmg: false, resonance: 0 };
+  coopMatch = { role: opts.role || 'host', ultT: [0, 0], lastResT: -99, resonance: 0, cards: null };
+  lastBattleRating = null; lastCoopCards = null;
   state = 'play';
   waveIdx = -1; waveDelay = 0;
   const ch = P.chapterOf(curStage);
@@ -5434,6 +5499,8 @@ function cleanup() {
   enemies = []; projectiles = []; pickups = []; hitstop = 0; bossSlow = 0; localHitstop = 0; localBossSlow = 0; shake = 0; clearHazards(); clearSkillBtnFx();
   lootDrops.forEach(d => disposeLootDrop(d)); lootDrops = []; lootCollected = []; lootCollecting = false; lastLootPos = null;
   $('lootbar').classList.add('hidden'); $('loot-alert').classList.add('hidden'); $('btns').classList.remove('hidden');
+  const rfx = $('res-fx'); if (rfx) { rfx.classList.add('hidden'); rfx.classList.remove('show'); }
+  resFxT = 0;
   disposeAlly(ally); ally = null;
   disposePet(petObj); petObj = null;
   disposePet(peerPetObj); peerPetObj = null;
@@ -5446,12 +5513,172 @@ function cleanup() {
   coopHelperRole = null;
   isHelper = false;
 }
+function checkCoopResonance(p) {
+  if (!p || players.length < 2 || state !== 'play') return;
+  const now = performance.now() / 1000;
+  const idx = p === players[0] ? 0 : (p === players[1] ? 1 : -1);
+  if (idx < 0) return;
+  const other = 1 - idx;
+  coopMatch.ultT[idx] = now;
+  if (coopMatch.ultT[other] > 0 && (now - coopMatch.ultT[other]) <= 3.0 && (now - coopMatch.lastResT) > 3.1) {
+    coopMatch.lastResT = now;
+    coopMatch.ultT[0] = 0;
+    coopMatch.ultT[1] = 0;
+    coopMatch.resonance++;
+    stats.resonance = (stats.resonance || 0) + 1;
+    triggerStarResonance();
+    if (isNetHost()) netEmit('fx', { k: 'resonance' });
+  }
+}
+
+let resFxT = 0;
+function triggerStarResonance() {
+  // 純視覺與音效特效：絕不加傷害、不改任何數值
+  const p0 = players[0], p1 = players[1];
+  AU.sfx('levelUp');
+  bannerT = 0; $('banner').classList.remove('show');
+  edgeFlash('#ffe078');
+  shake = Math.max(shake, 0.32);
+  const rfx = $('res-fx');
+  if (rfx) {
+    rfx.classList.remove('hidden', 'show');
+    void rfx.offsetWidth;
+    rfx.classList.add('show');
+    resFxT = 2.35;
+  }
+  if (!p0 || !p1) return;
+  const mid = p0.pos.clone().add(p1.pos).multiplyScalar(0.5);
+  ring(p0.pos, '#ffd85e', 4.2, 0.9);
+  ring(p1.pos, '#7ce6ff', 4.2, 0.9);
+  shockwave(mid, '#ffe88a', 8.5, 2.0, 0.85);
+  shockwave(mid, '#b88cff', 6.5, 1.4, 0.7);
+  rays(mid, '#fff2b0', 16, 7.5, 0.85);
+  rise(mid, '#ffe88a', 28, 4.5);
+  lightFlash(mid, '#ffe078', 75, 1.1);
+
+  const grp = new THREE.Group();
+  const outerBeam = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.24, 0.24, 1, 14, 1, true),
+    addMat('#8ce6ff', 0.82)
+  );
+  const innerBeam = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.09, 0.09, 1, 10, 1, true),
+    addMat('#fff6cc', 0.96)
+  );
+  const auraBeam = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.42, 0.42, 1, 14, 1, true),
+    addMat('#c88cff', 0.42)
+  );
+  const beamHolder = new THREE.Group();
+  outerBeam.rotation.x = Math.PI / 2;
+  innerBeam.rotation.x = Math.PI / 2;
+  auraBeam.rotation.x = Math.PI / 2;
+  beamHolder.add(auraBeam, outerBeam, innerBeam);
+  grp.add(beamHolder);
+
+  const midOrb = new THREE.Sprite(new THREE.SpriteMaterial({ map: STAR_TEX, color: '#fff4b8', blending: THREE.AdditiveBlending, transparent: true, depthWrite: false }));
+  midOrb.scale.setScalar(2.6);
+  const midGlow = new THREE.Sprite(new THREE.SpriteMaterial({ map: GLOW_TEX, color: '#a8d8ff', blending: THREE.AdditiveBlending, transparent: true, depthWrite: false }));
+  midGlow.scale.setScalar(3.6);
+  grp.add(midGlow, midOrb);
+
+  const nodes = [];
+  for (let i = 0; i < 6; i++) {
+    const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: STAR_TEX, color: i % 2 ? '#ffe066' : '#8ce6ff', blending: THREE.AdditiveBlending, transparent: true, depthWrite: false }));
+    sp.scale.setScalar(0.85);
+    grp.add(sp);
+    nodes.push(sp);
+  }
+
+  let sparkAcc = 0;
+  addFx(grp, 2.25, (o, k) => {
+    const a = p0 && !p0.disposed ? p0.pos : mid;
+    const b = p1 && !p1.disposed ? p1.pos : mid;
+    const ax = a.x, ay = (a.y || 0) + 1.15, az = a.z;
+    const bx = b.x, by = (b.y || 0) + 1.15, bz = b.z;
+    const dx = bx - ax, dy = by - ay, dz = bz - az;
+    const len = Math.max(0.2, Math.hypot(dx, dy, dz));
+    const mx = (ax + bx) * 0.5, my = (ay + by) * 0.5, mz = (az + bz) * 0.5;
+    beamHolder.position.set(mx, my, mz);
+    beamHolder.lookAt(bx, by, bz);
+    const fade = k < 0.12 ? k / 0.12 : k > 0.72 ? Math.max(0, (1 - k) / 0.28) : 1;
+    const pulse = 0.85 + 0.25 * Math.sin(k * 28);
+    outerBeam.scale.set(pulse, len, pulse);
+    innerBeam.scale.set(pulse, len, pulse);
+    auraBeam.scale.set(pulse * 1.1, len, pulse * 1.1);
+    outerBeam.material.opacity = 0.82 * fade;
+    innerBeam.material.opacity = 0.96 * fade;
+    auraBeam.material.opacity = 0.42 * fade;
+    midOrb.position.set(mx, my, mz);
+    midGlow.position.set(mx, my, mz);
+    midOrb.scale.setScalar((2.2 + 0.8 * Math.sin(k * 18)) * fade);
+    midOrb.material.rotation = k * 7;
+    midOrb.material.opacity = fade;
+    midGlow.scale.setScalar(3.5 * fade);
+    midGlow.material.opacity = 0.75 * fade;
+    for (let i = 0; i < nodes.length; i++) {
+      const f = (i + 1) / (nodes.length + 1);
+      const ang = k * 12 + i * 1.2;
+      nodes[i].position.set(
+        ax + dx * f + Math.cos(ang) * 0.35,
+        ay + dy * f + Math.sin(ang) * 0.35,
+        az + dz * f
+      );
+      nodes[i].material.opacity = fade;
+      nodes[i].material.rotation = -ang;
+    }
+    sparkAcc += DT;
+    if (sparkAcc > 0.08 && fade > 0.2) {
+      sparkAcc = 0;
+      const rf = Math.random();
+      burst(new THREE.Vector3(ax + dx * rf, ay + dy * rf, az + dz * rf), Math.random() < 0.5 ? '#ffe878' : '#96ecff', 2, 2.5, 1.1, -1.2);
+    }
+  });
+}
+
+function buildCoopCards() {
+  if (!coopMode || players.length < 2) return null;
+  const p0 = players[0], p1 = players[1];
+  const s0 = { ...(p0.cStat || {}), survived: p0.state !== 'dead' && p0.hp > 0 };
+  const s1 = { ...(p1.cStat || {}), survived: p1.state !== 'dead' && p1.hp > 0 };
+  const [c0, c1] = P.pickCoopHighlightCards(s0, s1, coopMatch.resonance || 0);
+  return {
+    host:  { ...c0, who: p0.name || '勇者', playerTitle: p0.titleText || '' },
+    guest: { ...c1, who: p1.name || '隊友', playerTitle: p1.titleText || '' },
+  };
+}
+
+function updateCampNameplate() {
+  const el = $('camp-nameplate');
+  if (!el) return;
+  if (state !== 'camp' || !player || !sv || camp2ShopOpen || !$('coop-modal').classList.contains('hidden')) {
+    el.classList.add('hidden');
+    return;
+  }
+  const t = P.titleText(sv);
+  if (!t) { el.classList.add('hidden'); return; }
+  const [x, y, vis] = toScreen(tmpV.set(0, 2.92, 0).clone());
+  if (!vis) { el.classList.add('hidden'); return; }
+  const txt = `✦ ${t}`;
+  if (el.textContent !== txt) el.textContent = txt;
+  el.style.left = x + 'px';
+  el.style.top = Math.max(54, y) + 'px';
+  el.classList.remove('hidden');
+}
+
 function endGame(win, timeout = false) {
   if (state !== 'play' && state !== 'loot') return;
+  const wasNetGuest = isNetGuest() || coopMatch.role === 'guest';
+  let coopCards = coopMatch.cards;
   if (isNetHost() && !net.ended) {
     net.ended = true;
-    netSend('end', { win: !!win, timeout: timeout || false, loot: false }, { reliable: true });
+    coopCards = coopCards || buildCoopCards();
+    coopMatch.cards = coopCards;
+    netSend('end', { win: !!win, timeout: timeout || false, loot: false, cards: coopCards, resonance: coopMatch.resonance }, { reliable: true });
     stopNetSync();
+  } else if (!wasNetGuest && coopMode && !coopCards) {
+    coopCards = buildCoopCards();
+    coopMatch.cards = coopCards;
   }
   state = 'ending'; resetInput();
   for (const pl of players) showDownUI(pl, false);
@@ -5460,6 +5687,8 @@ function endGame(win, timeout = false) {
   else { lootDrops.forEach(d => disposeLootDrop(d)); lootDrops = []; }
   lootCollecting = false;
   $('lootbar').classList.add('hidden'); $('loot-alert').classList.add('hidden'); $('btns').classList.remove('hidden');
+  const rfx = $('res-fx'); if (rfx) { rfx.classList.add('hidden'); rfx.classList.remove('show'); }
+  resFxT = 0;
   dismissAlly(false);
   AU.stopMusic(); AU.sfx(win ? 'win' : 'lose', 0.3);
   if (mode === 'endless') { endEndless(win, timeout); return; }
@@ -5505,13 +5734,75 @@ function endGame(win, timeout = false) {
       sv.stage = Math.min(P.STAGES, curStage + 1); sv.fails = 0; sv.cleared = Math.max(sv.cleared, curStage);
     }
   } else if (!win && !practice && !helperRun) sv.fails = (sv.fails || 0) + 1;
+
+  // 戰鬥評價（主線、Boss、挑戰勝利時評等；純紀錄與視覺，不改任何資源與經濟）
+  const battleRating = win ? P.calcBattleRating({
+    stage: curStage, mode, chalStar, secs,
+    minHpFrac: stats.minHpFrac ?? 1,
+    tookDmg: !!stats.tookDmg,
+    perfectBlock: stats.perfect || 0,
+    perfectDodge: stats.perfectDodge || 0,
+    potionsUsed: stats.potionsUsed || 0,
+  }) : null;
+  lastBattleRating = battleRating;
+  let bestRes = { isNewGrade: false, isNewTime: false, rec: null };
+  let newAchvs = [];
+  if (!demoBak) {
+    if (battleRating) {
+      bestRes = P.recordStageBest(sv, P.stageBestKey(curStage, mode, chalStar), battleRating.grade, secs);
+    }
+    sv.achvStats = sv.achvStats || { perfectBlock: 0, perfectDodge: 0, coopWins: 0, coopHelps: 0, coopResonance: 0 };
+    sv.achvStats.perfectBlock = (sv.achvStats.perfectBlock || 0) + (stats.perfect || 0);
+    sv.achvStats.perfectDodge = (sv.achvStats.perfectDodge || 0) + (stats.perfectDodge || 0);
+    sv.achvStats.coopResonance = (sv.achvStats.coopResonance || 0) + (stats.resonance || 0);
+    if (win && coopMode && P.isBossStage(curStage)) sv.achvStats.coopWins = (sv.achvStats.coopWins || 0) + 1;
+    if (win && helperRun) sv.achvStats.coopHelps = (sv.achvStats.coopHelps || 0) + 1;
+    newAchvs = P.syncAchievements(sv);
+  }
+  const myCard = coopCards ? (wasNetGuest ? coopCards.guest : coopCards.host) : null;
+  const peerCard = coopCards ? (wasNetGuest ? coopCards.host : coopCards.guest) : null;
+  lastCoopCards = myCard && peerCard ? { me: myCard, peer: peerCard, resonance: coopMatch.resonance || 0 } : null;
+
   if (!TEST && !P.save(sv)) banner('⚠️ 存檔失敗（儲存空間不足？）', 3);
   later(win ? 2.2 : 0.6, () => {
     state = 'result';
     $('hud').classList.add('hidden');
     $('rtitle').textContent = firstClear ? '🏆 恭喜破關！' : win ? '🎉 過關！' : timeout === 'day' ? '⏰ 今天時間到' : (timeout ? '⏰ 時間到' : '💫 倒下了');
-    const lines = [win ? `第 ${curStage} 關・用時 ${mm}・擊倒 ${kills} 隻・完美格擋 ${stats.perfect || 0} 次` : `第 ${curStage} 關・擊倒 ${kills} 隻・撐了 ${mm}`,
+    const lines = [win ? `第 ${curStage} 關・用時 ${mm}・擊倒 ${kills} 隻・完美格擋 ${stats.perfect || 0} 次・完美閃避 ${stats.perfectDodge || 0} 次` : `第 ${curStage} 關・擊倒 ${kills} 隻・撐了 ${mm}`,
       helperRun ? `經驗 +${rw.exp}　遊戲幣 +${rw.coins}` : (`經驗 +${rw.exp}　遊戲幣 +${rw.coins}　強化石 ×${rw.stones}` + (rw.sp ? `　技能點 +${rw.sp}` : ''))];
+    if (battleRating) {
+      const gCls = battleRating.grade === 'S+' ? 'g-sp' : battleRating.grade === 'S' ? 'g-s' : 'g-a';
+      const bestTag = bestRes.isNewGrade || bestRes.isNewTime ? '<span class="rate-new">🏆 新紀錄！</span>' : '';
+      const reasonsHtml = battleRating.reasons.map(r => `<span class="rate-chip">${r.icon} ${escHtml(r.label)} <b>+${r.pts}</b></span>`).join('');
+      lines.unshift(`<div class="rate-box ${gCls}">
+        <div class="rate-top">
+          <div class="rate-grade">${battleRating.grade}</div>
+          <div class="rate-meta">
+            <div class="rate-score">戰鬥評價 <b>${battleRating.score}</b> 分 ${bestTag}</div>
+            <div class="rate-sub">用時 ${P.formatRatingTime(secs)}（參考 ${P.formatRatingTime(battleRating.refSec)}）</div>
+          </div>
+        </div>
+        <div class="rate-reasons">${reasonsHtml}</div>
+      </div>`);
+    }
+    if (myCard && peerCard) {
+      const renderCard = (c, tag) => `<div class="coop-hcard" style="--hc:${c.color}">
+        <div class="coop-hcard-tag">${tag}</div>
+        <div class="coop-hcard-ic">${c.icon}</div>
+        <div class="coop-hcard-title">${escHtml(c.title)}</div>
+        <div class="coop-hcard-who">${c.playerTitle ? `<span class="coop-hc-pt">✦ ${escHtml(c.playerTitle)}</span>` : ''}${escHtml(c.who)}</div>
+        <div class="coop-hcard-desc">${escHtml(c.desc)}</div>
+      </div>`;
+      const resNote = (coopMatch.resonance || 0) > 0 ? `<div class="coop-res-note">✨ 本場觸發星光共鳴 ${coopMatch.resonance} 次</div>` : '';
+      lines.push(`<div class="coop-cards-sec"><div class="coop-cards-hd">🌟 本場合作高光卡</div><div class="coop-cards-grid">${renderCard(myCard, '你的高光')}${renderCard(peerCard, '隊友高光')}</div>${resNote}</div>`);
+    }
+    if (newAchvs.length) {
+      const itemsHtml = newAchvs.map(a => {
+        const rwTxt = [a.title ? `稱號「${a.title}」` : '', a.aura && P.AURA_STYLES[a.aura] ? `光效「${P.AURA_STYLES[a.aura].name}」` : ''].filter(Boolean).join('＋');
+        return `<div class="achv-unlock-row">${a.icon} <b>${escHtml(a.name)}</b><span>解鎖 ${escHtml(rwTxt)}</span></div>`;
+      }).join('');
+      lines.push(`<div class="achv-unlock-box"><div class="achv-unlock-hd">🏆 解鎖新成就！</div>${itemsHtml}</div>`);
+    }
     if (helperRun) {
       const remHelp = P.helpRewardsLeft(sv);
       lines.unshift(helpGotReward
@@ -5590,7 +5881,8 @@ function openCampNow() {
   if (coopMod && coopMod.getState().code && $('coop-modal').classList.contains('hidden')) {
     coopMod.leave().catch(() => {});
   }
-  if (!TEST) { P.rollDay(sv); P.save(sv); }
+  if (!TEST) { P.rollDay(sv); P.syncAchievements(sv); P.save(sv); }
+  else { P.syncAchievements(sv); }
   $('title').classList.add('hidden'); $('result').classList.add('hidden'); $('hud').classList.add('hidden'); $('pet-pick').classList.add('hidden');
   camp2ShopOpen = false; camp2InspectId = null;
   $('camp').classList.toggle('camp2', CAMP2);
@@ -5622,19 +5914,107 @@ const fmtStats = (st) => Object.entries(st).map(([k, v]) => `${P.statLabel[k]} +
 function itemLine(it, btns) {
   return `<div class="row"><div class="grow"><b><span class="${P.RARITY_CLS[it.rarity]}">${P.RARITY_NAME[it.rarity]}</span> ${P.itemName(it, sv.cls)}</b><small>${P.SLOT_NAME[it.slot]}・${fmtStats(P.itemStats(it, sv.cls))}</small></div>${btns}</div>`;
 }
+function stageBestLine(svObj) {
+  if (!svObj || !svObj.stageBest) return '';
+  const curRec = svObj.stageBest[String(svObj.stage)];
+  if (curRec) return `<br><span class="stage-best-tag">最佳：${curRec.grade} ${P.formatRatingTime(curRec.time)}</span>`;
+  if (svObj.cleared > 0) {
+    const prevRec = svObj.stageBest[String(svObj.cleared)];
+    if (prevRec) return `<br><span class="stage-best-tag">第 ${svObj.cleared} 關最佳：${prevRec.grade} ${P.formatRatingTime(prevRec.time)}</span>`;
+  }
+  return '';
+}
+function renderAchvTabHtml() {
+  const list = P.getAchvListState(sv);
+  const doneCnt = list.filter(a => a.unlocked).length;
+  const curTitle = sv.title && P.isAchvUnlocked(sv, sv.title) ? sv.title : '';
+  const curAura = sv.auraStyle && P.isAuraUnlocked(sv, sv.auraStyle) ? sv.auraStyle : '';
+  const unlockedTitles = list.filter(a => a.unlocked && a.title);
+
+  let h = `<div class="achv-summary"><b>🏆 成就進度 ${doneCnt} / ${list.length}</b><small>所有獎勵皆為純稱號與光效外觀，不加戰力與資源</small></div>`;
+
+  // 稱號選擇
+  h += `<div class="sec">🏷️ 稱號名牌（營地與合作頭頂顯示）</div><div class="achv-title-list">
+    <button class="achv-pill ${!curTitle ? 'on' : ''}" data-act="equipTitle" data-k="">不顯示</button>`;
+  for (const a of unlockedTitles) {
+    h += `<button class="achv-pill ${curTitle === a.id ? 'on' : ''}" data-act="equipTitle" data-k="${a.id}">${a.icon} ${escHtml(a.title)}</button>`;
+  }
+  if (!unlockedTitles.length) h += `<span class="achv-empty-hint">解鎖任意成就即可獲得稱號</span>`;
+  h += `</div>`;
+
+  // 光效外觀（3 款，零數值）
+  h += `<div class="sec">✨ 光效外觀（武器光效與身上光環換色・零數值）</div><div class="achv-aura-grid">
+    <button class="achv-aura-card ${!curAura ? 'on' : ''}" data-act="equipAura" data-k="">
+      <i class="achv-aura-sw def"></i>
+      <div class="achv-aura-info"><b>預設光效</b><small>依裝備強化顯示</small></div>
+      ${!curAura ? '<em class="achv-use-tag">使用中</em>' : ''}
+    </button>`;
+  for (const st of P.AURA_STYLE_LIST) {
+    const ok = P.isAuraUnlocked(sv, st.id);
+    const req = P.ACHV_MAP[st.achv];
+    const on = curAura === st.id;
+    h += `<button class="achv-aura-card ${on ? 'on' : ''} ${ok ? '' : 'locked'}" data-act="equipAura" data-k="${st.id}" ${ok ? '' : 'disabled'}>
+      <i class="achv-aura-sw" style="background:${st.swatch}"></i>
+      <div class="achv-aura-info"><b>${escHtml(st.name)}</b><small>${ok ? escHtml(st.desc) : `🔒 成就「${req ? escHtml(req.name) : ''}」解鎖`}</small></div>
+      ${on ? '<em class="achv-use-tag">使用中</em>' : ok ? '<em class="achv-use-tag pick">切換</em>' : ''}
+    </button>`;
+  }
+  h += `</div>`;
+
+  // 關卡最佳紀錄
+  const bestEntries = Object.entries(sv.stageBest || {}).sort((a, b) => {
+    const ca = a[0].startsWith('c') ? 1 : 0, cb = b[0].startsWith('c') ? 1 : 0;
+    if (ca !== cb) return ca - cb;
+    return parseInt(a[0].replace(/\D/g, ''), 10) - parseInt(b[0].replace(/\D/g, ''), 10);
+  });
+  if (bestEntries.length) {
+    const splusCnt = P.countSPlusStages(sv);
+    const shown = bestEntries.slice(-8).reverse();
+    h += `<div class="sec">📊 關卡最佳紀錄（S+ 共 ${splusCnt} 關）</div><div class="achv-best-grid">`;
+    for (const [k, rec] of shown) {
+      let lbl = `第 ${k} 關`;
+      if (k.startsWith('c')) {
+        const [stPart, starPart] = k.slice(1).split('_');
+        lbl = `挑戰第 ${stPart} 關 ${'★'.repeat(Number(starPart) || 1)}`;
+      }
+      const gCls = rec.grade === 'S+' ? 'g-sp' : rec.grade === 'S' ? 'g-s' : 'g-a';
+      h += `<div class="achv-best-chip"><span>${lbl}</span><b class="${gCls}">最佳：${rec.grade} ${P.formatRatingTime(rec.time)}</b></div>`;
+    }
+    h += `</div>`;
+  }
+
+  // 成就清單
+  h += `<div class="sec">📜 成就清單</div><div class="achv-list">`;
+  for (const a of list) {
+    const pct = Math.min(100, Math.round((a.cur / Math.max(1, a.target)) * 100));
+    const rw = [a.title ? `稱號：${a.title}` : '', a.aura && P.AURA_STYLES[a.aura] ? `光效：${P.AURA_STYLES[a.aura].name}` : ''].filter(Boolean).join('・');
+    h += `<div class="achv-card ${a.unlocked ? 'done' : ''}">
+      <div class="achv-ic">${a.icon}</div>
+      <div class="achv-main">
+        <div class="achv-top"><span class="achv-cat">${a.cat}</span><b>${escHtml(a.name)}</b>${a.unlocked ? '<em class="achv-ok">✅ 已解鎖</em>' : `<span class="achv-num">${a.cur} / ${a.target}</span>`}</div>
+        <div class="achv-desc">${escHtml(a.desc)}</div>
+        <div class="achv-rw">🎁 ${escHtml(rw)}</div>
+        <div class="achv-bar"><i style="width:${pct}%"></i></div>
+      </div>
+    </div>`;
+  }
+  h += `</div>`;
+  return h;
+}
 function renderCamp() {
   if (CAMP2) {
     renderCamp2();
     const ch = P.chapterOf(sv.stage), boss = P.isBossStage(sv.stage);
     $('cstage').innerHTML = `第 ${ch} 章 · ${P.CHAPTER_NAMES[ch - 1]}<br><span class="big">第 ${sv.stage} 關${boss ? '　👑 Boss' : ''}</span>` +
       (sv.fails ? `<br><span style="color:#f0729f">祝福 +${Math.min(5, sv.fails) * 10}%（上次沒過）</span>` : '') +
-      `<br><small>已通關 ${sv.cleared} / ${P.STAGES}</small>`;
+      `<br><small>已通關 ${sv.cleared} / ${P.STAGES}</small>` + stageBestLine(sv);
     renderDaily();
     return;
   }
   const C = CLASSES[sv.cls], st = P.calcStats(sv);
   const need = P.expNeed(sv.level);
-  $('chead').innerHTML = `<span class="lv">Lv.${sv.level} ${P.advTier(sv) ? P.ADV[sv.cls][sv.adv].icon + ' ' : ''}${P.advName(sv)}</span><span class="money">🪙 ${sv.coins}　💎 ${sv.stones}　🧪 ${sv.potions || 0}/${P.POTION.maxCarry}</span>
+  const tTxt = P.titleText(sv);
+  $('chead').innerHTML = `<span class="lv">${tTxt ? `<em class="title-badge">✦ ${escHtml(tTxt)}</em> ` : ''}Lv.${sv.level} ${P.advTier(sv) ? P.ADV[sv.cls][sv.adv].icon + ' ' : ''}${P.advName(sv)}</span><span class="money">🪙 ${sv.coins}　💎 ${sv.stones}　🧪 ${sv.potions || 0}/${P.POTION.maxCarry}</span>
     <div class="xp"><i style="width:${sv.level >= P.MAX_LV ? 100 : sv.exp / need * 100}%"></i></div>`;
   document.querySelectorAll('#ctabs button').forEach(b => b.classList.toggle('on', b.dataset.t === campTab));
   let h = '';
@@ -5731,20 +6111,23 @@ function renderCamp() {
       </div>`;
     });
     h += `</div>`;
+  } else if (campTab === 'achv') {
+    h = renderAchvTabHtml();
   }
   $('cbody').innerHTML = h;
   const ch = P.chapterOf(sv.stage), boss = P.isBossStage(sv.stage);
   $('cstage').innerHTML = `第 ${ch} 章 · ${P.CHAPTER_NAMES[ch - 1]}<br><span class="big">第 ${sv.stage} 關${boss ? '　👑 Boss' : ''}</span>` +
     (sv.fails ? `<br><span style="color:#f0729f">祝福 +${Math.min(5, sv.fails) * 10}%（上次沒過）</span>` : '') +
-    `<br><small>已通關 ${sv.cleared} / ${P.STAGES}</small>`;
+    `<br><small>已通關 ${sv.cleared} / ${P.STAGES}</small>` + stageBestLine(sv);
   renderDaily();
 }
 // ---- 新版營地（?camp2 試作） ----
 function renderCamp2() {
   const C = CLASSES[sv.cls], st = P.calcStats(sv), need = P.expNeed(sv.level), ic = SLOT_ICONS[sv.cls];
   const advIcon = P.advTier(sv) ? P.ADV[sv.cls][sv.adv].icon + ' ' : '';
+  const tTxt = P.titleText(sv);
   $('c2-head').innerHTML = `<div class="c2-head-top">
-      <div class="c2-lv">Lv.${sv.level} <span>${advIcon}${P.advName(sv)}</span></div>
+      <div class="c2-lv">${tTxt ? `<em class="title-badge">✦ ${escHtml(tTxt)}</em> ` : ''}Lv.${sv.level} <span>${advIcon}${P.advName(sv)}</span></div>
       <button class="mini alt c2-auto-btn" data-act="auto" title="自動配點並換上最強裝備">⚡ 整理</button>
     </div>
     <div class="xp"><i style="width:${sv.level >= P.MAX_LV ? 100 : sv.exp / need * 100}%"></i></div>`;
@@ -5758,7 +6141,8 @@ function renderCamp2() {
   $('c2-tabs').innerHTML = `
     <button data-t="gear" class="${camp2Tab === 'gear' ? 'on' : ''}">裝備</button>
     <button data-t="stat" class="${camp2Tab === 'stat' ? 'on' : ''}">數值${statDot ? '<i class="c2-dot"></i>' : ''}</button>
-    <button data-t="skill" class="${camp2Tab === 'skill' ? 'on' : ''}">技能${skillDot ? '<i class="c2-dot"></i>' : ''}</button>`;
+    <button data-t="skill" class="${camp2Tab === 'skill' ? 'on' : ''}">技能${skillDot ? '<i class="c2-dot"></i>' : ''}</button>
+    <button data-t="achv" class="${camp2Tab === 'achv' ? 'on' : ''}">🏆 成就</button>`;
 
   let h = '';
   if (camp2Tab === 'gear') {
@@ -5850,6 +6234,8 @@ function renderCamp2() {
         <small><span style="color:${lv >= 5 ? '#f0a020' : ''}">${t[2]}</span>・${nextTxt}</small></div>
         <button class="mini" data-act="skill" data-k="${k.id}" ${can ? '' : 'disabled'}>升級</button></div>`;
     });
+  } else if (camp2Tab === 'achv') {
+    h += renderAchvTabHtml();
   }
   $('c2-body').innerHTML = h;
 
@@ -6112,7 +6498,9 @@ function renderDaily() {     // 營地右下：進度、今日剩餘時間、出
   $('chal').classList.toggle('hidden', !done);
   if (done) {
     const st = BOSS_LIST[chalIdx], st0 = (sv.bossStar || {})[st] || 0;
-    $('c-name').innerHTML = `${st === P.STAGES ? DRAGON_STAR[chalPick].name : bossTitle(st)}<small>${'★'.repeat(st0)}${'☆'.repeat(3 - st0)}</small>`;
+    const cRec = sv.stageBest && sv.stageBest[P.stageBestKey(st, 'challenge', chalPick)];
+    const bestTxt = cRec ? ` · 最佳：${cRec.grade} ${P.formatRatingTime(cRec.time)}` : '';
+    $('c-name').innerHTML = `${st === P.STAGES ? DRAGON_STAR[chalPick].name : bossTitle(st)}<small>${'★'.repeat(st0)}${'☆'.repeat(3 - st0)}${bestTxt}</small>`;
     $('c-star').textContent = '★'.repeat(chalPick);
     $('b-chal').disabled = bl < P.DAY.bossNeed;
   }
@@ -6120,7 +6508,7 @@ function renderDaily() {     // 營地右下：進度、今日剩餘時間、出
 }
 function campAction(act, k, n) {
   const C = CLASSES[sv.cls];
-  if (!TEST && P.campLeft(sv) <= 0 && act !== 'wear' && act !== 'auto' && act !== 'equipPet') { toast('今天的營地時間用完了'); return; }
+  if (!TEST && P.campLeft(sv) <= 0 && act !== 'wear' && act !== 'auto' && act !== 'equipPet' && act !== 'equipTitle' && act !== 'equipAura') { toast('今天的營地時間用完了'); return; }
   if (act === 'stat') { const m = Math.min(+n, sv.statPts); sv.stats[k] += m; sv.statPts -= m; }
   else if (act === 'resetstat') { sv.statPts += Object.values(sv.stats).reduce((a, b) => a + b, 0); sv.stats = { str: 0, int: 0, vit: 0, agi: 0 }; }
   else if (act === 'adv' || act === 'adv2') {
@@ -6219,6 +6607,19 @@ function campAction(act, k, n) {
     spawnPet(k);
     toast(`${p.icon} 歡迎新夥伴「${p.name}」加入！`);
     flare(new THREE.Vector3(1.1, 1.0, 0.2), p.color, 5, 0.6); rise(new THREE.Vector3(1.1, 0.2, 0.2), p.color, 22, 1.1);
+  }
+  else if (act === 'equipTitle') {
+    if (!k) { sv.title = ''; toast('已隱藏稱號名牌'); }
+    else if (P.isAchvUnlocked(sv, k)) { sv.title = k; toast(`🏷️ 換上稱號「${P.titleNameById(k)}」！`); }
+  }
+  else if (act === 'equipAura') {
+    if (!k) { sv.auraStyle = ''; refreshCampPlayer(true); toast('✨ 切換回預設光效'); }
+    else if (P.isAuraUnlocked(sv, k)) {
+      sv.auraStyle = k; refreshCampPlayer(true);
+      const st = P.AURA_STYLES[k];
+      toast(`✨ 套用光效外觀「${st.name}」！`);
+      rise(new THREE.Vector3(0, 0.8, 0), st.col, 24, 1.2);
+    }
   }
   else if (act === 'auto') autoSort();
   else if (act === 'buy') {
@@ -6940,7 +7341,7 @@ document.addEventListener('visibilitychange', () => {
 });
 
 // 測試用：網址加 ?test 可用 window.__game 查狀態
-window.__game = { P, CAMP2, COOP, spawnEnemy: (t, x, z, el, bb) => spawnEnemy(t, new THREE.Vector3(x, 0, z), el, bb), forceMove: (e, m) => startMove(e, m), stageMon, CHAPTER_POOL, get hazards() { return hazards; }, setSave: (x) => { sv = x; }, get sv() { return sv; }, openCamp, openPetPick, selectPickPet, spawnPet, openWingCmpModal, chooseWingPending, get pet() { return petObj; }, get peerPet() { return peerPetObj; }, startStage, tab: (t) => { if (CAMP2) { camp2Tab = t === 'char' ? 'stat' : t; renderCamp(); } else { campTab = t; renderCamp(); } }, setCamp2Shop: (v) => { camp2ShopOpen = !!v; if (CAMP2) renderCamp(); }, setCamp2Inspect: (id) => { camp2InspectId = id; if (CAMP2) renderCamp(); }, campAction, refreshCampPlayer, renderClassInfo, showTitle, updateTitlePreview, inheritHintText, teles, get projectiles() { return projectiles; }, get player() { return player; }, get players() { return players; }, get coopMode() { return coopMode; }, get isHelper() { return isHelper; }, get net() { return net; }, get coop() { return coopMod; }, openCoopModal, checkCoopStartEligible, updateCoopBot, addPeer, removePeer, makeCoopBotProfile, get ally() { return ally; }, castSummon, usePotion, startUltStorm, SUMMON_DUR, SUMMON_CD, get enemies() { return enemies; }, get lootDrops() { return lootDrops; }, get lootCollected() { return lootCollected; }, get timeLeft() { return timeLeft; }, get stageTime() { return stageTime; }, get curStage() { return curStage; }, get waveIdx() { return waveIdx; }, get graceLeft() { return graceLeft; }, setGraceLeft: (v) => { graceLeft = v; }, collectAllLoot, get state() { return state; }, get stats() { return stats; }, get hitstop() { return hitstop; }, get bossSlow() { return bossSlow; }, get localHitstop() { return localHitstop; }, get localBossSlow() { return localBossSlow; }, triggerBossWarnFlash: () => bossParryFlash(player), triggerPerfectDodge: () => triggerPerfectDodge(player), triggerSkillReady, hurtPlayer, input, startGame, get wave() { return waveIdx; }, jump: (i) => { enemies.forEach(e => { disposeEnemy(e); e.bar && e.bar.remove(); }); enemies.length = 0; startWave(i); }, ENEMY, stageWaves, endGame, renderDaily };
+window.__game = { P, CAMP2, COOP, spawnEnemy: (t, x, z, el, bb) => spawnEnemy(t, new THREE.Vector3(x, 0, z), el, bb), forceMove: (e, m) => startMove(e, m), stageMon, CHAPTER_POOL, get hazards() { return hazards; }, setSave: (x) => { sv = x; }, get sv() { return sv; }, openCamp, openPetPick, selectPickPet, spawnPet, openWingCmpModal, chooseWingPending, get pet() { return petObj; }, get peerPet() { return peerPetObj; }, startStage, tab: (t) => { if (CAMP2) { camp2Tab = t === 'char' ? 'stat' : t; renderCamp(); } else { campTab = t; renderCamp(); } }, setCamp2Shop: (v) => { camp2ShopOpen = !!v; if (CAMP2) renderCamp(); }, setCamp2Inspect: (id) => { camp2InspectId = id; if (CAMP2) renderCamp(); }, campAction, refreshCampPlayer, renderClassInfo, showTitle, updateTitlePreview, inheritHintText, teles, get projectiles() { return projectiles; }, get player() { return player; }, get players() { return players; }, get coopMode() { return coopMode; }, get isHelper() { return isHelper; }, get net() { return net; }, get coop() { return coopMod; }, openCoopModal, checkCoopStartEligible, updateCoopBot, addPeer, removePeer, makeCoopBotProfile, get ally() { return ally; }, castSummon, usePotion, startUltStorm, SUMMON_DUR, SUMMON_CD, get enemies() { return enemies; }, get lootDrops() { return lootDrops; }, get lootCollected() { return lootCollected; }, get timeLeft() { return timeLeft; }, get stageTime() { return stageTime; }, get curStage() { return curStage; }, get waveIdx() { return waveIdx; }, get graceLeft() { return graceLeft; }, setGraceLeft: (v) => { graceLeft = v; }, collectAllLoot, get state() { return state; }, get stats() { return stats; }, get lastRating() { return lastBattleRating; }, get lastCoopCards() { return lastCoopCards; }, get coopMatch() { return coopMatch; }, triggerStarResonance, get hitstop() { return hitstop; }, get bossSlow() { return bossSlow; }, get localHitstop() { return localHitstop; }, get localBossSlow() { return localBossSlow; }, triggerBossWarnFlash: () => bossParryFlash(player), triggerPerfectDodge: () => triggerPerfectDodge(player), triggerSkillReady, hurtPlayer, input, startGame, get wave() { return waveIdx; }, jump: (i) => { enemies.forEach(e => { disposeEnemy(e); e.bar && e.bar.remove(); }); enemies.length = 0; startWave(i); }, ENEMY, stageWaves, endGame, renderDaily };
 
 function syncStudyReview() {
   if (!sv) return;
@@ -7399,6 +7800,9 @@ function syncRemotePlayerVital(pl, row, localPl) {
     shake = Math.max(shake, 0.22);
     AU.sfx('hurt');
     floatText(Math.round(prevHp - hp), pl.pos, 'hurt');
+    stats.tookDmg = true;
+    const frac = Math.max(0, hp) / Math.max(1, pl.maxHp);
+    if (frac < (stats.minHpFrac ?? 1)) stats.minHpFrac = frac;
   }
   pl.hp = hp;
   if (st === 'down') {
@@ -7811,6 +8215,19 @@ function playRemoteFx(d) {
         }
         break;
       }
+      case 'perfectBlock': {
+        if (d.who === 1) {
+          AU.sfx('perfect');
+          stats.perfect = (stats.perfect || 0) + 1;
+        }
+        break;
+      }
+      case 'resonance': {
+        coopMatch.resonance = (coopMatch.resonance || 0) + 1;
+        stats.resonance = (stats.resonance || 0) + 1;
+        triggerStarResonance();
+        break;
+      }
       case 'crit':
         shake = Math.max(shake, 0.15);
         stopFrame(0.04);
@@ -8025,6 +8442,11 @@ function handleCoopMessage(type, data) {
   if (type === 'end' && isNetGuest()) {
     if (net.ended) return;
     net.ended = true;
+    if (data?.cards) coopMatch.cards = data.cards;
+    if (typeof data?.resonance === 'number') {
+      coopMatch.resonance = Math.max(coopMatch.resonance || 0, data.resonance);
+      stats.resonance = Math.max(stats.resonance || 0, data.resonance);
+    }
     stopNetSync();
     const win = Boolean(data?.win);
     if (win && data?.loot) enterLootPhase();
@@ -8178,7 +8600,9 @@ function formatPeerLine(peer) {
   const adv = advRaw ? escHtml(advRaw) : '';
   const advPart = adv && adv !== clsName ? `（${adv}）` : '';
   const st = Number(peer?.stage) || 1;
-  return `${clsName} Lv.${lv}${advPart} 第 ${st} 關`;
+  const tTxt = peer?.titleText || P.titleNameById(peer?.title) || '';
+  const tPart = tTxt ? `<span class="title-badge">✦ ${escHtml(tTxt)}</span> ` : '';
+  return `${tPart}${clsName} Lv.${lv}${advPart} 第 ${st} 關`;
 }
 
 function renderCoopModal() {

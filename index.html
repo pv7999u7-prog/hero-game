@@ -14,6 +14,7 @@
 <canvas id="c"></canvas>
 <div id="fx"></div>
 <div id="edge"></div>
+<div id="res-fx" class="hidden"><div class="res-ring"></div><div class="res-text">✨ 星光共鳴 ✨<small>雙人大招交織閃耀！</small></div></div>
 
 <!-- 讀取中 -->
 <div id="loading" class="screen"><div class="logo">星光勇者</div><div class="bar"><i id="loadbar"></i></div><div id="loadtxt">準備冒險中…</div><div id="loadinfo" style="margin-top:10px;font-size:13px;opacity:.7">網頁版本 20261212h</div></div>
@@ -72,7 +73,7 @@
 <div id="camp" class="hidden">
   <div id="cpanel">
     <div id="chead"></div>
-    <div id="ctabs"><button data-t="char" class="on">角色</button><button data-t="skill">技能</button><button data-t="gear">裝備</button><button data-t="shop">商店</button></div>
+    <div id="ctabs"><button data-t="char" class="on">角色</button><button data-t="skill">技能</button><button data-t="gear">裝備</button><button data-t="shop">商店</button><button data-t="achv">🏆 成就</button></div>
     <div id="cbody"></div>
   </div>
   <div id="camp2-ui" class="hidden">
@@ -84,6 +85,7 @@
         <button data-t="gear" class="on">裝備</button>
         <button data-t="stat">數值</button>
         <button data-t="skill">技能</button>
+        <button data-t="achv">🏆 成就</button>
       </div>
       <div id="c2-body"></div>
     </div>
@@ -112,6 +114,7 @@
     <div id="train" class="hidden"><span id="t-stage"></span><button id="b-train" class="mini alt">♾️ 無盡練功</button></div>
     <div id="chal" class="hidden"><button id="c-prev" class="mini gray">◀</button><span id="c-name"></span><button id="c-next" class="mini gray">▶</button><button id="c-star" class="mini gray">★</button><button id="b-chal" class="mini">👑 挑戰</button></div>
   </div>
+  <div id="camp-nameplate" class="hidden"></div>
   <div id="toast"></div>
 </div>
 <div id="rotate-hint"><div class="rh-ic">📱</div>請把手機橫過來<br><small>營地在橫向畫面比較好操作</small></div>

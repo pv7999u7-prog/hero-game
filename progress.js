@@ -547,6 +547,8 @@ export function coopProfileStats(sv) {
     };
   }
   const at = advTier(sv);
+  const titleId = sv.title && isAchvUnlocked(sv, sv.title) ? sv.title : '';
+  const auraId = sv.auraStyle && isAuraUnlocked(sv, sv.auraStyle) ? sv.auraStyle : '';
   return {
     cls,
     clsName: cls === 'knight' ? '劍士' : '法師',
@@ -559,6 +561,9 @@ export function coopProfileStats(sv) {
     hairColor: sv.hairColor || defaultHairColor(cls),
     wingColor: sv.wingColor || 'ice',
     activePet: sv.activePet && PETS[sv.activePet] ? sv.activePet : '',
+    title: titleId,
+    titleText: titleId ? titleNameById(titleId) : '',
+    auraStyle: auraId,
     equip,
     sl,
     stats: { ...st },
@@ -681,6 +686,11 @@ export function newSave(cls, hairColor = '') {
     pets: [], activePet: '', petPicked: false, petPickPending: false, summonGot: false,
     hairColor: HAIR_COLORS[hairColor] ? hairColor : defaultHairColor(cls),
     wingColor: 'ice',
+    stageBest: {},
+    achv: {},
+    achvStats: { perfectBlock: 0, perfectDodge: 0, coopWins: 0, coopHelps: 0, coopResonance: 0 },
+    title: '',
+    auraStyle: '',
     equip: { weapon: makeItem('weapon', 1, 0, 0, true), armor: makeItem('armor', 1, 0, 0, true), off: makeItem('off', 1, 0, 0, true), acc: makeItem('acc', 1, 0, 0, true), wing: null },
     bag: [], log: [],
   };
@@ -709,6 +719,14 @@ export function load() {
       summonGot: Boolean(s.summonGot || (Number(s.cleared) || 0) >= SUMMON_STAGE),
       hairColor: s.hairColor && HAIR_COLORS[s.hairColor] ? s.hairColor : defaultHairColor(s.cls),
       wingColor: s.wingColor && WING_COLORS[s.wingColor] ? s.wingColor : 'ice',
+      stageBest: s.stageBest && typeof s.stageBest === 'object' && !Array.isArray(s.stageBest) ? { ...s.stageBest } : {},
+      achv: s.achv && typeof s.achv === 'object' && !Array.isArray(s.achv) ? { ...s.achv } : {},
+      achvStats: {
+        perfectBlock: 0, perfectDodge: 0, coopWins: 0, coopHelps: 0, coopResonance: 0,
+        ...(s.achvStats && typeof s.achvStats === 'object' ? s.achvStats : {}),
+      },
+      title: typeof s.title === 'string' ? s.title : '',
+      auraStyle: typeof s.auraStyle === 'string' && AURA_STYLES[s.auraStyle] ? s.auraStyle : '',
       helpWeek: typeof s.helpWeek === 'string' ? s.helpWeek : '',
       helpWeekCount: Math.max(0, Number(s.helpWeekCount) || 0),
       farm: s.farm && typeof s.farm === 'object' && !Array.isArray(s.farm) ? { ...s.farm } : {},
@@ -877,4 +895,311 @@ export function rollSlot(sv) {
   else if (kind === 'jackpot') { item = gear(3); sv.stones += 2; sv.coins += base * 2; text = `🌟 超級大獎！傳說裝備＋💎2＋🪙${base * 2}`; }
   r.used++;
   return { idx, kind, text, item };
+}
+
+// ================= 戰鬥評價、成就、稱號、光效外觀、合作高光卡（純外觀／紀錄，零戰力與零經濟加成） =================
+export const RATING_CFG = {
+  // 評等門檻（滿分 100）：A 起跳、>= 75 為 S、>= 90 為 S+
+  grades: [
+    { grade: 'S+', min: 90, rank: 3 },
+    { grade: 'S',  min: 75, rank: 2 },
+    { grade: 'A',  min: 0,  rank: 1 },
+  ],
+  baseClear: 53,                                   // 過關基本分
+  // 各類型參考時間（秒）：依章節（第 1～5 章）或挑戰星級（★1～★3）
+  refTime: {
+    normal:    [275, 285, 295, 305, 315],          // 一般關
+    midBoss:   [370, 390, 410, 430, 450],          // 中 Boss（第 8、16 關）
+    chBoss:    [500, 510, 520, 530, 540],          // 章 Boss（第 24 關）
+    challenge: [500, 540, 590],                    // Boss 挑戰 ★1 / ★2 / ★3
+  },
+  timeFastFrac: 0.72,                              // 用時 <= 參考時間 × 72%：+20 分
+  timeFastPts: 20,
+  timeOkPts: 14,                                   // 用時 <= 參考時間：+14 分
+  hpNoDmgFrac: 0.995,                              // 幾乎無傷（未受有效傷害）：+15 分
+  hpNoDmgPts: 15,
+  hpHighFrac: 0.60,                                // 最低血量 >= 60%：+10 分
+  hpHighPts: 10,
+  hpSafeFrac: 0.35,                                // 最低血量 >= 35%：+5 分
+  hpSafePts: 5,
+  // 完美格擋＋完美閃避合計（兩職業同等計分，法師不因少格擋吃虧）
+  techHighCount: 3,
+  techHighPts: 13,
+  techLowCount: 1,
+  techLowPts: 6,
+  noPotionPts: 5,                                  // 沒喝血罐：+5 分
+};
+
+export const GRADE_RANK = { A: 1, S: 2, 'S+': 3 };
+export const formatRatingTime = (secs) => {
+  const s = Math.max(0, Math.round(Number(secs) || 0));
+  return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
+};
+export const stageBestKey = (stage, mode = 'main', chalStar = 1) =>
+  mode === 'challenge' ? `c${stage}_${Math.max(1, Math.min(3, Number(chalStar) || 1))}` : String(stage);
+
+export function stageRefTime(stage, mode = 'main', chalStar = 1) {
+  const rt = RATING_CFG.refTime;
+  if (mode === 'challenge') return rt.challenge[Math.max(0, Math.min(2, (Number(chalStar) || 1) - 1))];
+  const chIdx = Math.max(0, Math.min(4, chapterOf(stage) - 1));
+  const rel = relOf(stage);
+  if (rel === 24) return rt.chBoss[chIdx];
+  if (rel === 8 || rel === 16) return rt.midBoss[chIdx];
+  return rt.normal[chIdx];
+}
+
+export function calcBattleRating({ stage, mode = 'main', chalStar = 1, secs = 0, minHpFrac = 1, tookDmg = false, perfectBlock = 0, perfectDodge = 0, potionsUsed = 0 }) {
+  if (mode === 'endless') return null;
+  const C = RATING_CFG;
+  const refSec = stageRefTime(stage, mode, chalStar);
+  const reasons = [];
+  let score = C.baseClear;
+  reasons.push({ label: '順利過關', pts: C.baseClear, icon: '🏁' });
+
+  const s = Math.max(0, Math.round(Number(secs) || 0));
+  if (s <= Math.round(refSec * C.timeFastFrac)) {
+    score += C.timeFastPts;
+    reasons.push({ label: `神速通關（${formatRatingTime(s)} ≤ ${formatRatingTime(Math.round(refSec * C.timeFastFrac))}）`, pts: C.timeFastPts, icon: '⚡' });
+  } else if (s <= refSec) {
+    score += C.timeOkPts;
+    reasons.push({ label: `迅速通關（${formatRatingTime(s)} ≤ ${formatRatingTime(refSec)}）`, pts: C.timeOkPts, icon: '⏱️' });
+  }
+
+  const mhf = Math.max(0, Math.min(1, Number.isFinite(minHpFrac) ? minHpFrac : 1));
+  if (!tookDmg && mhf >= C.hpNoDmgFrac) {
+    score += C.hpNoDmgPts;
+    reasons.push({ label: '無傷通關', pts: C.hpNoDmgPts, icon: '✨' });
+  } else if (mhf >= C.hpHighFrac) {
+    score += C.hpHighPts;
+    reasons.push({ label: `血量穩健（最低 ${Math.round(mhf * 100)}%）`, pts: C.hpHighPts, icon: '💚' });
+  } else if (mhf >= C.hpSafeFrac) {
+    score += C.hpSafePts;
+    reasons.push({ label: `安全通關（最低 ${Math.round(mhf * 100)}%）`, pts: C.hpSafePts, icon: '❤️' });
+  }
+
+  const pb = Math.max(0, Number(perfectBlock) || 0);
+  const pd = Math.max(0, Number(perfectDodge) || 0);
+  const tech = pb + pd;
+  if (tech >= C.techHighCount) {
+    score += C.techHighPts;
+    reasons.push({ label: `華麗操作（完美格擋 ${pb}＋閃避 ${pd}）`, pts: C.techHighPts, icon: '🌟' });
+  } else if (tech >= C.techLowCount) {
+    score += C.techLowPts;
+    reasons.push({ label: `精準操作（完美格擋 ${pb}＋閃避 ${pd}）`, pts: C.techLowPts, icon: '💫' });
+  }
+
+  if ((Number(potionsUsed) || 0) <= 0) {
+    score += C.noPotionPts;
+    reasons.push({ label: '零血罐通關', pts: C.noPotionPts, icon: '🧪' });
+  }
+
+  const capped = Math.min(100, score);
+  const tier = C.grades.find(g => capped >= g.min) || C.grades[C.grades.length - 1];
+  return { grade: tier.grade, rank: tier.rank, score: capped, rawScore: score, refSec, secs: s, reasons };
+}
+
+export function recordStageBest(sv, key, grade, secs) {
+  if (!sv || !key || !GRADE_RANK[grade]) return { isNewGrade: false, isNewTime: false, rec: null };
+  if (!sv.stageBest || typeof sv.stageBest !== 'object') sv.stageBest = {};
+  const prev = sv.stageBest[key];
+  const s = Math.max(1, Math.round(Number(secs) || 0));
+  let isNewGrade = false, isNewTime = false;
+  if (!prev) {
+    sv.stageBest[key] = { grade, time: s };
+    isNewGrade = true; isNewTime = true;
+  } else {
+    if ((GRADE_RANK[grade] || 0) > (GRADE_RANK[prev.grade] || 0)) { prev.grade = grade; isNewGrade = true; }
+    if (!prev.time || s < prev.time) { prev.time = s; isNewTime = true; }
+  }
+  return { isNewGrade, isNewTime, rec: sv.stageBest[key] };
+}
+
+// ---- 光效外觀 3 款（零數值，由指定成就解鎖） ----
+export const AURA_STYLES = {
+  shadow_purple: {
+    id: 'shadow_purple', name: '暗影紫焰', achv: 'pdodge_50',
+    col: '#b35cff', accent: '#f2b8ff', dark: '#35105e',
+    swatch: 'linear-gradient(135deg,#e6a8ff,#9b42ff 55%,#3a1066)',
+    desc: '武器與身上環繞深邃紫焰光暈（純外觀）',
+  },
+  star_blue: {
+    id: 'star_blue', name: '星際藍光', achv: 'splus_10',
+    col: '#42c8ff', accent: '#c8f5ff', dark: '#0d3b66',
+    swatch: 'linear-gradient(135deg,#c8f5ff,#36b8ff 55%,#123d7a)',
+    desc: '武器與身上散發清澈星際藍芒（純外觀）',
+  },
+  flame_gold: {
+    id: 'flame_gold', name: '烈焰金紅', achv: 'boss_ch5',
+    col: '#ff5c38', accent: '#ffd24d', dark: '#6b1808',
+    swatch: 'linear-gradient(135deg,#ffe27a,#ff6836 55%,#8f160c)',
+    desc: '武器與身上綻放熾熱金紅烈焰（純外觀）',
+  },
+};
+export const AURA_STYLE_LIST = Object.values(AURA_STYLES);
+
+// ---- 讀取學習區累計完成天數（從 hero-study-v1 讀取；沒資料時回傳 0 忽略） ----
+const STUDY_SUBJ_IDS = ['chi', 'mat', 'soc', 'sci', 'eng'];
+export function readStudyDays() {
+  try {
+    if (typeof localStorage === 'undefined') return 0;
+    const raw = localStorage.getItem('hero-study-v1');
+    if (!raw) return 0;
+    const obj = JSON.parse(raw);
+    if (!obj || typeof obj !== 'object' || !obj.days || typeof obj.days !== 'object') return 0;
+    let cnt = 0;
+    for (const dayRec of Object.values(obj.days)) {
+      if (!dayRec || typeof dayRec !== 'object') continue;
+      const doneAll = STUDY_SUBJ_IDS.every(sid => Array.isArray(dayRec[sid]) && dayRec[sid].length > 0);
+      if (doneAll) cnt++;
+    }
+    return cnt;
+  } catch {
+    return 0;
+  }
+}
+
+export function countSPlusStages(sv) {
+  if (!sv || !sv.stageBest || typeof sv.stageBest !== 'object') return 0;
+  let n = 0;
+  for (const v of Object.values(sv.stageBest)) {
+    if (v && v.grade === 'S+') n++;
+  }
+  return n;
+}
+
+// ---- 成就總表（集中定義，日後加新成就只需新增一筆；所有獎勵只給稱號／光效外觀） ----
+export const ACHIEVEMENTS = [
+  // 學習成就
+  { id: 'study_7',     cat: '學習', icon: '📖', name: '七日勤學',     desc: '每日學習累計完成 7 天',         target: 7,  title: '勤學學徒',   prog: (sv, ext) => ext.studyDays },
+  { id: 'study_14',    cat: '學習', icon: '📚', name: '雙週書香',     desc: '每日學習累計完成 14 天',        target: 14, title: '星光書蟲',   prog: (sv, ext) => ext.studyDays },
+  { id: 'study_30',    cat: '學習', icon: '🎓', name: '滿月學霸',     desc: '每日學習累計完成 30 天',        target: 30, title: '博學智者',   prog: (sv, ext) => ext.studyDays },
+  { id: 'study_60',    cat: '學習', icon: '🌟', name: '六十日星辰',   desc: '每日學習累計完成 60 天',        target: 60, title: '學霸傳奇',   prog: (sv, ext) => ext.studyDays },
+  // 戰鬥評價
+  { id: 'splus_1',     cat: '評價', icon: '🏅', name: '首次 S+',      desc: '任一關卡獲得 S+ 戰鬥評價',       target: 1,  title: '完美初陣',   prog: (sv) => countSPlusStages(sv) },
+  { id: 'splus_10',    cat: '評價', icon: '💎', name: '十關 S+',      desc: '累計 10 個關卡獲得 S+ 評價',    target: 10, title: '星級菁英',   aura: 'star_blue',     prog: (sv) => countSPlusStages(sv) },
+  { id: 'splus_30',    cat: '評價', icon: '👑', name: '三十關 S+',    desc: '累計 30 個關卡獲得 S+ 評價',    target: 30, title: '無瑕傳說',   prog: (sv) => countSPlusStages(sv) },
+  // 操作技術
+  { id: 'pblock_50',   cat: '技術', icon: '🛡️', name: '銅牆鐵壁',     desc: '完美格擋累計達 50 次',          target: 50, title: '鋼鐵壁壘',   prog: (sv) => (sv.achvStats && sv.achvStats.perfectBlock) || 0 },
+  { id: 'pdodge_50',   cat: '技術', icon: '💨', name: '疾風幻影',     desc: '完美閃避累計達 50 次',          target: 50, title: '幻影步法',   aura: 'shadow_purple', prog: (sv) => (sv.achvStats && sv.achvStats.perfectDodge) || 0 },
+  // 章節 Boss
+  { id: 'boss_ch1',    cat: '章節', icon: '🌿', name: '草原破陣',     desc: '打倒第 1 章章 Boss（第 24 關）', target: 1,  title: '草原守護者', prog: (sv) => (sv.cleared || 0) >= 24 ? 1 : 0 },
+  { id: 'boss_ch2',    cat: '章節', icon: '🌲', name: '森林破曉',     desc: '打倒第 2 章章 Boss（第 48 關）', target: 1,  title: '森林破曉者', prog: (sv) => (sv.cleared || 0) >= 48 ? 1 : 0 },
+  { id: 'boss_ch3',    cat: '章節', icon: '🏜️', name: '沙海征服',     desc: '打倒第 3 章章 Boss（第 72 關）', target: 1,  title: '沙海征服者', prog: (sv) => (sv.cleared || 0) >= 72 ? 1 : 0 },
+  { id: 'boss_ch4',    cat: '章節', icon: '❄️', name: '雪嶺破冰',     desc: '打倒第 4 章章 Boss（第 96 關）', target: 1,  title: '雪嶺破冰者', prog: (sv) => (sv.cleared || 0) >= 96 ? 1 : 0 },
+  { id: 'boss_ch5',    cat: '章節', icon: '🏰', name: '星塵凱旋',     desc: '打倒第 5 章章 Boss（第 120 關）',target: 1,  title: '星塵屠龍者', aura: 'flame_gold',    prog: (sv) => (sv.cleared || 0) >= 120 ? 1 : 0 },
+  // 星龍挑戰
+  { id: 'dragon_1',    cat: '星龍', icon: '🐉', name: '赤金討伐',     desc: '打倒 ★1 赤金三頭龍',            target: 1,  title: '赤金勇者',   prog: (sv) => ((sv.bossStar && sv.bossStar[STAGES]) || 0) >= 1 ? 1 : 0 },
+  { id: 'dragon_2',    cat: '星龍', icon: '🔥', name: '蒼焰討伐',     desc: '打倒 ★2 蒼焰三頭龍',            target: 1,  title: '蒼焰騎士',   prog: (sv) => ((sv.bossStar && sv.bossStar[STAGES]) || 0) >= 2 ? 1 : 0 },
+  { id: 'dragon_3',    cat: '星龍', icon: '🌌', name: '暗黑討伐',     desc: '打倒 ★3 暗黑三頭龍',            target: 1,  title: '星龍主宰',   prog: (sv) => ((sv.bossStar && sv.bossStar[STAGES]) || 0) >= 3 ? 1 : 0 },
+  // 合作
+  { id: 'coop_win_5',  cat: '合作', icon: '👫', name: '默契搭檔',     desc: '合作打贏 Boss 累計 5 次',       target: 5,  title: '黃金搭檔',   prog: (sv) => (sv.achvStats && sv.achvStats.coopWins) || 0 },
+  { id: 'coop_help_3', cat: '合作', icon: '🤝', name: '熱心助人',     desc: '幫手模式協助隊友累計 3 次',     target: 3,  title: '熱心幫手',   prog: (sv) => (sv.achvStats && sv.achvStats.coopHelps) || 0 },
+  { id: 'coop_res_3',  cat: '合作', icon: '✨', name: '星光交織',     desc: '合作觸發星光共鳴累計 3 次',     target: 3,  title: '星光共鳴者', prog: (sv) => (sv.achvStats && sv.achvStats.coopResonance) || 0 },
+];
+export const ACHV_MAP = Object.fromEntries(ACHIEVEMENTS.map(a => [a.id, a]));
+
+export function isAchvUnlocked(sv, id) {
+  if (!sv || !id || !ACHV_MAP[id]) return false;
+  return Boolean(sv.achv && sv.achv[id]);
+}
+export function isAuraUnlocked(sv, auraId) {
+  const st = AURA_STYLES[auraId];
+  return Boolean(st && isAchvUnlocked(sv, st.achv));
+}
+export function titleNameById(id) {
+  return (id && ACHV_MAP[id] && ACHV_MAP[id].title) || '';
+}
+export function titleText(sv) {
+  if (!sv || !sv.title || !isAchvUnlocked(sv, sv.title)) return '';
+  return titleNameById(sv.title);
+}
+
+// 同步並檢查新解鎖成就（絕不改動任何金幣、強化石、裝備、經驗或時間）
+export function syncAchievements(sv, ext = null) {
+  if (!sv) return [];
+  if (!sv.achv || typeof sv.achv !== 'object') sv.achv = {};
+  const ctx = ext || { studyDays: readStudyDays() };
+  const newly = [];
+  for (const a of ACHIEVEMENTS) {
+    if (sv.achv[a.id]) continue;
+    const cur = Math.max(0, Number(a.prog(sv, ctx)) || 0);
+    if (cur >= a.target) {
+      sv.achv[a.id] = Date.now();
+      newly.push(a);
+    }
+  }
+  return newly;
+}
+
+export function getAchvListState(sv, ext = null) {
+  const ctx = ext || { studyDays: readStudyDays() };
+  return ACHIEVEMENTS.map(a => {
+    const raw = Math.max(0, Number(a.prog(sv || {}, ctx)) || 0);
+    const unlocked = Boolean((sv && sv.achv && sv.achv[a.id]) || raw >= a.target);
+    const cur = unlocked ? a.target : Math.min(a.target, raw);
+    return { ...a, cur, unlocked };
+  });
+}
+
+// ---- 合作高光卡（不重疊、全正向、絕不顯示傷害數字比較） ----
+export const COOP_CARDS = {
+  revive:    { id: 'revive',    icon: '👼', title: '救援天使', desc: '關鍵時刻拉了隊友一把，是最可靠的光！', color: '#42c985' },
+  resonance: { id: 'resonance', icon: '✨', title: '共鳴核心', desc: '與隊友默契滿分，點亮全場星光共鳴！', color: '#a86bff' },
+  dodge:     { id: 'dodge',     icon: '💨', title: '閃避之星', desc: '身法靈巧如風，漂亮躲過強敵攻擊！', color: '#3cb8ff' },
+  block:     { id: 'block',     icon: '🛡️', title: '格擋大師', desc: '穩穩接住強敵猛擊，銅牆鐵壁守護全場！', color: '#f2b830' },
+  breaker:   { id: 'breaker',   icon: '⚔️', title: '破盾主力', desc: '火力全開正面突破，成為攻克強敵的關鍵！', color: '#ff6b6b' },
+  grit:      { id: 'grit',      icon: '🔥', title: '堅持到底', desc: '危機重重也不放棄，穩穩撐住到最後！', color: '#ff8a3d' },
+  vanguard:  { id: 'vanguard',  icon: '🌟', title: '穩健先鋒', desc: '全程保持絕佳節奏，帶動隊伍向前衝！', color: '#f0729f' },
+  partner:   { id: 'partner',   icon: '🤝', title: '默契搭檔', desc: '與隊友並肩作戰到底，合作表現超棒！', color: '#6b8aff' },
+};
+
+export function pickCoopHighlightCards(s0 = {}, s1 = {}, resonance = 0) {
+  const playersStats = [s0, s1];
+  const dmg0 = (Number(s0.bossDmg) || 0) > 0 || (Number(s1.bossDmg) || 0) > 0
+    ? (Number(s0.bossDmg) || 0) : (Number(s0.totalDmg) || 0);
+  const dmg1 = (Number(s0.bossDmg) || 0) > 0 || (Number(s1.bossDmg) || 0) > 0
+    ? (Number(s1.bossDmg) || 0) : (Number(s1.totalDmg) || 0);
+
+  const scoreFor = (idx) => {
+    const s = playersStats[idx] || {};
+    const o = playersStats[1 - idx] || {};
+    const myDmg = idx === 0 ? dmg0 : dmg1;
+    const oDmg = idx === 0 ? dmg1 : dmg0;
+    const rev = Number(s.revives) || 0;
+    const pd = Number(s.perfectDodge) || 0;
+    const pb = Number(s.perfectBlock) || 0;
+    const res = Number(resonance) || 0;
+    const minHp = Number.isFinite(s.minHpFrac) ? s.minHpFrac : 1;
+    const oMinHp = Number.isFinite(o.minHpFrac) ? o.minHpFrac : 1;
+    const surv = s.survived !== false;
+
+    return {
+      revive:    rev > 0 ? 120 + rev * 30 : -1,
+      resonance: res > 0 ? 78 + res * 18 + (Number(s.ults) || 0) * 4 : -1,
+      dodge:     pd > 0 ? 52 + pd * 16 : -1,
+      block:     pb > 0 ? 52 + pb * 16 : -1,
+      breaker:   myDmg > 0 && myDmg >= oDmg ? 64 : -1,
+      grit:      surv && minHp < 0.65 ? 48 + Math.round((1 - minHp) * 35) + (minHp <= oMinHp ? 10 : 0) : -1,
+      vanguard:  surv && minHp >= 0.55 ? 32 + Math.round(minHp * 16) : 14,
+      partner:   12,
+    };
+  };
+
+  const sc0 = scoreFor(0);
+  const sc1 = scoreFor(1);
+  const ids = Object.keys(COOP_CARDS);
+  let bestPair = ['vanguard', 'partner'];
+  let bestSum = -1e9;
+  for (const a of ids) {
+    if (sc0[a] < 0) continue;
+    for (const b of ids) {
+      if (b === a || sc1[b] < 0) continue;
+      const sum = sc0[a] + sc1[b];
+      if (sum > bestSum) { bestSum = sum; bestPair = [a, b]; }
+    }
+  }
+  return [
+    { ...COOP_CARDS[bestPair[0]] },
+    { ...COOP_CARDS[bestPair[1]] },
+  ];
 }
