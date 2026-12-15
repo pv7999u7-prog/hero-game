@@ -1,14 +1,14 @@
 // 星光勇者 · 試玩版（第 1 章第 1 關）
 // 角色／骷髏模型：KayKit (Kay Lousberg) CC0；史萊姆、菇菇、場景為程式生成原創造型
 import * as THREE from 'three';
-import { GLTFLoader } from './lib/GLTFLoader.js?v=20261215c';
+import { GLTFLoader } from './lib/GLTFLoader.js?v=20261215d';
 import * as SkeletonUtils from './lib/SkeletonUtils.js';
-import * as P from './progress.js?v=20261215c';
-import { buildWorld as buildStageWorld, STAR_TEX } from './world.js?v=20261215c';
-import { BUILD } from './monsters.js?v=20261215c';
-import * as AU from './audio.js?v=20261215c';
-import * as Study from './study/study.js?v=20261215c';
-import * as NewHero from './newhero.js?v=20261215c';
+import * as P from './progress.js?v=20261215d';
+import { buildWorld as buildStageWorld, STAR_TEX } from './world.js?v=20261215d';
+import { BUILD } from './monsters.js?v=20261215d';
+import * as AU from './audio.js?v=20261215d';
+import * as Study from './study/study.js?v=20261215d';
+import * as NewHero from './newhero.js?v=20261215d';
 
 // ================= 平衡數值（之後 100 關都從這裡調） =================
 const CLASSES = {
@@ -983,6 +983,7 @@ function makeIceWings(colorId = 'ice', boost = false, awakened = false) {
   // 覺醒前略縮小、覺醒後再放大，讓前後差異更明顯
   root.scale.setScalar(awakened ? 1.18 : 0.88);
 
+  if (awakened) root.scale.multiplyScalar(1.35);   // 覺醒：翅膀整體變大一圈
   return { group: root, ctrl: { left: pivots[0], right: pivots[1], core, crestRing, shards, mats: [paneMat, deepMat], boost, awakened, glows, tipStars, col: wc.glow } };
 }
 function applyGear(a, key, equip, lookOpts = {}) {
@@ -8829,7 +8830,7 @@ function handleCoopMessage(type, data) {
 async function loadCoopMod() {
   if (coopMod) return coopMod;
   if (!coopModPromise) {
-    coopModPromise = import('./coop.js?v=20261215c').then((m) => {
+    coopModPromise = import('./coop.js?v=20261215d').then((m) => {
       coopMod = m;
       if (!coopMsgWired) {
         coopMsgWired = true;
