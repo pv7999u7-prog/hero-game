@@ -6,8 +6,8 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <title>星光勇者 · 試玩版</title>
-<link rel="stylesheet" href="style.css?v=20261215b">
-<link rel="stylesheet" href="study/study.css?v=20261215b">
+<link rel="stylesheet" href="style.css?v=20261215c">
+<link rel="stylesheet" href="study/study.css?v=20261215c">
 <script type="importmap">{"imports":{"three":"./lib/three.module.min.js"}}</script>
 </head>
 <body>
@@ -17,7 +17,7 @@
 <div id="res-fx" class="hidden"><div class="res-ring"></div><div class="res-text">✨ 星光共鳴 ✨<small>雙人大招交織閃耀！</small></div></div>
 
 <!-- 讀取中 -->
-<div id="loading" class="screen"><div class="logo">星光勇者</div><div class="bar"><i id="loadbar"></i></div><div id="loadtxt">準備冒險中…</div><div id="loadinfo" style="margin-top:10px;font-size:13px;opacity:.7">網頁版本 20261215b</div></div>
+<div id="loading" class="screen"><div class="logo">星光勇者</div><div class="bar"><i id="loadbar"></i></div><div id="loadtxt">準備冒險中…</div><div id="loadinfo" style="margin-top:10px;font-size:13px;opacity:.7">網頁版本 20261215c</div></div>
 
 <!-- 選職業 -->
 <div id="title" class="screen hidden">
@@ -101,6 +101,7 @@
     <div id="c2-shop-modal" class="hidden">
       <div class="c2-shop-box">
         <div id="c2-shop-head"></div>
+        <div id="c2-shop-tabs"></div>
         <div id="c2-shop-body"></div>
       </div>
     </div>
@@ -130,6 +131,22 @@
 <div id="slot" class="screen hidden"><div class="slot-box"><div id="slot-grid"><div class="slot-mid"><h2>🎰 星光小瑪莉</h2><div id="slot-info"></div><div id="slot-res"></div><button id="slot-go" class="btn">開始！</button><button id="slot-close" class="btn ghost">去營地</button></div></div></div></div>
 <div id="result" class="screen hidden"><div class="panel"><h2 id="rtitle"></h2><div id="rbody"></div><button id="again" class="btn">回營地</button></div></div>
 <div id="coop-modal" class="screen hidden"><div class="panel coop-panel"><h2 id="coop-title">👫 合作打 Boss</h2><div id="coop-body"></div></div></div>
+
+<!-- 購買與營地操作確認視窗 -->
+<div id="ui-confirm-modal" class="screen hidden">
+  <div class="panel ui-cfm-panel">
+    <div id="ui-cfm-badge" class="ui-cfm-badge hidden"></div>
+    <div id="ui-cfm-ic" class="ui-cfm-ic"></div>
+    <h2 id="ui-cfm-title">確認操作</h2>
+    <div id="ui-cfm-item" class="ui-cfm-item hidden"></div>
+    <div id="ui-cfm-msg" class="ui-cfm-msg"></div>
+    <div id="ui-cfm-cost" class="ui-cfm-cost hidden"></div>
+    <div class="ui-cfm-acts">
+      <button id="ui-confirm-cancel" class="btn ghost ui-cfm-btn">取消</button>
+      <button id="ui-confirm-ok" class="btn ui-cfm-btn ok">確定</button>
+    </div>
+  </div>
+</div>
 
 <!-- 翅膀洗詞條比較 -->
 <div id="wing-cmp-modal" class="screen hidden">
@@ -173,7 +190,7 @@
 (function () {
   function fresh() { location.replace(location.pathname + '?r=' + Date.now()); }
   // 自動更新：問伺服器最新版本，手上是舊版（被 Safari／主畫面暫存）就重新載入一次
-  var PAGE_V = '20261215b';
+  var PAGE_V = '20261215c';
   try {
     fetch('version.txt?t=' + Date.now(), { cache: 'no-store' }).then(function (r) { return r.ok ? r.text() : ''; }).then(function (v) {
       v = (v || '').trim();
@@ -192,6 +209,6 @@
   window.addEventListener('error', function (e) { window.__bootFail('載入出錯：' + (e && e.message ? e.message : '') ); });
 })();
 </script>
-<script type="module" src="game.js?v=20261215b" onerror="window.__bootFail('遊戲檔案下載失敗')"></script>
+<script type="module" src="game.js?v=20261215c" onerror="window.__bootFail('遊戲檔案下載失敗')"></script>
 </body>
 </html>

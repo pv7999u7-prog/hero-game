@@ -1,14 +1,14 @@
 // 星光勇者 · 試玩版（第 1 章第 1 關）
 // 角色／骷髏模型：KayKit (Kay Lousberg) CC0；史萊姆、菇菇、場景為程式生成原創造型
 import * as THREE from 'three';
-import { GLTFLoader } from './lib/GLTFLoader.js?v=20261215b';
+import { GLTFLoader } from './lib/GLTFLoader.js?v=20261215c';
 import * as SkeletonUtils from './lib/SkeletonUtils.js';
-import * as P from './progress.js?v=20261215b';
-import { buildWorld as buildStageWorld, STAR_TEX } from './world.js?v=20261215b';
-import { BUILD } from './monsters.js?v=20261215b';
-import * as AU from './audio.js?v=20261215b';
-import * as Study from './study/study.js?v=20261215b';
-import * as NewHero from './newhero.js?v=20261215b';
+import * as P from './progress.js?v=20261215c';
+import { buildWorld as buildStageWorld, STAR_TEX } from './world.js?v=20261215c';
+import { BUILD } from './monsters.js?v=20261215c';
+import * as AU from './audio.js?v=20261215c';
+import * as Study from './study/study.js?v=20261215c';
+import * as NewHero from './newhero.js?v=20261215c';
 
 // ================= 平衡數值（之後 100 關都從這裡調） =================
 const CLASSES = {
@@ -5388,12 +5388,13 @@ function loop() {
   } else if (player && state === 'camp') {
     const aspect = innerWidth / innerHeight;
     if (CAMP2) {
+      const portrait = innerHeight > innerWidth && innerWidth <= 600;
       const short = innerHeight < 500;
-      const dist = short ? 9.8 : 9.1;
-      const lookY = short ? 0.38 : 0.40;
-      const ndcX = short ? 0.14 : 0.21;   // 人物在畫面中間偏右，避開左側欄與下方背包
+      const dist = portrait ? 12.6 : short ? 9.8 : 9.1;
+      const lookY = portrait ? -0.95 : short ? 0.38 : 0.40;
+      const ndcX = portrait ? 0 : short ? 0.14 : 0.21;   // 人物在畫面中間偏右，避開左側欄與下方背包
       const cx = -ndcX * Math.tan(20 * Math.PI / 180) * dist * aspect;
-      camera.position.set(cx, short ? 1.85 : 2.0, dist);
+      camera.position.set(cx, portrait ? 1.8 : short ? 1.85 : 2.0, dist);
       camera.lookAt(cx, lookY, 0);
     } else {
       const dist = 9.5, cx = -0.55 * Math.tan(20 * Math.PI / 180) * dist * aspect;   // 角色放在畫面右側
@@ -5731,7 +5732,7 @@ function buildCoopCards() {
 function updateCampNameplate() {
   const el = $('camp-nameplate');
   if (!el) return;
-  if (state !== 'camp' || !player || !sv || camp2ShopOpen || !$('coop-modal').classList.contains('hidden')) {
+  if (state !== 'camp' || !player || !sv || camp2ShopOpen || !$('coop-modal').classList.contains('hidden') || !$('ui-confirm-modal').classList.contains('hidden')) {
     el.classList.add('hidden');
     return;
   }
@@ -5945,11 +5946,18 @@ function studyMainLocked() { return !STUDY_BYPASS && !demoBak && Study.isLocked(
 
 // ================= 營地（新版預設啟用；網址加 ?oldcamp 可切回舊版） =================
 let campTab = 'char', campSpin = 0;
-let camp2Tab = 'gear', camp2ShopOpen = false, camp2InspectId = null;
+let camp2Tab = 'gear', camp2ShopOpen = false, camp2InspectId = null, camp2ShopTab = 'all';
+let c2BagPage = 0;
 const SLOT_ICONS = {
   knight: { weapon: '⚔️', armor: '🛡️', off: '🔰', acc: '📿', wing: '🪽' },
   mage:   { weapon: '🪄', armor: '🧥', off: '📘', acc: '🔮', wing: '🪽' },
 };
+const UI_ICO = {
+  coin: '<svg class="ui-svg coin" viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="8.6" fill="#f7b72b" stroke="#fff3b0" stroke-width="1.5"/><circle cx="10" cy="10" r="6" fill="#ffd95a" stroke="#d9890a" stroke-width="1"/><path d="M10 5.5l1.3 2.9 3.1.4-2.3 2.1.6 3.1L10 12.4 7.3 14l.6-3.1-2.3-2.1 3.1-.4z" fill="#fff7cc"/></svg>',
+  gem:  '<svg class="ui-svg gem" viewBox="0 0 20 20" aria-hidden="true"><polygon points="10,1.6 17.5,7.2 10,18.4 2.5,7.2" fill="#46baff" stroke="#d8f6ff" stroke-width="1.3"/><polygon points="10,1.6 13.8,7.2 10,18.4 6.2,7.2" fill="#9ee6ff" opacity=".82"/><polygon points="2.5,7.2 17.5,7.2 10,10.2" fill="#ffffff" opacity=".45"/></svg>',
+  pot:  '<svg class="ui-svg pot" viewBox="0 0 20 20" aria-hidden="true"><rect x="7.5" y="1.8" width="5" height="2.6" rx="1" fill="#e8b878" stroke="#fff2d6" stroke-width=".9"/><path d="M8 4.4h4v2.1l3.7 4.4a4.6 4.6 0 0 1-3.5 7.5H7.8a4.6 4.6 0 0 1-3.5-7.5L8 6.5z" fill="#ff5b84" stroke="#ffd8e4" stroke-width="1.3"/><path d="M6.4 11.4h7.2a3.3 3.3 0 0 1-2.5 5.4H8.9a3.3 3.3 0 0 1-2.5-5.4z" fill="#ff96b2" opacity=".75"/><circle cx="8" cy="12.5" r="1.2" fill="#fff" opacity=".85"/></svg>',
+};
+const plusTierCls = (p) => p >= 9 ? 'p-gold' : p >= 5 ? 'p-mid' : '';
 async function openCamp() {
   if (!(await ensureModels([CLASSES[sv.cls].model], '下載角色中…'))) return;
   openCampNow();
@@ -5963,8 +5971,8 @@ function openCampNow() {
   }
   if (!TEST) { P.rollDay(sv); P.syncAchievements(sv); P.save(sv); }
   else { P.syncAchievements(sv); }
-  $('title').classList.add('hidden'); $('result').classList.add('hidden'); $('hud').classList.add('hidden'); $('pet-pick').classList.add('hidden');
-  camp2ShopOpen = false; camp2InspectId = null;
+  $('title').classList.add('hidden'); $('result').classList.add('hidden'); $('hud').classList.add('hidden'); $('pet-pick').classList.add('hidden'); closeConfirmModal(false);
+  camp2ShopOpen = false; camp2InspectId = null; camp2ShopTab = 'all';
   $('camp').classList.toggle('camp2', CAMP2);
   $('camp2-ui').classList.toggle('hidden', !CAMP2);
   const hint = $('c2-rot-hint'); if (hint) hint.classList.remove('fade');
@@ -6206,8 +6214,8 @@ function renderCamp2() {
   const C = CLASSES[sv.cls], st = P.calcStats(sv), need = P.expNeed(sv.level), ic = SLOT_ICONS[sv.cls];
   const advIcon = P.advTier(sv) ? P.ADV[sv.cls][sv.adv].icon + ' ' : '';
   const tTxt = P.titleText(sv);
-  $('c2-head').innerHTML = `<div class="c2-head-top">
-      <div class="c2-lv">${tTxt ? `<em class="title-badge">✦ ${escHtml(tTxt)}</em> ` : ''}Lv.${sv.level} <span>${advIcon}${P.advName(sv)}</span></div>
+  $('c2-head').innerHTML = `${tTxt ? `<div class="c2-title-row"><em class="title-badge">✦ ${escHtml(tTxt)}</em></div>` : ''}<div class="c2-head-top">
+      <div class="c2-lv">Lv.${sv.level} <span>${advIcon}${P.advName(sv)}</span></div>
       <button class="mini alt c2-auto-btn" data-act="auto" title="自動配點並換上最強裝備">⚡ 整理</button>
     </div>
     <div class="xp"><i style="width:${sv.level >= P.MAX_LV ? 100 : sv.exp / need * 100}%"></i></div>`;
@@ -6242,7 +6250,7 @@ function renderCamp2() {
         ? '<button class="mini c2-enh-btn" disabled>已+12</button>'
         : `<button class="mini c2-enh-btn" data-act="enh" data-k="${slot}" ${can ? '' : 'disabled'}>強化+${it.plus + 1}<small>💎${c.stones} 🪙${c.coins}・${rate}%</small></button>`;
       h += `<div class="c2-eq-card r${it.rarity}" data-slot="${slot}">
-        <div class="c2-eq-ic">${ic[slot]}${it.plus ? `<em class="c2-plus">+${it.plus}</em>` : ''}</div>
+        <div class="c2-eq-ic">${ic[slot]}${it.plus ? `<em class="c2-plus ${plusTierCls(it.plus)}">+${it.plus}</em>` : ''}</div>
         <div class="c2-eq-info">
           <div class="c2-eq-top"><span class="c2-rar ${P.RARITY_CLS[it.rarity]}">${P.RARITY_NAME[it.rarity]}</span><b>${P.itemName(it, sv.cls)}</b></div>
           <div class="c2-eq-stats">${stChips}</div>
@@ -6319,21 +6327,29 @@ function renderCamp2() {
   }
   $('c2-body').innerHTML = h;
 
-  // 頂部資源列
-  $('c2-res').innerHTML = `<span>🪙 <b>${sv.coins}</b></span><span>💎 <b>${sv.stones}</b></span><span>🧪 <b>${sv.potions || 0}/${P.POTION.maxCarry}</b></span>`;
+  // 頂部資源列（遊戲 HUD 風格膠囊）
+  $('c2-res').innerHTML = `<span class="c2-hud-cap coin" title="金幣">${UI_ICO.coin}<b>${sv.coins}</b></span><span class="c2-hud-cap gem" title="強化石">${UI_ICO.gem}<b>${sv.stones}</b></span><span class="c2-hud-cap pot" title="回復血罐">${UI_ICO.pot}<b>${sv.potions || 0}/${P.POTION.maxCarry}</b></span>`;
 
   // 中下方背包格子
-  $('c2-bag-head').innerHTML = `<b>🎒 背包（${sv.bag.length}）</b><small>拖拉裝備到左側欄位換穿・點一下看詳情</small>`;
-  const minCells = Math.max(12, Math.ceil(sv.bag.length / 6) * 6);
+  // 背包分頁：每頁 8 格、預設 3 頁（共 24 格），裝備超過 24 件時自動多開頁
+  const BAG_PER = 8, bagPages = Math.max(3, Math.ceil(sv.bag.length / BAG_PER));
+  if (camp2InspectId != null) { const ii = sv.bag.findIndex(x => x.id === camp2InspectId); if (ii >= 0) c2BagPage = Math.floor(ii / BAG_PER); }
+  if (c2BagPage >= bagPages) c2BagPage = bagPages - 1;
+  let tabs = '';
+  for (let pg = 0; pg < bagPages; pg++) {
+    const cnt = sv.bag.slice(pg * BAG_PER, pg * BAG_PER + BAG_PER).length;
+    tabs += `<button class="c2-bag-tab${pg === c2BagPage ? ' on' : ''}" data-bagpg="${pg}">${pg + 1}<small>${cnt}/${BAG_PER}</small></button>`;
+  }
+  $('c2-bag-head').innerHTML = `<b>🎒 背包 <em class="c2-bag-cnt">${sv.bag.length}</em></b><span class="c2-bag-tabs">${tabs}</span><small>拖拉裝備到左側欄位換穿・點一下看詳情</small>`;
   let bh = '';
-  for (let i = 0; i < minCells; i++) {
+  for (let i = c2BagPage * BAG_PER; i < c2BagPage * BAG_PER + BAG_PER; i++) {
     const it = sv.bag[i];
     if (!it) { bh += `<div class="c2-slot empty"></div>`; continue; }
     const sel = camp2InspectId === it.id ? ' sel' : '';
     const shortNm = P.SET_NAME[it.set - 1].slice(0, 2) + P.SLOT_NAME[it.slot].slice(0, 2);
     bh += `<div class="c2-slot r${it.rarity}${sel}" data-id="${it.id}" data-slot="${it.slot}" title="${P.RARITY_NAME[it.rarity]} ${P.itemName(it, sv.cls)}">
       <span class="c2-sdot ${P.RARITY_CLS[it.rarity]}"></span>
-      ${it.plus ? `<span class="c2-splus">+${it.plus}</span>` : ''}
+      ${it.plus ? `<span class="c2-splus ${plusTierCls(it.plus)}">+${it.plus}</span>` : ''}
       <div class="c2-sic">${ic[it.slot]}</div>
       <div class="c2-sname">${shortNm}</div>
     </div>`;
@@ -6385,86 +6401,119 @@ function renderCamp2Shop() {
   const curHair = sv.hairColor || P.defaultHairColor(sv.cls);
   const curWing = sv.wingColor || 'ice';
   const hasWing = !!sv.equip.wing;
+  const tab = camp2ShopTab || 'all';
 
   $('c2-shop-head').innerHTML = `
     <div class="c2-sh-left"><b>🏪 勇者商城</b><span class="shop-ch">第 ${set} 章・${P.SET_NAME[set - 1]}</span></div>
-    <div class="c2-sh-right"><div class="shop-coins">🪙 <b>${sv.coins}</b></div><button class="c2-x bigx" data-c2="closeShop">✕</button></div>`;
+    <div class="c2-sh-right"><div class="shop-coins">${UI_ICO.coin}<b>${sv.coins}</b></div><button class="c2-x bigx" data-c2="closeShop">✕</button></div>`;
 
-  let h = `<div class="c2-sh-supplies">
-    <div class="shop-stone c2-sup">
-      <div class="shop-ic gem">💎</div>
-      <div class="grow"><div class="shop-st-top"><b>強化石</b><span class="shop-stock ${left <= 0 ? 'out' : ''}">剩餘 ${left}/${P.DAY.stoneLimit}</span></div><small>強化裝備素材，武器 +7 起發光</small></div>
-      <button class="shop-buy ${canStone ? '' : 'poor'}" data-act="stone" ${canStone ? '' : 'disabled'}><span>🪙 ${stPrice}</span><b>${left <= 0 ? '售完' : canStone ? '購買' : '不足'}</b></button>
-    </div>
-    <div class="shop-stone shop-pot c2-sup">
-      <div class="shop-ic pot">🧪</div>
-      <div class="grow"><div class="shop-st-top"><b>回復血罐</b><span class="shop-stock ${potFull ? 'out' : ''}">持有 ${pots}/${P.POTION.maxCarry}</span></div><small>戰鬥中補 ${Math.round(P.POTION.healPct * 100)}% 血（冷卻 ${P.POTION.cd} 秒）</small></div>
-      <button class="shop-buy ${canPot ? '' : 'poor'}" data-act="potion" ${canPot ? '' : 'disabled'}><span>🪙 ${potPrice}</span><b>${potFull ? '帶滿' : canPot ? '購買' : '不足'}</b></button>
-    </div>
-  </div>`;
-
-  // 外觀換色：染髮 & 翅膀染色
-  const hairBtns = P.HAIR_COLOR_LIST.map(c => {
-    const isCur = curHair === c.id, ok = !isCur && sv.coins >= P.HAIR_DYE_PRICE;
-    return `<button class="c2-dye-btn ${isCur ? 'cur' : ''}" data-act="dyeHair" data-k="${c.id}" ${ok ? '' : 'disabled'}>
-      <i class="c2-swatch" style="background:linear-gradient(135deg,${c.pal[2]},${c.pal[1]} 55%,${c.pal[0]})"></i>
-      <span>${c.name}</span>${isCur ? '<em>使用中</em>' : ''}
-    </button>`;
-  }).join('');
-
-  const wingBtns = P.WING_COLOR_LIST.map(c => {
-    const isCur = hasWing && curWing === c.id, ok = hasWing && !isCur && sv.coins >= P.WING_DYE_PRICE;
-    return `<button class="c2-dye-btn ${isCur ? 'cur' : ''}" data-act="dyeWing" data-k="${c.id}" ${ok ? '' : 'disabled'}>
-      <i class="c2-swatch crystal" style="background:linear-gradient(135deg,${c.frame},${c.pane} 48%,${c.deep})"></i>
-      <span>${c.name}</span>${isCur ? '<em>使用中</em>' : ''}
-    </button>`;
-  }).join('');
-
-  h += `<div class="c2-sh-dyes">
-    <div class="c2-dye-card">
-      <div class="c2-dye-head"><b>💇 染髮沙龍</b><span class="c2-price">🪙 ${P.HAIR_DYE_PRICE} / 次</span></div>
-      <div class="c2-dye-grid">${hairBtns}</div>
-    </div>
-    <div class="c2-dye-card ${hasWing ? '' : 'locked'}">
-      <div class="c2-dye-head"><b>🪽 翅膀染色</b><span class="c2-price">🪙 ${P.WING_DYE_PRICE} / 次</span></div>
-      ${hasWing ? `<div class="c2-dye-grid wing6">${wingBtns}</div>`
-        : `<div class="c2-wing-lock"><span>🔒 尚未獲得翅膀</span><small>首次打倒第 2 章 Boss（第 ${P.WING_STAGE} 關）即可解鎖冰晶之翼與染色！</small></div>`}
-    </div>
-  </div>`;
-
-  // 寵物夥伴商店
-  h += `<div class="c2-sh-sec">🐾 寵物夥伴商店 <small>收集不同可愛小夥伴，可在營地自由切換出戰（一次帶 1 隻）</small></div>`;
-  if (!sv.petPicked) {
-    h += `<div class="pet-shop-lock">🔒 首次打倒第 1 章 Boss（第 ${P.PET_STAGE} 關）免費領取第一隻寵物後，即可在此購買更多小夥伴！</div>`;
-  } else {
-    h += `<div class="c2-pet-grid">`;
-    for (const p of P.PET_LIST) {
-      const own = (sv.pets || []).includes(p.id), act = sv.activePet === p.id, can = !own && sv.coins >= p.price;
-      h += `<div class="pet-scard ${act ? 'active' : own ? 'owned' : ''}">
-        <div class="pet-sc-top"><div class="pet-sc-ic" style="--pc:${p.color}">${p.icon}</div><div><div class="pet-sc-nm">${p.name}</div><span class="pet-sc-tag">${p.tag}</span></div></div>
-        <div class="pet-sc-desc">${p.desc}</div>
-        ${act ? `<button class="pet-sc-btn cur" disabled>✅ 出戰中</button>`
-          : own ? `<button class="pet-sc-btn use" data-act="equipPet" data-k="${p.id}">切換出戰</button>`
-          : `<button class="pet-sc-btn buy ${can ? '' : 'poor'}" data-act="buyPet" data-k="${p.id}" ${can ? '' : 'disabled'}><span>🪙 ${p.price}</span><b>${can ? '購買' : '不足'}</b></button>`}
-      </div>`;
-    }
-    h += `</div>`;
+  const shTabs = [
+    ['all', '🌟 全部'],
+    ['sup', '💎 補給'],
+    ['gear', '⚔️ 裝備'],
+    ['pet', '🐾 寵物'],
+    ['dye', '🎨 外觀'],
+  ];
+  const tabsEl = $('c2-shop-tabs');
+  if (tabsEl) {
+    tabsEl.innerHTML = shTabs.map(([id, lb]) => `<button data-st="${id}" class="${tab === id ? 'on' : ''}">${lb}</button>`).join('');
   }
 
-  // 本章裝備
-  h += `<div class="c2-sh-sec">⚔️ ${P.SET_NAME[set - 1]}裝備商店 <small>普通與精良裝備（稀有／傳說由打怪掉落）</small></div>`;
-  h += `<div class="shop-grid c2-shop-grid">`;
-  P.shopItems(sv.stage).forEach((it, i) => {
-    const price = P.itemPrice(it), can = sv.coins >= price, st = P.itemStats(it, sv.cls);
-    const chips = Object.entries(st).map(([k, v]) => `<span>${P.statLabel[k]} +${v}</span>`).join('');
-    h += `<div class="shop-card r${it.rarity} c2-scard">
-      <div class="shop-card-top"><span class="shop-rar ${P.RARITY_CLS[it.rarity]}">${P.RARITY_NAME[it.rarity]}</span><span class="shop-slot">${P.SLOT_NAME[it.slot]}</span></div>
-      <div class="shop-card-mid"><div class="shop-ic">${ic[it.slot]}</div><div class="shop-name">${P.itemName(it, sv.cls)}</div></div>
-      <div class="shop-stats">${chips}</div>
-      <button class="shop-buy ${can ? '' : 'poor'}" data-act="buy" data-k="${i}" ${can ? '' : 'disabled'}><span>🪙 ${price}</span><b>${can ? '購買' : '不足'}</b></button>
+  let h = '';
+  if (tab === 'all' || tab === 'sup') {
+    h += `<div class="c2-sh-sec">💎 冒險補給 <small>強化裝備與戰鬥回血必備道具</small></div>`;
+    h += `<div class="c2-sh-supplies">
+      <div class="shop-stone c2-sup ${canStone ? '' : 'cant-buy'}">
+        <span class="shop-ribbon limit">每日限量</span>
+        <div class="shop-ic gem">${UI_ICO.gem}</div>
+        <div class="grow"><div class="shop-st-top"><b>強化石</b><span class="shop-stock ${left <= 0 ? 'out' : ''}">剩餘 ${left}/${P.DAY.stoneLimit}</span></div><small>強化裝備素材，武器 +7 起發光</small></div>
+        <button class="shop-buy ${canStone ? '' : 'poor'}" data-act="stone" ${canStone ? '' : 'disabled'}><span class="shop-price-pill">${UI_ICO.coin}${stPrice}</span><b>${left <= 0 ? '已售完' : canStone ? '購買' : '金幣不足'}</b></button>
+      </div>
+      <div class="shop-stone shop-pot c2-sup ${canPot ? '' : 'cant-buy'}">
+        <span class="shop-ribbon hot">戰鬥必備</span>
+        <div class="shop-ic pot">${UI_ICO.pot}</div>
+        <div class="grow"><div class="shop-st-top"><b>回復血罐</b><span class="shop-stock ${potFull ? 'out' : ''}">持有 ${pots}/${P.POTION.maxCarry}</span></div><small>戰鬥中補 ${Math.round(P.POTION.healPct * 100)}% 血（冷卻 ${P.POTION.cd} 秒）</small></div>
+        <button class="shop-buy ${canPot ? '' : 'poor'}" data-act="potion" ${canPot ? '' : 'disabled'}><span class="shop-price-pill">${UI_ICO.coin}${potPrice}</span><b>${potFull ? '已帶滿' : canPot ? '購買' : '金幣不足'}</b></button>
+      </div>
     </div>`;
-  });
-  h += `</div>`;
+  }
+
+  if (tab === 'all' || tab === 'dye') {
+    // 外觀換色：染髮 & 翅膀染色
+    const hairBtns = P.HAIR_COLOR_LIST.map(c => {
+      const isCur = curHair === c.id, ok = !isCur && sv.coins >= P.HAIR_DYE_PRICE;
+      return `<button class="c2-dye-btn ${isCur ? 'cur' : ''}" data-act="dyeHair" data-k="${c.id}" ${ok ? '' : 'disabled'}>
+        <i class="c2-swatch" style="background:linear-gradient(135deg,${c.pal[2]},${c.pal[1]} 55%,${c.pal[0]})"></i>
+        <span>${c.name}</span>${isCur ? '<em>使用中</em>' : ''}
+      </button>`;
+    }).join('');
+
+    const wingBtns = P.WING_COLOR_LIST.map(c => {
+      const isCur = hasWing && curWing === c.id, ok = hasWing && !isCur && sv.coins >= P.WING_DYE_PRICE;
+      return `<button class="c2-dye-btn ${isCur ? 'cur' : ''}" data-act="dyeWing" data-k="${c.id}" ${ok ? '' : 'disabled'}>
+        <i class="c2-swatch crystal" style="background:linear-gradient(135deg,${c.frame},${c.pane} 48%,${c.deep})"></i>
+        <span>${c.name}</span>${isCur ? '<em>使用中</em>' : ''}
+      </button>`;
+    }).join('');
+
+    if (tab === 'dye') h += `<div class="c2-sh-sec">🎨 星光造型沙龍 <small>替角色換上喜歡的新髮色與水晶翅膀配色</small></div>`;
+    h += `<div class="c2-sh-dyes">
+      <div class="c2-dye-card">
+        <div class="c2-dye-head"><b>💇 染髮沙龍</b><span class="c2-price">${UI_ICO.coin}${P.HAIR_DYE_PRICE} / 次</span></div>
+        <div class="c2-dye-grid">${hairBtns}</div>
+      </div>
+      <div class="c2-dye-card ${hasWing ? '' : 'locked'}">
+        <div class="c2-dye-head"><b>🪽 翅膀染色</b><span class="c2-price">${UI_ICO.coin}${P.WING_DYE_PRICE} / 次</span></div>
+        ${hasWing ? `<div class="c2-dye-grid wing6">${wingBtns}</div>`
+          : `<div class="c2-wing-lock"><span>🔒 尚未獲得翅膀</span><small>首次打倒第 2 章 Boss（第 ${P.WING_STAGE} 關）即可解鎖冰晶之翼與染色！</small></div>`}
+      </div>
+    </div>`;
+  }
+
+  if (tab === 'all' || tab === 'pet') {
+    // 寵物夥伴商店
+    h += `<div class="c2-sh-sec">🐾 寵物夥伴商店 <small>收集不同可愛小夥伴，可在營地自由切換出戰（一次帶 1 隻）</small></div>`;
+    if (!sv.petPicked) {
+      h += `<div class="pet-shop-lock">🔒 首次打倒第 1 章 Boss（第 ${P.PET_STAGE} 關）免費領取第一隻寵物後，即可在此購買更多小夥伴！</div>`;
+    } else {
+      h += `<div class="c2-pet-grid">`;
+      for (const p of P.PET_LIST) {
+        const own = (sv.pets || []).includes(p.id), act = sv.activePet === p.id, can = !own && sv.coins >= p.price;
+        const ribbon = act ? '<span class="shop-ribbon owned">出戰中</span>'
+          : own ? '<span class="shop-ribbon have">已擁有</span>'
+          : p.id === 'stardrake' ? '<span class="shop-ribbon star">超人氣</span>'
+          : !p.starter ? '<span class="shop-ribbon rec">推薦</span>' : '';
+        h += `<div class="pet-scard ${act ? 'active' : own ? 'owned' : can ? '' : 'cant-buy'}">
+          ${ribbon}
+          <div class="pet-sc-top"><div class="pet-sc-ic" style="--pc:${p.color}">${p.icon}</div><div><div class="pet-sc-nm">${p.name}</div><span class="pet-sc-tag">${p.tag}</span></div></div>
+          <div class="pet-sc-desc">${p.desc}</div>
+          ${act ? `<button class="pet-sc-btn cur" disabled>✅ 出戰中</button>`
+            : own ? `<button class="pet-sc-btn use" data-act="equipPet" data-k="${p.id}">✨ 切換出戰</button>`
+            : `<button class="pet-sc-btn buy ${can ? '' : 'poor'}" data-act="buyPet" data-k="${p.id}" ${can ? '' : 'disabled'}><span class="shop-price-pill">${UI_ICO.coin}${p.price}</span><b>${can ? '購買' : '金幣不足'}</b></button>`}
+        </div>`;
+      }
+      h += `</div>`;
+    }
+  }
+
+  if (tab === 'all' || tab === 'gear') {
+    // 本章裝備
+    h += `<div class="c2-sh-sec">⚔️ ${P.SET_NAME[set - 1]}裝備商店 <small>普通與精良裝備（稀有／傳說由打怪掉落）</small></div>`;
+    h += `<div class="shop-grid c2-shop-grid">`;
+    P.shopItems(sv.stage).forEach((it, i) => {
+      const price = P.itemPrice(it), can = sv.coins >= price, st = P.itemStats(it, sv.cls);
+      const chips = Object.entries(st).map(([k, v]) => `<span>${P.statLabel[k]} +${v}</span>`).join('');
+      const ribbon = it.rarity >= 1 ? '<span class="shop-ribbon rec">精良推薦</span>' : '';
+      h += `<div class="shop-card r${it.rarity} c2-scard ${can ? '' : 'cant-buy'}">
+        ${ribbon}
+        <div class="shop-card-top"><span class="shop-rar ${P.RARITY_CLS[it.rarity]}">${P.RARITY_NAME[it.rarity]}</span><span class="shop-slot">${P.SLOT_NAME[it.slot]}</span></div>
+        <div class="shop-card-mid"><div class="shop-ic">${ic[it.slot]}</div><div class="shop-name">${P.itemName(it, sv.cls)}</div></div>
+        <div class="shop-stats">${chips}</div>
+        <button class="shop-buy ${can ? '' : 'poor'}" data-act="buy" data-k="${i}" ${can ? '' : 'disabled'}><span class="shop-price-pill">${UI_ICO.coin}${price}</span><b>${can ? '購買' : '金幣不足'}</b></button>
+      </div>`;
+    });
+    h += `</div>`;
+  }
   $('c2-shop-body').innerHTML = h;
 }
 // 進階轉職區塊：Lv20 選路線（一轉）、Lv35 二轉、可免費改路線
@@ -6586,77 +6635,268 @@ function renderDaily() {     // 營地右下：進度、今日剩餘時間、出
   }
   $('camp').classList.toggle('locked', cl <= 0);
 }
+let uiConfirmCb = null;
+function closeConfirmModal(runCancel = false) {
+  const modal = $('ui-confirm-modal');
+  if (modal) modal.classList.add('hidden');
+  const cb = uiConfirmCb;
+  uiConfirmCb = null;
+  if (runCancel && cb && cb.onCancel) cb.onCancel();
+}
+function openConfirmModal(opts, onOk, onCancel) {
+  const modal = $('ui-confirm-modal');
+  if (!modal) {
+    if (confirm(opts.fallback || opts.msg || opts.title || '確定？')) { if (onOk) onOk(); }
+    else if (onCancel) onCancel();
+    return;
+  }
+  const badgeEl = $('ui-cfm-badge');
+  if (opts.badge) {
+    badgeEl.textContent = opts.badge;
+    badgeEl.className = `ui-cfm-badge ${opts.badgeCls || ''}`;
+  } else {
+    badgeEl.className = 'ui-cfm-badge hidden';
+  }
+  const icEl = $('ui-cfm-ic');
+  icEl.className = `ui-cfm-ic ${opts.icCls || ''}`;
+  icEl.innerHTML = opts.iconHtml || opts.icon || '✨';
+  if (opts.icStyle) icEl.setAttribute('style', opts.icStyle);
+  else icEl.removeAttribute('style');
+  $('ui-cfm-title').textContent = opts.title || '確認購買';
+  const itemEl = $('ui-cfm-item');
+  if (opts.itemHtml) {
+    itemEl.innerHTML = opts.itemHtml;
+    itemEl.classList.remove('hidden');
+  } else {
+    itemEl.innerHTML = '';
+    itemEl.classList.add('hidden');
+  }
+  $('ui-cfm-msg').innerHTML = opts.msgHtml || escHtml(opts.msg || '').replace(/\n/g, '<br>');
+  const costEl = $('ui-cfm-cost');
+  if (opts.costHtml) {
+    costEl.innerHTML = opts.costHtml;
+    costEl.classList.remove('hidden');
+  } else {
+    costEl.innerHTML = '';
+    costEl.classList.add('hidden');
+  }
+  $('ui-confirm-cancel').textContent = opts.cancelText || '取消';
+  const okBtn = $('ui-confirm-ok');
+  okBtn.textContent = opts.okText || '確認購買';
+  okBtn.className = `btn ui-cfm-btn ${opts.okCls || 'ok'}`;
+  uiConfirmCb = { onOk, onCancel };
+  modal.classList.remove('hidden');
+}
+$('ui-confirm-ok').addEventListener('click', () => {
+  const cb = uiConfirmCb;
+  uiConfirmCb = null;
+  $('ui-confirm-modal').classList.add('hidden');
+  if (cb && cb.onOk) cb.onOk();
+});
+$('ui-confirm-cancel').addEventListener('click', () => closeConfirmModal(true));
+$('ui-confirm-modal').addEventListener('click', (ev) => {
+  if (ev.target === $('ui-confirm-modal')) closeConfirmModal(true);
+});
+addEventListener('keydown', (ev) => {
+  if (ev.key === 'Escape' && $('ui-confirm-modal') && !$('ui-confirm-modal').classList.contains('hidden')) {
+    closeConfirmModal(true);
+  }
+});
+
 function campAction(act, k, n) {
   const C = CLASSES[sv.cls];
   if (!TEST && P.campLeft(sv) <= 0 && act !== 'wear' && act !== 'auto' && act !== 'equipPet' && act !== 'equipTitle' && act !== 'equipAura') { toast('今天的營地時間用完了'); return; }
+  const finish = () => { if (!TEST) P.save(sv); renderCamp(); };
   if (act === 'stat') { const m = Math.min(+n, sv.statPts); sv.stats[k] += m; sv.statPts -= m; }
   else if (act === 'resetstat') { sv.statPts += Object.values(sv.stats).reduce((a, b) => a + b, 0); sv.stats = { str: 0, int: 0, vit: 0, agi: 0 }; }
   else if (act === 'adv' || act === 'adv2') {
     const t = P.advTier(sv), a = act === 'adv' ? P.ADV[sv.cls][k] : P.ADV[sv.cls][sv.adv];
     const nm = act === 'adv2' ? a.name[1] : a.name[Math.max(1, t) - 1];
     const msg = act === 'adv2' ? `要二轉成「${nm}」嗎？\n${a.t[1].split('｜').join('\n')}` : t ? `要改走「${nm}」路線嗎？（免費，之後還能改回來）` : `要轉職成「${nm}」嗎？\n${a.t[0].split('｜').join('\n')}\n（之後可以免費改路線）`;
-    if (!confirm(msg)) return;
-    P.doAdvance(sv, act === 'adv' ? k : null); refreshCampPlayer(true); advCelebrate(); toast(`${a.icon} ${act === 'adv' && t ? '改路線' : '轉職成功'}！變成「${P.advName(sv)}」`);
+    openConfirmModal({
+      badge: act === 'adv2' ? '二轉覺醒' : t ? '免費改路線' : '一轉進階',
+      icon: a.icon,
+      title: `${act === 'adv2' ? '進階二轉' : t ? '更換路線' : '職業轉職'}`,
+      itemHtml: `<b>${escHtml(nm)}</b>`,
+      msg,
+      okText: act === 'adv2' ? '✨ 確定二轉' : t ? '確定改路線' : '✨ 確定轉職',
+    }, () => {
+      P.doAdvance(sv, act === 'adv' ? k : null); refreshCampPlayer(true); advCelebrate(); toast(`${a.icon} ${act === 'adv' && t ? '改路線' : '轉職成功'}！變成「${P.advName(sv)}」`);
+      finish();
+    });
+    return;
   }
   else if (act === 'class') {
     const to = sv.cls === 'knight' ? 'mage' : 'knight';
-    if (!confirm(`確定要換成${CLASSES[to].name}嗎？\n能力點與技能點會全部退回，現在的裝備會以 6 成價格換成金幣。`)) return;
-    ensureModels([CLASSES[to].model], '下載角色中…').then(ok => { if (!ok) return; const g = P.changeClass(sv, to); refreshCampPlayer(true); toast(`變成${CLASSES[to].name}了！（退回 🪙${g}）`); if (!TEST) P.save(sv); renderCamp(); });
+    openConfirmModal({
+      badge: '更換職業',
+      icon: to === 'knight' ? '⚔️' : '🔮',
+      title: `確定換成${CLASSES[to].name}？`,
+      msg: '能力點與技能點會全部退回，現在的裝備會以 6 成價格換成金幣。',
+      okText: `換成${CLASSES[to].name}`,
+      okCls: 'alt',
+    }, () => {
+      ensureModels([CLASSES[to].model], '下載角色中…').then(ok => { if (!ok) return; const g = P.changeClass(sv, to); refreshCampPlayer(true); toast(`變成${CLASSES[to].name}了！（退回 🪙${g}）`); finish(); });
+    });
     return;
   }
   else if (act === 'skill') { sv.sl[k] = (sv.sl[k] || 1) + 1; sv.skillPts--; const lv = sv.sl[k]; toast(lv === 5 ? '✨ 技能覺醒！' : lv === 3 ? '技能強化！' : `技能升到 Lv${lv}`); }
   else if (act === 'enh') {
     const it = sv.equip[k], c = P.enhanceCost(it);
-    if (!confirm(`花 💎${c.stones} 強化石＋🪙${c.coins} 強化到 +${it.plus + 1}？（成功率 ${Math.round(P.enhanceRate(it.plus) * 100)}%，失敗不會掉等級）`)) return;
-    sv.stones -= c.stones; sv.coins -= c.coins;
-    if (Math.random() < P.enhanceRate(it.plus)) { it.plus++; toast(`強化成功！+${it.plus}` + ([7, 9, 12].includes(it.plus) ? ' ✨' : '')); refreshCampPlayer(true); flare(new THREE.Vector3(0, 1.2, 0), '#ffe066', 6, 0.6); rise(new THREE.Vector3(0, 0, 0), '#ffe066', 20, 1); AU.sfx('enhanceOk'); }
-    else { toast('強化失敗…（等級沒變）'); AU.sfx('enhanceFail'); }
+    if (!it || it.plus >= P.MAX_PLUS || sv.stones < c.stones || sv.coins < c.coins) return;
+    const rate = Math.round(P.enhanceRate(it.plus) * 100);
+    const ic = SLOT_ICONS[sv.cls][k] || '⚔️';
+    openConfirmModal({
+      badge: `成功率 ${rate}%`,
+      badgeCls: rate >= 80 ? 'ok' : '',
+      icon: ic,
+      icCls: `r${it.rarity}`,
+      title: `裝備強化 +${it.plus + 1}`,
+      itemHtml: `<span class="c2-rar ${P.RARITY_CLS[it.rarity]}">${P.RARITY_NAME[it.rarity]}</span> <b>${escHtml(P.itemName(it, sv.cls))}</b>`,
+      msg: `確定要強化到 +${it.plus + 1} 嗎？（失敗不會掉等級）`,
+      costHtml: `<span class="cfm-cost-chip gem">${UI_ICO.gem}<b>${c.stones}</b></span><span class="cfm-cost-chip coin">${UI_ICO.coin}<b>${c.coins}</b></span>`,
+      okText: `✨ 強化 +${it.plus + 1}`,
+    }, () => {
+      const cur = sv.equip[k]; if (!cur || cur.plus >= P.MAX_PLUS) return;
+      const costNow = P.enhanceCost(cur); if (sv.stones < costNow.stones || sv.coins < costNow.coins) return;
+      sv.stones -= costNow.stones; sv.coins -= costNow.coins;
+      if (Math.random() < P.enhanceRate(cur.plus)) { cur.plus++; toast(`強化成功！+${cur.plus}` + ([7, 9, 12].includes(cur.plus) ? ' ✨' : '')); refreshCampPlayer(true); flare(new THREE.Vector3(0, 1.2, 0), '#ffe066', 6, 0.6); rise(new THREE.Vector3(0, 0, 0), '#ffe066', 20, 1); AU.sfx('enhanceOk'); }
+      else { toast('強化失敗…（等級沒變）'); AU.sfx('enhanceFail'); }
+      finish();
+    });
+    return;
   }
   else if (act === 'wear') {
     const idx = sv.bag.findIndex(x => x.id === +k), it = sv.bag[idx]; if (idx < 0) return;
     const old = sv.equip[it.slot], ip = P.inheritPlus(old, it);
+    const doEquip = (inherit) => {
+      const curIdx = sv.bag.findIndex(x => x.id === +k); if (curIdx < 0) return;
+      const curIt = sv.bag[curIdx], curOld = sv.equip[curIt.slot];
+      if (inherit && curOld) { const nip = P.inheritPlus(curOld, curIt); if (nip) { curIt.plus = nip; curOld.plus = 0; } }
+      sv.bag.splice(curIdx, 1); if (curOld) sv.bag.push(curOld); sv.equip[curIt.slot] = curIt; camp2InspectId = null; refreshCampPlayer(true); toast(`換上 ${P.itemName(curIt, sv.cls)}！`);
+      finish();
+    };
     if (ip) {
       const msg = it.set === old.set
         ? `要把舊${P.SLOT_NAME[it.slot]}的 +${old.plus} 完整保留到新裝備上嗎？\n（同章換裝強化完整保留；舊的變回 +0）`
         : `要把舊${P.SLOT_NAME[it.slot]}的強化 +${old.plus} 繼承給新裝備嗎？\n（${it.set > old.set ? '換到新章' : '跨章'}裝備強化 -3，新裝備會變成 +${ip}；舊的變回 +0）`;
-      if (confirm(msg)) { it.plus = ip; old.plus = 0; }
+      openConfirmModal({
+        badge: `強化繼承 → +${ip}`,
+        badgeCls: 'ok',
+        icon: SLOT_ICONS[sv.cls][it.slot] || '✨',
+        icCls: `r${it.rarity}`,
+        title: '是否繼承強化等級？',
+        itemHtml: `<span class="c2-rar ${P.RARITY_CLS[it.rarity]}">${P.RARITY_NAME[it.rarity]}</span> <b>${escHtml(P.itemName(it, sv.cls))}</b>`,
+        msg,
+        okText: `✨ 繼承 +${ip} 並裝備`,
+        cancelText: '不繼承，直接換穿',
+      }, () => doEquip(true), () => doEquip(false));
+      return;
     }
-    sv.bag.splice(idx, 1); if (old) sv.bag.push(old); sv.equip[it.slot] = it; camp2InspectId = null; refreshCampPlayer(true); toast(`換上 ${P.itemName(it, sv.cls)}！`);
+    doEquip(false);
+    return;
   }
   else if (act === 'sell') {
     const idx = sv.bag.findIndex(x => x.id === +k), it = sv.bag[idx]; if (idx < 0) return;
-    if (!confirm(`賣掉 ${P.itemName(it, sv.cls)}，得到 🪙${P.sellPrice(it)}？`)) return;
-    sv.bag.splice(idx, 1); sv.coins += P.sellPrice(it); camp2InspectId = null;
+    const sp = P.sellPrice(it);
+    openConfirmModal({
+      badge: '裝備賣出',
+      icon: SLOT_ICONS[sv.cls][it.slot] || '🎒',
+      icCls: `r${it.rarity}`,
+      title: '確認賣出裝備？',
+      itemHtml: `<span class="c2-rar ${P.RARITY_CLS[it.rarity]}">${P.RARITY_NAME[it.rarity]}</span> <b>${escHtml(P.itemName(it, sv.cls))}</b>`,
+      msg: '賣出後將無法取回，確認要換成金幣嗎？',
+      costHtml: `<span class="cfm-cost-chip gain">獲得 ${UI_ICO.coin}<b>+${sp}</b></span>`,
+      okText: '確認賣出',
+    }, () => {
+      const curIdx = sv.bag.findIndex(x => x.id === +k); if (curIdx < 0) return;
+      const curIt = sv.bag[curIdx];
+      sv.bag.splice(curIdx, 1); sv.coins += P.sellPrice(curIt); camp2InspectId = null;
+      finish();
+    });
+    return;
   }
   else if (act === 'dyeHair') {
     const col = P.HAIR_COLORS[k]; if (!col) return;
     const cur = sv.hairColor || P.defaultHairColor(sv.cls);
     if (cur === k || sv.coins < P.HAIR_DYE_PRICE) return;
-    if (!confirm(`花 🪙${P.HAIR_DYE_PRICE} 把頭髮染成「${col.name}」嗎？`)) return;
-    sv.coins -= P.HAIR_DYE_PRICE; sv.hairColor = k; refreshCampPlayer(true);
-    toast(`💇 換成「${col.name}」髮色了！`);
-    rise(new THREE.Vector3(0, 1.3, 0), col.swatch, 18, 0.9);
+    openConfirmModal({
+      badge: '染髮沙龍',
+      iconHtml: `<i class="cfm-swatch" style="background:linear-gradient(135deg,${col.pal[2]},${col.pal[1]} 55%,${col.pal[0]})"></i>`,
+      title: '確認更換髮色？',
+      itemHtml: `<b>💇 ${escHtml(col.name)}</b>`,
+      msg: `要把角色頭髮染成「${col.name}」嗎？`,
+      costHtml: `<span class="cfm-cost-chip coin">花費 ${UI_ICO.coin}<b>${P.HAIR_DYE_PRICE}</b></span>`,
+      okText: '✨ 確認染髮',
+    }, () => {
+      if ((sv.hairColor || P.defaultHairColor(sv.cls)) === k || sv.coins < P.HAIR_DYE_PRICE) return;
+      sv.coins -= P.HAIR_DYE_PRICE; sv.hairColor = k; refreshCampPlayer(true);
+      toast(`💇 換成「${col.name}」髮色了！`);
+      rise(new THREE.Vector3(0, 1.3, 0), col.swatch, 18, 0.9);
+      finish();
+    });
+    return;
   }
   else if (act === 'dyeWing') {
     const col = P.WING_COLORS[k]; if (!col || !sv.equip.wing) return;
     const cur = sv.wingColor || 'ice';
     if (cur === k || sv.coins < P.WING_DYE_PRICE) return;
-    if (!confirm(`花 🪙${P.WING_DYE_PRICE} 把翅膀染成「${col.name}」嗎？`)) return;
-    sv.coins -= P.WING_DYE_PRICE; sv.wingColor = k; refreshCampPlayer(true);
-    toast(`🪽 翅膀染成「${col.name}」了！`);
-    rise(new THREE.Vector3(0, 1.0, 0), col.swatch, 22, 1.1);
+    openConfirmModal({
+      badge: '翅膀染色',
+      iconHtml: `<i class="cfm-swatch crystal" style="background:linear-gradient(135deg,${col.frame},${col.pane} 48%,${col.deep})"></i>`,
+      title: '確認翅膀染色？',
+      itemHtml: `<b>🪽 ${escHtml(col.name)}</b>`,
+      msg: `要把水晶翅膀染成「${col.name}」嗎？`,
+      costHtml: `<span class="cfm-cost-chip coin">花費 ${UI_ICO.coin}<b>${P.WING_DYE_PRICE}</b></span>`,
+      okText: '✨ 確認染色',
+    }, () => {
+      if (!sv.equip.wing || (sv.wingColor || 'ice') === k || sv.coins < P.WING_DYE_PRICE) return;
+      sv.coins -= P.WING_DYE_PRICE; sv.wingColor = k; refreshCampPlayer(true);
+      toast(`🪽 翅膀染成「${col.name}」了！`);
+      rise(new THREE.Vector3(0, 1.0, 0), col.swatch, 22, 1.1);
+      finish();
+    });
+    return;
   }
   else if (act === 'stone') {
     const stPrice = P.stonePrice(sv.stage);
     if ((sv.stoneBuy || 0) >= P.DAY.stoneLimit || sv.coins < stPrice) return;
-    if (!confirm(`花 🪙${stPrice} 買 1 顆強化石？`)) return;
-    AU.sfx('buy'); sv.coins -= stPrice; sv.stones++; sv.stoneBuy = (sv.stoneBuy || 0) + 1; toast('💎 強化石 +1');
+    openConfirmModal({
+      badge: '冒險補給',
+      iconHtml: UI_ICO.gem,
+      icCls: 'gem',
+      title: '確認購買強化石？',
+      itemHtml: `<b>💎 強化石 × 1</b>`,
+      msg: '強化裝備必備素材，武器 +7 起開始發光！',
+      costHtml: `<span class="cfm-cost-chip coin">花費 ${UI_ICO.coin}<b>${stPrice}</b></span>`,
+      okText: '確認購買',
+    }, () => {
+      const pNow = P.stonePrice(sv.stage);
+      if ((sv.stoneBuy || 0) >= P.DAY.stoneLimit || sv.coins < pNow) return;
+      AU.sfx('buy'); sv.coins -= pNow; sv.stones++; sv.stoneBuy = (sv.stoneBuy || 0) + 1; toast('💎 強化石 +1');
+      finish();
+    });
+    return;
   }
   else if (act === 'potion') {
     const price = P.potionPrice(sv.stage);
     if ((sv.potions || 0) >= P.POTION.maxCarry || sv.coins < price) return;
-    if (!confirm(`花 🪙${price} 買 1 瓶回復血罐？（補 ${Math.round(P.POTION.healPct * 100)}% 生命，最多帶 ${P.POTION.maxCarry} 瓶）`)) return;
-    AU.sfx('buy'); sv.coins -= price; sv.potions = (sv.potions || 0) + 1; toast(`🧪 血罐 +1（${sv.potions}/${P.POTION.maxCarry}）`);
+    openConfirmModal({
+      badge: '冒險補給',
+      iconHtml: UI_ICO.pot,
+      icCls: 'pot',
+      title: '確認購買回復血罐？',
+      itemHtml: `<b>🧪 回復血罐 × 1</b>`,
+      msg: `戰鬥中可喝下回復 ${Math.round(P.POTION.healPct * 100)}% 生命（最多攜帶 ${P.POTION.maxCarry} 瓶）。`,
+      costHtml: `<span class="cfm-cost-chip coin">花費 ${UI_ICO.coin}<b>${price}</b></span>`,
+      okText: '確認購買',
+    }, () => {
+      const pNow = P.potionPrice(sv.stage);
+      if ((sv.potions || 0) >= P.POTION.maxCarry || sv.coins < pNow) return;
+      AU.sfx('buy'); sv.coins -= pNow; sv.potions = (sv.potions || 0) + 1; toast(`🧪 血罐 +1（${sv.potions}/${P.POTION.maxCarry}）`);
+      finish();
+    });
+    return;
   }
   else if (act === 'rerollWing') {
     const w = sv.equip.wing; if (!w) return;
@@ -6681,12 +6921,26 @@ function campAction(act, k, n) {
   }
   else if (act === 'buyPet') {
     const p = P.PETS[k]; if (!p || !sv.petPicked || (sv.pets || []).includes(k) || sv.coins < p.price) return;
-    if (!confirm(`花 🪙${p.price} 購買寵物「${p.name}」嗎？\n能力：${p.desc}\n（購買後會立刻跟隨出戰，之後也能在營地自由切換）`)) return;
-    AU.sfx('buy'); sv.coins -= p.price;
-    sv.pets = sv.pets || []; sv.pets.push(k); sv.activePet = k;
-    spawnPet(k);
-    toast(`${p.icon} 歡迎新夥伴「${p.name}」加入！`);
-    flare(new THREE.Vector3(1.1, 1.0, 0.2), p.color, 5, 0.6); rise(new THREE.Vector3(1.1, 0.2, 0.2), p.color, 22, 1.1);
+    openConfirmModal({
+      badge: p.tag,
+      icon: p.icon,
+      icCls: 'pet',
+      icStyle: `--pc:${p.color}`,
+      title: `購買寵物「${p.name}」？`,
+      itemHtml: `<b>${p.icon} ${escHtml(p.name)}</b>`,
+      msg: `能力：${p.desc}\n購買後會立刻跟隨出戰，之後也能在營地自由切換。`,
+      costHtml: `<span class="cfm-cost-chip coin">花費 ${UI_ICO.coin}<b>${p.price}</b></span>`,
+      okText: '🐾 確認購買',
+    }, () => {
+      if (!sv.petPicked || (sv.pets || []).includes(k) || sv.coins < p.price) return;
+      AU.sfx('buy'); sv.coins -= p.price;
+      sv.pets = sv.pets || []; sv.pets.push(k); sv.activePet = k;
+      spawnPet(k);
+      toast(`${p.icon} 歡迎新夥伴「${p.name}」加入！`);
+      flare(new THREE.Vector3(1.1, 1.0, 0.2), p.color, 5, 0.6); rise(new THREE.Vector3(1.1, 0.2, 0.2), p.color, 22, 1.1);
+      finish();
+    });
+    return;
   }
   else if (act === 'equipTitle') {
     if (!k) { sv.title = ''; toast('已隱藏稱號名牌'); }
@@ -6703,12 +6957,28 @@ function campAction(act, k, n) {
   }
   else if (act === 'auto') autoSort();
   else if (act === 'buy') {
-    const t = P.shopItems(sv.stage)[+k], price = P.itemPrice(t);
-    if (!confirm(`花 🪙${price} 買 ${P.RARITY_NAME[t.rarity]}・${P.itemName(t, sv.cls)}？（會放進背包）`)) return;
-    AU.sfx('buy'); sv.coins -= price; sv.bag.push(P.makeItem(t.slot, t.set, t.rarity)); toast('買到了！放進背包');
+    const t = P.shopItems(sv.stage)[+k]; if (!t) return;
+    const price = P.itemPrice(t); if (sv.coins < price) return;
+    const stTxt = fmtStats(P.itemStats(t, sv.cls));
+    openConfirmModal({
+      badge: `${P.RARITY_NAME[t.rarity]}・${P.SLOT_NAME[t.slot]}`,
+      badgeCls: `r${t.rarity}`,
+      icon: SLOT_ICONS[sv.cls][t.slot] || '⚔️',
+      icCls: `r${t.rarity}`,
+      title: '確認購買裝備？',
+      itemHtml: `<span class="c2-rar ${P.RARITY_CLS[t.rarity]}">${P.RARITY_NAME[t.rarity]}</span> <b>${escHtml(P.itemName(t, sv.cls))}</b>`,
+      msg: `${stTxt}\n購買後會放進背包中。`,
+      costHtml: `<span class="cfm-cost-chip coin">花費 ${UI_ICO.coin}<b>${price}</b></span>`,
+      okText: '確認購買',
+    }, () => {
+      const tNow = P.shopItems(sv.stage)[+k]; if (!tNow) return;
+      const pNow = P.itemPrice(tNow); if (sv.coins < pNow) return;
+      AU.sfx('buy'); sv.coins -= pNow; sv.bag.push(P.makeItem(tNow.slot, tNow.set, tNow.rarity)); toast('買到了！放進背包');
+      finish();
+    });
+    return;
   }
-  if (!TEST) P.save(sv);
-  renderCamp();
+  finish();
 }
 function openWingCmpModal() {
   if (!sv || !sv.equip || !sv.equip.wing) return false;
@@ -6770,14 +7040,16 @@ $('ctabs').addEventListener('click', (ev) => { const b = ev.target.closest('butt
 $('b-go').addEventListener('click', () => { if (studyMainLocked() && sv && sv.cleared < P.STAGES) { Study.openStudy(); return; } startStage(); });
 
 // ---- 新版營地（?camp2）互動：分頁、商城彈窗、人物拖曳旋轉、背包拖拉換裝 ----
-$('c2-tabs').addEventListener('click', (ev) => { const b = ev.target.closest('button[data-t]'); if (b) { camp2Tab = b.dataset.t; renderCamp2(); } });
+$('c2-tabs').addEventListener('click', (ev) => { const b = ev.target.closest('button[data-t]'); if (b) { camp2Tab = b.dataset.t; renderCamp2(); const bd = $('c2-body'); if (bd) bd.scrollTop = 0; } });
 $('c2-left').addEventListener('click', (ev) => { const b = ev.target.closest('button[data-act]'); if (b && !b.disabled) campAction(b.dataset.act, b.dataset.k, b.dataset.n); });
 $('c2-home').addEventListener('click', () => { if (!TEST) P.save(sv); showTitle(); });   // 主畫面 App 沒有重新整理，從營地回標題（家長專區在標題頁）
 $('c2-study').addEventListener('click', () => { if (!TEST && sv) P.save(sv); Study.openStudy(); });
 $('b-title-study').addEventListener('click', () => Study.openStudy());
-$('c2-shop-btn').addEventListener('click', () => { camp2InspectId = null; camp2ShopOpen = true; renderCamp2(); });
+$('c2-shop-btn').addEventListener('click', () => { camp2InspectId = null; camp2ShopTab = 'all'; camp2ShopOpen = true; renderCamp2(); });
 $('c2-shop-modal').addEventListener('click', (ev) => {
-  if (ev.target === $('c2-shop-modal') || ev.target.closest('[data-c2="closeShop"]')) { camp2ShopOpen = false; renderCamp2(); return; }
+  if (ev.target === $('c2-shop-modal') || ev.target.closest('[data-c2="closeShop"]')) { closeConfirmModal(false); camp2ShopOpen = false; renderCamp2(); return; }
+  const tb = ev.target.closest('#c2-shop-tabs button[data-st]');
+  if (tb) { camp2ShopTab = tb.dataset.st; renderCamp2Shop(); const sb = $('c2-shop-body'); if (sb) sb.scrollTop = 0; return; }
   const b = ev.target.closest('button[data-act]');
   if (b && !b.disabled) campAction(b.dataset.act, b.dataset.k, b.dataset.n);
 });
@@ -6822,6 +7094,10 @@ function c2FindDropTarget(x, y) {
   }
   return null;
 }
+$('c2-bag-head').addEventListener('click', (ev) => {
+  const b = ev.target.closest('[data-bagpg]'); if (!b) return;
+  c2BagPage = +b.dataset.bagpg; camp2InspectId = null; renderCamp2();
+});
 $('c2-bag-grid').addEventListener('pointerdown', (ev) => {
   if (!CAMP2 || state !== 'camp' || camp2ShopOpen) return;
   const cell = ev.target.closest('.c2-slot[data-id]');
@@ -7000,7 +7276,7 @@ function showTitle() {
     coopMod.leave().catch(() => {});
   } state = 'title'; pickedCls = null; titleRotDrag = null; titlePreviewSeq++;
   const want3d = CAMP2 && !sv;
-  $('camp').classList.add('hidden'); $('hud').classList.add('hidden'); $('result').classList.add('hidden'); $('pet-pick').classList.add('hidden'); $('wing-cmp-modal').classList.add('hidden'); $('title').classList.remove('hidden');
+  $('camp').classList.add('hidden'); $('hud').classList.add('hidden'); $('result').classList.add('hidden'); $('pet-pick').classList.add('hidden'); $('wing-cmp-modal').classList.add('hidden'); closeConfirmModal(false); $('title').classList.remove('hidden');
   $('title').classList.toggle('camp2-title', CAMP2);
   $('title').classList.toggle('has-3d', want3d);
   $('title-3d').classList.toggle('hidden', !want3d);
@@ -8553,7 +8829,7 @@ function handleCoopMessage(type, data) {
 async function loadCoopMod() {
   if (coopMod) return coopMod;
   if (!coopModPromise) {
-    coopModPromise = import('./coop.js?v=20261215b').then((m) => {
+    coopModPromise = import('./coop.js?v=20261215c').then((m) => {
       coopMod = m;
       if (!coopMsgWired) {
         coopMsgWired = true;
