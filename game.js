@@ -1,14 +1,14 @@
 // 星光勇者 · 試玩版（第 1 章第 1 關）
 // 角色／骷髏模型：KayKit (Kay Lousberg) CC0；史萊姆、菇菇、場景為程式生成原創造型
 import * as THREE from 'three';
-import { GLTFLoader } from './lib/GLTFLoader.js?v=20261215d';
+import { GLTFLoader } from './lib/GLTFLoader.js?v=20261215e';
 import * as SkeletonUtils from './lib/SkeletonUtils.js';
-import * as P from './progress.js?v=20261215d';
-import { buildWorld as buildStageWorld, STAR_TEX } from './world.js?v=20261215d';
-import { BUILD } from './monsters.js?v=20261215d';
-import * as AU from './audio.js?v=20261215d';
-import * as Study from './study/study.js?v=20261215d';
-import * as NewHero from './newhero.js?v=20261215d';
+import * as P from './progress.js?v=20261215e';
+import { buildWorld as buildStageWorld, STAR_TEX } from './world.js?v=20261215e';
+import { BUILD } from './monsters.js?v=20261215e';
+import * as AU from './audio.js?v=20261215e';
+import * as Study from './study/study.js?v=20261215e';
+import * as NewHero from './newhero.js?v=20261215e';
 
 // ================= 平衡數值（之後 100 關都從這裡調） =================
 const CLASSES = {
@@ -5810,7 +5810,7 @@ function endGame(win, timeout = false) {
     for (const it of extraDrops) sv.bag.push(it);
     if (!practice) {
       if (curStage === P.PET_STAGE && !sv.petPicked) { sv.petPickPending = true; gotPetUnlock = true; }
-      if (curStage === P.WING_STAGE && !sv.wingGot) { gotWing = P.makeWing(); sv.equip.wing = gotWing; sv.wingGot = true; }
+      if (curStage === P.WING_STAGE && !sv.wingGot) { gotWing = P.makeWing(); sv.equip.wing = gotWing; sv.wingGot = true; sv.freeWingRerolls = (sv.freeWingRerolls || 0) + 3; }
       if (curStage === P.SUMMON_STAGE && !sv.summonGot) { sv.summonGot = true; gotSummon = true; }
       if (curStage === P.WING_AWAKEN_STAGE && !sv.wingAwakened) { gotAwaken = P.awakenWing(sv); }
       sv.stage = Math.min(P.STAGES, curStage + 1); sv.fails = 0; sv.cleared = Math.max(sv.cleared, curStage);
@@ -5896,7 +5896,7 @@ function endGame(win, timeout = false) {
     const fmtDrop = (it) => `<span class="item ${P.RARITY_CLS[it.rarity]}">${P.RARITY_NAME[it.rarity]}・${P.itemName(it, sv.cls)}</span>`;
     if (firstClear) lines.unshift(`<div class="drop-sec" style="text-align:center"><b style="font-size:1.25em;color:#e0335a">🏆 你打倒了最終 Boss「三頭炎龍」，完成星光勇者的冒險！</b><br>接下來可以在營地的「👑 Boss 挑戰」打 ★1～★3，收集更好的裝備：<br>★1 <b style="color:#e08a1a">赤金三頭龍</b>（新招：震波）<br>★2 <b style="color:#1a7ae0">蒼焰三頭龍</b>（震波、甩尾）<br>★3 <b style="color:#5a2aa0">暗黑三頭龍</b>（震波、甩尾、隕石雨）<br><small>星級越高龍越大、越強，傳說裝備掉率也越高</small></div>`);
     if (gotPetUnlock) lines.push(`<div class="drop-sec"><b style="color:#ec5d94">🐾 第 1 章通關獎勵！可以選擇一隻寵物夥伴！</b><br><small>點擊下方按鈕挑選陪你冒險的可愛小夥伴</small></div>`);
-    if (gotWing) lines.push(`<div class="drop-sec"><b style="color:#1b8be0">🪽 獲得翅膀！冰晶之翼（已裝備）</b><div class="drop-list"><span class="item wing-tag">${P.wingAffixText(gotWing)}</span></div><small>可到營地「裝備」頁花金幣洗詞條</small></div>`);
+    if (gotWing) lines.push(`<div class="drop-sec"><b style="color:#1b8be0">🪽 獲得翅膀！冰晶之翼（已裝備）</b><div class="drop-list"><span class="item wing-tag">${P.wingAffixText(gotWing)}</span></div><small>🎁 附贈 3 次免費洗詞條，可到營地「裝備」頁使用</small></div>`);
     if (gotSummon) lines.push(`<div class="drop-sec"><b style="color:#1a96e8">✨ 學會召喚夥伴！</b><br><small>戰鬥中可召喚另一職業並肩作戰（夥伴等級＝主角等級 − ${P.SUMMON_LV_DIFF}）</small></div>`);
     if (gotAwaken) lines.push(`<div class="drop-sec"><b style="color:#8a3fd6">🌟 翅膀覺醒！冰晶之翼進化為「${gotAwaken.name}」！</b><div class="drop-list"><span class="item wing-tag awakened">${P.wingAffixText(gotAwaken)}</span></div><small>外觀大幅華麗進化・增加第 3 條詞條且數值全面強化</small></div>`);
     if (drop) lines.push(`<div class="drop-sec">過關掉落：<div class="drop-list">${fmtDrop(drop)}</div></div>`);
@@ -6145,10 +6145,10 @@ function renderCamp() {
     const wing = sv.equip.wing;
     if (wing) {
       const aw = !!wing.awakened, cnt = aw ? 3 : 2;
-      const wCost = P.wingRerollCost(sv), canRoll = sv.coins >= wCost;
+      const wFree = sv.freeWingRerolls || 0, wCost = P.wingRerollCost(sv), canRoll = wFree > 0 || sv.coins >= wCost;
       const chips = (wing.affixes || []).map(a => `<span class="wing-chip ${aw ? 'aw' : ''}">${P.formatWingAffix(a)}</span>`).join('');
       h += `<div class="row wing-row ${aw ? 'awakened' : ''}"><div class="grow"><b><span class="wing-tag ${aw ? 'awakened' : ''}">${aw ? '覺醒翅膀' : '翅膀'}</span> 🪽 ${wing.name || '冰晶之翼'}</b><div class="wing-chips">${chips}</div><small>重抽 ${cnt} 條不重複詞條（今日已洗 ${sv.wingRerolls || 0} 次・明天重置為 🪙${P.WING_REROLL.base}）</small></div>
-        <button class="mini wing-btn" data-act="rerollWing" ${canRoll ? '' : 'disabled'}>🎲 洗詞條<br><small style="color:inherit">🪙${wCost}</small></button></div>`;
+        <button class="mini wing-btn" data-act="rerollWing" ${canRoll ? '' : 'disabled'}>🎲 洗詞條<br><small style="color:inherit">${wFree > 0 ? `免費 ${wFree} 次` : `🪙${wCost}`}</small></button></div>`;
     } else {
       h += `<div class="row wing-row locked"><div class="grow"><b><span class="wing-tag">翅膀</span> 🪽 尚未獲得</b><small>首次打倒第 2 章 Boss（第 ${P.WING_STAGE} 關）即可獲得「冰晶之翼」</small></div></div>`;
     }
@@ -6262,7 +6262,7 @@ function renderCamp2() {
     const wing = sv.equip.wing;
     if (wing) {
       const aw = !!wing.awakened;
-      const wCost = P.wingRerollCost(sv), canRoll = sv.coins >= wCost;
+      const wFree = sv.freeWingRerolls || 0, wCost = P.wingRerollCost(sv), canRoll = wFree > 0 || sv.coins >= wCost;
       const wc = P.WING_COLORS[sv.wingColor] || P.WING_COLORS.ice;
       const chips = (wing.affixes || []).map(a => `<span class="wing-chip ${aw ? 'aw' : ''}">${P.formatWingAffix(a)}</span>`).join('');
       h += `<div class="c2-eq-card wing ${aw ? 'awakened' : ''}" data-slot="wing">
@@ -6271,7 +6271,7 @@ function renderCamp2() {
           <div class="c2-eq-top"><span class="wing-tag ${aw ? 'awakened' : ''}">${aw ? '覺醒' : '翅膀'}</span><b>${wing.name || '冰晶之翼'}</b><span class="c2-wc-tag" style="--wc:${wc.swatch}">${wc.name}</span></div>
           <div class="wing-chips c2-wchips">${chips}</div>
         </div>
-        <button class="mini wing-btn c2-enh-btn" data-act="rerollWing" ${canRoll ? '' : 'disabled'}>🎲 洗詞條<small>🪙${wCost}</small></button>
+        <button class="mini wing-btn c2-enh-btn" data-act="rerollWing" ${canRoll ? '' : 'disabled'}>🎲 洗詞條<small>${wFree > 0 ? `免費 ${wFree} 次` : `🪙${wCost}`}</small></button>
       </div>`;
     } else {
       h += `<div class="c2-eq-card wing locked" data-slot="wing">
@@ -6903,9 +6903,10 @@ function campAction(act, k, n) {
     const w = sv.equip.wing; if (!w) return;
     if (P.hasWingPending(sv)) { openWingCmpModal(); return; }
     const aw = !!w.awakened, cnt = aw ? 3 : 2;
-    const cost = P.wingRerollCost(sv); if (sv.coins < cost) return;
+    const wFree = sv.freeWingRerolls || 0;
+    const cost = P.wingRerollCost(sv); if (!wFree && sv.coins < cost) return;
     const nextCost = Math.min(P.WING_REROLL.cap, P.WING_REROLL.base + P.WING_REROLL.step * ((sv.wingRerolls || 0) + 1));
-    if (!confirm(`花 🪙${cost} 重洗「${w.name || '冰晶之翼'}」的 ${cnt} 條詞條嗎？\n目前詞條：${P.wingAffixText(w)}\n（洗出後可選擇換成新的或保留舊的；費用照扣，下次 🪙${nextCost}，明天重置為 🪙${P.WING_REROLL.base}）`)) return;
+    if (wFree > 0 ? !confirm(`使用免費洗詞條（剩 ${wFree} 次）重洗「${w.name || '冰晶之翼'}」的 ${cnt} 條詞條嗎？\n目前詞條：${P.wingAffixText(w)}\n（洗出後可選擇換成新的或保留舊的）`) : !confirm(`花 🪙${cost} 重洗「${w.name || '冰晶之翼'}」的 ${cnt} 條詞條嗎？\n目前詞條：${P.wingAffixText(w)}\n（洗出後可選擇換成新的或保留舊的；費用照扣，下次 🪙${nextCost}，明天重置為 🪙${P.WING_REROLL.base}）`)) return;
     const rolled = P.rollWingAffixes(sv);
     if (!rolled) return;
     if (!TEST) P.save(sv);
@@ -8830,7 +8831,7 @@ function handleCoopMessage(type, data) {
 async function loadCoopMod() {
   if (coopMod) return coopMod;
   if (!coopModPromise) {
-    coopModPromise = import('./coop.js?v=20261215d').then((m) => {
+    coopModPromise = import('./coop.js?v=20261215e').then((m) => {
       coopMod = m;
       if (!coopMsgWired) {
         coopMsgWired = true;

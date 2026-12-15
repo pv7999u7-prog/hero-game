@@ -203,11 +203,12 @@ export function rollWingAffixes(arg = false) {
     if (!w) return null;
     const existing = getWingPending(sv);
     if (existing) return existing;
+    const free = (sv.freeWingRerolls || 0) > 0;
     const cost = wingRerollCost(sv);
-    if ((sv.coins || 0) < cost) return null;
+    if (!free && (sv.coins || 0) < cost) return null;
     const aw = !!w.awakened;
-    sv.coins -= cost;
-    sv.wingRerolls = (sv.wingRerolls || 0) + 1;
+    if (free) sv.freeWingRerolls -= 1;
+    else { sv.coins -= cost; sv.wingRerolls = (sv.wingRerolls || 0) + 1; }
     const next = generateWingAffixes(aw, w.affixes);
     sv.wingPending = { affixes: next.map(x => ({ k: x.k, v: x.v })), awakened: aw };
     return next;
@@ -682,7 +683,7 @@ export function newSave(cls, hairColor = '') {
     v: 1, cls, level: 1, exp: 0, statPts: 0, stats: { str: 0, int: 0, vit: 0, agi: 0 },
     skillPts: 2, sl: {}, coins: 100, stones: 3, potions: 0, stage: 1, fails: 0, cleared: 0,
     born: today(), startDate: SEMESTER_START, endDate: SEMESTER_END, noWeekend: false, capAdj: 0, bossTry: '', helpDay: '', helpWeek: '', helpWeekCount: 0, bonus: null, dateWarn: '', endless: null, bestWave: 0,
-    day: '', battleUsed: 0, campUsed: 0, failPaid: false, stoneBuy: 0, wingGot: false, wingAwakened: false, wingRerolls: 0, wingPending: null, practiceLootUsed: 0, farm: {}, adv: null, advT: 0,
+    day: '', battleUsed: 0, campUsed: 0, failPaid: false, stoneBuy: 0, wingGot: false, wingAwakened: false, wingRerolls: 0, freeWingRerolls: 0, wingPending: null, practiceLootUsed: 0, farm: {}, adv: null, advT: 0,
     pets: [], activePet: '', petPicked: false, petPickPending: false, summonGot: false,
     hairColor: HAIR_COLORS[hairColor] ? hairColor : defaultHairColor(cls),
     wingColor: 'ice',
@@ -714,6 +715,7 @@ export function load() {
       wingGot: Boolean(s.wingGot || (s.equip && s.equip.wing)),
       wingAwakened,
       wingRerolls: Math.max(0, Number(s.wingRerolls) || 0),
+      freeWingRerolls: Math.max(0, Math.floor(Number(s.freeWingRerolls) || 0)),
       pets, activePet, petPicked,
       petPickPending: Boolean(s.petPickPending && !petPicked),
       summonGot: Boolean(s.summonGot || (Number(s.cleared) || 0) >= SUMMON_STAGE),
