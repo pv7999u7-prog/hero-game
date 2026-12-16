@@ -2,31 +2,31 @@
 // 沿用 KayKit 41 骨骨架與既有 AnimationClip，支援 weapons.js 武器掛點、progress.js 髮色切換、
 // 以及依章節（set 1～5）與稀有度（rarity 0～3）即時換色與周圍發光特效（applyArmorLook / updateArmorFx）
 import * as THREE from 'three';
-import { GLTFLoader } from './lib/GLTFLoader.js?v=20261216l';
+import { GLTFLoader } from './lib/GLTFLoader.js?v=20261216m';
 import * as SkeletonUtils from './lib/SkeletonUtils.js';
-import * as P from './progress.js?v=20261216l';
-import { buildSword, buildShield, buildStaff, WEAPON_FIT, animateWeapon, tickGlint } from './weapons.js?v=20261216l';
-import * as W3D from './weapons3d.js?v=20261216l';
+import * as P from './progress.js?v=20261216m';
+import { buildSword, buildShield, buildStaff, buildBook, WEAPON_FIT, animateWeapon, tickGlint } from './weapons.js?v=20261216m';
+import * as W3D from './weapons3d.js?v=20261216m';
 
 const DEFAULT_MODEL_URL          = new URL('./assets/hero/knight_rigged.glb', import.meta.url).href;
-const DEFAULT_MASK_URL           = new URL('./assets/hero/knight_hairmask.png?v=20261216l', import.meta.url).href;
+const DEFAULT_MASK_URL           = new URL('./assets/hero/knight_hairmask.png?v=20261216m', import.meta.url).href;
 const DEFAULT_MAGE_MODEL_URL     = new URL('./assets/hero/mage_rigged.glb', import.meta.url).href;
-const DEFAULT_MAGE_MASK_URL      = new URL('./assets/hero/mage_hairmask.png?v=20261216l', import.meta.url).href;
-const DEFAULT_MAGE_BROW_MASK_URL = new URL('./assets/hero/mage_browmask.png?v=20261216l', import.meta.url).href;
+const DEFAULT_MAGE_MASK_URL      = new URL('./assets/hero/mage_hairmask.png?v=20261216m', import.meta.url).href;
+const DEFAULT_MAGE_BROW_MASK_URL = new URL('./assets/hero/mage_browmask.png?v=20261216m', import.meta.url).href;
 
 // 盔甲／法袍分區遮罩路徑（載入後於前端合併為單張 RGBA Texture，Shader 只採樣一次，對 iPad 最友善）
 export const ARMOR_MASK_URLS = {
   knight: {
-    armor: new URL('./assets/hero/knight_armormask.png?v=20261216l', import.meta.url).href,
-    trim:  new URL('./assets/hero/knight_trimmask.png?v=20261216l', import.meta.url).href,
-    cloth: new URL('./assets/hero/knight_clothmask.png?v=20261216l', import.meta.url).href,
-    gem:   new URL('./assets/hero/knight_gemmask.png?v=20261216l', import.meta.url).href,
+    armor: new URL('./assets/hero/knight_armormask.png?v=20261216m', import.meta.url).href,
+    trim:  new URL('./assets/hero/knight_trimmask.png?v=20261216m', import.meta.url).href,
+    cloth: new URL('./assets/hero/knight_clothmask.png?v=20261216m', import.meta.url).href,
+    gem:   new URL('./assets/hero/knight_gemmask.png?v=20261216m', import.meta.url).href,
   },
   mage: {
-    armor: new URL('./assets/hero/mage_robemask.png?v=20261216l', import.meta.url).href,
-    trim:  new URL('./assets/hero/mage_trimmask.png?v=20261216l', import.meta.url).href,
-    cloth: new URL('./assets/hero/mage_innermask.png?v=20261216l', import.meta.url).href,
-    gem:   new URL('./assets/hero/mage_gemmask.png?v=20261216l', import.meta.url).href,
+    armor: new URL('./assets/hero/mage_robemask.png?v=20261216m', import.meta.url).href,
+    trim:  new URL('./assets/hero/mage_trimmask.png?v=20261216m', import.meta.url).href,
+    cloth: new URL('./assets/hero/mage_innermask.png?v=20261216m', import.meta.url).href,
+    gem:   new URL('./assets/hero/mage_gemmask.png?v=20261216m', import.meta.url).href,
   },
 };
 
@@ -140,7 +140,7 @@ export const NEW_KNIGHT_WEAPON_FIT = {
   },
 };
 
-// 針對新法師手掌比例與 KayKit Mage 動畫校準的法杖掛載參數（法杖外斜挺立握持，各動作皆不擋臉）
+// 針對新法師手掌比例與 KayKit Mage 動畫校準的法杖與魔法書掛載參數（各動作皆不穿模、不擋臉）
 export const NEW_MAGE_GAME_SCALE = 1.48;     // 對齊遊戲內舊法師（Mage+HeroHead）視覺高度（約 3.10）
 export const NEW_MAGE_WEAPON_FIT = {
   staff: {
@@ -148,6 +148,18 @@ export const NEW_MAGE_WEAPON_FIT = {
     scale: WEAPON_FIT.staff.scale * 0.80,
     position: [0.03, 0.02, 0.04],
     rotation: [0.64, Math.PI, -0.60],
+  },
+  book: {
+    bone: 'handslot.l',
+    scale: WEAPON_FIT.book.scale * 0.90,
+    position: [0.05, 0.02, 0.10],
+    rotation: [-0.24, 0.85, -0.20],
+  },
+  bookOpen: {
+    bone: 'handslot.l',
+    scale: WEAPON_FIT.book.scale * 0.88,
+    position: [0.07, 0.05, 0.13],
+    rotation: [-0.42, 0.78, -0.18],
   },
 };
 
@@ -1474,7 +1486,7 @@ export function createNewHeroSync(cls = 'knight', opts = {}) {
   const model = buildNewHeroFromAssets(bundle, merged);
   if (key === 'knight' && (opts.sword || opts.shield)) {
     attachKnightWeapons(model, opts);
-  } else if (key === 'mage' && opts.staff) {
+  } else if (key === 'mage' && (opts.staff || opts.book)) {
     attachMageWeapons(model, opts);
   }
   return model;
@@ -1530,18 +1542,21 @@ export async function loadNewKnight(opts = {}) {
 }
 
 /**
- * 依設定掛載 weapons.js 的法杖到法師右手（handslot.r）
+ * 依設定掛載 weapons.js 的法杖到法師右手（handslot.r）與魔法書到左手（handslot.l）
  */
 export function attachMageWeapons(model, opts = {}) {
   const handR = findBone(model, 'handslot.r');
   const handL = findBone(model, 'handslot.l');
 
-  if (handR) {
-    const old = handR.getObjectByName('newMageStaff');
-    if (old) handR.remove(old);
+  for (const [slot, nm] of [[handR, 'newMageStaff'], [handL, 'newMageBook']]) {
+    if (!slot) continue;
+    const old = slot.getObjectByName(nm);
+    if (old) slot.remove(old);
   }
 
   let staffObj = null;
+  let bookObj = null;
+
   if (opts.staff && handR) {
     const st = typeof opts.staff === 'number' ? { ch: opts.staff } : opts.staff;
     model.userData._want_staff = `staff_${st.ch ?? 1}`;
@@ -1554,10 +1569,25 @@ export function attachMageWeapons(model, opts = {}) {
     handR.add(staffObj);
   }
 
+  if (opts.book && handL) {
+    const bk = typeof opts.book === 'number' ? { ch: opts.book } : opts.book;
+    const bch = Math.max(1, Math.min(5, Math.round(bk.ch ?? 1)));
+    model.userData._want_book = `book_${bch}`;
+    bookObj = pickWeapon(model, 'book', bk, buildBook, () => attachMageWeapons(model, opts));
+    bookObj.name = 'newMageBook';
+    const baseFit = bch >= 4 && NEW_MAGE_WEAPON_FIT.bookOpen ? NEW_MAGE_WEAPON_FIT.bookOpen : NEW_MAGE_WEAPON_FIT.book;
+    const fit = { ...baseFit, ...(bk.fit || {}) };
+    bookObj.scale.setScalar(fit.scale);
+    bookObj.position.set(...fit.position);
+    bookObj.rotation.set(...fit.rotation);
+    handL.add(bookObj);
+  }
+
   model.userData.staff = staffObj;
+  model.userData.book = bookObj;
   model.userData.handslotR = handR;
   model.userData.handslotL = handL;
-  return { staff: staffObj };
+  return { staff: staffObj, book: bookObj };
 }
 
 /**
@@ -1582,7 +1612,7 @@ export async function loadNewMage(opts = {}) {
     scale: opts.scale,
   });
 
-  if (opts.staff) {
+  if (opts.staff || opts.book) {
     attachMageWeapons(model, opts);
   } else {
     model.userData.handslotR = findBone(model, 'handslot.r');

@@ -9,6 +9,7 @@ export const WEAPON_NAMES = {
   sword: ['', '微光嫩葉劍', '糖晶雙刃劍', '晶鹽烈日大劍', '寒霜暖燈巨劍', '星塵青焰聖劍'],
   shield: ['', '草原花冠盾', '霓虹糖晶盾', '鹽晶日輪盾', '霜峰提燈盾', '星環青焰聖盾'],
   staff: ['', '微光葉刃花冠杖', '霓虹糖晶魔杖', '沙海烈日晶鹽杖', '極霜冰晶星燈杖', '星塵星環聖杖'],
+  book: ['', '微光葉語魔導書', '糖霜霓虹魔導書', '沙海烈日魔導書', '極霜星輝魔導書', '星塵天穹聖典'],
 };
 
 // 建議掛載到 KayKit 模型手部骨骼時的變換（已按新體型與 1:1 身高比例校準）
@@ -31,6 +32,12 @@ export const WEAPON_FIT = {
     scale: 0.92,
     position: [0.09, 0.04, 0.13],
     rotation: [1.08, Math.PI, -0.86],   // 往角色外側傾斜並略下移握位：待機、跑步、攻擊、翻滾皆不擋臉
+  },
+  book: {
+    bone: 'handslotl',
+    scale: 0.82,
+    position: [0.06, 0.04, 0.14],
+    rotation: [-0.42, 0.28, -0.22],
   },
 };
 
@@ -235,6 +242,104 @@ export function animateWeapon(weapon, t = 0) {
   });
 }
 
+// 強化 9 段表面材質外觀（3D 武器與程式魔法書共用）：+0 灰暗 → +4～6 正常 → +7～12 光澤與虹彩水晶逐級加強
+function plusGlowLevel(rarity, plus) {
+  let k = 0.55 + 0.22 * rarity;
+  if (plus >= 4) k += 0.15;
+  if (plus >= 7) k += 0.35;
+  if (plus >= 9) k += 0.2;
+  if (plus >= 12) k += 0.45;
+  return k;
+}
+let _sheenEnv = null;
+export function getSheenEnv() {
+  if (_sheenEnv) return _sheenEnv;
+  const cv = document.createElement('canvas'); cv.width = 256; cv.height = 128;
+  const x = cv.getContext('2d');
+  const gr = x.createLinearGradient(0, 0, 0, 128);
+  gr.addColorStop(0, '#ffffff'); gr.addColorStop(0.35, '#cfe6ff'); gr.addColorStop(0.55, '#6d7a8c'); gr.addColorStop(1, '#2a2f38');
+  x.fillStyle = gr; x.fillRect(0, 0, 256, 128);
+  x.fillStyle = 'rgba(255,255,255,0.9)'; [30, 110, 190].forEach(px => x.fillRect(px, 10, 14, 50));
+  _sheenEnv = new THREE.CanvasTexture(cv);
+  _sheenEnv.mapping = THREE.EquirectangularReflectionMapping;
+  _sheenEnv.colorSpace = THREE.SRGBColorSpace;
+  return _sheenEnv;
+}
+export function applyPlusSurface(root, opts = {}, cfg = {}) {
+  const rarity = Math.max(0, Math.min(3, opts.rarity ?? 0));
+  const plus = Math.max(0, opts.plus ?? 0);
+  // 強化外觀 9 段（與盔甲相同）：+0｜+1～3｜+4～6｜+7｜+8｜+9｜+10｜+11｜+12
+  const PT = plus <= 0 ? 0 : plus <= 3 ? 1 : plus <= 6 ? 2 : Math.min(8, plus - 4);
+  const brightK = [0.42, 0.68, 1.0, 1.12, 1.24, 1.34, 1.38, 1.4, 1.42][PT];
+  const p6 = [0, 0.4, 1, 1, 1, 1, 1, 1, 1][PT];
+  const glossK = [0, 0, 0.1, 0.35, 0.6, 0.85, 1, 1, 1][PT];
+  const diaK = [0, 0, 0, 0.15, 0.3, 0.45, 0.6, 0.8, 1][PT];
+  const lv = plusGlowLevel(rarity, plus) * (0.3 + 0.7 * p6) * (1 + 1.1 * diaK);
+  const env = getSheenEnv();
+  const is3d = !!cfg.is3d;
+  root.traverse(o => {
+    if (!o.isMesh || !o.material) return;
+    o.frustumCulled = false;
+    if (is3d) o.castShadow = true;
+    if (!is3d && o.material.isMeshBasicMaterial) {
+      o.material = o.material.clone();
+      if (o.material.opacity !== undefined) o.material.opacity *= (0.32 + 0.68 * p6);
+      return;
+    }
+    o.material = o.material.clone();
+    if (o.material.color) o.material.color.multiplyScalar(brightK);
+    if ('roughness' in o.material) {
+      o.material.roughness = THREE.MathUtils.lerp(o.material.roughness ?? 0.8, 0.18 - 0.14 * diaK, glossK);
+      o.material.metalness = THREE.MathUtils.lerp(o.material.metalness ?? 0, 0.75 - 0.35 * diaK, glossK);
+      o.material.envMap = env;
+      o.material.envMapIntensity = 0.1 + 0.25 * p6 + 2.0 * glossK + 1.6 * diaK;
+    }
+    // +7～+12 水晶鑽石質感：換成可帶虹彩與透亮塗層的 MeshPhysicalMaterial
+    if (diaK > 0 && o.material.isMeshStandardMaterial && !o.material.isMeshPhysicalMaterial) {
+      const m = o.material;
+      o.material = new THREE.MeshPhysicalMaterial({
+        map: m.map, normalMap: m.normalMap, emissiveMap: m.emissiveMap, emissive: m.emissive.clone(), emissiveIntensity: m.emissiveIntensity,
+        color: m.color.clone(), roughness: m.roughness, metalness: m.metalness, envMap: env, envMapIntensity: m.envMapIntensity,
+        flatShading: m.flatShading, depthWrite: m.depthWrite,
+        clearcoat: diaK, clearcoatRoughness: 0.0, iridescence: diaK, iridescenceIOR: 1.8, iridescenceThicknessRange: [200, 700],
+        transparent: m.transparent, opacity: m.opacity, side: m.side, alphaTest: m.alphaTest,
+      });
+      m.dispose();
+    }
+    if (is3d) {
+      // +7～+12：沒有發光圖的部分（例如盾牌背面）也用自己的貼圖自體發亮，整件一起亮
+      if (diaK > 0 && !o.material.emissiveMap && o.material.map) {
+        o.material.emissiveMap = o.material.map; o.material.emissive = new THREE.Color(0xffffff);
+        o.material.emissiveIntensity = 0.5 * diaK; o.material.needsUpdate = true;
+      }
+      if (o.material.emissiveMap) {
+        o.material.emissive = new THREE.Color(0xffffff);
+        o.material.emissiveIntensity = lv;
+        o.material.userData.em0 = lv;
+        o.userData.glowPulse = true;
+        o.userData.phase = Math.random() * 6;
+      }
+      if (/ring/i.test(o.name)) { o.userData.spin = 1; o.userData.spinAxis = 'y'; }
+    } else {
+      if (o.userData.glow && o.material.emissive) {
+        const baseEi = o.material.emissiveIntensity || 1.1;
+        const nextEi = baseEi * (0.28 + 0.72 * p6) * (1 + 0.8 * diaK);
+        o.material.emissiveIntensity = nextEi;
+        o.material.userData.em0 = nextEi;
+        o.userData.glowPulse = true;
+        o.userData.phase = Math.random() * 6;
+      } else if (diaK > 0 && o.material.emissive && o.material.color) {
+        o.material.emissive.lerp(o.material.color, 0.80);
+        o.material.emissiveIntensity = Math.max(o.material.emissiveIntensity || 0, 0.26 * diaK);
+      } else if (PT <= 1 && o.material.emissive) {
+        o.material.emissiveIntensity = (o.material.emissiveIntensity || 0) * p6;
+      }
+    }
+  });
+  // （使用者決定：不要在裝備旁邊一閃一閃的星光，所以不加 glint）
+  return root;
+}
+
 // 稀有度與強化發光套用（rarity: 0～3, plus: 強化值）
 export function applyEnhancements(group, opts = {}, meta = {}) {
   const rarity = Math.max(0, Math.min(3, opts.rarity ?? 0));
@@ -254,6 +359,9 @@ export function applyEnhancements(group, opts = {}, meta = {}) {
       if (plus >= 4) {
         const boost = plus >= 12 ? 0.55 : plus >= 9 ? 0.40 : plus >= 7 ? 0.25 : 0.15;
         o.material.emissiveIntensity = (o.material.emissiveIntensity || 0.9) + boost;
+      }
+      if (o.material.userData && o.material.userData.em0 !== undefined) {
+        o.material.userData.em0 = o.material.emissiveIntensity;
       }
     });
   }
@@ -1485,6 +1593,254 @@ export function buildStaff(ch = 1, opts = {}) {
   ], mSparkGold, '#40F4FF');
 
   return applyEnhancements(g, opts, { focusY: headY, haloR: 0.66, spreadY: 0.66, spreadR: 0.56 });
+}
+
+// =========================================================================
+// 四、法師魔法書：buildBook(ch, opts)  (ch = 1..5)
+// 原點在書本握持中心 (0,0,0)；第 1～3 章合起來（封面朝 +Z），第 4～5 章翻開（攤開書頁朝 +Z 並有漂浮符文／光點）
+// =========================================================================
+function addClosedBookBase(g, { w = 0.46, h = 0.60, t = 0.15, mCover, mTrim, mPage, mRibbon }) {
+  const halfT = t * 0.5;
+  const covT = 0.028;
+  // 封面與封底（略大於書頁）
+  place(new THREE.BoxGeometry(w, h, covT), mCover, g, 0, 0, halfT - covT * 0.5);
+  place(new THREE.BoxGeometry(w, h, covT), mCover, g, 0, 0, -halfT + covT * 0.5);
+  // 圓弧感書脊（-X 側）
+  place(new THREE.BoxGeometry(covT * 1.45, h, t), mCover, g, -w * 0.5 + covT * 0.35, 0, 0);
+  // 書脊 3 道金屬凸肋
+  [-0.18, 0, 0.18].forEach(ry => {
+    place(new THREE.BoxGeometry(0.052, 0.036, t + 0.018), mTrim, g, -w * 0.5 + 0.012, ry, 0);
+  });
+  // 中間厚書頁塊（內縮於上下右緣）
+  const pgW = w - 0.06, pgH = h - 0.05, pgT = t - covT * 1.85;
+  place(new THREE.BoxGeometry(pgW, pgH, pgT), mPage, g, 0.014, 0, 0);
+  // 頁面分層刻線（讓側面厚頁更有立體感）
+  [-0.022, 0, 0.022].forEach(pz => {
+    place(new THREE.BoxGeometry(0.008, pgH * 0.96, 0.006), mTrim, g, pgW * 0.5 + 0.015, 0, pz);
+  });
+  // 四角金屬包角（正反封面）
+  const cornerGeo = extrude([[0, 0], [0.11, 0], [0.11, 0.032], [0.032, 0.032], [0.032, 0.11], [0, 0.11]], 0.022, 0.004, 0.004);
+  for (const sx of [-1, 1]) {
+    for (const sy of [-1, 1]) {
+      const cf = place(cornerGeo, mTrim, g, sx * (w * 0.5 - 0.004), sy * (h * 0.5 - 0.004), halfT + 0.004);
+      cf.scale.set(-sx, -sy, 1);
+      const cb = place(cornerGeo, mTrim, g, sx * (w * 0.5 - 0.004), sy * (h * 0.5 - 0.004), -halfT - 0.004);
+      cb.scale.set(-sx, -sy, 1);
+    }
+  }
+  // 封面外框線條
+  const fw = w - 0.09, fh = h - 0.09, fz = halfT + 0.008;
+  place(new THREE.BoxGeometry(fw, 0.02, 0.014), mTrim, g, 0.01, fh * 0.5, fz);
+  place(new THREE.BoxGeometry(fw, 0.02, 0.014), mTrim, g, 0.01, -fh * 0.5, fz);
+  place(new THREE.BoxGeometry(0.02, fh, 0.014), mTrim, g, 0.01 + fw * 0.5, 0, fz);
+  place(new THREE.BoxGeometry(0.02, fh, 0.014), mTrim, g, 0.01 - fw * 0.5, 0, fz);
+  // 右側金屬書扣
+  place(new THREE.BoxGeometry(0.036, 0.10, t + 0.026), mTrim, g, w * 0.5 + 0.004, 0, 0);
+  place(new THREE.BoxGeometry(0.07, 0.056, 0.022), mTrim, g, w * 0.5 - 0.022, 0, halfT + 0.01);
+  // 書籤緞帶（底部露出）
+  if (mRibbon) {
+    const rib = extrude([[-0.032, 0.02], [0.032, 0.02], [0.032, -0.14], [0, -0.095], [-0.032, -0.14]], 0.012, 0.002, 0.002);
+    place(rib, mRibbon, g, 0.04, -h * 0.5 + 0.01, 0.01, 0.08, 0, -0.06);
+  }
+  return { halfT, fz };
+}
+
+function addOpenBookBase(g, { wingW = 0.36, h = 0.58, openTilt = 0.54, mCover, mTrim, mPage, mPageHi, mRune }) {
+  // 中央硬殼書脊（位於 z = -0.05）
+  const spineZ = -0.055;
+  place(new THREE.BoxGeometry(0.095, h + 0.02, 0.044), mCover, g, 0, 0, spineZ);
+  [-0.20, 0, 0.20].forEach(ry => {
+    place(new THREE.BoxGeometry(0.108, 0.034, 0.054), mTrim, g, 0, ry, spineZ - 0.004);
+  });
+  // 左右翻開書翼（朝 +Z 方向張開 V 字約 118°）
+  [-1, 1].forEach(sd => {
+    const wg = new THREE.Group();
+    wg.position.set(sd * 0.038, 0, spineZ + 0.01);
+    wg.rotation.y = -sd * openTilt;
+    // 硬殼封面
+    place(new THREE.BoxGeometry(wingW, h, 0.026), mCover, wg, sd * wingW * 0.5, 0, -0.014);
+    // 金屬邊框與書翼外角裝飾
+    place(new THREE.BoxGeometry(wingW + 0.016, 0.024, 0.034), mTrim, wg, sd * wingW * 0.5, h * 0.5 - 0.008, -0.014);
+    place(new THREE.BoxGeometry(wingW + 0.016, 0.024, 0.034), mTrim, wg, sd * wingW * 0.5, -h * 0.5 + 0.008, -0.014);
+    place(new THREE.BoxGeometry(0.024, h + 0.012, 0.034), mTrim, wg, sd * (wingW - 0.004), 0, -0.014);
+    // 雙層厚書頁（下層厚頁塊＋上層微翹弧頁，從正面與側面皆看出厚實層次）
+    place(new THREE.BoxGeometry(wingW - 0.032, h - 0.046, 0.042), mPage, wg, sd * (wingW * 0.48), 0, 0.020);
+    place(new THREE.BoxGeometry(wingW - 0.055, h - 0.072, 0.018), mPageHi, wg, sd * (wingW * 0.45), 0, 0.047, 0, sd * 0.08, 0);
+    // 書頁上發光符文橫列與邊角符紋
+    [-0.14, -0.04, 0.06, 0.15].forEach((ry, idx) => {
+      const rw = (idx % 2 === 0 ? 0.18 : 0.13);
+      place(new THREE.BoxGeometry(rw, 0.018, 0.010), mRune, wg, sd * (wingW * 0.46), ry, 0.059, 0, sd * 0.08, 0, true);
+    });
+    g.add(wg);
+  });
+}
+
+export function buildBook(ch = 1, opts = {}) {
+  const c = Math.max(1, Math.min(5, Math.round(ch)));
+  const g = new THREE.Group();
+  g.name = `CustomBook_Ch${c}`;
+
+  if (c === 1) {
+    // ---------- 第 1 章 微光草原｜微光葉語魔導書（合起：翠綠精裝＋金藤葉飾＋中央發光翠綠寶石） ----------
+    const mCover = stdMat('#2D7A44', { r: 0.48, m: 0.16, em: '#0E381B', ei: 0.18 });
+    const mTrim = stdMat('#EBB844', { r: 0.28, m: 0.68 });
+    const mLeaf = stdMat('#3CD668', { r: 0.34, m: 0.16, em: '#167532', ei: 0.32 });
+    const mPage = stdMat('#F2E5C6', { r: 0.72, m: 0.05 });
+    const mRibbon = stdMat('#C93A3A', { r: 0.58, m: 0.08 });
+    const mGem = glowMat('#78FF7C', '#24E652', 1.65);
+
+    const { fz } = addClosedBookBase(g, { w: 0.46, h: 0.60, t: 0.15, mCover, mTrim, mPage, mRibbon });
+    // 四片黃金與翠綠葉冠圍繞中央寶石
+    const leafGeo = extrude([[0, 0], [0.055, 0.045], [0.13, 0.14], [0.02, 0.11], [-0.02, 0.04]], 0.018, 0.004, 0.004);
+    for (let i = 0; i < 4; i++) {
+      place(leafGeo, i % 2 === 0 ? mLeaf : mTrim, g, 0.01, 0.01, fz + 0.006, 0, 0, i * Math.PI / 2 + Math.PI / 4);
+    }
+    // 中央八角金框與發光菱形翠綠寶石
+    place(new THREE.TorusGeometry(0.105, 0.018, 5, 8), mTrim, g, 0.01, 0.01, fz + 0.016);
+    place(new THREE.OctahedronGeometry(0.088, 0), mGem, g, 0.01, 0.01, fz + 0.026, 0, 0, 0, true).scale.set(0.86, 1.25, 0.55);
+    place(new THREE.OctahedronGeometry(0.115, 0), addGlowShellMat('#70FF8A', 0.36), g, 0.01, 0.01, fz + 0.028).scale.set(0.88, 1.25, 0.55);
+    // 上下葉芽微光符點
+    place(new THREE.OctahedronGeometry(0.032, 0), mGem, g, 0.01, 0.21, fz + 0.014, 0, 0, 0, true).scale.set(0.8, 1.2, 0.5);
+    place(new THREE.OctahedronGeometry(0.032, 0), mGem, g, 0.01, -0.19, fz + 0.014, 0, 0, 0, true).scale.set(0.8, 1.2, 0.5);
+
+    applyPlusSurface(g, opts, { glints: [[0.14, 0.20, 0.16, 0.16], [-0.14, -0.16, 0.16, 0.15], [0.02, 0.02, 0.20, 0.18]] });
+    return applyEnhancements(g, opts, { focusY: 0.01, focusZ: 0.12, haloR: 0.36, spreadY: 0.36, spreadR: 0.34 });
+  }
+
+  if (c === 2) {
+    // ---------- 第 2 章 糖霜森林｜糖霜霓虹魔導書（合起：深紫黑皮＋薄荷與粉紫糖晶棱框＋霓虹魔晶核心） ----------
+    const mCover = stdMat('#2B175A', { r: 0.34, m: 0.42, em: '#16093A', ei: 0.24 });
+    const mTrim = stdMat('#D996F2', { r: 0.24, m: 0.72 });
+    const mPage = stdMat('#F0E4FA', { r: 0.62, m: 0.10 });
+    const mRibbon = stdMat('#FF46B8', { r: 0.42, m: 0.18, em: '#8A125C', ei: 0.3 });
+    const mMint = glowMat('#40FFE4', '#14F0D2', 1.65);
+    const mPink = glowMat('#FF5AD6', '#FF1EA8', 1.75);
+
+    const { fz } = addClosedBookBase(g, { w: 0.46, h: 0.61, t: 0.155, mCover, mTrim, mPage, mRibbon });
+    // 菱形霓虹薄荷符文框
+    place(new THREE.TorusGeometry(0.145, 0.016, 4, 4), mMint, g, 0.01, 0.01, fz + 0.014, 0, 0, 0, true);
+    // 四角向外伸展的薄荷與粉紅糖晶尖刺
+    [[-1, 1], [1, 1], [-1, -1], [1, -1]].forEach(([sx, sy], i) => {
+      const sh = place(new THREE.ConeGeometry(0.030, 0.12, 4), i % 2 === 0 ? mMint : mPink, g,
+        0.01 + sx * 0.13, 0.01 + sy * 0.16, fz + 0.016, 0, 0, -sx * (sy > 0 ? 0.62 : 2.52), true);
+      sh.scale.z = 0.55;
+    });
+    // 中央霓虹粉紫糖晶寶石
+    place(new THREE.OctahedronGeometry(0.095, 0), mPink, g, 0.01, 0.01, fz + 0.028, 0, 0, 0, true).scale.set(0.84, 1.32, 0.6);
+    place(new THREE.OctahedronGeometry(0.128, 0), addGlowShellMat('#FF52C8', 0.42), g, 0.01, 0.01, fz + 0.030).scale.set(0.86, 1.32, 0.6);
+
+    applyPlusSurface(g, opts, { glints: [[0.15, 0.22, 0.17, 0.16], [-0.15, -0.18, 0.17, 0.15], [0.02, 0.02, 0.21, 0.18]] });
+    return applyEnhancements(g, opts, { focusY: 0.01, focusZ: 0.13, haloR: 0.38, spreadY: 0.38, spreadR: 0.36 });
+  }
+
+  if (c === 3) {
+    // ---------- 第 3 章 晶鹽沙海｜沙海烈日魔導書（合起：赭紅金雕書皮＋烈日日輪放射紋＋琥珀太陽寶石） ----------
+    const mCover = stdMat('#9E2A1A', { r: 0.40, m: 0.28, em: '#3A0C06', ei: 0.20 });
+    const mGold = stdMat('#F4BD3C', { r: 0.24, m: 0.78 });
+    const mPage = stdMat('#F6E5C0', { r: 0.68, m: 0.08 });
+    const mRibbon = stdMat('#D97E1A', { r: 0.48, m: 0.25 });
+    const mSun = glowMat('#FFE470', '#FF8E1A', 1.80);
+
+    const { fz } = addClosedBookBase(g, { w: 0.48, h: 0.62, t: 0.16, mCover, mTrim: mGold, mPage, mRibbon });
+    // 中央日輪金環＋8 道烈日金芒
+    place(new THREE.TorusGeometry(0.115, 0.020, 5, 12), mGold, g, 0.01, 0.01, fz + 0.016);
+    const rayGeo = new THREE.ConeGeometry(0.026, 0.095, 4);
+    for (let i = 0; i < 8; i++) {
+      const a = (i / 8) * Math.PI * 2;
+      const r = place(rayGeo, mGold, g, 0.01 + Math.cos(a) * 0.15, 0.01 + Math.sin(a) * 0.15, fz + 0.014, 0, 0, a - Math.PI / 2);
+      r.scale.z = 0.55;
+    }
+    // 烈日琥珀寶石核心
+    place(new THREE.IcosahedronGeometry(0.088, 0), mSun, g, 0.01, 0.01, fz + 0.028, 0, 0, 0, true).scale.set(1, 1, 0.58);
+    place(new THREE.IcosahedronGeometry(0.125, 0), addGlowShellMat('#FFB830', 0.42), g, 0.01, 0.01, fz + 0.030).scale.set(1, 1, 0.58);
+    // 上下沙漠幾何金紋
+    place(new THREE.BoxGeometry(0.22, 0.022, 0.014), mSun, g, 0.01, 0.225, fz + 0.012, 0, 0, 0, true);
+    place(new THREE.BoxGeometry(0.22, 0.022, 0.014), mSun, g, 0.01, -0.205, fz + 0.012, 0, 0, 0, true);
+
+    applyPlusSurface(g, opts, { glints: [[0.16, 0.22, 0.18, 0.17], [-0.15, -0.18, 0.18, 0.16], [0.02, 0.02, 0.22, 0.19]] });
+    return applyEnhancements(g, opts, { focusY: 0.01, focusZ: 0.13, haloR: 0.40, spreadY: 0.40, spreadR: 0.36 });
+  }
+
+  if (c === 4) {
+    // ---------- 第 4 章 雪絨高地｜極霜星輝魔導書（翻開：冰藍銀白硬殼＋發光冰晶雪花符陣＋暖金星燈與漂浮霜點） ----------
+    const mCover = stdMat('#2D7EC4', { r: 0.28, m: 0.45, em: '#0E335C', ei: 0.25 });
+    const mTrim = stdMat('#D4EEFF', { r: 0.20, m: 0.78 });
+    const mPage = stdMat('#DCEFFF', { r: 0.58, m: 0.10 });
+    const mPageHi = stdMat('#F4FBFF', { r: 0.48, m: 0.08, em: '#3698D8', ei: 0.16 });
+    const mIce = glowMat('#82F0FF', '#28C8FF', 1.70);
+    const mLantern = glowMat('#FFE88A', '#FF9F24', 1.95);
+
+    addOpenBookBase(g, { wingW: 0.36, h: 0.56, openTilt: 0.54, mCover, mTrim, mPage, mPageHi, mRune: mIce });
+
+    // 書頁上方懸浮旋轉冰晶雪花符文環＋暖金星燈核心
+    const sigil = new THREE.Group();
+    sigil.position.set(0, 0.03, 0.24);
+    sigil.userData.float = true; sigil.userData.baseY = 0.03; sigil.userData.floatAmp = 0.026; sigil.userData.noSpinY = true;
+    const ring = new THREE.Group();
+    ring.userData.spin = 0.75; ring.userData.spinAxis = 'z';
+    place(new THREE.TorusGeometry(0.145, 0.014, 4, 12), mIce, ring, 0, 0, 0, 0, 0, 0, true);
+    for (let i = 0; i < 6; i++) {
+      const a = (i / 6) * Math.PI * 2;
+      const sp = place(new THREE.ConeGeometry(0.022, 0.082, 4), mIce, ring, Math.cos(a) * 0.17, Math.sin(a) * 0.17, 0, 0, 0, a - Math.PI / 2, true);
+      sp.scale.z = 0.5;
+    }
+    sigil.add(ring);
+    // 中央暖金星燈菱晶（呼應第 4 章冰霜暖燈主題）
+    place(new THREE.OctahedronGeometry(0.068, 0), mLantern, sigil, 0, 0, 0.02, 0, 0, 0, true).scale.set(0.85, 1.2, 0.75);
+    place(new THREE.OctahedronGeometry(0.105, 0), addGlowShellMat('#70EAFF', 0.38), sigil, 0, 0, 0.02);
+    g.add(sigil);
+
+    // 漂浮冰晶符文光點
+    addFloatingShards(g, [
+      [-0.22, 0.18, 0.25, 0.026, 1.5, 0.2],
+      [0.22, 0.16, 0.25, 0.026, 1.5, 1.5],
+      [-0.18, -0.14, 0.24, 0.022, 1.4, 2.8],
+      [0.19, -0.13, 0.24, 0.022, 1.4, 4.1],
+      [0, 0.27, 0.27, 0.024, 1.6, 5.2],
+    ], mIce, '#80F2FF');
+
+    applyPlusSurface(g, opts, { glints: [[-0.20, 0.18, 0.30, 0.16], [0.20, -0.14, 0.30, 0.16], [0, 0.05, 0.34, 0.19]] });
+    return applyEnhancements(g, opts, { focusY: 0.03, focusZ: 0.22, haloR: 0.35, spreadY: 0.36, spreadR: 0.34 });
+  }
+
+  // ---------- 第 5 章 星塵要塞｜星塵天穹聖典（翻開：星夜藍紫＋帝王金羽翼飾框＋雙層旋轉星環＋八芒星輝與漂浮星塵） ----------
+  const mCover = stdMat('#25186A', { r: 0.26, m: 0.56, em: '#120A42', ei: 0.30 });
+  const mGold = stdMat('#F6C642', { r: 0.22, m: 0.84, em: '#5C3B08', ei: 0.24 });
+  const mPage = stdMat('#DFE4FF', { r: 0.54, m: 0.12 });
+  const mPageHi = stdMat('#F4F6FF', { r: 0.44, m: 0.10, em: '#4658C8', ei: 0.20 });
+  const mCyan = glowMat('#72F2FF', '#20D8FF', 1.95);
+  const mStarGold = glowMat('#FFE578', '#FFB824', 1.80);
+
+  addOpenBookBase(g, { wingW: 0.38, h: 0.60, openTilt: 0.52, mCover, mTrim: mGold, mPage, mPageHi, mRune: mCyan });
+
+  // 書頁上方懸浮雙層旋轉星環＋八芒青藍星辰
+  const celestial = new THREE.Group();
+  celestial.position.set(0, 0.04, 0.26);
+  celestial.userData.float = true; celestial.userData.baseY = 0.04; celestial.userData.floatAmp = 0.028; celestial.userData.noSpinY = true;
+
+  const r1 = place(new THREE.TorusGeometry(0.175, 0.015, 5, 18), mGold, celestial, 0, 0, 0, 0.42, 0.32, 0, true);
+  r1.userData.spin = 0.9; r1.userData.spinAxis = 'z';
+  const r2 = place(new THREE.TorusGeometry(0.135, 0.012, 4, 16), mCyan, celestial, 0, 0, 0, -0.48, -0.35, 0, true);
+  r2.userData.spin = -1.2; r2.userData.spinAxis = 'z';
+
+  const starGeo = extrude(starPts(8, 0.105, 0.036), 0.024, 0.004, 0.005);
+  const star = place(starGeo, mCyan, celestial, 0, 0, 0.02, 0, 0, 0, true);
+  star.userData.spin = 0.6; star.userData.spinAxis = 'z';
+  place(new THREE.OctahedronGeometry(0.125, 0), addGlowShellMat('#60EEFF', 0.40), celestial, 0, 0, 0.02);
+  g.add(celestial);
+
+  // 漂浮星塵光點（金星＋青星交錯）
+  addFloatingShards(g, [
+    [-0.25, 0.21, 0.27, 0.028, 1.55, 0.0],
+    [0.25, 0.20, 0.27, 0.028, 1.55, 1.1],
+    [-0.22, -0.15, 0.26, 0.024, 1.45, 2.2],
+    [0.22, -0.15, 0.26, 0.024, 1.45, 3.3],
+    [0, 0.30, 0.30, 0.026, 1.65, 4.4],
+    [0, -0.22, 0.27, 0.022, 1.5, 5.5],
+  ], mStarGold, '#50F0FF');
+
+  applyPlusSurface(g, opts, { glints: [[-0.22, 0.20, 0.32, 0.17], [0.22, -0.16, 0.32, 0.17], [0, 0.06, 0.36, 0.20], [0, 0.28, 0.32, 0.16]] });
+  return applyEnhancements(g, opts, { focusY: 0.04, focusZ: 0.24, haloR: 0.38, spreadY: 0.38, spreadR: 0.36 });
 }
 
 // 統計 Group 總三角形數（驗證 iPad 效能預算 < 1800）

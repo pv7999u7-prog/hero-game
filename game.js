@@ -1,15 +1,15 @@
 // 星光勇者 · 試玩版（第 1 章第 1 關）
 // 角色／骷髏模型：KayKit (Kay Lousberg) CC0；史萊姆、菇菇、場景為程式生成原創造型
 import * as THREE from 'three';
-import { GLTFLoader } from './lib/GLTFLoader.js?v=20261216l';
+import { GLTFLoader } from './lib/GLTFLoader.js?v=20261216m';
 import * as SkeletonUtils from './lib/SkeletonUtils.js';
-import * as P from './progress.js?v=20261216l';
-import { buildWorld as buildStageWorld, STAR_TEX } from './world.js?v=20261216l';
-import { BUILD } from './monsters.js?v=20261216l';
-import * as AU from './audio.js?v=20261216l';
-import * as Study from './study/study.js?v=20261216l';
-import * as NewHero from './newhero.js?v=20261216l';
-import * as WING3D from './wings3d.js?v=20261216l';
+import * as P from './progress.js?v=20261216m';
+import { buildWorld as buildStageWorld, STAR_TEX } from './world.js?v=20261216m';
+import { BUILD } from './monsters.js?v=20261216m';
+import * as AU from './audio.js?v=20261216m';
+import * as Study from './study/study.js?v=20261216m';
+import * as NewHero from './newhero.js?v=20261216m';
+import * as WING3D from './wings3d.js?v=20261216m';
 
 // ================= 平衡數值（之後 100 關都從這裡調） =================
 const CLASSES = {
@@ -360,6 +360,7 @@ class Actor {
       if (ud.sword) NewHero.animateWeapon(ud.sword, this.weaponT);
       if (ud.shield) NewHero.animateWeapon(ud.shield, this.weaponT);
       if (ud.staff) NewHero.animateWeapon(ud.staff, this.weaponT);
+      if (ud.book) NewHero.animateWeapon(ud.book, this.weaponT);
     }
     if (this.flashT > 0) { this.flashT -= dt; if (this.flashT <= 0) restoreEm(this.mats); }
   }
@@ -1031,6 +1032,7 @@ function applyGear(a, key, equip, lookOpts = {}) {
     } else {
       NewHero.attachMageWeapons(a.model, {
         staff: w ? { ch: w.set, rarity: w.rarity, plus: w.plus } : null,
+        book: of ? { ch: of.set, rarity: of.rarity, plus: of.plus } : null,
       });
     }
     const auraCfg = lookOpts && lookOpts.auraStyle && (P.AURA_STYLES || {})[lookOpts.auraStyle] ? P.AURA_STYLES[lookOpts.auraStyle] : null;
@@ -1863,7 +1865,7 @@ function attachPlayerXray(a) {
   };
   const isSkipped = (o) => {
     for (let p = o; p && p !== a.model; p = p.parent) {
-      if (p.name === 'iceWings' || p.name === 'rarityLook' || p.name === 'circlet' || p.name === 'armorRarityFx' || p.name === 'newKnightSword' || p.name === 'newKnightShield' || p.name === 'newMageStaff') return true;
+      if (p.name === 'iceWings' || p.name === 'rarityLook' || p.name === 'circlet' || p.name === 'armorRarityFx' || p.name === 'newKnightSword' || p.name === 'newKnightShield' || p.name === 'newMageStaff' || p.name === 'newMageBook') return true;
     }
     return /(_EYE|_FACE)$/.test(o.name);
   };
@@ -9293,7 +9295,7 @@ function handleCoopMessage(type, data) {
 async function loadCoopMod() {
   if (coopMod) return coopMod;
   if (!coopModPromise) {
-    coopModPromise = import('./coop.js?v=20261216l').then((m) => {
+    coopModPromise = import('./coop.js?v=20261216m').then((m) => {
       coopMod = m;
       if (!coopMsgWired) {
         coopMsgWired = true;
