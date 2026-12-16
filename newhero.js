@@ -2,10 +2,11 @@
 // 沿用 KayKit 41 骨骨架與既有 AnimationClip，支援 weapons.js 武器掛點、progress.js 髮色切換、
 // 以及依章節（set 1～5）與稀有度（rarity 0～3）即時換色與周圍發光特效（applyArmorLook / updateArmorFx）
 import * as THREE from 'three';
-import { GLTFLoader } from './lib/GLTFLoader.js?v=20261215e';
+import { GLTFLoader } from './lib/GLTFLoader.js?v=20261216a';
 import * as SkeletonUtils from './lib/SkeletonUtils.js';
-import * as P from './progress.js?v=20261215e';
-import { buildSword, buildShield, buildStaff, WEAPON_FIT, animateWeapon } from './weapons.js?v=20261215e';
+import * as P from './progress.js?v=20261216a';
+import { buildSword, buildShield, buildStaff, WEAPON_FIT, animateWeapon } from './weapons.js?v=20261216a';
+import * as W3D from './weapons3d.js?v=20261216a';
 
 const DEFAULT_MODEL_URL          = new URL('./assets/hero/knight_rigged.glb', import.meta.url).href;
 const DEFAULT_MASK_URL           = new URL('./assets/hero/knight_hairmask.png', import.meta.url).href;
@@ -1251,6 +1252,18 @@ export function setHairColor(model, key = 'sky') {
 /**
  * 依設定掛載 weapons.js 的劍（handslot.r）與盾（handslot.l）
  */
+// 新版 3D 武器優先；還沒下載好就先用程式武器，下載完成後自動換上
+function pickWeapon(model, kind, spec, buildFn, reattach) {
+  const ch = spec.ch ?? 1, o = { rarity: spec.rarity ?? 0, plus: spec.plus ?? 0 };
+  const w3 = W3D.buildWeapon3d(kind, ch, o);
+  if (w3) return w3;
+  if (W3D.hasWeapon3d(kind, ch)) {
+    const tag = `${kind}_${ch}`;
+    W3D.preloadWeapon3d(kind, ch).then(sc => { if (sc && model.userData['_want_' + kind] === tag) reattach(); });
+  }
+  return buildFn(ch, o);
+}
+
 export function attachKnightWeapons(model, opts = {}) {
   const handR = findBone(model, 'handslot.r');
   const handL = findBone(model, 'handslot.l');
@@ -1266,7 +1279,8 @@ export function attachKnightWeapons(model, opts = {}) {
 
   if (opts.sword && handR) {
     const sc = typeof opts.sword === 'number' ? { ch: opts.sword } : opts.sword;
-    swordObj = buildSword(sc.ch ?? 1, { rarity: sc.rarity ?? 0, plus: sc.plus ?? 0 });
+    model.userData._want_sword = `sword_${sc.ch ?? 1}`;
+    swordObj = pickWeapon(model, 'sword', sc, buildSword, () => attachKnightWeapons(model, opts));
     swordObj.name = 'newKnightSword';
     const fit = { ...NEW_KNIGHT_WEAPON_FIT.sword, ...(sc.fit || {}) };
     swordObj.scale.setScalar(fit.scale);
@@ -1277,7 +1291,8 @@ export function attachKnightWeapons(model, opts = {}) {
 
   if (opts.shield && handL) {
     const sh = typeof opts.shield === 'number' ? { ch: opts.shield } : opts.shield;
-    shieldObj = buildShield(sh.ch ?? 1, { rarity: sh.rarity ?? 0, plus: sh.plus ?? 0 });
+    model.userData._want_shield = `shield_${sh.ch ?? 1}`;
+    shieldObj = pickWeapon(model, 'shield', sh, buildShield, () => attachKnightWeapons(model, opts));
     shieldObj.name = 'newKnightShield';
     const fit = { ...NEW_KNIGHT_WEAPON_FIT.shield, ...(sh.fit || {}) };
     shieldObj.scale.setScalar(fit.scale);
@@ -1483,7 +1498,8 @@ export function attachMageWeapons(model, opts = {}) {
   let staffObj = null;
   if (opts.staff && handR) {
     const st = typeof opts.staff === 'number' ? { ch: opts.staff } : opts.staff;
-    staffObj = buildStaff(st.ch ?? 1, { rarity: st.rarity ?? 0, plus: st.plus ?? 0 });
+    model.userData._want_staff = `staff_${st.ch ?? 1}`;
+    staffObj = pickWeapon(model, 'staff', st, buildStaff, () => attachMageWeapons(model, opts));
     staffObj.name = 'newMageStaff';
     const fit = { ...NEW_MAGE_WEAPON_FIT.staff, ...(st.fit || {}) };
     staffObj.scale.setScalar(fit.scale);

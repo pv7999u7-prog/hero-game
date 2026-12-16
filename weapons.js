@@ -190,6 +190,9 @@ export function animateWeapon(weapon, t = 0) {
       if (o.userData.baseRot === undefined) o.userData.baseRot = o.rotation[ax];
       o.rotation[ax] = o.userData.baseRot + t * dir * 0.55;
     }
+    if (o.userData.glowPulse && o.material && o.material.userData.em0 !== undefined) {
+      o.material.emissiveIntensity = o.material.userData.em0 * (0.82 + 0.18 * Math.sin(t * 2.2 + (o.userData.phase || 0)));
+    }
     if (o.userData.pulse) {
       if (!o.userData.baseScale) o.userData.baseScale = o.scale.clone();
       const ph = o.userData.phase || 0;
@@ -203,7 +206,7 @@ export function animateWeapon(weapon, t = 0) {
 }
 
 // 稀有度與強化發光套用（rarity: 0～3, plus: 強化值）
-function applyEnhancements(group, opts = {}, meta = {}) {
+export function applyEnhancements(group, opts = {}, meta = {}) {
   const rarity = Math.max(0, Math.min(3, opts.rarity ?? 0));
   const plus = Math.max(0, opts.plus ?? 0);
   const focusY = meta.focusY ?? 0.6;
