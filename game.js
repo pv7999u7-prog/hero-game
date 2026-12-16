@@ -1,15 +1,15 @@
 // 星光勇者 · 試玩版（第 1 章第 1 關）
 // 角色／骷髏模型：KayKit (Kay Lousberg) CC0；史萊姆、菇菇、場景為程式生成原創造型
 import * as THREE from 'three';
-import { GLTFLoader } from './lib/GLTFLoader.js?v=20261216g';
+import { GLTFLoader } from './lib/GLTFLoader.js?v=20261216h';
 import * as SkeletonUtils from './lib/SkeletonUtils.js';
-import * as P from './progress.js?v=20261216g';
-import { buildWorld as buildStageWorld, STAR_TEX } from './world.js?v=20261216g';
-import { BUILD } from './monsters.js?v=20261216g';
-import * as AU from './audio.js?v=20261216g';
-import * as Study from './study/study.js?v=20261216g';
-import * as NewHero from './newhero.js?v=20261216g';
-import * as WING3D from './wings3d.js?v=20261216g';
+import * as P from './progress.js?v=20261216h';
+import { buildWorld as buildStageWorld, STAR_TEX } from './world.js?v=20261216h';
+import { BUILD } from './monsters.js?v=20261216h';
+import * as AU from './audio.js?v=20261216h';
+import * as Study from './study/study.js?v=20261216h';
+import * as NewHero from './newhero.js?v=20261216h';
+import * as WING3D from './wings3d.js?v=20261216h';
 
 // ================= 平衡數值（之後 100 關都從這裡調） =================
 const CLASSES = {
@@ -4214,8 +4214,8 @@ function updateEnemy(e, dt) {
   }
   switch (e.state) {
     case 'chase': {
-      if (e.disguise) {   // 杯子蛋糕怪：假裝是甜點，靠近才咬
-        if (alivePlayers().some(pl => Math.hypot(pl.pos.x - e.pos.x, pl.pos.z - e.pos.z) < 3.6) || e.hp < e.maxHp) { e.disguise = false; e.cd = 0; floatText('是怪物！', e.pos, 'info'); }
+      if (e.disguise) {   // 杯子蛋糕怪：假裝是甜點，靠近、被打或偽裝滿 2 秒自動現形追擊
+        if (e.age > 2.0 || alivePlayers().some(pl => Math.hypot(pl.pos.x - e.pos.x, pl.pos.z - e.pos.z) < 3.6) || e.hp < e.maxHp) { e.disguise = false; e.cd = 0; floatText('是怪物！', e.pos, 'info'); }
         else { eAnim(e, 'idle'); e.sq = 0.04 * Math.sin(e.age * 2); break; }
       }
       if (e.fleeT > 0) { e.fleeT -= dt; enemyFace(e, e.pos.x * 2 - p.x, e.pos.z * 2 - p.z); moveToward(e, e.pos.x * 2 - p.x, e.pos.z * 2 - p.z, sp * 1.15, dt); eAnim(e, 'run'); e.lift = Math.abs(Math.sin(e.age * 10)) * 0.14; break; }
@@ -4333,18 +4333,19 @@ function pose(e) {      // 程式生成怪的動作：壓扁／伸長、前傾�
 function clearTele(e) { if (e.tele) { e.tele.dead = true; e.tele = null; } }
 function done(e, cd) { if (e.elite) cd *= 0.75; if (coopMode) cd *= COOP.cdMul; e.state = 'chase'; e.st = 0; e.sub = 0; e.hitDone = false; e.hitPlayers = null; e.warnMove = null; e.warnFlashed = false; e.root.position.y = 0; e.cd = cd; }
 function pickMove(e, dist, reach) {
-  const d = e.d, big = e.big;
+  const d = e.d, big = e.big, moves = e.moves || d.moves;
+  const noClose = !moves.some(m => m === 'swing' || m === 'grab' || m === 'hop' || m === 'pulse' || m === 'boom' || m === 'shot' || m === 'volley' || m === 'nova' || m === 'lob');
   const ok = {
-    swing: dist <= reach + 0.4, hop: dist < (big ? 8 : 3.4), charge: dist > 2.5 && dist < 13,
+    swing: dist <= reach + 0.4, hop: dist < (big ? 8 : 3.4), charge: (noClose || dist > 2.5) && dist < 13,
     shot: dist < 11, volley: dist < 14, nova: dist < 12, slam: big ? dist > 3.5 && dist < 11 : dist > 2.2 && dist < 7,
     summonOnly: e.boss && e.age - (e.lastSummon ?? -99) >= (d.summonCd || 0) && enemies.filter(o => o.alive && !o.boss).length < (coopMode ? COOP.summon + 1 : 3),
-    lob: dist < 11, roll: dist > 2 && dist < 12, boom: dist < 2.4, spikes: dist < 10, burrow: dist > 3 && dist < 12, boomerang: dist < 10,
+    lob: dist < 11, roll: (noClose || dist > 2) && dist < 12, boom: dist < 2.4, spikes: dist < 10, burrow: dist > 3 && dist < 12, boomerang: dist < 10,
     grab: dist <= reach + 0.4, blink: dist > 3 && dist < 12, snowroll: dist > 2 && dist < 12, pulse: dist < 3.8, thrust3: dist > 1.8 && dist < 9, laser: dist < 9,
     breath: dist < 11, sweep: dist < 11, quake: dist < 13, tail: dist < 7, meteorRain: dist < 15,
     mend: !!mendTarget(e), guardAlly: !!guardTarget(e),
     decoy: !d.decoy && e.age - (e.lastDecoy ?? -99) > 9 && enemies.filter(o => o.alive && o.d.decoy).length < 2,
   };
-  const c = (e.moves || d.moves).filter(m => ok[m]);
+  const c = moves.filter(m => ok[m]);
   if (!c.length) return;
   startMove(e, c[Math.floor(Math.random() * c.length)]);
 }
@@ -4641,7 +4642,7 @@ const XM = {
       if (e.sub === 0) {
         if (e.st > (e.type === 'shadowCat' ? 0.8 : 0.45)) {
           const tgt = e.target || player;
-          const f = tgt.facing, bx = p.x - Math.sin(f) * 2.0, bz = p.z - Math.cos(f) * 2.0, L = Math.hypot(bx, bz), k = L > ARENA - 1 ? (ARENA - 1) / L : 1;
+          const f = tgt.facing + rand(-0.65, 0.65), bx = p.x - Math.sin(f) * 2.0, bz = p.z - Math.cos(f) * 2.0, L = Math.hypot(bx, bz), k = L > ARENA - 1 ? (ARENA - 1) / L : 1;
           e.pos.set(bx * k, 0, bz * k); e.body.visible = true; e.hidden = false; if (e.bar) e.bar.style.visibility = '';
           burst(new THREE.Vector3(e.pos.x, 1, e.pos.z), '#c9b8ff', 12, 4); e.ang = Math.atan2(p.x - e.pos.x, p.z - e.pos.z); e.root.rotation.y = e.ang;
           e.tele = telegraph(e.pos, 2.3, 0.5, { arc: Math.PI * 0.75, angle: e.ang }); eAnim(e, 'swing', { loop: false }); e.sub = 1; e.st = 0;
@@ -8936,7 +8937,7 @@ function handleCoopMessage(type, data) {
 async function loadCoopMod() {
   if (coopMod) return coopMod;
   if (!coopModPromise) {
-    coopModPromise = import('./coop.js?v=20261216g').then((m) => {
+    coopModPromise = import('./coop.js?v=20261216h').then((m) => {
       coopMod = m;
       if (!coopMsgWired) {
         coopMsgWired = true;
