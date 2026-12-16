@@ -1,15 +1,15 @@
 // 星光勇者 · 試玩版（第 1 章第 1 關）
 // 角色／骷髏模型：KayKit (Kay Lousberg) CC0；史萊姆、菇菇、場景為程式生成原創造型
 import * as THREE from 'three';
-import { GLTFLoader } from './lib/GLTFLoader.js?v=20261216d';
+import { GLTFLoader } from './lib/GLTFLoader.js?v=20261216e';
 import * as SkeletonUtils from './lib/SkeletonUtils.js';
-import * as P from './progress.js?v=20261216d';
-import { buildWorld as buildStageWorld, STAR_TEX } from './world.js?v=20261216d';
-import { BUILD } from './monsters.js?v=20261216d';
-import * as AU from './audio.js?v=20261216d';
-import * as Study from './study/study.js?v=20261216d';
-import * as NewHero from './newhero.js?v=20261216d';
-import * as WING3D from './wings3d.js?v=20261216d';
+import * as P from './progress.js?v=20261216e';
+import { buildWorld as buildStageWorld, STAR_TEX } from './world.js?v=20261216e';
+import { BUILD } from './monsters.js?v=20261216e';
+import * as AU from './audio.js?v=20261216e';
+import * as Study from './study/study.js?v=20261216e';
+import * as NewHero from './newhero.js?v=20261216e';
+import * as WING3D from './wings3d.js?v=20261216e';
 
 // ================= 平衡數值（之後 100 關都從這裡調） =================
 const CLASSES = {
@@ -1003,7 +1003,7 @@ function applyGear(a, key, equip, lookOpts = {}) {
     const hasWing = !!equip.wing;
     const plus = w ? (w.plus || 0) : 0;
     NewHero.setHairColor(a.model, (lookOpts && lookOpts.hairColor) || P.defaultHairColor(key));
-    NewHero.applyArmorLook(a.model, key, ar ? ar.set : 1, ar ? ar.rarity : 0, { hideBackFeathers: hasWing });
+    NewHero.applyArmorLook(a.model, key, ar ? ar.set : 1, ar ? ar.rarity : 0, { hideBackFeathers: hasWing, plus: ar ? (ar.plus || 0) : 0 });
     if (key === 'knight') {
       NewHero.attachKnightWeapons(a.model, {
         sword: w ? { ch: w.set, rarity: w.rarity, plus: w.plus } : null,
@@ -8936,7 +8936,7 @@ function handleCoopMessage(type, data) {
 async function loadCoopMod() {
   if (coopMod) return coopMod;
   if (!coopModPromise) {
-    coopModPromise = import('./coop.js?v=20261216d').then((m) => {
+    coopModPromise = import('./coop.js?v=20261216e').then((m) => {
       coopMod = m;
       if (!coopMsgWired) {
         coopMsgWired = true;

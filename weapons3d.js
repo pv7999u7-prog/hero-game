@@ -1,7 +1,7 @@
 // 新版 3D 武器（騰訊 Hunyuan3D 轉檔＋概念圖投影上色），按需下載；還沒下載好或沒有檔案時回傳 null，由呼叫端先用程式武器頂著
 import * as THREE from 'three';
-import { GLTFLoader } from './lib/GLTFLoader.js?v=20261216d';
-import { applyEnhancements } from './weapons.js?v=20261216d';
+import { GLTFLoader } from './lib/GLTFLoader.js?v=20261216e';
+import { applyEnhancements } from './weapons.js?v=20261216e';
 
 // 目前已有的 3D 武器（之後新增檔案只要加進這裡）
 export const W3D_AVAILABLE = new Set(['sword', 'shield', 'staff'].flatMap(k => [1, 2, 3, 4, 5].map(i => `${k}_${i}`)));
@@ -18,7 +18,7 @@ export function preloadWeapon3d(kind, ch) {
   if (!W3D_AVAILABLE.has(key)) return Promise.resolve(null);
   if (cache.has(key)) return Promise.resolve(cache.get(key));
   if (!loading.has(key)) {
-    loading.set(key, loader.loadAsync(`assets/weapons/${key}.glb?v=20261216d`).then(g => {
+    loading.set(key, loader.loadAsync(`assets/weapons/${key}.glb?v=20261216e`).then(g => {
       cache.set(key, g.scene); return g.scene;
     }).catch(() => { W3D_AVAILABLE.delete(key); return null; }));
   }
@@ -35,6 +35,21 @@ function glowLevel(rarity, plus) {
   return k;
 }
 
+// 光澤用的簡易環境反光（上亮下暗＋幾條亮帶），所有 3D 武器共用一張
+let _sheenEnv = null;
+function getSheenEnv() {
+  if (_sheenEnv) return _sheenEnv;
+  const cv = document.createElement('canvas'); cv.width = 256; cv.height = 128;
+  const x = cv.getContext('2d');
+  const gr = x.createLinearGradient(0, 0, 0, 128);
+  gr.addColorStop(0, '#ffffff'); gr.addColorStop(0.35, '#cfe6ff'); gr.addColorStop(0.55, '#6d7a8c'); gr.addColorStop(1, '#2a2f38');
+  x.fillStyle = gr; x.fillRect(0, 0, 256, 128);
+  x.fillStyle = 'rgba(255,255,255,0.9)'; [30, 110, 190].forEach(px => x.fillRect(px, 10, 14, 50));
+  _sheenEnv = new THREE.CanvasTexture(cv);
+  _sheenEnv.mapping = THREE.EquirectangularReflectionMapping;
+  _sheenEnv.colorSpace = THREE.SRGBColorSpace;
+  return _sheenEnv;
+}
 // 依 weapons.js 慣例的 meta 套稀有度光暈與粒子
 const ENH_META = {
   sword: { focusY: 1.0, haloR: 0.38, spreadY: 0.6, spreadR: 0.28 },
@@ -53,12 +68,23 @@ export function buildWeapon3d(kind, ch, opts = {}) {
   // 盾：3D 模型正面 +Z，與程式盾同一慣例，不需旋轉
   if (kind === 'staff') inner.scale.multiplyScalar(0.82);   // 3D 杖頭較大，縮一點免得擋住身體
   root.add(inner);
-  const lv = glowLevel(rarity, plus);
+  // 強化：+0 黯淡 → +6 正常亮度 → +7～+12 光澤（反光）越來越重
+  const p6 = Math.min(1, plus / 6), glossK = Math.max(0, Math.min(1, (plus - 6) / 6));
+  const brightK = 0.5 + 0.5 * p6 + 0.08 * glossK;
+  const lv = glowLevel(rarity, plus) * (0.3 + 0.7 * p6);
+  const env = getSheenEnv();
   inner.traverse(o => {
     if (!o.isMesh) return;
     o.frustumCulled = false;
     o.castShadow = true;
     o.material = o.material.clone();
+    if (o.material.color) o.material.color.multiplyScalar(brightK);
+    if ('roughness' in o.material) {
+      o.material.roughness = THREE.MathUtils.lerp(o.material.roughness ?? 0.8, 0.18, glossK);
+      o.material.metalness = THREE.MathUtils.lerp(o.material.metalness ?? 0, 0.75, glossK);
+      o.material.envMap = env;
+      o.material.envMapIntensity = 0.1 + 0.25 * p6 + 2.0 * glossK;
+    }
     if (o.material.emissiveMap) {
       o.material.emissive = new THREE.Color(0xffffff);
       o.material.emissiveIntensity = lv;
