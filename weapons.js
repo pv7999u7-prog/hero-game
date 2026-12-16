@@ -12,6 +12,9 @@ export const WEAPON_NAMES = {
   book: ['', '微光葉語魔導書', '糖霜霓虹魔導書', '沙海烈日魔導書', '極霜星輝魔導書', '星塵天穹聖典'],
 };
 
+export const BOOK_FLOAT_CH = [4, 5];
+export function isFloatingBook(ch) { return BOOK_FLOAT_CH.includes(Math.round(ch)); }
+
 // 建議掛載到 KayKit 模型手部骨骼時的變換（已按新體型與 1:1 身高比例校準）
 // 注意：GLB 原骨骼名為 handslot.r / handslot.l，Three.js GLTFLoader 會去掉句點變 handslotr / handslotl
 export const WEAPON_FIT = {
@@ -210,9 +213,69 @@ export function tickGlint(sp, t) {
   sp.material.opacity = k;
   sp.material.rotation = t * 0.8 + g.ph;
 }
-export function animateWeapon(weapon, t = 0) {
+export function animateWeapon(weapon, t = 0, ctx = null) {
   if (!weapon) return;
+  let castGlowMul = 1;
+  const fb = weapon.userData && weapon.userData.floatBook;
+  if (fb) {
+    const dt = (ctx && Number.isFinite(ctx.dt)) ? Math.min(Math.max(ctx.dt, 0), 0.1) : Math.min(Math.max(t - (fb.lastT ?? t), 0), 0.1);
+    fb.lastT = t;
+    const anim = (ctx && ctx.animName) || '';
+    const wantRun = /^(Running|Walking|Dodge)/.test(anim) ? 1 : 0;
+    const wantCast = /^Spellcast/.test(anim) ? 1 : 0;
+    if (!fb.inited) {
+      fb.runW = wantRun;
+      fb.castW = wantCast;
+      fb.inited = true;
+    } else {
+      const k = 1 - Math.exp(-10 * dt);
+      fb.runW += (wantRun - fb.runW) * k;
+      fb.castW += (wantCast - fb.castW) * k;
+    }
+    const ph = fb.phase || 0;
+    const omega = (Math.PI * 2) / (fb.period || 2.6);
+    const bob = Math.sin(t * omega + ph) * (fb.bobAmp ?? 0.052);
+    const swayX = Math.sin(t * 1.55 + ph) * (fb.swayX ?? 0.022);
+    const swayRoll = Math.sin(t * 1.55 + ph + 0.6) * (fb.swayRoll ?? 0.072);
+    const swayYaw = Math.sin(t * 1.15 + ph + 1.2) * (fb.swayYaw ?? 0.058);
+
+    const bp = fb.basePos, br = fb.baseRot;
+    const ro = fb.runOffset || [0.06, -0.02, -0.18];
+    const rr = fb.runRot || [0.10, 0.10, -0.06];
+    const co = fb.castOffset || [-0.04, 0.06, 0.20];
+    const cr = fb.castRot || [-0.12, -0.10, 0];
+
+    weapon.position.set(
+      bp[0] + swayX * (1 - fb.runW * 0.4) + ro[0] * fb.runW + co[0] * fb.castW,
+      bp[1] + bob * (1 - fb.runW * 0.35) + ro[1] * fb.runW + co[1] * fb.castW,
+      bp[2] + ro[2] * fb.runW + co[2] * fb.castW
+    );
+    weapon.rotation.set(
+      br[0] + rr[0] * fb.runW + cr[0] * fb.castW,
+      br[1] + swayYaw + rr[1] * fb.runW + cr[1] * fb.castW,
+      br[2] + swayRoll + rr[2] * fb.runW + cr[2] * fb.castW
+    );
+    castGlowMul = 1 + fb.castW * 0.60;
+  }
+
   weapon.traverse(o => {
+    if (o.userData.pageFlip) {
+      const pf = o.userData.pageFlip;
+      const period = pf.period || 4.0;
+      const dur = pf.dur || 0.70;
+      const cycle = ((t + (pf.offset || 1.4)) % period + period) % period;
+      if (cycle > 0.01 && cycle < dur - 0.01) {
+        const u0 = cycle / dur;
+        const u = u0 * u0 * (3 - 2 * u0);
+        const startY = -(pf.openTilt || 0.54);
+        const endY = -(Math.PI - (pf.openTilt || 0.54));
+        o.visible = true;
+        o.rotation.y = startY + (endY - startY) * u;
+        o.scale.x = 1 - 0.14 * Math.sin(u * Math.PI);
+      } else {
+        o.visible = false;
+      }
+    }
     if (o.userData.float) {
       if (o.userData.baseY === undefined) o.userData.baseY = o.position.y;
       const ph = o.userData.phase || 0;
@@ -228,7 +291,11 @@ export function animateWeapon(weapon, t = 0) {
     }
     if (o.userData.twinkle) tickGlint(o, t);
     if (o.userData.glowPulse && o.material && o.material.userData.em0 !== undefined) {
-      o.material.emissiveIntensity = o.material.userData.em0 * (0.82 + 0.18 * Math.sin(t * 2.2 + (o.userData.phase || 0)));
+      o.material.emissiveIntensity = o.material.userData.em0 * (0.82 + 0.18 * Math.sin(t * 2.2 + (o.userData.phase || 0))) * castGlowMul;
+    }
+    if (fb && o.isMesh && o.material && o.material.transparent && o.material.blending === THREE.AdditiveBlending && o.material.opacity !== undefined) {
+      if (o.userData._baseAddOp === undefined) o.userData._baseAddOp = o.material.opacity;
+      o.material.opacity = Math.min(1, o.userData._baseAddOp * (1 + (castGlowMul - 1) * 0.65));
     }
     if (o.userData.pulse) {
       if (!o.userData.baseScale) o.userData.baseScale = o.scale.clone();
@@ -1668,11 +1735,28 @@ function addOpenBookBase(g, { wingW = 0.36, h = 0.58, openTilt = 0.54, mCover, m
     place(new THREE.BoxGeometry(wingW - 0.055, h - 0.072, 0.018), mPageHi, wg, sd * (wingW * 0.45), 0, 0.047, 0, sd * 0.08, 0);
     // 書頁上發光符文橫列與邊角符紋
     [-0.14, -0.04, 0.06, 0.15].forEach((ry, idx) => {
-      const rw = (idx % 2 === 0 ? 0.18 : 0.13);
-      place(new THREE.BoxGeometry(rw, 0.018, 0.010), mRune, wg, sd * (wingW * 0.46), ry, 0.059, 0, sd * 0.08, 0, true);
+      const rw = (idx % 2 === 0 ? 0.19 : 0.14);
+      place(new THREE.BoxGeometry(rw, 0.023, 0.012), mRune, wg, sd * (wingW * 0.46), ry, 0.060, 0, sd * 0.08, 0, true);
     });
     g.add(wg);
   });
+
+  // 偶爾自動翻頁的書頁片（每約 4 秒由右頁平順翻到左頁，靜止時隱藏避免重疊閃爍）
+  const leafW = wingW - 0.075;
+  const leafH = h - 0.082;
+  const flipPivot = new THREE.Group();
+  flipPivot.name = 'bookPageFlip';
+  flipPivot.position.set(0, 0, spineZ + 0.068);
+  flipPivot.rotation.y = -openTilt;
+  flipPivot.visible = false;
+  flipPivot.userData.pageFlip = { openTilt, period: 4.0, dur: 0.70, offset: 1.4 };
+  place(new THREE.BoxGeometry(leafW, leafH, 0.008), mPageHi, flipPivot, leafW * 0.5, 0, 0);
+  [-0.08, 0.07].forEach((ry, idx) => {
+    const rw = idx === 0 ? 0.15 : 0.11;
+    place(new THREE.BoxGeometry(rw, 0.015, 0.004), mRune, flipPivot, leafW * 0.5, ry, 0.006, 0, 0, 0, true);
+    place(new THREE.BoxGeometry(rw, 0.015, 0.004), mRune, flipPivot, leafW * 0.5, ry, -0.006, 0, 0, 0, true);
+  });
+  g.add(flipPivot);
 }
 
 export function buildBook(ch = 1, opts = {}) {
@@ -1703,7 +1787,7 @@ export function buildBook(ch = 1, opts = {}) {
     place(new THREE.OctahedronGeometry(0.032, 0), mGem, g, 0.01, 0.21, fz + 0.014, 0, 0, 0, true).scale.set(0.8, 1.2, 0.5);
     place(new THREE.OctahedronGeometry(0.032, 0), mGem, g, 0.01, -0.19, fz + 0.014, 0, 0, 0, true).scale.set(0.8, 1.2, 0.5);
 
-    applyPlusSurface(g, opts, { glints: [[0.14, 0.20, 0.16, 0.16], [-0.14, -0.16, 0.16, 0.15], [0.02, 0.02, 0.20, 0.18]] });
+    applyPlusSurface(g, opts);
     return applyEnhancements(g, opts, { focusY: 0.01, focusZ: 0.12, haloR: 0.36, spreadY: 0.36, spreadR: 0.34 });
   }
 
@@ -1729,7 +1813,7 @@ export function buildBook(ch = 1, opts = {}) {
     place(new THREE.OctahedronGeometry(0.095, 0), mPink, g, 0.01, 0.01, fz + 0.028, 0, 0, 0, true).scale.set(0.84, 1.32, 0.6);
     place(new THREE.OctahedronGeometry(0.128, 0), addGlowShellMat('#FF52C8', 0.42), g, 0.01, 0.01, fz + 0.030).scale.set(0.86, 1.32, 0.6);
 
-    applyPlusSurface(g, opts, { glints: [[0.15, 0.22, 0.17, 0.16], [-0.15, -0.18, 0.17, 0.15], [0.02, 0.02, 0.21, 0.18]] });
+    applyPlusSurface(g, opts);
     return applyEnhancements(g, opts, { focusY: 0.01, focusZ: 0.13, haloR: 0.38, spreadY: 0.38, spreadR: 0.36 });
   }
 
@@ -1757,7 +1841,7 @@ export function buildBook(ch = 1, opts = {}) {
     place(new THREE.BoxGeometry(0.22, 0.022, 0.014), mSun, g, 0.01, 0.225, fz + 0.012, 0, 0, 0, true);
     place(new THREE.BoxGeometry(0.22, 0.022, 0.014), mSun, g, 0.01, -0.205, fz + 0.012, 0, 0, 0, true);
 
-    applyPlusSurface(g, opts, { glints: [[0.16, 0.22, 0.18, 0.17], [-0.15, -0.18, 0.18, 0.16], [0.02, 0.02, 0.22, 0.19]] });
+    applyPlusSurface(g, opts);
     return applyEnhancements(g, opts, { focusY: 0.01, focusZ: 0.13, haloR: 0.40, spreadY: 0.40, spreadR: 0.36 });
   }
 
@@ -1765,17 +1849,17 @@ export function buildBook(ch = 1, opts = {}) {
     // ---------- 第 4 章 雪絨高地｜極霜星輝魔導書（翻開：冰藍銀白硬殼＋發光冰晶雪花符陣＋暖金星燈與漂浮霜點） ----------
     const mCover = stdMat('#2D7EC4', { r: 0.28, m: 0.45, em: '#0E335C', ei: 0.25 });
     const mTrim = stdMat('#D4EEFF', { r: 0.20, m: 0.78 });
-    const mPage = stdMat('#DCEFFF', { r: 0.58, m: 0.10 });
-    const mPageHi = stdMat('#F4FBFF', { r: 0.48, m: 0.08, em: '#3698D8', ei: 0.16 });
-    const mIce = glowMat('#82F0FF', '#28C8FF', 1.70);
+    const mPage = stdMat('#B4D8F5', { r: 0.62, m: 0.08 });
+    const mPageHi = stdMat('#D2ECFF', { r: 0.54, m: 0.06, em: '#2678B8', ei: 0.14 });
+    const mIce = glowMat('#6CEEFF', '#18B8FF', 1.80);
     const mLantern = glowMat('#FFE88A', '#FF9F24', 1.95);
 
     addOpenBookBase(g, { wingW: 0.36, h: 0.56, openTilt: 0.54, mCover, mTrim, mPage, mPageHi, mRune: mIce });
 
     // 書頁上方懸浮旋轉冰晶雪花符文環＋暖金星燈核心
     const sigil = new THREE.Group();
-    sigil.position.set(0, 0.03, 0.24);
-    sigil.userData.float = true; sigil.userData.baseY = 0.03; sigil.userData.floatAmp = 0.026; sigil.userData.noSpinY = true;
+    sigil.position.set(0, 0.03, 0.29);
+    sigil.userData.float = true; sigil.userData.baseY = 0.03; sigil.userData.floatAmp = 0.024; sigil.userData.noSpinY = true;
     const ring = new THREE.Group();
     ring.userData.spin = 0.75; ring.userData.spinAxis = 'z';
     place(new THREE.TorusGeometry(0.145, 0.014, 4, 12), mIce, ring, 0, 0, 0, 0, 0, 0, true);
@@ -1792,31 +1876,31 @@ export function buildBook(ch = 1, opts = {}) {
 
     // 漂浮冰晶符文光點
     addFloatingShards(g, [
-      [-0.22, 0.18, 0.25, 0.026, 1.5, 0.2],
-      [0.22, 0.16, 0.25, 0.026, 1.5, 1.5],
-      [-0.18, -0.14, 0.24, 0.022, 1.4, 2.8],
-      [0.19, -0.13, 0.24, 0.022, 1.4, 4.1],
-      [0, 0.27, 0.27, 0.024, 1.6, 5.2],
+      [-0.22, 0.18, 0.29, 0.026, 1.5, 0.2],
+      [0.22, 0.16, 0.29, 0.026, 1.5, 1.5],
+      [-0.18, -0.14, 0.28, 0.022, 1.4, 2.8],
+      [0.19, -0.13, 0.28, 0.022, 1.4, 4.1],
+      [0, 0.27, 0.31, 0.024, 1.6, 5.2],
     ], mIce, '#80F2FF');
 
-    applyPlusSurface(g, opts, { glints: [[-0.20, 0.18, 0.30, 0.16], [0.20, -0.14, 0.30, 0.16], [0, 0.05, 0.34, 0.19]] });
-    return applyEnhancements(g, opts, { focusY: 0.03, focusZ: 0.22, haloR: 0.35, spreadY: 0.36, spreadR: 0.34 });
+    applyPlusSurface(g, opts);
+    return applyEnhancements(g, opts, { focusY: 0.03, focusZ: 0.26, haloR: 0.35, spreadY: 0.36, spreadR: 0.34 });
   }
 
   // ---------- 第 5 章 星塵要塞｜星塵天穹聖典（翻開：星夜藍紫＋帝王金羽翼飾框＋雙層旋轉星環＋八芒星輝與漂浮星塵） ----------
   const mCover = stdMat('#25186A', { r: 0.26, m: 0.56, em: '#120A42', ei: 0.30 });
   const mGold = stdMat('#F6C642', { r: 0.22, m: 0.84, em: '#5C3B08', ei: 0.24 });
-  const mPage = stdMat('#DFE4FF', { r: 0.54, m: 0.12 });
-  const mPageHi = stdMat('#F4F6FF', { r: 0.44, m: 0.10, em: '#4658C8', ei: 0.20 });
-  const mCyan = glowMat('#72F2FF', '#20D8FF', 1.95);
+  const mPage = stdMat('#B8C2F4', { r: 0.58, m: 0.10 });
+  const mPageHi = stdMat('#D5DCFF', { r: 0.50, m: 0.08, em: '#3442A8', ei: 0.16 });
+  const mCyan = glowMat('#64F0FF', '#12CCFF', 2.00);
   const mStarGold = glowMat('#FFE578', '#FFB824', 1.80);
 
   addOpenBookBase(g, { wingW: 0.38, h: 0.60, openTilt: 0.52, mCover, mTrim: mGold, mPage, mPageHi, mRune: mCyan });
 
   // 書頁上方懸浮雙層旋轉星環＋八芒青藍星辰
   const celestial = new THREE.Group();
-  celestial.position.set(0, 0.04, 0.26);
-  celestial.userData.float = true; celestial.userData.baseY = 0.04; celestial.userData.floatAmp = 0.028; celestial.userData.noSpinY = true;
+  celestial.position.set(0, 0.04, 0.31);
+  celestial.userData.float = true; celestial.userData.baseY = 0.04; celestial.userData.floatAmp = 0.026; celestial.userData.noSpinY = true;
 
   const r1 = place(new THREE.TorusGeometry(0.175, 0.015, 5, 18), mGold, celestial, 0, 0, 0, 0.42, 0.32, 0, true);
   r1.userData.spin = 0.9; r1.userData.spinAxis = 'z';
@@ -1831,16 +1915,16 @@ export function buildBook(ch = 1, opts = {}) {
 
   // 漂浮星塵光點（金星＋青星交錯）
   addFloatingShards(g, [
-    [-0.25, 0.21, 0.27, 0.028, 1.55, 0.0],
-    [0.25, 0.20, 0.27, 0.028, 1.55, 1.1],
-    [-0.22, -0.15, 0.26, 0.024, 1.45, 2.2],
-    [0.22, -0.15, 0.26, 0.024, 1.45, 3.3],
-    [0, 0.30, 0.30, 0.026, 1.65, 4.4],
-    [0, -0.22, 0.27, 0.022, 1.5, 5.5],
+    [-0.25, 0.21, 0.31, 0.028, 1.55, 0.0],
+    [0.25, 0.20, 0.31, 0.028, 1.55, 1.1],
+    [-0.22, -0.15, 0.30, 0.024, 1.45, 2.2],
+    [0.22, -0.15, 0.30, 0.024, 1.45, 3.3],
+    [0, 0.30, 0.34, 0.026, 1.65, 4.4],
+    [0, -0.22, 0.31, 0.022, 1.5, 5.5],
   ], mStarGold, '#50F0FF');
 
-  applyPlusSurface(g, opts, { glints: [[-0.22, 0.20, 0.32, 0.17], [0.22, -0.16, 0.32, 0.17], [0, 0.06, 0.36, 0.20], [0, 0.28, 0.32, 0.16]] });
-  return applyEnhancements(g, opts, { focusY: 0.04, focusZ: 0.24, haloR: 0.38, spreadY: 0.38, spreadR: 0.36 });
+  applyPlusSurface(g, opts);
+  return applyEnhancements(g, opts, { focusY: 0.04, focusZ: 0.28, haloR: 0.38, spreadY: 0.38, spreadR: 0.36 });
 }
 
 // 統計 Group 總三角形數（驗證 iPad 效能預算 < 1800）
