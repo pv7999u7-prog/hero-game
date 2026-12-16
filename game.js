@@ -1,15 +1,15 @@
 // 星光勇者 · 試玩版（第 1 章第 1 關）
 // 角色／骷髏模型：KayKit (Kay Lousberg) CC0；史萊姆、菇菇、場景為程式生成原創造型
 import * as THREE from 'three';
-import { GLTFLoader } from './lib/GLTFLoader.js?v=20261216j';
+import { GLTFLoader } from './lib/GLTFLoader.js?v=20261216k';
 import * as SkeletonUtils from './lib/SkeletonUtils.js';
-import * as P from './progress.js?v=20261216j';
-import { buildWorld as buildStageWorld, STAR_TEX } from './world.js?v=20261216j';
-import { BUILD } from './monsters.js?v=20261216j';
-import * as AU from './audio.js?v=20261216j';
-import * as Study from './study/study.js?v=20261216j';
-import * as NewHero from './newhero.js?v=20261216j';
-import * as WING3D from './wings3d.js?v=20261216j';
+import * as P from './progress.js?v=20261216k';
+import { buildWorld as buildStageWorld, STAR_TEX } from './world.js?v=20261216k';
+import { BUILD } from './monsters.js?v=20261216k';
+import * as AU from './audio.js?v=20261216k';
+import * as Study from './study/study.js?v=20261216k';
+import * as NewHero from './newhero.js?v=20261216k';
+import * as WING3D from './wings3d.js?v=20261216k';
 
 // ================= 平衡數值（之後 100 關都從這裡調） =================
 const CLASSES = {
@@ -705,8 +705,11 @@ function applyCute(a, key) {
   head.add(heroHead(key));
 }
 // 原創半透明冰晶翅膀：多面體晶刃扇翼＋雙層尾羽＋中央冰晶扣飾＋浮動冰稜，會緩慢搧動（支援染色；+12 時加亮；第 96 關覺醒大幅進化）
-// 冰晶之翼用 3D 翅膀（已下載好才用，否則先用程式翅膀）；染色採色相旋轉保留原貼圖亮度與透亮冰晶感
-const WING3D_KEY = (aw) => (aw ? 'wing_ice_awakened' : 'wing_ice');
+// 3D 翅膀（已下載好才用，否則先用程式翅膀）；冰晶之翼染色採色相旋轉保留原貼圖亮度與透亮感，科技／龍翼不吃染色
+const WING3D_KEY = (kind = 'ice', aw = false) => {
+  const info = P.wingKindInfo(kind);
+  return (aw && info.awModel) ? info.awModel : info.model;
+};
 const WING3D_TINT = {
   sakura:   { hueShift:  0.367, satMul: 0.92, valMul: 1.03, valLift: 0.025, glint: 0.24, emBoost: 1.12, fresnel: 0.36, rim: '#ffeaf6', opacity: 0.90 },
   emerald:  { hueShift: -0.133, satMul: 0.94, valMul: 1.01, valLift: 0.015, glint: 0.22, emBoost: 1.04, fresnel: 0.32, rim: '#e6fff4', opacity: 0.90 },
@@ -714,13 +717,22 @@ const WING3D_TINT = {
   gold:     { hueShift:  0.558, satMul: 1.08, valMul: 1.04, valLift: 0.02,  glint: 0.24, emBoost: 1.08, fresnel: 0.34, rim: '#fff8d6', opacity: 0.91 },
   night:    { hueShift:  0.167, satMul: 1.00, valMul: 1.00, valLift: 0.00,  glint: 0.16, emBoost: 1.55, fresnel: 0.58, rim: '#b48cff', opacity: 0.93, night: true },
 };
-WING3D.preloadWing3d('wing_ice'); WING3D.preloadWing3d('wing_ice_awakened');
-function makeWingsAuto(colorId = 'ice', boost = false, awakened = false) {
+WING3D.preloadWing3d('wing_ice');
+WING3D.preloadWing3d('wing_ice_awakened');
+WING3D.preloadWing3d('wing_tech');
+WING3D.preloadWing3d('wing_dragon');
+function makeWingsAuto(colorId = 'ice', boost = false, awakened = false, kind = 'ice') {
+  const k = P.WING_KINDS[kind] ? kind : 'ice';
+  const info = P.WING_KINDS[k];
+  const dyeable = !!info.dyeable;
   const wc = P.WING_COLORS[colorId] || P.WING_COLORS.ice;
-  const tint = colorId === 'ice' ? null : (WING3D_TINT[colorId] || null);
-  const w3 = WING3D.buildWing3d(WING3D_KEY(awakened), { boost, awakened, col: wc.glow, tint });
+  const tint = (dyeable && colorId !== 'ice') ? (WING3D_TINT[colorId] || null) : null;
+  const key = WING3D_KEY(k, awakened);
+  const hasAwModel = Boolean(awakened && info.awModel);
+  const w3 = WING3D.buildWing3d(key, { boost, awakened, col: dyeable ? wc.glow : info.color, tint, kind: k, hasAwModel });
   if (w3) return w3;
-  return makeIceWings(colorId, boost, awakened);
+  WING3D.preloadWing3d(key).then(ok => { if (ok && state === 'camp' && player && sv) refreshCampPlayer(true); });
+  return makeIceWings(dyeable ? colorId : 'ice', boost, awakened);
 }
 function makeIceWings(colorId = 'ice', boost = false, awakened = false) {
   const wc = P.WING_COLORS[colorId] || P.WING_COLORS.ice;
@@ -1031,12 +1043,14 @@ function applyGear(a, key, equip, lookOpts = {}) {
     if (oldW && oldW.parent) oldW.parent.remove(oldW);
     if (hasWing) {
       const mount = NewHero.findBone(a.model, 'chest') || a.root;
-      const iw = makeWingsAuto((lookOpts && lookOpts.wingColor) || 'ice', plus >= 12, !!(equip.wing && equip.wing.awakened));
+      const wKind = P.wingKindOf(equip.wing);
+      const iw = makeWingsAuto((lookOpts && lookOpts.wingColor) || 'ice', plus >= 12, !!(equip.wing && equip.wing.awakened), wKind);
       if (mount === a.root) {
         iw.group.position.set(0, 1.25, -0.05);
       } else {
         const comp = 1.05 / (a.model.scale.y || 1.48);
-        iw.group.scale.multiplyScalar(iw.ctrl.is3d ? (iw.ctrl.awakened ? 1.3 : 1.55) : comp);
+        const s3d = iw.ctrl.hasAwModel ? 1.3 : (iw.ctrl.awakened ? 1.72 : 1.55);
+        iw.group.scale.multiplyScalar(iw.ctrl.is3d ? s3d : comp);
         iw.group.position.set(0, iw.ctrl.is3d ? -0.12 : 0.03, -0.04);
       }
       mount.add(iw.group);
@@ -1138,7 +1152,7 @@ function applyGear(a, key, equip, lookOpts = {}) {
     if (oldW && oldW.parent) oldW.parent.remove(oldW);
     if (hasWing) {
       const mount = a.model.getObjectByName('chest') || a.root;
-      const iw = makeWingsAuto((lookOpts && lookOpts.wingColor) || 'ice', plus >= 12, !!(equip.wing && equip.wing.awakened));
+      const iw = makeWingsAuto((lookOpts && lookOpts.wingColor) || 'ice', plus >= 12, !!(equip.wing && equip.wing.awakened), P.wingKindOf(equip.wing));
       if (mount === a.root) iw.group.position.set(0, 1.05, 0);
       mount.add(iw.group);
       g.iceWings = iw.ctrl;
@@ -1675,11 +1689,12 @@ function updateGlow(a, dt) {
     W.left.rotation.z = -(0.04 + lift * 0.05);
     W.right.rotation.z = 0.04 + lift * 0.05;
     }
-    const shim = W.awakened
+    const baseShim = W.awakened
       ? ((W.boost ? 1.06 : 0.84) + 0.28 * Math.sin(g.t * 3.0))
       : W.boost
         ? (0.86 + 0.30 * Math.sin(g.t * 3.0))
         : (0.45 + 0.22 * Math.sin(g.t * 2.8));
+    const shim = (W.is3d && W.awakened && !W.hasAwModel) ? baseShim * 1.45 : baseShim;
     W.mats.forEach(m => { m.emissiveIntensity = shim; });
     if ((W.boost || W.awakened) && W.glows) {
       const p = 0.5 + 0.5 * Math.sin(g.t * 3.2);
@@ -1891,9 +1906,14 @@ function newPlayer(key, xray = false, custom = null) {
   const c = CLASSES[key];
   const a = new Actor(assets[c.model], 1.05, key);
   const pv = !custom && state === 'camp' && dyePreview ? dyePreview : null;
-  const srcEquip = custom
-    ? (custom.equip || {})
-    : (pv && pv.type === 'wing' && !sv.equip.wing ? { ...sv.equip, wing: { awakened: false } } : sv.equip);
+  let srcEquip = custom ? (custom.equip || {}) : sv.equip;
+  if (!custom && pv) {
+    if (pv.type === 'wingKind') {
+      srcEquip = { ...sv.equip, wing: { slot: 'wing', kind: pv.id, awakened: !!sv.wingAwakened } };
+    } else if (pv.type === 'wing' && !sv.equip.wing) {
+      srcEquip = { ...sv.equip, wing: { slot: 'wing', kind: 'ice', awakened: false } };
+    }
+  }
   const auraId = custom
     ? (custom.auraStyle && P.AURA_STYLES[custom.auraStyle] ? custom.auraStyle : '')
     : (sv && sv.auraStyle && P.isAuraUnlocked(sv, sv.auraStyle) ? sv.auraStyle : '');
@@ -2085,7 +2105,7 @@ function makeCoopBotProfile() {
     if (it) botSv.equip[slot] = { slot, set: it.set, rarity: it.rarity, plus: it.plus };
   }
   if (sv.equip && sv.equip.wing) {
-    botSv.equip.wing = { slot: 'wing', awakened: !!sv.equip.wing.awakened, affixes: (sv.equip.wing.affixes || []).map(x => ({ k: x.k, v: x.v })) };
+    botSv.equip.wing = { slot: 'wing', kind: P.wingKindOf(sv.equip.wing), awakened: !!sv.equip.wing.awakened, affixes: (sv.equip.wing.affixes || []).map(x => ({ k: x.k, v: x.v })) };
   }
   const prof = P.coopProfileStats(botSv);
   prof.name = `Lv.${prof.lv} ${prof.advName}`;
@@ -5944,7 +5964,7 @@ function endGame(win, timeout = false) {
     if (gotPetUnlock) lines.push(`<div class="drop-sec"><b style="color:#ec5d94">🐾 第 1 章通關獎勵！可以選擇一隻寵物夥伴！</b><br><small>點擊下方按鈕挑選陪你冒險的可愛小夥伴</small></div>`);
     if (gotWing) lines.push(`<div class="drop-sec"><b style="color:#1b8be0">🪽 獲得翅膀！冰晶之翼（已裝備）</b><div class="drop-list"><span class="item wing-tag">${P.wingAffixText(gotWing)}</span></div><small>🎁 附贈 3 次免費洗詞條，可到營地「裝備」頁使用</small></div>`);
     if (gotSummon) lines.push(`<div class="drop-sec"><b style="color:#1a96e8">✨ 學會召喚夥伴！</b><br><small>戰鬥中可召喚另一職業並肩作戰（夥伴等級＝主角等級 − ${P.SUMMON_LV_DIFF}）</small></div>`);
-    if (gotAwaken) lines.push(`<div class="drop-sec"><b style="color:#8a3fd6">🌟 翅膀覺醒！冰晶之翼進化為「${gotAwaken.name}」！</b><div class="drop-list"><span class="item wing-tag awakened">${P.wingAffixText(gotAwaken)}</span></div><small>外觀大幅華麗進化・增加第 3 條詞條且數值全面強化</small></div>`);
+    if (gotAwaken) lines.push(`<div class="drop-sec"><b style="color:#8a3fd6">🌟 翅膀覺醒！所有翅膀已進化為覺醒版（「${gotAwaken.name}」）！</b><div class="drop-list"><span class="item wing-tag awakened">${P.wingAffixText(gotAwaken)}</span></div><small>外觀華麗強化・增加第 3 條詞條且數值全面提升</small></div>`);
     if (drop) lines.push(`<div class="drop-sec">過關掉落：<div class="drop-list">${fmtDrop(drop)}</div></div>`);
     if (extraDrops.length) lines.push(`<div class="drop-sec">${P.isBossStage(curStage) ? 'Boss ' : '精英'}額外掉落：<div class="drop-list">${extraDrops.map(fmtDrop).join('')}</div></div>`);
     if (!win && !helperRun && (sv.potions || 0) < P.POTION.maxCarry && sv.coins >= P.potionPrice(sv.stage)) lines.push(`<b style="color:#f0729f">🧪 小提醒：回營地「${CAMP2 ? '商城' : '商店'}」買血罐，打不過時喝一瓶回 30% 血！</b>`);
@@ -5994,7 +6014,7 @@ function studyMainLocked() { return !STUDY_BYPASS && !demoBak && Study.isLocked(
 // ================= 營地（新版預設啟用；網址加 ?oldcamp 可切回舊版） =================
 let campTab = 'char', campSpin = 0;
 let camp2Tab = 'gear', camp2ShopOpen = false, camp2InspectId = null, camp2ShopTab = 'all';
-let dyePreview = null; // { type: 'hair'|'wing', id: string, prevRot: number, backView: boolean } | null
+let dyePreview = null; // { type: 'hair'|'wing'|'wingKind', id: string, prevRot: number, backView: boolean } | null
 let c2BagPage = 0;
 const SLOT_ICONS = {
   knight: { weapon: '⚔️', armor: '🛡️', off: '🔰', acc: '📿', wing: '🪽' },
@@ -6055,12 +6075,18 @@ function clearDyePreview(restorePlayer = true) {
 function startDyePreview(type, id) {
   if (!sv || state !== 'camp') return false;
   if (type === 'hair' && !P.HAIR_COLORS[id]) return false;
-  if (type === 'wing' && !P.WING_COLORS[id]) return false;
-  const switchingType = !dyePreview || dyePreview.type !== type;
+  if (type === 'wing') {
+    if (!P.WING_COLORS[id]) return false;
+    if (sv.equip && sv.equip.wing && !P.isWingDyeable(sv.equip.wing)) return false;
+  }
+  if (type === 'wingKind' && !P.WING_KINDS[id]) return false;
+  const isBackType = type === 'wing' || type === 'wingKind';
+  const prevWasBack = dyePreview && (dyePreview.type === 'wing' || dyePreview.type === 'wingKind');
+  const switchingView = !dyePreview || prevWasBack !== isBackType;
   const prevRot = dyePreview ? dyePreview.prevRot : (player ? player.a.root.rotation.y : (CAMP2 ? 0.36 : 0.5));
-  const backView = switchingType ? (type === 'wing') : dyePreview.backView;
-  const targetRot = switchingType
-    ? (type === 'wing' ? Math.PI - 0.35 : 0.36)
+  const backView = switchingView ? isBackType : dyePreview.backView;
+  const targetRot = switchingView
+    ? (isBackType ? Math.PI - 0.35 : 0.36)
     : (player ? player.a.root.rotation.y : (backView ? Math.PI - 0.35 : 0.36));
   dyePreview = { type, id, prevRot, backView };
   camp2ShopOpen = true;
@@ -6230,8 +6256,13 @@ function renderCamp() {
     if (wing) {
       const aw = !!wing.awakened, cnt = aw ? 3 : 2;
       const wFree = sv.freeWingRerolls || 0, wCost = P.wingRerollCost(sv), canRoll = wFree > 0 || sv.coins >= wCost;
-      const chips = (wing.affixes || []).map(a => `<span class="wing-chip ${aw ? 'aw' : ''}">${P.formatWingAffix(a)}</span>`).join('');
-      h += `<div class="row wing-row ${aw ? 'awakened' : ''}"><div class="grow"><b><span class="wing-tag ${aw ? 'awakened' : ''}">${aw ? '覺醒翅膀' : '翅膀'}</span> 🪽 ${wing.name || '冰晶之翼'}</b><div class="wing-chips">${chips}</div><small>重抽 ${cnt} 條不重複詞條（今日已洗 ${sv.wingRerolls || 0} 次・明天重置為 🪙${P.WING_REROLL.base}）</small></div>
+      const wKind = P.wingKindOf(wing), wInfo = P.wingKindInfo(wKind);
+      const chips = (wing.affixes || []).map((a, idx) => `<span class="wing-chip ${aw ? 'aw' : ''} ${wInfo.mainAffix && idx === 0 ? 'main' : ''}">${P.formatWingAffix(a)}</span>`).join('');
+      const allWings = P.ownedWings(sv);
+      const wPills = allWings.length > 1
+        ? `<div class="pet-switch-row wing-switch-row"><span class="wing-sw-lbl">換翅膀：</span>${allWings.map(ow => { const ok = P.wingKindOf(ow), oi = P.wingKindInfo(ok); return `<button class="pet-pill wing-pill ${ok === wKind ? 'on' : ''}" data-act="equipWing" data-k="${ok}">${oi.icon}${oi.name}</button>`; }).join('')}</div>`
+        : '';
+      h += `<div class="row wing-row ${aw ? 'awakened' : ''}"><div class="grow"><b><span class="wing-tag ${aw ? 'awakened' : ''}">${aw ? '覺醒翅膀' : '翅膀'}</span> ${wInfo.icon} ${wing.name || wInfo.name}</b><div class="wing-chips">${chips}</div>${wPills}<small>重抽 ${cnt} 條不重複詞條${wInfo.mainAffix ? `（主詞條「${P.WING_AFFIXES[wInfo.mainAffix].name}」種類固定）` : ''}（今日已洗 ${sv.wingRerolls || 0} 次・明天重置為 🪙${P.WING_REROLL.base}）</small></div>
         <button class="mini wing-btn" data-act="rerollWing" ${canRoll ? '' : 'disabled'}>🎲 洗詞條<br><small style="color:inherit">${wFree > 0 ? `免費 ${wFree} 次` : `🪙${wCost}`}</small></button></div>`;
     } else {
       h += `<div class="row wing-row locked"><div class="grow"><b><span class="wing-tag">翅膀</span> 🪽 尚未獲得</b><small>首次打倒第 2 章 Boss（第 ${P.WING_STAGE} 關）即可獲得「冰晶之翼」</small></div></div>`;
@@ -6347,13 +6378,21 @@ function renderCamp2() {
     if (wing) {
       const aw = !!wing.awakened;
       const wFree = sv.freeWingRerolls || 0, wCost = P.wingRerollCost(sv), canRoll = wFree > 0 || sv.coins >= wCost;
+      const wKind = P.wingKindOf(wing), wInfo = P.wingKindInfo(wKind), dyeable = P.isWingDyeable(wing);
       const wc = P.WING_COLORS[sv.wingColor] || P.WING_COLORS.ice;
-      const chips = (wing.affixes || []).map(a => `<span class="wing-chip ${aw ? 'aw' : ''}">${P.formatWingAffix(a)}</span>`).join('');
+      const badgeColor = dyeable ? wc.swatch : wInfo.color;
+      const badgeLabel = dyeable ? wc.name : `主：${P.WING_AFFIXES[wInfo.mainAffix]?.name || '固定'}`;
+      const chips = (wing.affixes || []).map((a, idx) => `<span class="wing-chip ${aw ? 'aw' : ''} ${wInfo.mainAffix && idx === 0 ? 'main' : ''}">${P.formatWingAffix(a)}</span>`).join('');
+      const allWings = P.ownedWings(sv);
+      const wingPills = allWings.length > 1
+        ? `<div class="pet-switch-row wing-switch-row"><span class="wing-sw-lbl">換翅膀</span>${allWings.map(ow => { const ok = P.wingKindOf(ow), oi = P.wingKindInfo(ok); return `<button class="pet-pill wing-pill ${ok === wKind ? 'on' : ''}" data-act="equipWing" data-k="${ok}">${oi.icon}${oi.name}</button>`; }).join('')}</div>`
+        : '';
       h += `<div class="c2-eq-card wing ${aw ? 'awakened' : ''}" data-slot="wing">
-        <div class="c2-eq-ic wing-ic" style="--wc:${wc.swatch}">🪽</div>
+        <div class="c2-eq-ic wing-ic" style="--wc:${badgeColor}">${dyeable ? '🪽' : wInfo.icon}</div>
         <div class="c2-eq-info">
-          <div class="c2-eq-top"><span class="wing-tag ${aw ? 'awakened' : ''}">${aw ? '覺醒' : '翅膀'}</span><b>${wing.name || '冰晶之翼'}</b><span class="c2-wc-tag" style="--wc:${wc.swatch}">${wc.name}</span></div>
+          <div class="c2-eq-top"><span class="wing-tag ${aw ? 'awakened' : ''}">${aw ? '覺醒' : '翅膀'}</span><b>${wing.name || wInfo.name}</b><span class="c2-wc-tag" style="--wc:${badgeColor}">${badgeLabel}</span></div>
           <div class="wing-chips c2-wchips">${chips}</div>
+          ${wingPills}
         </div>
         <button class="mini wing-btn c2-enh-btn" data-act="rerollWing" ${canRoll ? '' : 'disabled'}>🎲 洗詞條<small>${wFree > 0 ? `免費 ${wFree} 次` : `🪙${wCost}`}</small></button>
       </div>`;
@@ -6490,15 +6529,81 @@ function renderCamp2Shop() {
   const curHair = sv.hairColor || P.defaultHairColor(sv.cls);
   const curWing = sv.wingColor || 'ice';
   const hasWing = !!sv.equip.wing;
+  const curWingKind = hasWing ? P.wingKindOf(sv.equip.wing) : '';
+  const wingDyeable = !hasWing || P.isWingDyeable(sv.equip.wing);
   const tab = camp2ShopTab || 'all';
 
-  // 造型即時預覽模式：露出中間 3D 主角，上方顯示預覽狀態＋購買／取消，下方提供快速換色條
+  // 造型即時預覽模式：露出中間 3D 主角，上方顯示預覽狀態＋購買／取消，下方提供快速切換條
   if (dyePreview) {
+    if (dyePreview.type === 'wingKind') {
+      const wk = P.wingKindInfo(dyePreview.id);
+      const aw = !!sv.wingAwakened;
+      const tbl = aw ? P.WING_AFFIXES_AWAKENED : P.WING_AFFIXES;
+      const ma = wk.mainAffix && tbl[wk.mainAffix] ? tbl[wk.mainAffix] : null;
+      const mainTxt = ma ? `主詞條固定「${ma.name} +${ma.min}~${ma.max}${ma.unit}」` : '隨機詞條・可染色';
+      const isEq = hasWing && curWingKind === wk.id;
+      const owned = P.hasWingKind(sv, wk.id);
+      const canBuy = P.canBuyWing(sv, wk.id);
+      const buyBtn = isEq
+        ? `<button class="c2-pv-buy cur" disabled>✅ 裝備中</button>`
+        : owned
+          ? `<button class="c2-pv-buy use" data-act="equipWing" data-k="${wk.id}">✨ 換上翅膀</button>`
+          : !wk.forSale
+            ? `<button class="c2-pv-buy lock" disabled>🔒 非販售款式</button>`
+            : !sv.wingGot
+              ? `<button class="c2-pv-buy lock" disabled>🔒 需先有冰晶之翼</button>`
+              : `<button class="c2-pv-buy ${canBuy ? '' : 'poor'}" data-act="buyWing" data-k="${wk.id}" ${canBuy ? '' : 'disabled'}>${UI_ICO.coin}<b>${wk.price}</b> ${canBuy ? '購買' : '金幣不足'}</button>`;
+
+      $('c2-shop-head').innerHTML = `
+        <div class="c2-pv-bar">
+          <div class="c2-pv-info">
+            <span class="c2-pv-wico" style="--pc:${wk.color}">${wk.icon}</span>
+            <div class="c2-pv-txt">
+              <b>👀 試穿預覽：${escHtml(aw ? `覺醒・${wk.name}` : wk.name)}</b>
+              <small>${escHtml(mainTxt)}・${aw ? '已覺醒 3 條詞條' : '2 條詞條'}・不扣金幣</small>
+            </div>
+          </div>
+          <div class="c2-pv-acts">
+            <div class="shop-coins">${UI_ICO.coin}<b>${sv.coins}</b></div>
+            <button class="c2-pv-btn flip" data-c2="flipPreview">${dyePreview.backView ? '🔄 轉正面' : '🔄 轉背面'}</button>
+            ${buyBtn}
+            <button class="c2-pv-btn cancel" data-c2="cancelPreview">取消預覽</button>
+            <button class="c2-x bigx" data-c2="closeShop" title="關閉商城">✕</button>
+          </div>
+        </div>`;
+
+      const pvList = sv.wingGot ? [P.WING_KINDS.ice, ...P.SHOP_WING_KINDS] : [...P.SHOP_WING_KINDS];
+      const swBtns = pvList.map(w => {
+        const sel = dyePreview.id === w.id;
+        const eq = hasWing && curWingKind === w.id;
+        const own = P.hasWingKind(sv, w.id);
+        return `<button class="c2-pv-sw ${sel ? 'on' : ''} ${own ? 'cur' : ''}" data-pv="wingKind" data-k="${w.id}">
+          <span class="c2-pv-wico sm" style="--pc:${w.color}">${w.icon}</span>
+          <span>${w.name}</span>${eq ? '<em>裝備中</em>' : own ? '<em>已擁有</em>' : ''}
+        </button>`;
+      }).join('');
+
+      $('c2-shop-body').innerHTML = `
+        <div class="c2-pv-dock-wrap">
+          <div id="c2-pv-rot-hint" class="c2-pv-rot-hint">👆 左右拖曳角色可 360° 旋轉查看翅膀</div>
+          <div class="c2-pv-dock">
+            <div class="c2-pv-modes">
+              <button class="c2-pv-mode" data-pv="hair" data-k="${curHair}">💇 髮色</button>
+              <button class="c2-pv-mode on" disabled>🪽 翅膀款</button>
+              <button class="c2-pv-mode" data-pv="wing" data-k="${curWing}" ${wingDyeable ? '' : 'disabled title="只有冰晶之翼可以染色"'}>🎨 染色</button>
+            </div>
+            <div class="c2-pv-swlist wkind" style="grid-template-columns:repeat(${pvList.length},minmax(0,1fr))">${swBtns}</div>
+            <button class="c2-pv-back" data-c2="cancelPreview">← 返回商城</button>
+          </div>
+        </div>`;
+      return;
+    }
+
     const isWing = dyePreview.type === 'wing';
     const col = isWing ? (P.WING_COLORS[dyePreview.id] || P.WING_COLORS.ice) : (P.HAIR_COLORS[dyePreview.id] || P.HAIR_COLORS.sky);
     const price = isWing ? P.WING_DYE_PRICE : P.HAIR_DYE_PRICE;
-    const isCur = isWing ? (hasWing && curWing === col.id) : (curHair === col.id);
-    const canBuy = !isCur && (!isWing || hasWing) && sv.coins >= price;
+    const isCur = isWing ? (hasWing && wingDyeable && curWing === col.id) : (curHair === col.id);
+    const canBuy = !isCur && (!isWing || (hasWing && wingDyeable)) && sv.coins >= price;
     const swBg = isWing
       ? `linear-gradient(135deg,${col.frame},${col.pane} 48%,${col.deep})`
       : `linear-gradient(135deg,${col.pal[2]},${col.pal[1]} 55%,${col.pal[0]})`;
@@ -6507,7 +6612,9 @@ function renderCamp2Shop() {
       ? `<button class="c2-pv-buy cur" disabled>✅ 使用中</button>`
       : (isWing && !hasWing)
         ? `<button class="c2-pv-buy lock" disabled>🔒 拿到翅膀後可買</button>`
-        : `<button class="c2-pv-buy ${canBuy ? '' : 'poor'}" data-act="${isWing ? 'dyeWing' : 'dyeHair'}" data-k="${col.id}" ${canBuy ? '' : 'disabled'}>${UI_ICO.coin}<b>${price}</b> ${canBuy ? '購買' : '金幣不足'}</button>`;
+        : (isWing && !wingDyeable)
+          ? `<button class="c2-pv-buy lock" disabled>🔒 僅限冰晶之翼</button>`
+          : `<button class="c2-pv-buy ${canBuy ? '' : 'poor'}" data-act="${isWing ? 'dyeWing' : 'dyeHair'}" data-k="${col.id}" ${canBuy ? '' : 'disabled'}>${UI_ICO.coin}<b>${price}</b> ${canBuy ? '購買' : '金幣不足'}</button>`;
 
     $('c2-shop-head').innerHTML = `
       <div class="c2-pv-bar">
@@ -6530,7 +6637,7 @@ function renderCamp2Shop() {
     const list = isWing ? P.WING_COLOR_LIST : P.HAIR_COLOR_LIST;
     const swBtns = list.map(c => {
       const sel = dyePreview.id === c.id;
-      const own = isWing ? (hasWing && curWing === c.id) : (curHair === c.id);
+      const own = isWing ? (hasWing && wingDyeable && curWing === c.id) : (curHair === c.id);
       const bg = isWing
         ? `linear-gradient(135deg,${c.frame},${c.pane} 48%,${c.deep})`
         : `linear-gradient(135deg,${c.pal[2]},${c.pal[1]} 55%,${c.pal[0]})`;
@@ -6546,7 +6653,8 @@ function renderCamp2Shop() {
         <div class="c2-pv-dock">
           <div class="c2-pv-modes">
             <button class="c2-pv-mode ${!isWing ? 'on' : ''}" data-pv="hair" data-k="${curHair}" ${!isWing ? 'disabled' : ''}>💇 髮色</button>
-            <button class="c2-pv-mode ${isWing ? 'on' : ''}" data-pv="wing" data-k="${curWing}" ${isWing ? 'disabled' : ''}>🪽 翅膀</button>
+            <button class="c2-pv-mode" data-pv="wingKind" data-k="${P.SHOP_WING_KINDS[0]?.id || 'tech'}">🪽 翅膀款</button>
+            <button class="c2-pv-mode ${isWing ? 'on' : ''}" data-pv="wing" data-k="${curWing}" ${isWing || !wingDyeable ? 'disabled' : ''}>🎨 染色</button>
           </div>
           <div class="c2-pv-swlist ${isWing ? 'wing6' : 'hair8'}">${swBtns}</div>
           <button class="c2-pv-back" data-c2="cancelPreview">← 返回商城</button>
@@ -6564,6 +6672,7 @@ function renderCamp2Shop() {
     ['sup', '💎 補給'],
     ['gear', '⚔️ 裝備'],
     ['pet', '🐾 寵物'],
+    ['wing', '🪽 翅膀'],
     ['dye', '🎨 外觀'],
   ];
   const tabsEl = $('c2-shop-tabs');
@@ -6590,6 +6699,46 @@ function renderCamp2Shop() {
     </div>`;
   }
 
+  if (tab === 'all' || tab === 'wing') {
+    const aw = !!sv.wingAwakened;
+    const tbl = aw ? P.WING_AFFIXES_AWAKENED : P.WING_AFFIXES;
+    h += `<div class="c2-sh-sec">🪽 翅膀 <small>每款有固定主詞條・顏色固定不可染色・獲得冰晶之翼後可購買${aw ? '（已覺醒：購入即為 3 條覺醒詞條）' : ''}</small></div>`;
+    if (!sv.wingGot) {
+      h += `<div class="pet-shop-lock wing-shop-lock">🔒 需先打倒第 2 章 Boss（第 ${P.WING_STAGE} 關）獲得「冰晶之翼」後，才能購買其他翅膀！（可先點下方「👀 試穿預覽」查看外觀）</div>`;
+    }
+    h += `<div class="c2-wing-grid">`;
+    for (const wk of P.SHOP_WING_KINDS) {
+      const own = P.hasWingKind(sv, wk.id);
+      const eq = hasWing && curWingKind === wk.id;
+      const can = P.canBuyWing(sv, wk.id);
+      const ma = wk.mainAffix && tbl[wk.mainAffix] ? tbl[wk.mainAffix] : null;
+      const mainTag = ma ? `主詞條：${ma.name} +${ma.min}~${ma.max}${ma.unit}` : '隨機詞條';
+      const ribbon = eq ? '<span class="shop-ribbon owned">裝備中</span>'
+        : own ? '<span class="shop-ribbon have">已擁有</span>'
+        : '<span class="shop-ribbon star">主詞條固定</span>';
+      const actBtn = eq
+        ? `<button class="pet-sc-btn cur" disabled>✅ 裝備中</button>`
+        : own
+          ? `<button class="pet-sc-btn use" data-act="equipWing" data-k="${wk.id}">✨ 換上翅膀</button>`
+          : !sv.wingGot
+            ? `<button class="pet-sc-btn buy poor" disabled>🔒 需冰晶之翼</button>`
+            : `<button class="pet-sc-btn buy ${can ? '' : 'poor'}" data-act="buyWing" data-k="${wk.id}" ${can ? '' : 'disabled'}><span class="shop-price-pill">${UI_ICO.coin}${wk.price}</span><b>${can ? '購買' : '金幣不足'}</b></button>`;
+      h += `<div class="pet-scard wing-scard ${eq ? 'active' : own ? 'owned' : can ? '' : 'cant-buy'}" data-wkind="${wk.id}">
+        ${ribbon}
+        <div class="pet-sc-top">
+          <div class="pet-sc-ic" style="--pc:${wk.color}">${wk.icon}</div>
+          <div><div class="pet-sc-nm">${aw ? `覺醒・${wk.name}` : wk.name}</div><span class="pet-sc-tag wing-main-tag">${mainTag}</span></div>
+        </div>
+        <div class="pet-sc-desc">${wk.desc}・洗詞條時主詞條種類固定${aw ? '・覺醒 3 條詞條' : ''}</div>
+        <div class="wing-sc-acts">
+          <button class="wing-pv-btn" data-pv="wingKind" data-k="${wk.id}">👀 試穿預覽</button>
+          ${actBtn}
+        </div>
+      </div>`;
+    }
+    h += `</div>`;
+  }
+
   if (tab === 'all' || tab === 'dye') {
     // 外觀換色：點色塊先進入即時預覽試穿，滿意再購買（購買照常跳確認視窗）
     const hairBtns = P.HAIR_COLOR_LIST.map(c => {
@@ -6600,11 +6749,12 @@ function renderCamp2Shop() {
       </button>`;
     }).join('');
 
+    const wingDyeLockedNonIce = hasWing && !wingDyeable;
     const wingBtns = P.WING_COLOR_LIST.map(c => {
-      const isCur = hasWing && curWing === c.id;
-      return `<button class="c2-dye-btn ${isCur ? 'cur' : ''}" data-pv="wing" data-k="${c.id}">
+      const isCur = hasWing && wingDyeable && curWing === c.id;
+      return `<button class="c2-dye-btn ${isCur ? 'cur' : ''} ${wingDyeLockedNonIce ? 'disabled' : ''}" data-pv="wing" data-k="${c.id}" ${wingDyeLockedNonIce ? 'disabled' : ''}>
         <i class="c2-swatch crystal" style="background:linear-gradient(135deg,${c.frame},${c.pane} 48%,${c.deep})"></i>
-        <span>${c.name}</span>${isCur ? '<em>使用中</em>' : '<em class="pv">👀 預覽</em>'}
+        <span>${c.name}</span>${wingDyeLockedNonIce ? '<em>🔒 鎖定</em>' : isCur ? '<em>使用中</em>' : '<em class="pv">👀 預覽</em>'}
       </button>`;
     }).join('');
 
@@ -6614,9 +6764,13 @@ function renderCamp2Shop() {
         <div class="c2-dye-head"><b>💇 染髮沙龍</b><span class="c2-price">${UI_ICO.coin}${P.HAIR_DYE_PRICE} / 次</span></div>
         <div class="c2-dye-grid">${hairBtns}</div>
       </div>
-      <div class="c2-dye-card ${hasWing ? '' : 'locked'}">
+      <div class="c2-dye-card ${!hasWing || wingDyeLockedNonIce ? 'locked' : ''}" data-dye-sec="wing">
         <div class="c2-dye-head"><b>🪽 翅膀染色</b><span class="c2-price">${UI_ICO.coin}${P.WING_DYE_PRICE} / 次</span></div>
-        ${hasWing ? '' : `<div class="c2-wing-lock compact"><span>🔒 尚未獲得翅膀（第 ${P.WING_STAGE} 關解鎖後才能購買）</span><small>點下方色塊可先試穿預覽一般冰晶之翼！</small></div>`}
+        ${!hasWing
+          ? `<div class="c2-wing-lock compact"><span>🔒 尚未獲得翅膀（第 ${P.WING_STAGE} 關解鎖後才能購買）</span><small>點下方色塊可先試穿預覽一般冰晶之翼！</small></div>`
+          : wingDyeLockedNonIce
+            ? `<div class="c2-wing-lock compact"><span>🔒 只有冰晶之翼可以染色</span><small>目前裝備「${escHtml(P.wingKindInfo(sv.equip.wing).name)}」顏色固定，請先在營地換回冰晶之翼（預覽也只限冰晶）</small></div>`
+            : ''}
         <div class="c2-dye-grid wing6">${wingBtns}</div>
       </div>
     </div>`;
@@ -6990,7 +7144,7 @@ function campAction(act, k, n) {
     return;
   }
   else if (act === 'dyeWing') {
-    const col = P.WING_COLORS[k]; if (!col || !sv.equip.wing) return;
+    const col = P.WING_COLORS[k]; if (!col || !sv.equip.wing || !P.isWingDyeable(sv.equip.wing)) return;
     const cur = sv.wingColor || 'ice';
     if (cur === k || sv.coins < P.WING_DYE_PRICE) return;
     openConfirmModal({
@@ -6998,17 +7152,56 @@ function campAction(act, k, n) {
       iconHtml: `<i class="cfm-swatch crystal" style="background:linear-gradient(135deg,${col.frame},${col.pane} 48%,${col.deep})"></i>`,
       title: '確認翅膀染色？',
       itemHtml: `<b>🪽 ${escHtml(col.name)}</b>`,
-      msg: `要把水晶翅膀染成「${col.name}」嗎？`,
+      msg: `要把冰晶之翼染成「${col.name}」嗎？`,
       costHtml: `<span class="cfm-cost-chip coin">花費 ${UI_ICO.coin}<b>${P.WING_DYE_PRICE}</b></span>`,
       okText: '✨ 確認染色',
     }, () => {
-      if (!sv.equip.wing || (sv.wingColor || 'ice') === k || sv.coins < P.WING_DYE_PRICE) return;
+      if (!sv.equip.wing || !P.isWingDyeable(sv.equip.wing) || (sv.wingColor || 'ice') === k || sv.coins < P.WING_DYE_PRICE) return;
       sv.coins -= P.WING_DYE_PRICE; sv.wingColor = k; clearDyePreview(false); refreshCampPlayer(true);
       toast(`🪽 翅膀染成「${col.name}」了！`);
       rise(new THREE.Vector3(0, 1.0, 0), col.swatch, 22, 1.1);
       finish();
     });
     return;
+  }
+  else if (act === 'buyWing') {
+    const wk = P.WING_KINDS[k];
+    if (!wk || !P.canBuyWing(sv, k)) return;
+    const aw = !!sv.wingAwakened;
+    const tbl = aw ? P.WING_AFFIXES_AWAKENED : P.WING_AFFIXES;
+    const ma = wk.mainAffix && tbl[wk.mainAffix] ? tbl[wk.mainAffix] : null;
+    const mainTxt = ma ? `固定主詞條「${ma.name} +${ma.min}~${ma.max}${ma.unit}」` : '隨機詞條';
+    openConfirmModal({
+      badge: `翅膀商店・${ma ? ma.name : '限定款'}`,
+      icon: wk.icon,
+      icCls: 'pet',
+      icStyle: `--pc:${wk.color}`,
+      title: `購買翅膀「${aw ? `覺醒・${wk.name}` : wk.name}」？`,
+      itemHtml: `<b>${wk.icon} ${escHtml(aw ? `覺醒・${wk.name}` : wk.name)}</b>`,
+      msg: `${mainTxt}，顏色固定不可染色${aw ? '（已覺醒：直接獲得 3 條覺醒詞條）' : ''}。\n購買後會立刻裝備，原本的翅膀會保留並可隨時免費切換。`,
+      costHtml: `<span class="cfm-cost-chip coin">花費 ${UI_ICO.coin}<b>${wk.price}</b></span>`,
+      okText: '🪽 確認購買',
+    }, () => {
+      if (!P.canBuyWing(sv, k)) return;
+      const w = P.buyWing(sv, k);
+      if (!w) return;
+      AU.sfx('buy');
+      clearDyePreview(false);
+      refreshCampPlayer(true);
+      toast(`${wk.icon} 獲得並裝備「${w.name}」！`);
+      flare(new THREE.Vector3(0, 1.3, 0), wk.color, 5, 0.7);
+      rise(new THREE.Vector3(0, 0.9, 0), wk.color, 24, 1.2);
+      finish();
+    });
+    return;
+  }
+  else if (act === 'equipWing') {
+    const w = P.equipWing(sv, k); if (!w) return;
+    const info = P.wingKindInfo(w);
+    clearDyePreview(false);
+    refreshCampPlayer(true);
+    toast(`${info.icon} 換上「${w.name}」了！`);
+    rise(new THREE.Vector3(0, 1.1, 0), info.color, 18, 1.0);
   }
   else if (act === 'stone') {
     const stPrice = P.stonePrice(sv.stage);
@@ -7056,8 +7249,10 @@ function campAction(act, k, n) {
     const aw = !!w.awakened, cnt = aw ? 3 : 2;
     const wFree = sv.freeWingRerolls || 0;
     const cost = P.wingRerollCost(sv); if (!wFree && sv.coins < cost) return;
+    const wInfo = P.wingKindInfo(w);
+    const mainHint = wInfo.mainAffix ? `\n（主詞條「${P.WING_AFFIXES[wInfo.mainAffix].name}」種類固定、只重洗數值）` : '';
     const nextCost = Math.min(P.WING_REROLL.cap, P.WING_REROLL.base + P.WING_REROLL.step * ((sv.wingRerolls || 0) + 1));
-    if (wFree > 0 ? !confirm(`使用免費洗詞條（剩 ${wFree} 次）重洗「${w.name || '冰晶之翼'}」的 ${cnt} 條詞條嗎？\n目前詞條：${P.wingAffixText(w)}\n（洗出後可選擇換成新的或保留舊的）`) : !confirm(`花 🪙${cost} 重洗「${w.name || '冰晶之翼'}」的 ${cnt} 條詞條嗎？\n目前詞條：${P.wingAffixText(w)}\n（洗出後可選擇換成新的或保留舊的；費用照扣，下次 🪙${nextCost}，明天重置為 🪙${P.WING_REROLL.base}）`)) return;
+    if (wFree > 0 ? !confirm(`使用免費洗詞條（剩 ${wFree} 次）重洗「${w.name || wInfo.name}」的 ${cnt} 條詞條嗎？\n目前詞條：${P.wingAffixText(w)}${mainHint}\n（洗出後可選擇換成新的或保留舊的）`) : !confirm(`花 🪙${cost} 重洗「${w.name || wInfo.name}」的 ${cnt} 條詞條嗎？\n目前詞條：${P.wingAffixText(w)}${mainHint}\n（洗出後可選擇換成新的或保留舊的；費用照扣，下次 🪙${nextCost}，明天重置為 🪙${P.WING_REROLL.base}）`)) return;
     const rolled = P.rollWingAffixes(sv);
     if (!rolled) return;
     if (!TEST) P.save(sv);
@@ -7500,8 +7695,18 @@ function sbxBuild() {
     const [ch, r, pl] = c.eq[slot];
     s.equip[slot] = +ch > 0 ? P.makeItem(slot, +ch, +r, +pl) : null;
   }
-  if (c.wing === 'none') { s.equip.wing = null; s.wingGot = false; s.wingAwakened = false; }
-  else { s.equip.wing = P.makeWing(null, c.wing === 'aw'); s.wingGot = true; s.wingAwakened = c.wing === 'aw'; }
+  if (c.wing === 'none') { s.equip.wing = null; s.wingBag = []; s.wingGot = false; s.wingAwakened = false; }
+  else {
+    const wMap = {
+      n: ['ice', false], aw: ['ice', true],
+      tech: ['tech', false], tech_aw: ['tech', true],
+      dragon: ['dragon', false], dragon_aw: ['dragon', true],
+    };
+    const [wKind, wAw] = wMap[c.wing] || ['ice', false];
+    s.equip.wing = P.makeWing(null, wAw, wKind);
+    s.wingBag = wKind !== 'ice' ? [P.makeWing(null, wAw, 'ice')] : [];
+    s.wingGot = true; s.wingAwakened = wAw;
+  }
   s.wingColor = c.wingColor || 'ice';
   s.petPicked = true; s.petPickPending = false;
   if (c.pet) { s.pets = [c.pet]; s.activePet = c.pet; } else { s.pets = []; s.activePet = ''; }
@@ -7519,12 +7724,18 @@ function sbxHtml() {
   const plOpts = Array.from({ length: P.MAX_PLUS + 1 }, (_, i) => [i, `+${i}`]);
   const eqRows = P.SLOTS.map(slot => { const [ch, r, pl] = c.eq[slot];
     return `<div class="sbx-r"><b>${SBX_SLOT_NAME[slot] || slot}</b><select data-eq="${slot}" data-i="0">${sbxOpt(chOpts, ch)}</select><select data-eq="${slot}" data-i="1">${sbxOpt(rOpts, r)}</select><select data-eq="${slot}" data-i="2">${sbxOpt(plOpts, pl)}</select></div>`; }).join('');
+  const sbxWingOpts = [
+    ['none', '沒有'], ['n', '冰晶之翼'], ['aw', '覺醒・冰晶'],
+    ['tech', '科技機翼'], ['tech_aw', '覺醒・科技'],
+    ['dragon', '烈焰龍翼'], ['dragon_aw', '覺醒・龍翼'],
+  ];
+  const sbxCanDye = c.wing === 'n' || c.wing === 'aw';
   return `<div class="sbx-h"><b>🧪 自選測試（不存檔）</b><button data-sbx="fold">收合</button></div>
   <div class="sbx-body">
   <div class="sbx-r"><b>職業</b><select data-k="cls">${sbxOpt([['knight', '劍士'], ['mage', '法師']], c.cls)}</select><b>關卡</b><input data-k="stage" type="number" min="1" max="${P.STAGES}" value="${c.stage}"></div>
   <div class="sbx-r"><b>等級</b><select data-k="level">${sbxOpt([[0, '照關卡'], ...Array.from({ length: P.MAX_LV }, (_, i) => [i + 1, `Lv.${i + 1}`])], c.level)}</select><b>轉職</b><select data-k="adv">${sbxOpt(advOpts, c.adv)}</select></div>
   <div class="sbx-r sbx-sub">裝備：章節／稀有度／強化</div>${eqRows}
-  <div class="sbx-r"><b>翅膀</b><select data-k="wing">${sbxOpt([['none', '沒有'], ['n', '冰晶之翼'], ['aw', '覺醒']], c.wing)}</select><select data-k="wingColor">${sbxOpt(P.WING_COLOR_LIST.map(w => [w.id, w.name]), c.wingColor)}</select></div>
+  <div class="sbx-r"><b>翅膀</b><select data-k="wing">${sbxOpt(sbxWingOpts, c.wing)}</select><select data-k="wingColor" ${sbxCanDye ? '' : 'disabled'}>${sbxOpt(P.WING_COLOR_LIST.map(w => [w.id, w.name]), c.wingColor)}</select></div>
   <div class="sbx-r"><b>寵物</b><select data-k="pet">${sbxOpt([['', '沒有'], ...P.PET_LIST.map(p => [p.id, `${p.icon} ${p.name}`])], c.pet)}</select><b>召喚</b><select data-k="summon">${sbxOpt([[1, '有'], [0, '沒有']], c.summon)}</select></div>
   <div class="sbx-r"><b>髮色</b><select data-k="hair">${sbxOpt([['', '預設'], ...P.HAIR_COLOR_LIST.map(h => [h.id, h.name])], c.hair)}</select></div>
   <div class="sbx-r sbx-btns"><button data-sbx="apply">✅ 套用看營地</button><button data-sbx="go">⚔️ 出發這關</button><button data-sbx="end">🚪 結束測試</button></div>
@@ -7535,7 +7746,11 @@ function sbxBind(el) {
   el.addEventListener('change', (ev) => {
     const t = ev.target;
     if (t.dataset.eq) { sbxCfg.eq[t.dataset.eq][+t.dataset.i] = +t.value; return; }
-    if (t.dataset.k) { sbxCfg[t.dataset.k] = t.value; if (t.dataset.k === 'cls') { sbxCfg.adv = 'auto'; sbxRender(); } }
+    if (t.dataset.k) {
+      sbxCfg[t.dataset.k] = t.value;
+      if (t.dataset.k === 'cls') { sbxCfg.adv = 'auto'; sbxRender(); }
+      else if (t.dataset.k === 'wing') { sbxRender(); }
+    }
   });
   el.addEventListener('click', async (ev) => {
     const b = ev.target.closest('button[data-sbx]'); if (!b) return;
@@ -9077,7 +9292,7 @@ function handleCoopMessage(type, data) {
 async function loadCoopMod() {
   if (coopMod) return coopMod;
   if (!coopModPromise) {
-    coopModPromise = import('./coop.js?v=20261216j').then((m) => {
+    coopModPromise = import('./coop.js?v=20261216k').then((m) => {
       coopMod = m;
       if (!coopMsgWired) {
         coopMsgWired = true;

@@ -2447,3 +2447,23 @@ html,body{margin:0;height:100%;overflow:hidden;-webkit-text-size-adjust:100%;tex
   #camp.camp2 .c2-pv-swlist.wing6{grid-template-columns:repeat(3,minmax(0,1fr))}
   #camp.camp2 .c2-pv-swlist.hair8{grid-template-columns:repeat(4,minmax(0,1fr))}
 }
+
+/* 商城翅膀商店＆營地換翅膀 */
+.wing-switch-row{align-items:center}
+.wing-sw-lbl{font-size:10.5px;font-weight:900;color:#6e5a96;margin-right:2px}
+.wing-pill.on{background:linear-gradient(180deg,#59c6ff,#2a8de8);border-color:#1f77cc;color:#fff}
+.wing-chip.main{border-color:#ff9e5e;background:linear-gradient(135deg,#fff6e8,#ffece2);color:#9a3c12;font-weight:900}
+#camp.camp2 .c2-wing-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin-bottom:14px}
+.wing-scard .wing-main-tag{background:linear-gradient(135deg,#fff0df,#ffe6f4);color:#9a3818}
+.wing-sc-acts{display:flex;gap:6px;margin-top:2px}
+.wing-pv-btn{flex:0 0 auto;border:2px solid #d9caf5;border-radius:11px;padding:6px 10px;font:inherit;font-size:12px;font-weight:900;background:linear-gradient(180deg,#fff,#f3ecff);color:#5a3f91;cursor:pointer;white-space:nowrap;box-shadow:0 2px 0 #cfc0ea}
+.wing-pv-btn:active{transform:translateY(1px) scale(.97)}
+.wing-sc-acts .pet-sc-btn{flex:1;min-width:0}
+#camp.camp2 .c2-pv-wico{width:32px;height:32px;flex-shrink:0;border-radius:11px;display:inline-flex;align-items:center;justify-content:center;font-size:18px;background:radial-gradient(circle at 30% 30%,#fff,color-mix(in srgb,var(--pc,#6ecbff) 48%,#fff));box-shadow:0 0 8px color-mix(in srgb,var(--pc,#6ecbff) 40%,transparent)}
+#camp.camp2 .c2-pv-wico.sm{width:24px;height:24px;font-size:14px;border-radius:8px}
+#camp.camp2 .c2-pv-buy.use{background:linear-gradient(180deg,#6bc4ff,#3496f0);color:#fff;box-shadow:0 3px 0 #216dc0;border-color:#b8e2ff}
+#camp.camp2 .c2-dye-btn.disabled,#camp.camp2 .c2-dye-btn:disabled{opacity:.48;filter:grayscale(.55);cursor:not-allowed;pointer-events:none}
+#camp.camp2 .c2-pv-mode:disabled:not(.on){opacity:.42;cursor:not-allowed}
+@media (max-width:600px){
+  #camp.camp2 .c2-wing-grid{grid-template-columns:1fr}
+}

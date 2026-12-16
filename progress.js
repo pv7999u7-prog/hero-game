@@ -112,6 +112,28 @@ export const WING_AFFIXES_AWAKENED = {
 };
 export const WING_REROLL = { base: 400, step: 50, cap: 700 };   // 400 起、同日每次 +50（上限 700），每日重置
 export const wingRerollCost = (sv) => Math.min(WING_REROLL.cap, WING_REROLL.base + WING_REROLL.step * ((sv && sv.wingRerolls) || 0));
+// 翅膀款式（暫定價格與主詞條集中於此，之後統一跑平衡時可直接調整）
+export const WING_KINDS = {
+  ice:    { id: 'ice',    name: '冰晶之翼', icon: '❄️', price: 0,    mainAffix: null,    dyeable: true,  forSale: false, model: 'wing_ice',    awModel: 'wing_ice_awakened', color: '#6ecbff', desc: '第 48 關通關免費獲得・可染色・隨機詞條' },
+  tech:   { id: 'tech',   name: '科技機翼', icon: '⚡', price: 2000, mainAffix: 'aspd',  dyeable: false, forSale: true,  model: 'wing_tech',   awModel: null,                color: '#38d9ff', desc: '固定主詞條「攻速・冷卻」・顏色固定不可染色' },
+  dragon: { id: 'dragon', name: '烈焰龍翼', icon: '🔥', price: 2000, mainAffix: 'dmg',   dyeable: false, forSale: true,  model: 'wing_dragon', awModel: null,                color: '#ff6b3d', desc: '固定主詞條「傷害加成」・顏色固定不可染色' },
+  // 預留欄位（3D 素材完成後將 forSale 改為 true 即可開賣）
+  bat:    { id: 'bat',    name: '暗夜蝠翼', icon: '🦇', price: 2000, mainAffix: 'crit',  dyeable: false, forSale: false, model: 'wing_bat',    awModel: null,                color: '#9b6bff', desc: '敬請期待' },
+  angel:  { id: 'angel',  name: '聖光羽翼', icon: '🕊️', price: 2000, mainAffix: 'regen', dyeable: false, forSale: false, model: 'wing_angel',  awModel: null,                color: '#ffe078', desc: '敬請期待' },
+  star:   { id: 'star',   name: '星辰幻翼', icon: '🌟', price: 2000, mainAffix: 'def',   dyeable: false, forSale: false, model: 'wing_star',   awModel: null,                color: '#c084ff', desc: '敬請期待' },
+};
+export const WING_KIND_LIST = Object.values(WING_KINDS);
+export const SHOP_WING_KINDS = WING_KIND_LIST.filter(w => w.forSale);
+export const wingKindOf = (w) => (w && typeof w === 'object' && w.kind && WING_KINDS[w.kind] ? w.kind : 'ice');
+export const wingKindInfo = (arg) => {
+  const k = typeof arg === 'string' ? (WING_KINDS[arg] ? arg : 'ice') : wingKindOf(arg);
+  return WING_KINDS[k] || WING_KINDS.ice;
+};
+export const wingNameOf = (kind = 'ice', awakened = false) => {
+  const info = wingKindInfo(kind);
+  return awakened ? `覺醒・${info.name}` : info.name;
+};
+export const isWingDyeable = (w) => Boolean(wingKindInfo(w).dyeable);
 
 // ---- 寵物夥伴（首通第 1 章 Boss 第 24 關免費 3 選 1；商城可再買其他隻，整體約 +3～6% 戰力）----
 export const PET_STAGE = 24;
@@ -162,20 +184,31 @@ function wingAffixSig(list) {
   if (!Array.isArray(list)) return '';
   return list.map(a => `${a.k}:${a.v}`).sort().join('|');
 }
-function generateWingAffixes(awakened = false, prevAffixes = null) {
+function generateWingAffixes(awakened = false, prevAffixes = null, kind = 'ice') {
   const tbl = awakened ? WING_AFFIXES_AWAKENED : WING_AFFIXES;
+  const info = wingKindInfo(kind);
+  const mainK = info.mainAffix && tbl[info.mainAffix] ? info.mainAffix : null;
+  const total = awakened ? 3 : 2;
   const prevSig = prevAffixes ? wingAffixSig(prevAffixes) : '';
   let out = [];
   for (let tries = 0; tries < 6; tries++) {
-    const keys = Object.keys(tbl);
-    for (let i = keys.length - 1; i > 0; i--) { const j = (Math.random() * (i + 1)) | 0; [keys[i], keys[j]] = [keys[j], keys[i]]; }
-    out = keys.slice(0, awakened ? 3 : 2).map(k => rollOneWingAffix(k, awakened));
+    if (mainK) {
+      const rest = Object.keys(tbl).filter(k => k !== mainK);
+      for (let i = rest.length - 1; i > 0; i--) { const j = (Math.random() * (i + 1)) | 0; [rest[i], rest[j]] = [rest[j], rest[i]]; }
+      out = [rollOneWingAffix(mainK, awakened), ...rest.slice(0, total - 1).map(k => rollOneWingAffix(k, awakened))];
+    } else {
+      const keys = Object.keys(tbl);
+      for (let i = keys.length - 1; i > 0; i--) { const j = (Math.random() * (i + 1)) | 0; [keys[i], keys[j]] = [keys[j], keys[i]]; }
+      out = keys.slice(0, total).map(k => rollOneWingAffix(k, awakened));
+    }
     if (!prevSig || wingAffixSig(out) !== prevSig) break;
   }
   return out;
 }
 function sanitizeWingPending(raw, wing) {
   if (!wing || !raw) return null;
+  const wKind = wingKindOf(wing);
+  if (!Array.isArray(raw) && raw.kind && raw.kind !== wKind) return null;
   const arr = Array.isArray(raw) ? raw : (Array.isArray(raw.affixes) ? raw.affixes : null);
   if (!arr || !arr.length) return null;
   const aw = !!wing.awakened;
@@ -188,8 +221,14 @@ function sanitizeWingPending(raw, wing) {
     seen.add(a.k);
     out.push({ k: a.k, v: +v.toFixed(2) });
   }
+  const mainK = wingKindInfo(wKind).mainAffix;
+  if (mainK && tbl[mainK]) {
+    const mi = out.findIndex(x => x.k === mainK);
+    if (mi < 0) return null;
+    if (mi > 0) { const [m] = out.splice(mi, 1); out.unshift(m); }
+  }
   if (!out.length) return null;
-  return { affixes: out, awakened: aw };
+  return { kind: wKind, affixes: out, awakened: aw };
 }
 export function getWingPending(sv) {
   if (!sv || !sv.equip || !sv.equip.wing || !sv.wingPending) return null;
@@ -197,7 +236,7 @@ export function getWingPending(sv) {
   return norm ? norm.affixes : null;
 }
 export const hasWingPending = (sv) => Boolean(getWingPending(sv));
-export function rollWingAffixes(arg = false) {
+export function rollWingAffixes(arg = false, kind = 'ice') {
   if (arg && typeof arg === 'object' && arg.equip) {
     const sv = arg, w = sv.equip.wing;
     if (!w) return null;
@@ -207,13 +246,14 @@ export function rollWingAffixes(arg = false) {
     const cost = wingRerollCost(sv);
     if (!free && (sv.coins || 0) < cost) return null;
     const aw = !!w.awakened;
+    const wKind = wingKindOf(w);
     if (free) sv.freeWingRerolls -= 1;
     else { sv.coins -= cost; sv.wingRerolls = (sv.wingRerolls || 0) + 1; }
-    const next = generateWingAffixes(aw, w.affixes);
-    sv.wingPending = { affixes: next.map(x => ({ k: x.k, v: x.v })), awakened: aw };
+    const next = generateWingAffixes(aw, w.affixes, wKind);
+    sv.wingPending = { kind: wKind, affixes: next.map(x => ({ k: x.k, v: x.v })), awakened: aw };
     return next;
   }
-  return generateWingAffixes(Boolean(arg));
+  return generateWingAffixes(Boolean(arg), null, kind);
 }
 export function applyWingPending(sv, keepNew = false) {
   if (!sv) return null;
@@ -264,40 +304,109 @@ export function compareWingAffixes(sv, newAffixes) {
   }
   return { oldSt, newSt, oldPower, newPower, powerPct, diffs };
 }
-export function makeWing(affixes = null, awakened = false) {
+export function makeWing(affixes = null, awakened = false, kind = 'ice') {
+  const k = WING_KINDS[kind] ? kind : 'ice';
+  const aw = !!awakened;
   return {
-    id: ++uid, slot: 'wing',
-    name: awakened ? '覺醒・冰晶之翼' : '冰晶之翼',
-    awakened: !!awakened,
-    affixes: affixes ? affixes.map(x => ({ ...x })) : rollWingAffixes(awakened),
+    id: ++uid, slot: 'wing', kind: k,
+    name: wingNameOf(k, aw),
+    awakened: aw,
+    affixes: affixes ? affixes.map(x => ({ ...x })) : generateWingAffixes(aw, null, k),
   };
 }
-export function awakenWing(sv) {
-  if (!sv.equip.wing) {
-    sv.equip.wing = makeWing(null, true);
-    sv.wingGot = true;
-    sv.wingAwakened = true;
-    return sv.equip.wing;
+function upgradeWingToAwakened(w) {
+  if (!w || typeof w !== 'object') return w;
+  const k = wingKindOf(w);
+  const info = wingKindInfo(k);
+  const mainK = info.mainAffix && WING_AFFIXES_AWAKENED[info.mainAffix] ? info.mainAffix : null;
+  w.kind = k;
+  const alreadyAw = !!w.awakened && Array.isArray(w.affixes) && w.affixes.length >= 3
+    && w.affixes.every(a => a && WING_AFFIXES_AWAKENED[a.k] && a.v >= WING_AFFIXES_AWAKENED[a.k].min && a.v <= WING_AFFIXES_AWAKENED[a.k].max)
+    && (!mainK || (w.affixes[0] && w.affixes[0].k === mainK));
+  if (alreadyAw) {
+    w.name = wingNameOf(k, true);
+    return w;
   }
-  const w = sv.equip.wing;
   const used = new Set(), upgraded = [];
   for (const a of (w.affixes || [])) {
     const d = WING_AFFIXES_AWAKENED[a.k];
     if (!d || used.has(a.k)) continue;
     used.add(a.k);
-    const scaled = Math.round((a.v * 1.3) / d.step) * d.step;
+    const scaled = w.awakened ? a.v : Math.round((a.v * 1.3) / d.step) * d.step;
     const v = +Math.max(d.min, Math.min(d.max, scaled)).toFixed(2);
     upgraded.push({ k: a.k, v });
   }
-  const rem = Object.keys(WING_AFFIXES_AWAKENED).filter(k => !used.has(k));
+  if (mainK) {
+    const mi = upgraded.findIndex(x => x.k === mainK);
+    if (mi > 0) { const [m] = upgraded.splice(mi, 1); upgraded.unshift(m); }
+    else if (mi < 0) { used.add(mainK); upgraded.unshift(rollOneWingAffix(mainK, true)); }
+  }
+  const rem = Object.keys(WING_AFFIXES_AWAKENED).filter(x => !used.has(x));
   for (let i = rem.length - 1; i > 0; i--) { const j = (Math.random() * (i + 1)) | 0; [rem[i], rem[j]] = [rem[j], rem[i]]; }
   while (upgraded.length < 3 && rem.length) upgraded.push(rollOneWingAffix(rem.pop(), true));
   w.awakened = true;
-  w.name = '覺醒・冰晶之翼';
-  w.affixes = upgraded;
+  w.name = wingNameOf(k, true);
+  w.affixes = upgraded.slice(0, 3);
+  return w;
+}
+export function awakenWing(sv) {
+  if (!sv.equip.wing) {
+    sv.equip.wing = makeWing(null, true, 'ice');
+    sv.wingGot = true;
+    sv.wingAwakened = true;
+  } else {
+    upgradeWingToAwakened(sv.equip.wing);
+  }
+  if (Array.isArray(sv.wingBag)) {
+    for (const bw of sv.wingBag) upgradeWingToAwakened(bw);
+  }
   sv.wingAwakened = true;
   sv.wingPending = null;
+  return sv.equip.wing;
+}
+export function ownedWings(sv) {
+  const out = [];
+  if (sv && sv.equip && sv.equip.wing) out.push(sv.equip.wing);
+  if (sv && Array.isArray(sv.wingBag)) {
+    for (const w of sv.wingBag) if (w && typeof w === 'object') out.push(w);
+  }
+  return out;
+}
+export function hasWingKind(sv, kind) {
+  return ownedWings(sv).some(w => wingKindOf(w) === kind);
+}
+export function canBuyWing(sv, kind) {
+  const info = WING_KINDS[kind];
+  if (!sv || !info || !info.forSale) return false;
+  if (!sv.wingGot) return false;
+  if (hasWingKind(sv, kind)) return false;
+  return (sv.coins || 0) >= info.price;
+}
+export function buyWing(sv, kind) {
+  if (!canBuyWing(sv, kind)) return null;
+  const info = WING_KINDS[kind];
+  sv.coins -= info.price;
+  const w = makeWing(null, !!sv.wingAwakened, kind);
+  if (!Array.isArray(sv.wingBag)) sv.wingBag = [];
+  if (sv.equip && sv.equip.wing) {
+    const oldK = wingKindOf(sv.equip.wing);
+    if (!sv.wingBag.some(x => wingKindOf(x) === oldK)) sv.wingBag.push(sv.equip.wing);
+  }
+  sv.equip.wing = w;
+  sv.wingPending = null;
   return w;
+}
+export function equipWing(sv, kind) {
+  if (!sv || !WING_KINDS[kind]) return null;
+  if (sv.equip && sv.equip.wing && wingKindOf(sv.equip.wing) === kind) return sv.equip.wing;
+  if (!Array.isArray(sv.wingBag)) return null;
+  const idx = sv.wingBag.findIndex(w => w && wingKindOf(w) === kind);
+  if (idx < 0) return null;
+  const [next] = sv.wingBag.splice(idx, 1);
+  if (sv.equip && sv.equip.wing) sv.wingBag.push(sv.equip.wing);
+  sv.equip.wing = next;
+  sv.wingPending = null;
+  return next;
 }
 export function makeAvgWing(awakened = false) {
   if (awakened) {
@@ -543,6 +652,7 @@ export function coopProfileStats(sv) {
   if (sv.equip && sv.equip.wing) {
     equip.wing = {
       slot: 'wing',
+      kind: wingKindOf(sv.equip.wing),
       awakened: !!sv.equip.wing.awakened,
       affixes: Array.isArray(sv.equip.wing.affixes) ? sv.equip.wing.affixes.map(x => ({ k: x.k, v: x.v })) : [],
     };
@@ -693,8 +803,49 @@ export function newSave(cls, hairColor = '') {
     title: '',
     auraStyle: '',
     equip: { weapon: makeItem('weapon', 1, 0, 0, true), armor: makeItem('armor', 1, 0, 0, true), off: makeItem('off', 1, 0, 0, true), acc: makeItem('acc', 1, 0, 0, true), wing: null },
-    bag: [], log: [],
+    bag: [], wingBag: [], log: [],
   };
+}
+function sanitizeWingItem(raw, forceAwakened = false, strictKind = false) {
+  if (!raw || typeof raw !== 'object') return null;
+  if (strictKind && raw.kind != null && !WING_KINDS[raw.kind]) return null;
+  const k = raw.kind && WING_KINDS[raw.kind] ? raw.kind : 'ice';
+  const rawAw = Boolean(raw.awakened);
+  const aw = Boolean(forceAwakened || rawAw);
+  const tbl = aw ? WING_AFFIXES_AWAKENED : WING_AFFIXES;
+  const seen = new Set(), affixes = [];
+  if (Array.isArray(raw.affixes)) {
+    for (const a of raw.affixes) {
+      if (!a || !tbl[a.k] || seen.has(a.k)) continue;
+      const v = Number(a.v);
+      if (!Number.isFinite(v) || v <= 0) continue;
+      seen.add(a.k);
+      affixes.push({ k: a.k, v: +v.toFixed(2) });
+    }
+  }
+  const w = {
+    id: Number(raw.id) > 0 ? Math.floor(Number(raw.id)) : ++uid,
+    slot: 'wing',
+    kind: k,
+    name: wingNameOf(k, rawAw),
+    awakened: rawAw,
+    affixes: affixes.length ? affixes : generateWingAffixes(rawAw, null, k),
+  };
+  const mainK = wingKindInfo(k).mainAffix;
+  if (mainK && tbl[mainK]) {
+    const mi = w.affixes.findIndex(x => x.k === mainK);
+    if (mi > 0) { const [m] = w.affixes.splice(mi, 1); w.affixes.unshift(m); }
+    else if (mi < 0) w.affixes.unshift(rollOneWingAffix(mainK, rawAw));
+  }
+  if (aw) upgradeWingToAwakened(w);
+  else {
+    w.affixes = w.affixes.slice(0, 2);
+    const used = new Set(w.affixes.map(x => x.k));
+    const rem = Object.keys(WING_AFFIXES).filter(x => !used.has(x));
+    for (let i = rem.length - 1; i > 0; i--) { const j = (Math.random() * (i + 1)) | 0; [rem[i], rem[j]] = [rem[j], rem[i]]; }
+    while (w.affixes.length < 2 && rem.length) w.affixes.push(rollOneWingAffix(rem.pop(), false));
+  }
+  return w;
 }
 export function load() {
   try {
@@ -704,15 +855,27 @@ export function load() {
     const pets = Array.isArray(s.pets) ? [...new Set(s.pets.filter(id => PETS[id]))] : [];
     const activePet = s.activePet && pets.includes(s.activePet) ? s.activePet : (pets[0] || '');
     const petPicked = Boolean(s.petPicked || pets.length > 0);
-    const wingAwakened = Boolean(s.wingAwakened || (s.equip && s.equip.wing && s.equip.wing.awakened));
+    const rawWingBag = Array.isArray(s.wingBag) ? s.wingBag : [];
+    const wingAwakened = Boolean(s.wingAwakened || (s.equip && s.equip.wing && s.equip.wing.awakened) || rawWingBag.some(w => w && w.awakened));
+    const eqWing = sanitizeWingItem(s.equip && s.equip.wing, wingAwakened, false);
+    const seenWingKinds = new Set();
+    if (eqWing) seenWingKinds.add(eqWing.kind);
+    const wingBag = [];
+    for (const rw of rawWingBag) {
+      const cw = sanitizeWingItem(rw, wingAwakened, true);
+      if (!cw || seenWingKinds.has(cw.kind)) continue;
+      seenWingKinds.add(cw.kind);
+      wingBag.push(cw);
+    }
     const sv = {
       ...d, ...s,
       stats: { ...d.stats, ...s.stats },
-      equip: { ...d.equip, ...s.equip },
+      equip: { ...d.equip, ...s.equip, wing: eqWing },
       sl: s.sl || {},
       bag: Array.isArray(s.bag) ? s.bag : [],
+      wingBag,
       potions: Math.max(0, Math.min(POTION.maxCarry, Number(s.potions) || 0)),
-      wingGot: Boolean(s.wingGot || (s.equip && s.equip.wing)),
+      wingGot: Boolean(s.wingGot || eqWing || wingBag.length > 0),
       wingAwakened,
       wingRerolls: Math.max(0, Number(s.wingRerolls) || 0),
       freeWingRerolls: Math.max(0, Math.floor(Number(s.freeWingRerolls) || 0)),
@@ -734,10 +897,9 @@ export function load() {
       farm: s.farm && typeof s.farm === 'object' && !Array.isArray(s.farm) ? { ...s.farm } : {},
       endDate: typeof s.endDate === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(s.endDate) ? s.endDate : SEMESTER_END,
     };
-    if (sv.wingAwakened && sv.equip.wing) { sv.equip.wing.awakened = true; if (!sv.equip.wing.name || sv.equip.wing.name === '冰晶之翼') sv.equip.wing.name = '覺醒・冰晶之翼'; }
     sv.wingPending = sanitizeWingPending(s.wingPending, sv.equip && sv.equip.wing);
     // 物品編號接續最大值，避免撞號
-    uid = Math.max(uid, ...sv.bag.map(i => i.id || 0), ...Object.values(sv.equip).filter(Boolean).map(i => i.id || 0));
+    uid = Math.max(uid, ...sv.bag.map(i => i.id || 0), ...sv.wingBag.map(i => i.id || 0), ...Object.values(sv.equip).filter(Boolean).map(i => i.id || 0));
     return sv;
   } catch { return null; }
 }

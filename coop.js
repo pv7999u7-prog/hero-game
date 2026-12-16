@@ -128,6 +128,7 @@ function cleanEquip(eq) {
       : [];
     out.wing = {
       slot: 'wing',
+      kind: String(eq.wing.kind || 'ice').slice(0, 24),
       awakened: Boolean(eq.wing.awakened),
       affixes: aff,
     };
