@@ -2,31 +2,31 @@
 // 沿用 KayKit 41 骨骨架與既有 AnimationClip，支援 weapons.js 武器掛點、progress.js 髮色切換、
 // 以及依章節（set 1～5）與稀有度（rarity 0～3）即時換色與周圍發光特效（applyArmorLook / updateArmorFx）
 import * as THREE from 'three';
-import { GLTFLoader } from './lib/GLTFLoader.js?v=20261216e';
+import { GLTFLoader } from './lib/GLTFLoader.js?v=20261216f';
 import * as SkeletonUtils from './lib/SkeletonUtils.js';
-import * as P from './progress.js?v=20261216e';
-import { buildSword, buildShield, buildStaff, WEAPON_FIT, animateWeapon } from './weapons.js?v=20261216e';
-import * as W3D from './weapons3d.js?v=20261216e';
+import * as P from './progress.js?v=20261216f';
+import { buildSword, buildShield, buildStaff, WEAPON_FIT, animateWeapon, makeGlint, tickGlint } from './weapons.js?v=20261216f';
+import * as W3D from './weapons3d.js?v=20261216f';
 
 const DEFAULT_MODEL_URL          = new URL('./assets/hero/knight_rigged.glb', import.meta.url).href;
-const DEFAULT_MASK_URL           = new URL('./assets/hero/knight_hairmask.png?v=20261216e', import.meta.url).href;
+const DEFAULT_MASK_URL           = new URL('./assets/hero/knight_hairmask.png?v=20261216f', import.meta.url).href;
 const DEFAULT_MAGE_MODEL_URL     = new URL('./assets/hero/mage_rigged.glb', import.meta.url).href;
-const DEFAULT_MAGE_MASK_URL      = new URL('./assets/hero/mage_hairmask.png?v=20261216e', import.meta.url).href;
-const DEFAULT_MAGE_BROW_MASK_URL = new URL('./assets/hero/mage_browmask.png?v=20261216e', import.meta.url).href;
+const DEFAULT_MAGE_MASK_URL      = new URL('./assets/hero/mage_hairmask.png?v=20261216f', import.meta.url).href;
+const DEFAULT_MAGE_BROW_MASK_URL = new URL('./assets/hero/mage_browmask.png?v=20261216f', import.meta.url).href;
 
 // 盔甲／法袍分區遮罩路徑（載入後於前端合併為單張 RGBA Texture，Shader 只採樣一次，對 iPad 最友善）
 export const ARMOR_MASK_URLS = {
   knight: {
-    armor: new URL('./assets/hero/knight_armormask.png?v=20261216e', import.meta.url).href,
-    trim:  new URL('./assets/hero/knight_trimmask.png?v=20261216e', import.meta.url).href,
-    cloth: new URL('./assets/hero/knight_clothmask.png?v=20261216e', import.meta.url).href,
-    gem:   new URL('./assets/hero/knight_gemmask.png?v=20261216e', import.meta.url).href,
+    armor: new URL('./assets/hero/knight_armormask.png?v=20261216f', import.meta.url).href,
+    trim:  new URL('./assets/hero/knight_trimmask.png?v=20261216f', import.meta.url).href,
+    cloth: new URL('./assets/hero/knight_clothmask.png?v=20261216f', import.meta.url).href,
+    gem:   new URL('./assets/hero/knight_gemmask.png?v=20261216f', import.meta.url).href,
   },
   mage: {
-    armor: new URL('./assets/hero/mage_robemask.png?v=20261216e', import.meta.url).href,
-    trim:  new URL('./assets/hero/mage_trimmask.png?v=20261216e', import.meta.url).href,
-    cloth: new URL('./assets/hero/mage_innermask.png?v=20261216e', import.meta.url).href,
-    gem:   new URL('./assets/hero/mage_gemmask.png?v=20261216e', import.meta.url).href,
+    armor: new URL('./assets/hero/mage_robemask.png?v=20261216f', import.meta.url).href,
+    trim:  new URL('./assets/hero/mage_trimmask.png?v=20261216f', import.meta.url).href,
+    cloth: new URL('./assets/hero/mage_innermask.png?v=20261216f', import.meta.url).href,
+    gem:   new URL('./assets/hero/mage_gemmask.png?v=20261216f', import.meta.url).href,
   },
 };
 
@@ -984,8 +984,9 @@ export function applyArmorLook(model, cls = 'knight', set = 1, rarity = 0, opts 
 
   // 強化：+0 黯淡 → +6 正常亮度 → +7～+12 光澤越來越重
   const plusV = Math.max(0, Math.min(12, Math.round(Number(opts.plus) || 0)));
-  const brightK = 0.5 + 0.5 * Math.min(1, plusV / 6) + 0.05 * Math.max(0, plusV - 6) / 6;
+  const brightK = 0.5 + 0.5 * Math.min(1, plusV / 6) + 0.05 * Math.max(0, plusV - 6) / 6 + 0.1 * Math.max(0, Math.min(1, (plusV - 9) / 3));
   const glossK = Math.max(0, plusV - 6) / 6;
+  const diaK = Math.max(0, Math.min(1, (plusV - 9) / 3));   // +10～+12：鑽石級閃亮
   const dimVec = (v, k) => v.multiplyScalar(k);
   const armorPal = theme.armor.map(hexToSrgbVec3).map(v => dimVec(v, brightK));
   const trimPal  = theme.trim.map(hexToSrgbVec3).map(v => dimVec(v, brightK));
@@ -1025,7 +1026,7 @@ export function applyArmorLook(model, cls = 'knight', set = 1, rarity = 0, opts 
         u.uGemLight.value.copy(gemPal[2]);
         u.uSheen.value = Math.min(1.0, SHEEN_TBL[rIdx] * (0.35 + 0.65 * Math.min(1, plusV / 6)) + 0.9 * glossK);
         u.uGemGlow.value = GEM_GLOW_TBL[rIdx];
-        if (u.uSheenGlow) u.uSheenGlow.value = 1 + 3.2 * glossK;
+        if (u.uSheenGlow) u.uSheenGlow.value = 1 + 3.2 * glossK + 5.0 * diaK;
         u.uTrimGlow.value = TRIM_GLOW_TBL[rIdx] + 0.35 * Math.max(0, plusV - 8) / 4;
         u.uTrimFlow.value = TRIM_FLOW_TBL[rIdx];
         u.uTrimGlowCol.value.copy(trimGlowLin);
@@ -1048,6 +1049,19 @@ export function applyArmorLook(model, cls = 'knight', set = 1, rarity = 0, opts 
     }).catch(() => {});
   }
 
+  // 鑽石閃光（+10～+12）：掛在身體骨頭上，一閃一閃
+  (model.userData._glints || []).forEach(g => { if (g.parent) g.parent.remove(g); g.material.dispose(); });
+  model.userData._glints = [];
+  if (diaK > 0) {
+    // 位置用模型本身座標（身高約 2、正面 +Z）：胸口、肩甲、腰帶、大腿、小腿
+    const spots = [[0.14, 1.08, 0.3], [-0.16, 1.18, 0.28], [0.36, 1.25, 0.08], [-0.36, 1.22, 0.08], [0, 0.86, 0.32], [0.2, 0.62, 0.24], [-0.2, 0.55, 0.24], [0.14, 0.3, 0.24], [-0.14, 0.25, 0.24], [0, 1.32, 0.26]];
+    const n = Math.round(2 + 8 * diaK);
+    for (let i = 0; i < n; i++) {
+      const [x, y, z] = spots[i % spots.length];
+      const g = makeGlint(0.22 + 0.1 * Math.random());
+      g.position.set(x, y, z); model.add(g); model.userData._glints.push(g);
+    }
+  }
   // 重建周圍特效（rarity 0/1 不建立任何額外 Mesh，0 draw call）
   disposeArmorFx(model);
   if (rIdx < 2) return;
@@ -1146,6 +1160,8 @@ export function applyArmorLook(model, cls = 'knight', set = 1, rarity = 0, opts 
  */
 export function updateArmorFx(model, dt = 0) {
   if (!model || !model.userData) return;
+  const gl = model.userData._glints;
+  if (gl && gl.length) { model.userData._glintT = (model.userData._glintT || 0) + Math.min(Math.max(dt || 0, 0), 0.1); for (const g of gl) tickGlint(g, model.userData._glintT); }
   const rIdx = model.userData.armorRarity || 0;
   if (rIdx === 0) return;
 

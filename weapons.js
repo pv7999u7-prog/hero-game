@@ -174,6 +174,35 @@ function addFloatingShards(parent, specs, mat, glowShellCol = null) {
 }
 
 // 武器內建微動畫（浮動碎晶、旋轉符文環、脈動光暈），可在遊戲 update(dt) 或預覽循環中呼叫
+// 鑽石閃光：十字星光貼圖（共用一張），強化 +10～+12 時在裝備上一閃一閃
+let _glintTex = null;
+function glintTex() {
+  if (_glintTex) return _glintTex;
+  const cv = document.createElement('canvas'); cv.width = cv.height = 64;
+  const x = cv.getContext('2d');
+  const rg = x.createRadialGradient(32, 32, 0, 32, 32, 30);
+  rg.addColorStop(0, 'rgba(255,255,255,1)'); rg.addColorStop(0.18, 'rgba(235,248,255,0.85)'); rg.addColorStop(1, 'rgba(200,230,255,0)');
+  x.fillStyle = rg; x.fillRect(0, 0, 64, 64);
+  x.fillStyle = 'rgba(255,255,255,0.95)';
+  x.beginPath(); x.moveTo(32, 0); x.lineTo(35, 29); x.lineTo(64, 32); x.lineTo(35, 35); x.lineTo(32, 64); x.lineTo(29, 35); x.lineTo(0, 32); x.lineTo(29, 29); x.closePath(); x.fill();
+  _glintTex = new THREE.CanvasTexture(cv); _glintTex.colorSpace = THREE.SRGBColorSpace;
+  return _glintTex;
+}
+export function makeGlint(size = 0.22, tint = '#ffffff') {
+  const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: glintTex(), color: tint, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, opacity: 0 }));
+  sp.userData.twinkle = { size, ph: Math.random() * 20, spd: 1.6 + Math.random() * 1.4 };
+  sp.scale.setScalar(0.0001); sp.renderOrder = 5;
+  return sp;
+}
+// 一閃一閃：大部分時間看不到，偶爾銳利地亮一下
+export function tickGlint(sp, t) {
+  const g = sp.userData.twinkle; if (!g) return;
+  const s = Math.max(0, Math.sin(t * g.spd + g.ph));
+  const k = s * s * s * s * s * s;
+  sp.scale.setScalar(Math.max(0.0001, g.size * (0.3 + 0.9 * k)));
+  sp.material.opacity = k;
+  sp.material.rotation = t * 0.8 + g.ph;
+}
 export function animateWeapon(weapon, t = 0) {
   if (!weapon) return;
   weapon.traverse(o => {
@@ -190,6 +219,7 @@ export function animateWeapon(weapon, t = 0) {
       if (o.userData.baseRot === undefined) o.userData.baseRot = o.rotation[ax];
       o.rotation[ax] = o.userData.baseRot + t * dir * 0.55;
     }
+    if (o.userData.twinkle) tickGlint(o, t);
     if (o.userData.glowPulse && o.material && o.material.userData.em0 !== undefined) {
       o.material.emissiveIntensity = o.material.userData.em0 * (0.82 + 0.18 * Math.sin(t * 2.2 + (o.userData.phase || 0)));
     }
