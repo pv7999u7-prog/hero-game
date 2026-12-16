@@ -1,7 +1,7 @@
 // 新版 3D 武器（騰訊 Hunyuan3D 轉檔＋概念圖投影上色），按需下載；還沒下載好或沒有檔案時回傳 null，由呼叫端先用程式武器頂著
 import * as THREE from 'three';
-import { GLTFLoader } from './lib/GLTFLoader.js?v=20261216a';
-import { applyEnhancements } from './weapons.js?v=20261216a';
+import { GLTFLoader } from './lib/GLTFLoader.js?v=20261216b';
+import { applyEnhancements } from './weapons.js?v=20261216b';
 
 // 目前已有的 3D 武器（之後新增檔案只要加進這裡）
 export const W3D_AVAILABLE = new Set(['sword', 'shield', 'staff'].flatMap(k => [1, 2, 3, 4, 5].map(i => `${k}_${i}`)));
@@ -18,7 +18,7 @@ export function preloadWeapon3d(kind, ch) {
   if (!W3D_AVAILABLE.has(key)) return Promise.resolve(null);
   if (cache.has(key)) return Promise.resolve(cache.get(key));
   if (!loading.has(key)) {
-    loading.set(key, loader.loadAsync(`assets/weapons/${key}.glb?v=20261216a`).then(g => {
+    loading.set(key, loader.loadAsync(`assets/weapons/${key}.glb?v=20261216b`).then(g => {
       cache.set(key, g.scene); return g.scene;
     }).catch(() => { W3D_AVAILABLE.delete(key); return null; }));
   }
