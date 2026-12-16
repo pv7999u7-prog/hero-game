@@ -1,15 +1,15 @@
 // 星光勇者 · 試玩版（第 1 章第 1 關）
 // 角色／骷髏模型：KayKit (Kay Lousberg) CC0；史萊姆、菇菇、場景為程式生成原創造型
 import * as THREE from 'three';
-import { GLTFLoader } from './lib/GLTFLoader.js?v=20261216i';
+import { GLTFLoader } from './lib/GLTFLoader.js?v=20261216j';
 import * as SkeletonUtils from './lib/SkeletonUtils.js';
-import * as P from './progress.js?v=20261216i';
-import { buildWorld as buildStageWorld, STAR_TEX } from './world.js?v=20261216i';
-import { BUILD } from './monsters.js?v=20261216i';
-import * as AU from './audio.js?v=20261216i';
-import * as Study from './study/study.js?v=20261216i';
-import * as NewHero from './newhero.js?v=20261216i';
-import * as WING3D from './wings3d.js?v=20261216i';
+import * as P from './progress.js?v=20261216j';
+import { buildWorld as buildStageWorld, STAR_TEX } from './world.js?v=20261216j';
+import { BUILD } from './monsters.js?v=20261216j';
+import * as AU from './audio.js?v=20261216j';
+import * as Study from './study/study.js?v=20261216j';
+import * as NewHero from './newhero.js?v=20261216j';
+import * as WING3D from './wings3d.js?v=20261216j';
 
 // ================= 平衡數值（之後 100 關都從這裡調） =================
 const CLASSES = {
@@ -705,21 +705,19 @@ function applyCute(a, key) {
   head.add(heroHead(key));
 }
 // 原創半透明冰晶翅膀：多面體晶刃扇翼＋雙層尾羽＋中央冰晶扣飾＋浮動冰稜，會緩慢搧動（支援染色；+12 時加亮；第 96 關覺醒大幅進化）
-// 冰晶之翼用 3D 翅膀（已下載好才用，否則先用程式翅膀）；染色時把 3D 翅膀轉黑白再套染色顏色
+// 冰晶之翼用 3D 翅膀（已下載好才用，否則先用程式翅膀）；染色採色相旋轉保留原貼圖亮度與透亮冰晶感
 const WING3D_KEY = (aw) => (aw ? 'wing_ice_awakened' : 'wing_ice');
+const WING3D_TINT = {
+  sakura:   { hueShift:  0.367, satMul: 0.92, valMul: 1.03, valLift: 0.025, glint: 0.24, emBoost: 1.12, fresnel: 0.36, rim: '#ffeaf6', opacity: 0.90 },
+  emerald:  { hueShift: -0.133, satMul: 0.94, valMul: 1.01, valLift: 0.015, glint: 0.22, emBoost: 1.04, fresnel: 0.32, rim: '#e6fff4', opacity: 0.90 },
+  amethyst: { hueShift:  0.189, satMul: 0.90, valMul: 1.05, valLift: 0.03,  glint: 0.25, emBoost: 1.20, fresnel: 0.40, rim: '#f2e6ff', opacity: 0.90 },
+  gold:     { hueShift:  0.558, satMul: 1.08, valMul: 1.04, valLift: 0.02,  glint: 0.24, emBoost: 1.08, fresnel: 0.34, rim: '#fff8d6', opacity: 0.91 },
+  night:    { hueShift:  0.167, satMul: 1.00, valMul: 1.00, valLift: 0.00,  glint: 0.16, emBoost: 1.55, fresnel: 0.58, rim: '#b48cff', opacity: 0.93, night: true },
+};
 WING3D.preloadWing3d('wing_ice'); WING3D.preloadWing3d('wing_ice_awakened');
 function makeWingsAuto(colorId = 'ice', boost = false, awakened = false) {
   const wc = P.WING_COLORS[colorId] || P.WING_COLORS.ice;
-  const isNight = colorId === 'night';
-  const tint = colorId === 'ice' ? null : {
-    shadow: isNight ? '#140d2e' : wc.deepEm,
-    deep: wc.deep,
-    pane: wc.pane,
-    high: wc.frame,
-    glow: wc.glow,
-    emCore: wc.vein || wc.frame,
-    night: isNight,
-  };
+  const tint = colorId === 'ice' ? null : (WING3D_TINT[colorId] || null);
   const w3 = WING3D.buildWing3d(WING3D_KEY(awakened), { boost, awakened, col: wc.glow, tint });
   if (w3) return w3;
   return makeIceWings(colorId, boost, awakened);
@@ -1892,13 +1890,20 @@ function attachPlayerXray(a) {
 function newPlayer(key, xray = false, custom = null) {
   const c = CLASSES[key];
   const a = new Actor(assets[c.model], 1.05, key);
-  const srcEquip = custom ? (custom.equip || {}) : sv.equip;
+  const pv = !custom && state === 'camp' && dyePreview ? dyePreview : null;
+  const srcEquip = custom
+    ? (custom.equip || {})
+    : (pv && pv.type === 'wing' && !sv.equip.wing ? { ...sv.equip, wing: { awakened: false } } : sv.equip);
   const auraId = custom
     ? (custom.auraStyle && P.AURA_STYLES[custom.auraStyle] ? custom.auraStyle : '')
     : (sv && sv.auraStyle && P.isAuraUnlocked(sv, sv.auraStyle) ? sv.auraStyle : '');
   const lookOpts = custom
     ? { hairColor: custom.hairColor || P.defaultHairColor(key), wingColor: custom.wingColor || 'ice', auraStyle: auraId }
-    : { hairColor: sv.hairColor, wingColor: sv.wingColor, auraStyle: auraId };
+    : {
+        hairColor: pv && pv.type === 'hair' ? pv.id : sv.hairColor,
+        wingColor: pv && pv.type === 'wing' ? pv.id : sv.wingColor,
+        auraStyle: auraId,
+      };
   applyGear(a, key, srcEquip, lookOpts);
   if (xray) attachPlayerXray(a);
   const st = custom ? custom.stats : P.calcStats(sv);
@@ -5420,12 +5425,19 @@ function loop() {
     if (CAMP2) {
       const portrait = innerHeight > innerWidth && innerWidth <= 600;
       const short = innerHeight < 500;
-      const dist = portrait ? 12.6 : short ? 9.8 : 9.1;
-      const lookY = portrait ? -0.95 : short ? 0.38 : 0.40;
-      const ndcX = portrait ? 0 : short ? 0.14 : 0.21;   // 人物在畫面中間偏右，避開左側欄與下方背包
-      const cx = -ndcX * Math.tan(20 * Math.PI / 180) * dist * aspect;
-      camera.position.set(cx, portrait ? 1.8 : short ? 1.85 : 2.0, dist);
-      camera.lookAt(cx, lookY, 0);
+      if (dyePreview && camp2ShopOpen) {
+        const dist = portrait ? 11.6 : short ? 8.5 : 8.2;
+        const lookY = portrait ? 0.72 : short ? 1.06 : 1.12;
+        camera.position.set(0, portrait ? 1.72 : short ? 1.80 : 1.88, dist);
+        camera.lookAt(0, lookY, 0);
+      } else {
+        const dist = portrait ? 12.6 : short ? 9.8 : 9.1;
+        const lookY = portrait ? -0.95 : short ? 0.38 : 0.40;
+        const ndcX = portrait ? 0 : short ? 0.14 : 0.21;   // 人物在畫面中間偏右，避開左側欄與下方背包
+        const cx = -ndcX * Math.tan(20 * Math.PI / 180) * dist * aspect;
+        camera.position.set(cx, portrait ? 1.8 : short ? 1.85 : 2.0, dist);
+        camera.lookAt(cx, lookY, 0);
+      }
     } else {
       const dist = 9.5, cx = -0.55 * Math.tan(20 * Math.PI / 180) * dist * aspect;   // 角色放在畫面右側
       camera.position.set(cx, 2.4, dist); camera.lookAt(cx, -0.2, 0);
@@ -5620,6 +5632,11 @@ function cleanup() {
   if (player && !disposed.has(player)) disposePlayer(player);
   players = [];
   coopMode = false;
+  if (dyePreview) {
+    dyePreview = null;
+    $('camp').classList.remove('dye-previewing');
+    $('c2-shop-modal').classList.remove('previewing');
+  }
   coopHelpMode = 'normal';
   coopHelperRole = null;
   isHelper = false;
@@ -5977,6 +5994,7 @@ function studyMainLocked() { return !STUDY_BYPASS && !demoBak && Study.isLocked(
 // ================= 營地（新版預設啟用；網址加 ?oldcamp 可切回舊版） =================
 let campTab = 'char', campSpin = 0;
 let camp2Tab = 'gear', camp2ShopOpen = false, camp2InspectId = null, camp2ShopTab = 'all';
+let dyePreview = null; // { type: 'hair'|'wing', id: string, prevRot: number, backView: boolean } | null
 let c2BagPage = 0;
 const SLOT_ICONS = {
   knight: { weapon: '⚔️', armor: '🛡️', off: '🔰', acc: '📿', wing: '🪽' },
@@ -6002,7 +6020,9 @@ function openCampNow() {
   if (!TEST) { P.rollDay(sv); P.syncAchievements(sv); P.save(sv); }
   else { P.syncAchievements(sv); }
   $('title').classList.add('hidden'); $('result').classList.add('hidden'); $('hud').classList.add('hidden'); $('pet-pick').classList.add('hidden'); closeConfirmModal(false);
-  camp2ShopOpen = false; camp2InspectId = null; camp2ShopTab = 'all';
+  camp2ShopOpen = false; camp2InspectId = null; camp2ShopTab = 'all'; dyePreview = null;
+  $('camp').classList.remove('dye-previewing');
+  $('c2-shop-modal').classList.remove('previewing');
   $('camp').classList.toggle('camp2', CAMP2);
   $('camp2-ui').classList.toggle('hidden', !CAMP2);
   const hint = $('c2-rot-hint'); if (hint) hint.classList.remove('fade');
@@ -6011,13 +6031,48 @@ function openCampNow() {
   if (P.hasWingPending(sv)) openWingCmpModal();
   else $('wing-cmp-modal').classList.add('hidden');
 }
-function refreshCampPlayer(keepRot = false) {
-  const prevRot = keepRot && player ? player.a.root.rotation.y : (CAMP2 ? 0.36 : 0.5);
+function refreshCampPlayer(keepRot = false, rotOverride = null) {
+  const prevRot = typeof rotOverride === 'number'
+    ? rotOverride
+    : (keepRot && player ? player.a.root.rotation.y : (CAMP2 ? 0.36 : 0.5));
   disposePet(petObj); petObj = null;
   disposePet(peerPetObj); peerPetObj = null;
   disposePlayer(player);
   player = newPlayer(sv.cls); player.pos.set(0, 0, 0); player.a.root.rotation.y = prevRot; player.a.play(player.c.anim.idle);
   spawnPet();
+}
+function clearDyePreview(restorePlayer = true) {
+  if (!dyePreview) return false;
+  const prevRot = dyePreview.prevRot;
+  dyePreview = null;
+  $('camp').classList.remove('dye-previewing');
+  $('c2-shop-modal').classList.remove('previewing');
+  if (restorePlayer && state === 'camp' && player && sv) {
+    refreshCampPlayer(false, prevRot);
+  }
+  return true;
+}
+function startDyePreview(type, id) {
+  if (!sv || state !== 'camp') return false;
+  if (type === 'hair' && !P.HAIR_COLORS[id]) return false;
+  if (type === 'wing' && !P.WING_COLORS[id]) return false;
+  const switchingType = !dyePreview || dyePreview.type !== type;
+  const prevRot = dyePreview ? dyePreview.prevRot : (player ? player.a.root.rotation.y : (CAMP2 ? 0.36 : 0.5));
+  const backView = switchingType ? (type === 'wing') : dyePreview.backView;
+  const targetRot = switchingType
+    ? (type === 'wing' ? Math.PI - 0.35 : 0.36)
+    : (player ? player.a.root.rotation.y : (backView ? Math.PI - 0.35 : 0.36));
+  dyePreview = { type, id, prevRot, backView };
+  camp2ShopOpen = true;
+  refreshCampPlayer(true, targetRot);
+  renderCamp2();
+  return true;
+}
+function flipDyePreviewRot() {
+  if (!dyePreview || !player) return;
+  dyePreview.backView = !dyePreview.backView;
+  player.a.root.rotation.y = dyePreview.backView ? (Math.PI - 0.35) : 0.36;
+  renderCamp2Shop();
 }
 function toast(t, ms = 1400) { const el = $('toast'); el.innerHTML = t; el.classList.add('show'); clearTimeout(toast.h); toast.h = setTimeout(() => el.classList.remove('show'), ms); }
 function inheritHintText(oldIt, newIt) {
@@ -6419,6 +6474,10 @@ function renderCamp2() {
 
   // 商城彈窗
   const modal = $('c2-shop-modal');
+  if (!camp2ShopOpen && dyePreview) clearDyePreview(true);
+  const inPv = !!(camp2ShopOpen && dyePreview);
+  $('camp').classList.toggle('dye-previewing', inPv);
+  modal.classList.toggle('previewing', inPv);
   modal.classList.toggle('hidden', !camp2ShopOpen);
   if (camp2ShopOpen) renderCamp2Shop();
 }
@@ -6432,6 +6491,69 @@ function renderCamp2Shop() {
   const curWing = sv.wingColor || 'ice';
   const hasWing = !!sv.equip.wing;
   const tab = camp2ShopTab || 'all';
+
+  // 造型即時預覽模式：露出中間 3D 主角，上方顯示預覽狀態＋購買／取消，下方提供快速換色條
+  if (dyePreview) {
+    const isWing = dyePreview.type === 'wing';
+    const col = isWing ? (P.WING_COLORS[dyePreview.id] || P.WING_COLORS.ice) : (P.HAIR_COLORS[dyePreview.id] || P.HAIR_COLORS.sky);
+    const price = isWing ? P.WING_DYE_PRICE : P.HAIR_DYE_PRICE;
+    const isCur = isWing ? (hasWing && curWing === col.id) : (curHair === col.id);
+    const canBuy = !isCur && (!isWing || hasWing) && sv.coins >= price;
+    const swBg = isWing
+      ? `linear-gradient(135deg,${col.frame},${col.pane} 48%,${col.deep})`
+      : `linear-gradient(135deg,${col.pal[2]},${col.pal[1]} 55%,${col.pal[0]})`;
+    const pvTitle = isWing ? `${col.name}翅膀` : `${col.name}髮色`;
+    const buyBtn = isCur
+      ? `<button class="c2-pv-buy cur" disabled>✅ 使用中</button>`
+      : (isWing && !hasWing)
+        ? `<button class="c2-pv-buy lock" disabled>🔒 拿到翅膀後可買</button>`
+        : `<button class="c2-pv-buy ${canBuy ? '' : 'poor'}" data-act="${isWing ? 'dyeWing' : 'dyeHair'}" data-k="${col.id}" ${canBuy ? '' : 'disabled'}>${UI_ICO.coin}<b>${price}</b> ${canBuy ? '購買' : '金幣不足'}</button>`;
+
+    $('c2-shop-head').innerHTML = `
+      <div class="c2-pv-bar">
+        <div class="c2-pv-info">
+          <i class="c2-swatch ${isWing ? 'crystal' : ''}" style="background:${swBg}"></i>
+          <div class="c2-pv-txt">
+            <b>👀 預覽中：${escHtml(pvTitle)}</b>
+            <small>${isWing && !hasWing ? '試穿一般冰晶之翼（尚未獲得翅膀，不扣金幣）' : '試穿預覽中・不會扣金幣也不會存檔'}</small>
+          </div>
+        </div>
+        <div class="c2-pv-acts">
+          <div class="shop-coins">${UI_ICO.coin}<b>${sv.coins}</b></div>
+          <button class="c2-pv-btn flip" data-c2="flipPreview">${dyePreview.backView ? '🔄 轉正面' : '🔄 轉背面'}</button>
+          ${buyBtn}
+          <button class="c2-pv-btn cancel" data-c2="cancelPreview">取消預覽</button>
+          <button class="c2-x bigx" data-c2="closeShop" title="關閉商城">✕</button>
+        </div>
+      </div>`;
+
+    const list = isWing ? P.WING_COLOR_LIST : P.HAIR_COLOR_LIST;
+    const swBtns = list.map(c => {
+      const sel = dyePreview.id === c.id;
+      const own = isWing ? (hasWing && curWing === c.id) : (curHair === c.id);
+      const bg = isWing
+        ? `linear-gradient(135deg,${c.frame},${c.pane} 48%,${c.deep})`
+        : `linear-gradient(135deg,${c.pal[2]},${c.pal[1]} 55%,${c.pal[0]})`;
+      return `<button class="c2-pv-sw ${sel ? 'on' : ''} ${own ? 'cur' : ''}" data-pv="${dyePreview.type}" data-k="${c.id}">
+        <i class="c2-swatch ${isWing ? 'crystal' : ''}" style="background:${bg}"></i>
+        <span>${c.name}</span>${own ? '<em>使用中</em>' : ''}
+      </button>`;
+    }).join('');
+
+    $('c2-shop-body').innerHTML = `
+      <div class="c2-pv-dock-wrap">
+        <div id="c2-pv-rot-hint" class="c2-pv-rot-hint">👆 左右拖曳角色可 360° 旋轉查看${isWing ? '翅膀' : '髮色'}</div>
+        <div class="c2-pv-dock">
+          <div class="c2-pv-modes">
+            <button class="c2-pv-mode ${!isWing ? 'on' : ''}" data-pv="hair" data-k="${curHair}" ${!isWing ? 'disabled' : ''}>💇 髮色</button>
+            <button class="c2-pv-mode ${isWing ? 'on' : ''}" data-pv="wing" data-k="${curWing}" ${isWing ? 'disabled' : ''}>🪽 翅膀</button>
+          </div>
+          <div class="c2-pv-swlist ${isWing ? 'wing6' : 'hair8'}">${swBtns}</div>
+          <button class="c2-pv-back" data-c2="cancelPreview">← 返回商城</button>
+        </div>
+      </div>`;
+    return;
+  }
 
   $('c2-shop-head').innerHTML = `
     <div class="c2-sh-left"><b>🏪 勇者商城</b><span class="shop-ch">第 ${set} 章・${P.SET_NAME[set - 1]}</span></div>
@@ -6469,24 +6591,24 @@ function renderCamp2Shop() {
   }
 
   if (tab === 'all' || tab === 'dye') {
-    // 外觀換色：染髮 & 翅膀染色
+    // 外觀換色：點色塊先進入即時預覽試穿，滿意再購買（購買照常跳確認視窗）
     const hairBtns = P.HAIR_COLOR_LIST.map(c => {
-      const isCur = curHair === c.id, ok = !isCur && sv.coins >= P.HAIR_DYE_PRICE;
-      return `<button class="c2-dye-btn ${isCur ? 'cur' : ''}" data-act="dyeHair" data-k="${c.id}" ${ok ? '' : 'disabled'}>
+      const isCur = curHair === c.id;
+      return `<button class="c2-dye-btn ${isCur ? 'cur' : ''}" data-pv="hair" data-k="${c.id}">
         <i class="c2-swatch" style="background:linear-gradient(135deg,${c.pal[2]},${c.pal[1]} 55%,${c.pal[0]})"></i>
-        <span>${c.name}</span>${isCur ? '<em>使用中</em>' : ''}
+        <span>${c.name}</span>${isCur ? '<em>使用中</em>' : '<em class="pv">👀 預覽</em>'}
       </button>`;
     }).join('');
 
     const wingBtns = P.WING_COLOR_LIST.map(c => {
-      const isCur = hasWing && curWing === c.id, ok = hasWing && !isCur && sv.coins >= P.WING_DYE_PRICE;
-      return `<button class="c2-dye-btn ${isCur ? 'cur' : ''}" data-act="dyeWing" data-k="${c.id}" ${ok ? '' : 'disabled'}>
+      const isCur = hasWing && curWing === c.id;
+      return `<button class="c2-dye-btn ${isCur ? 'cur' : ''}" data-pv="wing" data-k="${c.id}">
         <i class="c2-swatch crystal" style="background:linear-gradient(135deg,${c.frame},${c.pane} 48%,${c.deep})"></i>
-        <span>${c.name}</span>${isCur ? '<em>使用中</em>' : ''}
+        <span>${c.name}</span>${isCur ? '<em>使用中</em>' : '<em class="pv">👀 預覽</em>'}
       </button>`;
     }).join('');
 
-    if (tab === 'dye') h += `<div class="c2-sh-sec">🎨 星光造型沙龍 <small>替角色換上喜歡的新髮色與水晶翅膀配色</small></div>`;
+    if (tab === 'dye') h += `<div class="c2-sh-sec">🎨 星光造型沙龍 <small>點任一顏色即可先看角色試穿預覽，滿意再花金幣購買</small></div>`;
     h += `<div class="c2-sh-dyes">
       <div class="c2-dye-card">
         <div class="c2-dye-head"><b>💇 染髮沙龍</b><span class="c2-price">${UI_ICO.coin}${P.HAIR_DYE_PRICE} / 次</span></div>
@@ -6494,8 +6616,8 @@ function renderCamp2Shop() {
       </div>
       <div class="c2-dye-card ${hasWing ? '' : 'locked'}">
         <div class="c2-dye-head"><b>🪽 翅膀染色</b><span class="c2-price">${UI_ICO.coin}${P.WING_DYE_PRICE} / 次</span></div>
-        ${hasWing ? `<div class="c2-dye-grid wing6">${wingBtns}</div>`
-          : `<div class="c2-wing-lock"><span>🔒 尚未獲得翅膀</span><small>首次打倒第 2 章 Boss（第 ${P.WING_STAGE} 關）即可解鎖冰晶之翼與染色！</small></div>`}
+        ${hasWing ? '' : `<div class="c2-wing-lock compact"><span>🔒 尚未獲得翅膀（第 ${P.WING_STAGE} 關解鎖後才能購買）</span><small>點下方色塊可先試穿預覽一般冰晶之翼！</small></div>`}
+        <div class="c2-dye-grid wing6">${wingBtns}</div>
       </div>
     </div>`;
   }
@@ -6860,7 +6982,7 @@ function campAction(act, k, n) {
       okText: '✨ 確認染髮',
     }, () => {
       if ((sv.hairColor || P.defaultHairColor(sv.cls)) === k || sv.coins < P.HAIR_DYE_PRICE) return;
-      sv.coins -= P.HAIR_DYE_PRICE; sv.hairColor = k; refreshCampPlayer(true);
+      sv.coins -= P.HAIR_DYE_PRICE; sv.hairColor = k; clearDyePreview(false); refreshCampPlayer(true);
       toast(`💇 換成「${col.name}」髮色了！`);
       rise(new THREE.Vector3(0, 1.3, 0), col.swatch, 18, 0.9);
       finish();
@@ -6881,7 +7003,7 @@ function campAction(act, k, n) {
       okText: '✨ 確認染色',
     }, () => {
       if (!sv.equip.wing || (sv.wingColor || 'ice') === k || sv.coins < P.WING_DYE_PRICE) return;
-      sv.coins -= P.WING_DYE_PRICE; sv.wingColor = k; refreshCampPlayer(true);
+      sv.coins -= P.WING_DYE_PRICE; sv.wingColor = k; clearDyePreview(false); refreshCampPlayer(true);
       toast(`🪽 翅膀染成「${col.name}」了！`);
       rise(new THREE.Vector3(0, 1.0, 0), col.swatch, 22, 1.1);
       finish();
@@ -7073,14 +7195,22 @@ $('b-go').addEventListener('click', () => { if (studyMainLocked() && sv && sv.cl
 // ---- 新版營地（?camp2）互動：分頁、商城彈窗、人物拖曳旋轉、背包拖拉換裝 ----
 $('c2-tabs').addEventListener('click', (ev) => { const b = ev.target.closest('button[data-t]'); if (b) { camp2Tab = b.dataset.t; renderCamp2(); const bd = $('c2-body'); if (bd) bd.scrollTop = 0; } });
 $('c2-left').addEventListener('click', (ev) => { const b = ev.target.closest('button[data-act]'); if (b && !b.disabled) campAction(b.dataset.act, b.dataset.k, b.dataset.n); });
-$('c2-home').addEventListener('click', () => { if (!TEST) P.save(sv); showTitle(); });   // 主畫面 App 沒有重新整理，從營地回標題（家長專區在標題頁）
-$('c2-study').addEventListener('click', () => { if (!TEST && sv) P.save(sv); Study.openStudy(); });
+$('c2-home').addEventListener('click', () => { clearDyePreview(false); if (!TEST) P.save(sv); showTitle(); });   // 主畫面 App 沒有重新整理，從營地回標題（家長專區在標題頁）
+$('c2-study').addEventListener('click', () => { clearDyePreview(true); if (!TEST && sv) P.save(sv); Study.openStudy(); });
 $('b-title-study').addEventListener('click', () => Study.openStudy());
-$('c2-shop-btn').addEventListener('click', () => { camp2InspectId = null; camp2ShopTab = 'all'; camp2ShopOpen = true; renderCamp2(); });
+$('c2-shop-btn').addEventListener('click', () => { clearDyePreview(false); camp2InspectId = null; camp2ShopTab = 'all'; camp2ShopOpen = true; renderCamp2(); });
 $('c2-shop-modal').addEventListener('click', (ev) => {
-  if (ev.target === $('c2-shop-modal') || ev.target.closest('[data-c2="closeShop"]')) { closeConfirmModal(false); camp2ShopOpen = false; renderCamp2(); return; }
+  if ((!dyePreview && ev.target === $('c2-shop-modal')) || ev.target.closest('[data-c2="closeShop"]')) {
+    closeConfirmModal(false); clearDyePreview(true); camp2ShopOpen = false; renderCamp2(); return;
+  }
+  if (ev.target.closest('[data-c2="cancelPreview"]')) {
+    closeConfirmModal(false); clearDyePreview(true); renderCamp2(); return;
+  }
+  if (ev.target.closest('[data-c2="flipPreview"]')) { flipDyePreviewRot(); return; }
+  const pv = ev.target.closest('button[data-pv]');
+  if (pv && !pv.disabled) { startDyePreview(pv.dataset.pv, pv.dataset.k); return; }
   const tb = ev.target.closest('#c2-shop-tabs button[data-st]');
-  if (tb) { camp2ShopTab = tb.dataset.st; renderCamp2Shop(); const sb = $('c2-shop-body'); if (sb) sb.scrollTop = 0; return; }
+  if (tb) { clearDyePreview(true); camp2ShopTab = tb.dataset.st; renderCamp2Shop(); const sb = $('c2-shop-body'); if (sb) sb.scrollTop = 0; return; }
   const b = ev.target.closest('button[data-act]');
   if (b && !b.disabled) campAction(b.dataset.act, b.dataset.k, b.dataset.n);
 });
@@ -7094,7 +7224,7 @@ $('c2-item-pop').addEventListener('click', (ev) => {
 let c2RotDrag = null;
 const c2Stage = $('c2-stage');
 c2Stage.addEventListener('pointerdown', (ev) => {
-  if (!CAMP2 || state !== 'camp' || !player || camp2ShopOpen) return;
+  if (!CAMP2 || state !== 'camp' || !player || (camp2ShopOpen && !dyePreview)) return;
   if (camp2InspectId) { camp2InspectId = null; renderCamp2(); }
   c2RotDrag = { pid: ev.pointerId, lastX: ev.clientX };
   try { c2Stage.setPointerCapture(ev.pointerId); } catch (_) {}
@@ -7106,6 +7236,7 @@ c2Stage.addEventListener('pointermove', (ev) => {
   c2RotDrag.lastX = ev.clientX;
   player.a.root.rotation.y += dx * 0.013;
   const hint = $('c2-rot-hint'); if (hint && Math.abs(dx) > 1) hint.classList.add('fade');
+  const pvHint = $('c2-pv-rot-hint'); if (pvHint && Math.abs(dx) > 2) pvHint.classList.add('fade');
 });
 const c2RotEnd = (ev) => { if (!c2RotDrag || c2RotDrag.pid !== ev.pointerId) return; c2RotDrag = null; c2Stage.classList.remove('grabbing'); };
 c2Stage.addEventListener('pointerup', c2RotEnd);
@@ -7823,7 +7954,7 @@ document.addEventListener('visibilitychange', () => {
 });
 
 // 測試用：網址加 ?test 可用 window.__game 查狀態
-window.__game = { P, CAMP2, sbxStart: () => sbxStart(), sbxEnd: () => sbxEnd(), COOP, spawnEnemy: (t, x, z, el, bb) => spawnEnemy(t, new THREE.Vector3(x, 0, z), el, bb), forceMove: (e, m) => startMove(e, m), stageMon, CHAPTER_POOL, get hazards() { return hazards; }, setSave: (x) => { sv = x; }, get sv() { return sv; }, openCamp, openPetPick, selectPickPet, spawnPet, openWingCmpModal, chooseWingPending, get pet() { return petObj; }, get peerPet() { return peerPetObj; }, startStage, tab: (t) => { if (CAMP2) { camp2Tab = t === 'char' ? 'stat' : t; renderCamp(); } else { campTab = t; renderCamp(); } }, setCamp2Shop: (v) => { camp2ShopOpen = !!v; if (CAMP2) renderCamp(); }, setCamp2Inspect: (id) => { camp2InspectId = id; if (CAMP2) renderCamp(); }, campAction, refreshCampPlayer, renderClassInfo, showTitle, updateTitlePreview, inheritHintText, teles, get projectiles() { return projectiles; }, get player() { return player; }, get players() { return players; }, get coopMode() { return coopMode; }, get isHelper() { return isHelper; }, get net() { return net; }, get coop() { return coopMod; }, openCoopModal, checkCoopStartEligible, updateCoopBot, addPeer, removePeer, makeCoopBotProfile, get ally() { return ally; }, castSummon, usePotion, startUltStorm, SUMMON_DUR, SUMMON_CD, get enemies() { return enemies; }, get lootDrops() { return lootDrops; }, get lootCollected() { return lootCollected; }, get timeLeft() { return timeLeft; }, get stageTime() { return stageTime; }, get curStage() { return curStage; }, get waveIdx() { return waveIdx; }, get graceLeft() { return graceLeft; }, setGraceLeft: (v) => { graceLeft = v; }, collectAllLoot, get state() { return state; }, get stats() { return stats; }, get lastRating() { return lastBattleRating; }, get lastCoopCards() { return lastCoopCards; }, get coopMatch() { return coopMatch; }, triggerStarResonance, get hitstop() { return hitstop; }, get bossSlow() { return bossSlow; }, get localHitstop() { return localHitstop; }, get localBossSlow() { return localBossSlow; }, triggerBossWarnFlash: () => bossParryFlash(player), triggerPerfectDodge: () => triggerPerfectDodge(player), triggerSkillReady, hurtPlayer, input, startGame, get wave() { return waveIdx; }, jump: (i) => { enemies.forEach(e => { disposeEnemy(e); e.bar && e.bar.remove(); }); enemies.length = 0; startWave(i); }, ENEMY, stageWaves, endGame, renderDaily };
+window.__game = { P, CAMP2, sbxStart: () => sbxStart(), sbxEnd: () => sbxEnd(), COOP, spawnEnemy: (t, x, z, el, bb) => spawnEnemy(t, new THREE.Vector3(x, 0, z), el, bb), forceMove: (e, m) => startMove(e, m), stageMon, CHAPTER_POOL, get hazards() { return hazards; }, setSave: (x) => { sv = x; }, get sv() { return sv; }, openCamp, openPetPick, selectPickPet, spawnPet, openWingCmpModal, chooseWingPending, get pet() { return petObj; }, get peerPet() { return peerPetObj; }, startStage, tab: (t) => { if (CAMP2) { camp2Tab = t === 'char' ? 'stat' : t; renderCamp(); } else { campTab = t; renderCamp(); } }, setCamp2Shop: (v) => { if (!v) clearDyePreview(true); camp2ShopOpen = !!v; if (CAMP2) renderCamp(); }, startDyePreview, clearDyePreview, get dyePreview() { return dyePreview; }, setCamp2Inspect: (id) => { camp2InspectId = id; if (CAMP2) renderCamp(); }, campAction, refreshCampPlayer, renderClassInfo, showTitle, updateTitlePreview, inheritHintText, teles, get projectiles() { return projectiles; }, get player() { return player; }, get players() { return players; }, get coopMode() { return coopMode; }, get isHelper() { return isHelper; }, get net() { return net; }, get coop() { return coopMod; }, openCoopModal, checkCoopStartEligible, updateCoopBot, addPeer, removePeer, makeCoopBotProfile, get ally() { return ally; }, castSummon, usePotion, startUltStorm, SUMMON_DUR, SUMMON_CD, get enemies() { return enemies; }, get lootDrops() { return lootDrops; }, get lootCollected() { return lootCollected; }, get timeLeft() { return timeLeft; }, get stageTime() { return stageTime; }, get curStage() { return curStage; }, get waveIdx() { return waveIdx; }, get graceLeft() { return graceLeft; }, setGraceLeft: (v) => { graceLeft = v; }, collectAllLoot, get state() { return state; }, get stats() { return stats; }, get lastRating() { return lastBattleRating; }, get lastCoopCards() { return lastCoopCards; }, get coopMatch() { return coopMatch; }, triggerStarResonance, get hitstop() { return hitstop; }, get bossSlow() { return bossSlow; }, get localHitstop() { return localHitstop; }, get localBossSlow() { return localBossSlow; }, triggerBossWarnFlash: () => bossParryFlash(player), triggerPerfectDodge: () => triggerPerfectDodge(player), triggerSkillReady, hurtPlayer, input, startGame, get wave() { return waveIdx; }, jump: (i) => { enemies.forEach(e => { disposeEnemy(e); e.bar && e.bar.remove(); }); enemies.length = 0; startWave(i); }, ENEMY, stageWaves, endGame, renderDaily };
 
 function syncStudyReview() {
   if (!sv) return;
@@ -7922,7 +8053,7 @@ function renderSlotInfo() {
   $('slot-close').disabled = slotBusy; updateSlotBtn();
 }
 function openSlot() {
-  if (!sv) return; buildSlot();
+  if (!sv) return; clearDyePreview(true); buildSlot();
   if (state === 'camp') state = 'slot';   // 玩小瑪莉不算營地時間
   $('slot-res').innerHTML = ''; document.querySelectorAll('#slot-grid .sc').forEach(c => c.classList.remove('win'));
   renderSlotInfo(); $('slot').classList.remove('hidden');
@@ -8946,7 +9077,7 @@ function handleCoopMessage(type, data) {
 async function loadCoopMod() {
   if (coopMod) return coopMod;
   if (!coopModPromise) {
-    coopModPromise = import('./coop.js?v=20261216i').then((m) => {
+    coopModPromise = import('./coop.js?v=20261216j').then((m) => {
       coopMod = m;
       if (!coopMsgWired) {
         coopMsgWired = true;
