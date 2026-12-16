@@ -1,15 +1,15 @@
 // 星光勇者 · 試玩版（第 1 章第 1 關）
 // 角色／骷髏模型：KayKit (Kay Lousberg) CC0；史萊姆、菇菇、場景為程式生成原創造型
 import * as THREE from 'three';
-import { GLTFLoader } from './lib/GLTFLoader.js?v=20261216k';
+import { GLTFLoader } from './lib/GLTFLoader.js?v=20261216l';
 import * as SkeletonUtils from './lib/SkeletonUtils.js';
-import * as P from './progress.js?v=20261216k';
-import { buildWorld as buildStageWorld, STAR_TEX } from './world.js?v=20261216k';
-import { BUILD } from './monsters.js?v=20261216k';
-import * as AU from './audio.js?v=20261216k';
-import * as Study from './study/study.js?v=20261216k';
-import * as NewHero from './newhero.js?v=20261216k';
-import * as WING3D from './wings3d.js?v=20261216k';
+import * as P from './progress.js?v=20261216l';
+import { buildWorld as buildStageWorld, STAR_TEX } from './world.js?v=20261216l';
+import { BUILD } from './monsters.js?v=20261216l';
+import * as AU from './audio.js?v=20261216l';
+import * as Study from './study/study.js?v=20261216l';
+import * as NewHero from './newhero.js?v=20261216l';
+import * as WING3D from './wings3d.js?v=20261216l';
 
 // ================= 平衡數值（之後 100 關都從這裡調） =================
 const CLASSES = {
@@ -1696,6 +1696,7 @@ function updateGlow(a, dt) {
         : (0.45 + 0.22 * Math.sin(g.t * 2.8));
     const shim = (W.is3d && W.awakened && !W.hasAwModel) ? baseShim * 1.45 : baseShim;
     W.mats.forEach(m => { m.emissiveIntensity = shim; });
+    if (W.updateFx) W.updateFx(g.t, dt);
     if ((W.boost || W.awakened) && W.glows) {
       const p = 0.5 + 0.5 * Math.sin(g.t * 3.2);
       W.glows.forEach((sp, i) => {
@@ -9292,7 +9293,7 @@ function handleCoopMessage(type, data) {
 async function loadCoopMod() {
   if (coopMod) return coopMod;
   if (!coopModPromise) {
-    coopModPromise = import('./coop.js?v=20261216k').then((m) => {
+    coopModPromise = import('./coop.js?v=20261216l').then((m) => {
       coopMod = m;
       if (!coopMsgWired) {
         coopMsgWired = true;
