@@ -1,15 +1,15 @@
 // 星光勇者 · 試玩版（第 1 章第 1 關）
 // 角色／骷髏模型：KayKit (Kay Lousberg) CC0；史萊姆、菇菇、場景為程式生成原創造型
 import * as THREE from 'three';
-import { GLTFLoader } from './lib/GLTFLoader.js?v=20261216c';
+import { GLTFLoader } from './lib/GLTFLoader.js?v=20261216d';
 import * as SkeletonUtils from './lib/SkeletonUtils.js';
-import * as P from './progress.js?v=20261216c';
-import { buildWorld as buildStageWorld, STAR_TEX } from './world.js?v=20261216c';
-import { BUILD } from './monsters.js?v=20261216c';
-import * as AU from './audio.js?v=20261216c';
-import * as Study from './study/study.js?v=20261216c';
-import * as NewHero from './newhero.js?v=20261216c';
-import * as WING3D from './wings3d.js?v=20261216c';
+import * as P from './progress.js?v=20261216d';
+import { buildWorld as buildStageWorld, STAR_TEX } from './world.js?v=20261216d';
+import { BUILD } from './monsters.js?v=20261216d';
+import * as AU from './audio.js?v=20261216d';
+import * as Study from './study/study.js?v=20261216d';
+import * as NewHero from './newhero.js?v=20261216d';
+import * as WING3D from './wings3d.js?v=20261216d';
 
 // ================= 平衡數值（之後 100 關都從這裡調） =================
 const CLASSES = {
@@ -7318,7 +7318,7 @@ function demoHtml() {
     const b = i * P.CH_LEN, btn = (st, t) => `<button class="mini${P.isBossStage(st) ? '' : ' alt'}" data-p="demo" data-st="${st}">${t}</button>`;
     return `<div class="demo-row"><b>第 ${i + 1} 章</b>${btn(b + 1, `第 ${b + 1} 關`)}${btn(b + 8, `Boss ${b + 8}`)}${btn(b + 16, `Boss ${b + 16}`)}${btn(b + 24, `👑 ${b + 24}`)}</div>`;
   }).join('') + `<div class="demo-row"><b>🐉 星級龍</b>${[1, 2, 3].map(k => `<button class="mini" data-p="demoStar" data-star="${k}">${'★'.repeat(k)} ${DRAGON_STAR[k].name}</button>`).join('')}</div>`;
-  return `<div class="pdemo"><div class="prow"><span>🎮 家長試玩關卡<small>照該關的等級與轉職進度直接開打，不存檔、不影響孩子的進度<br>基準＝全身稀有（後半傳武）｜認真＝2～3 件傳說、較高強化｜滿裝＝全身傳說 +12</small></span><select id="p-demo-tier">${Object.entries(DEMO_TIER).map(([v, t]) => `<option value="${v}" ${demoTier === v ? 'selected' : ''}>${t.name}</option>`).join('')}</select> <select id="p-demo-cls">${[['knight', '劍士'], ['mage', '法師']].map(([v, t]) => `<option value="${v}" ${(demoCls || sv.cls) === v ? 'selected' : ''}>${t}</option>`).join('')}</select></div>${rows}</div>`;
+  return `<div class="pdemo"><div class="prow"><button class="mini" data-p="sandbox" style="background:#7b5cff;color:#fff">🧪 自選測試角色（等級／章節／裝備／翅膀／寵物，可看外觀、數值、直接開打）</button></div><div class="prow"><span>🎮 家長試玩關卡<small>照該關的等級與轉職進度直接開打，不存檔、不影響孩子的進度<br>基準＝全身稀有（後半傳武）｜認真＝2～3 件傳說、較高強化｜滿裝＝全身傳說 +12</small></span><select id="p-demo-tier">${Object.entries(DEMO_TIER).map(([v, t]) => `<option value="${v}" ${demoTier === v ? 'selected' : ''}>${t.name}</option>`).join('')}</select> <select id="p-demo-cls">${[['knight', '劍士'], ['mage', '法師']].map(([v, t]) => `<option value="${v}" ${(demoCls || sv.cls) === v ? 'selected' : ''}>${t}</option>`).join('')}</select></div>${rows}</div>`;
 }
 async function startDemo(stage, key, star = 0) {
   if (demoBak) return;
@@ -7338,6 +7338,91 @@ function endDemo() {
   }
   sv = demoBak; demoBak = null; P.setSaveLock(false);
   $('hud').classList.add('hidden'); $('result').classList.add('hidden'); $('pause').classList.add('hidden');
+  showTitle(); renderParent(); $('parent').classList.remove('hidden');
+}
+// ================= 家長自選測試角色：自己挑職業、關卡、等級、轉職、每件裝備、翅膀、寵物、髮色，看外觀／數值／直接開打；不存檔 =================
+let sbxBak = null, sbxTimer = 0;
+const SBX_SLOT_NAME = { weapon: '武器', off: '副手', armor: '盔甲', acc: '飾品' };
+const sbxCfg = { cls: 'knight', stage: 49, level: 0, adv: 'auto', eq: { weapon: [3, 2, 7], off: [3, 2, 7], armor: [3, 2, 7], acc: [3, 2, 7] }, wing: 'n', wingColor: 'ice', pet: 'starling', hair: '', summon: 1 };
+function sbxBuild() {
+  const c = sbxCfg, st = Math.max(1, Math.min(P.STAGES, Math.round(+c.stage) || 1));
+  const s = P.refProfile(st, c.cls, 'base');
+  s.pin = (sbxBak || sv || {}).pin || '';
+  if (+c.level > 0) {
+    s.level = Math.min(P.MAX_LV, Math.max(1, Math.round(+c.level)));
+    const pts = (s.level - 1) * P.STAT_PER_LV, main = Math.round(pts * 0.6);
+    s.statPts = 0; s.stats = { str: c.cls === 'knight' ? main : 0, int: c.cls === 'mage' ? main : 0, vit: pts - main, agi: 0 };
+  }
+  if (c.adv === 'none') { s.adv = null; s.advT = 0; }
+  else if (c.adv !== 'auto') { const [path, t] = c.adv.split(':'); s.adv = path; s.advT = +t; }
+  for (const slot of P.SLOTS) {
+    const [ch, r, pl] = c.eq[slot];
+    s.equip[slot] = +ch > 0 ? P.makeItem(slot, +ch, +r, +pl) : null;
+  }
+  if (c.wing === 'none') { s.equip.wing = null; s.wingGot = false; s.wingAwakened = false; }
+  else { s.equip.wing = P.makeWing(null, c.wing === 'aw'); s.wingGot = true; s.wingAwakened = c.wing === 'aw'; }
+  s.wingColor = c.wingColor || 'ice';
+  s.petPicked = true; s.petPickPending = false;
+  if (c.pet) { s.pets = [c.pet]; s.activePet = c.pet; } else { s.pets = []; s.activePet = ''; }
+  if (c.hair) s.hairColor = c.hair;
+  s.summonGot = !!+c.summon;
+  s.stage = st; s.cleared = st - 1; s.coins = 99999; s.stones = 999; s.potions = 3; s.freeWingRerolls = 3;
+  return s;
+}
+function sbxOpt(list, cur) { return list.map(([v, t]) => `<option value="${v}" ${String(cur) === String(v) ? 'selected' : ''}>${t}</option>`).join(''); }
+function sbxHtml() {
+  const c = sbxCfg, A = P.ADV[c.cls];
+  const advOpts = [['auto', '照關卡進度'], ['none', '未轉職'], ...Object.entries(A).flatMap(([k, a]) => [[`${k}:1`, `一轉 ${a.name[0]}`], [`${k}:2`, `二轉 ${a.name[1]}`]])];
+  const chOpts = [[0, '不裝'], ...P.CHAPTER_NAMES.map((n, i) => [i + 1, `第${i + 1}章 ${n}`])];
+  const rOpts = P.RARITY_NAME.map((n, i) => [i, n]);
+  const plOpts = Array.from({ length: P.MAX_PLUS + 1 }, (_, i) => [i, `+${i}`]);
+  const eqRows = P.SLOTS.map(slot => { const [ch, r, pl] = c.eq[slot];
+    return `<div class="sbx-r"><b>${SBX_SLOT_NAME[slot] || slot}</b><select data-eq="${slot}" data-i="0">${sbxOpt(chOpts, ch)}</select><select data-eq="${slot}" data-i="1">${sbxOpt(rOpts, r)}</select><select data-eq="${slot}" data-i="2">${sbxOpt(plOpts, pl)}</select></div>`; }).join('');
+  return `<div class="sbx-h"><b>🧪 自選測試（不存檔）</b><button data-sbx="fold">收合</button></div>
+  <div class="sbx-body">
+  <div class="sbx-r"><b>職業</b><select data-k="cls">${sbxOpt([['knight', '劍士'], ['mage', '法師']], c.cls)}</select><b>關卡</b><input data-k="stage" type="number" min="1" max="${P.STAGES}" value="${c.stage}"></div>
+  <div class="sbx-r"><b>等級</b><select data-k="level">${sbxOpt([[0, '照關卡'], ...Array.from({ length: P.MAX_LV }, (_, i) => [i + 1, `Lv.${i + 1}`])], c.level)}</select><b>轉職</b><select data-k="adv">${sbxOpt(advOpts, c.adv)}</select></div>
+  <div class="sbx-r sbx-sub">裝備：章節／稀有度／強化</div>${eqRows}
+  <div class="sbx-r"><b>翅膀</b><select data-k="wing">${sbxOpt([['none', '沒有'], ['n', '冰晶之翼'], ['aw', '覺醒']], c.wing)}</select><select data-k="wingColor">${sbxOpt(P.WING_COLOR_LIST.map(w => [w.id, w.name]), c.wingColor)}</select></div>
+  <div class="sbx-r"><b>寵物</b><select data-k="pet">${sbxOpt([['', '沒有'], ...P.PET_LIST.map(p => [p.id, `${p.icon} ${p.name}`])], c.pet)}</select><b>召喚</b><select data-k="summon">${sbxOpt([[1, '有'], [0, '沒有']], c.summon)}</select></div>
+  <div class="sbx-r"><b>髮色</b><select data-k="hair">${sbxOpt([['', '預設'], ...P.HAIR_COLOR_LIST.map(h => [h.id, h.name])], c.hair)}</select></div>
+  <div class="sbx-r sbx-btns"><button data-sbx="apply">✅ 套用看營地</button><button data-sbx="go">⚔️ 出發這關</button><button data-sbx="end">🚪 結束測試</button></div>
+  <small>金幣 99999、寶石 999 可以試商城；結束後回到孩子原本的存檔。</small></div>`;
+}
+function sbxRender() { let el = $('sbx'); if (!el) { el = document.createElement('div'); el.id = 'sbx'; document.body.appendChild(el); sbxBind(el); } el.innerHTML = sbxHtml(); el.classList.remove('hidden'); }
+function sbxBind(el) {
+  el.addEventListener('change', (ev) => {
+    const t = ev.target;
+    if (t.dataset.eq) { sbxCfg.eq[t.dataset.eq][+t.dataset.i] = +t.value; return; }
+    if (t.dataset.k) { sbxCfg[t.dataset.k] = t.value; if (t.dataset.k === 'cls') { sbxCfg.adv = 'auto'; sbxRender(); } }
+  });
+  el.addEventListener('click', async (ev) => {
+    const b = ev.target.closest('button[data-sbx]'); if (!b) return;
+    const k = b.dataset.sbx;
+    if (k === 'fold') { el.classList.toggle('fold'); b.textContent = el.classList.contains('fold') ? '展開' : '收合'; return; }
+    if (k === 'end') { sbxEnd(); return; }
+    if (state === 'play') { cleanup(); player = null; $('hud').classList.add('hidden'); $('pause').classList.add('hidden'); }
+    sv = sbxBuild();
+    if (k === 'apply') { await openCamp(); }
+    if (k === 'go') { $('camp').classList.add('hidden'); await startStage({ stage: sv.stage }); }
+  });
+}
+async function sbxStart() {
+  if (sbxBak || demoBak) return;
+  sbxBak = sv; P.setSaveLock(true);
+  if (sbxBak && sbxBak.cls) sbxCfg.cls = sbxBak.cls;
+  $('parent').classList.add('hidden');
+  sv = sbxBuild(); sbxRender();
+  sbxTimer = setInterval(() => { if (sbxBak && sv) { sv.campUsed = 0; sv.battleUsed = 0; } }, 1000);
+  await openCamp();
+}
+function sbxEnd() {
+  if (!sbxBak) return;
+  clearInterval(sbxTimer);
+  cleanup(); player = null;
+  sv = sbxBak; sbxBak = null; P.setSaveLock(false);
+  const el = $('sbx'); if (el) el.classList.add('hidden');
+  ['hud', 'result', 'pause', 'camp'].forEach(id => $(id) && $(id).classList.add('hidden'));
   showTitle(); renderParent(); $('parent').classList.remove('hidden');
 }
 // ================= 家長專區（4 位數密碼；忘記密碼用萬用碼 27140） =================
@@ -7415,6 +7500,7 @@ $('pbody').addEventListener('click', (ev) => {
   if (k === 'bonus' && confirm('今天加開一次補課（多 10 分鐘戰鬥＋5 分鐘營地）？')) { sv.battleUsed = Math.min(sv.battleUsed || 0, P.DAY.battle); sv.campUsed = Math.min(sv.campUsed || 0, P.DAY.camp); sv.bonus = { day: sv.day, battle: P.DAY.battle, camp: P.DAY.camp }; }
   if (k === 'boss') sv.bossTry = '';
   if (k === 'date' && confirm(`以現在 iPad 的日期（${P.today()}）繼續？`)) { sv.day = P.today(); sv.dateWarn = ''; if (sv.bossTry > sv.day) sv.bossTry = ''; if (sv.helpDay > sv.day) sv.helpDay = ''; if (sv.helpWeek && sv.helpWeek > P.weekKey(sv.day)) { sv.helpWeek = ''; sv.helpWeekCount = 0; } if (sv.endless && sv.endless.day > sv.day) sv.endless = null; if (sv.bonus && sv.bonus.day > sv.day) sv.bonus = null; }
+  if (k === 'sandbox') { sbxStart(); return; }
   if (k === 'demo') { startDemo(+b.dataset.st, $('p-demo-cls').value); return; }
   if (k === 'demoStar') { startDemo(P.STAGES, $('p-demo-cls').value, +b.dataset.star); return; }
   if (k === 'pin') { const old = sv.pin; sv.pin = ''; if (!parentLogin()) sv.pin = old; }
@@ -7727,7 +7813,7 @@ document.addEventListener('visibilitychange', () => {
 });
 
 // 測試用：網址加 ?test 可用 window.__game 查狀態
-window.__game = { P, CAMP2, COOP, spawnEnemy: (t, x, z, el, bb) => spawnEnemy(t, new THREE.Vector3(x, 0, z), el, bb), forceMove: (e, m) => startMove(e, m), stageMon, CHAPTER_POOL, get hazards() { return hazards; }, setSave: (x) => { sv = x; }, get sv() { return sv; }, openCamp, openPetPick, selectPickPet, spawnPet, openWingCmpModal, chooseWingPending, get pet() { return petObj; }, get peerPet() { return peerPetObj; }, startStage, tab: (t) => { if (CAMP2) { camp2Tab = t === 'char' ? 'stat' : t; renderCamp(); } else { campTab = t; renderCamp(); } }, setCamp2Shop: (v) => { camp2ShopOpen = !!v; if (CAMP2) renderCamp(); }, setCamp2Inspect: (id) => { camp2InspectId = id; if (CAMP2) renderCamp(); }, campAction, refreshCampPlayer, renderClassInfo, showTitle, updateTitlePreview, inheritHintText, teles, get projectiles() { return projectiles; }, get player() { return player; }, get players() { return players; }, get coopMode() { return coopMode; }, get isHelper() { return isHelper; }, get net() { return net; }, get coop() { return coopMod; }, openCoopModal, checkCoopStartEligible, updateCoopBot, addPeer, removePeer, makeCoopBotProfile, get ally() { return ally; }, castSummon, usePotion, startUltStorm, SUMMON_DUR, SUMMON_CD, get enemies() { return enemies; }, get lootDrops() { return lootDrops; }, get lootCollected() { return lootCollected; }, get timeLeft() { return timeLeft; }, get stageTime() { return stageTime; }, get curStage() { return curStage; }, get waveIdx() { return waveIdx; }, get graceLeft() { return graceLeft; }, setGraceLeft: (v) => { graceLeft = v; }, collectAllLoot, get state() { return state; }, get stats() { return stats; }, get lastRating() { return lastBattleRating; }, get lastCoopCards() { return lastCoopCards; }, get coopMatch() { return coopMatch; }, triggerStarResonance, get hitstop() { return hitstop; }, get bossSlow() { return bossSlow; }, get localHitstop() { return localHitstop; }, get localBossSlow() { return localBossSlow; }, triggerBossWarnFlash: () => bossParryFlash(player), triggerPerfectDodge: () => triggerPerfectDodge(player), triggerSkillReady, hurtPlayer, input, startGame, get wave() { return waveIdx; }, jump: (i) => { enemies.forEach(e => { disposeEnemy(e); e.bar && e.bar.remove(); }); enemies.length = 0; startWave(i); }, ENEMY, stageWaves, endGame, renderDaily };
+window.__game = { P, CAMP2, sbxStart: () => sbxStart(), sbxEnd: () => sbxEnd(), COOP, spawnEnemy: (t, x, z, el, bb) => spawnEnemy(t, new THREE.Vector3(x, 0, z), el, bb), forceMove: (e, m) => startMove(e, m), stageMon, CHAPTER_POOL, get hazards() { return hazards; }, setSave: (x) => { sv = x; }, get sv() { return sv; }, openCamp, openPetPick, selectPickPet, spawnPet, openWingCmpModal, chooseWingPending, get pet() { return petObj; }, get peerPet() { return peerPetObj; }, startStage, tab: (t) => { if (CAMP2) { camp2Tab = t === 'char' ? 'stat' : t; renderCamp(); } else { campTab = t; renderCamp(); } }, setCamp2Shop: (v) => { camp2ShopOpen = !!v; if (CAMP2) renderCamp(); }, setCamp2Inspect: (id) => { camp2InspectId = id; if (CAMP2) renderCamp(); }, campAction, refreshCampPlayer, renderClassInfo, showTitle, updateTitlePreview, inheritHintText, teles, get projectiles() { return projectiles; }, get player() { return player; }, get players() { return players; }, get coopMode() { return coopMode; }, get isHelper() { return isHelper; }, get net() { return net; }, get coop() { return coopMod; }, openCoopModal, checkCoopStartEligible, updateCoopBot, addPeer, removePeer, makeCoopBotProfile, get ally() { return ally; }, castSummon, usePotion, startUltStorm, SUMMON_DUR, SUMMON_CD, get enemies() { return enemies; }, get lootDrops() { return lootDrops; }, get lootCollected() { return lootCollected; }, get timeLeft() { return timeLeft; }, get stageTime() { return stageTime; }, get curStage() { return curStage; }, get waveIdx() { return waveIdx; }, get graceLeft() { return graceLeft; }, setGraceLeft: (v) => { graceLeft = v; }, collectAllLoot, get state() { return state; }, get stats() { return stats; }, get lastRating() { return lastBattleRating; }, get lastCoopCards() { return lastCoopCards; }, get coopMatch() { return coopMatch; }, triggerStarResonance, get hitstop() { return hitstop; }, get bossSlow() { return bossSlow; }, get localHitstop() { return localHitstop; }, get localBossSlow() { return localBossSlow; }, triggerBossWarnFlash: () => bossParryFlash(player), triggerPerfectDodge: () => triggerPerfectDodge(player), triggerSkillReady, hurtPlayer, input, startGame, get wave() { return waveIdx; }, jump: (i) => { enemies.forEach(e => { disposeEnemy(e); e.bar && e.bar.remove(); }); enemies.length = 0; startWave(i); }, ENEMY, stageWaves, endGame, renderDaily };
 
 function syncStudyReview() {
   if (!sv) return;
@@ -8850,7 +8936,7 @@ function handleCoopMessage(type, data) {
 async function loadCoopMod() {
   if (coopMod) return coopMod;
   if (!coopModPromise) {
-    coopModPromise = import('./coop.js?v=20261216c').then((m) => {
+    coopModPromise = import('./coop.js?v=20261216d').then((m) => {
       coopMod = m;
       if (!coopMsgWired) {
         coopMsgWired = true;

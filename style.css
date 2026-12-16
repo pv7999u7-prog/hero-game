@@ -2148,3 +2148,16 @@ html,body{margin:0;height:100%;overflow:hidden;-webkit-text-size-adjust:100%;tex
 @media (orientation:portrait) and (max-width:600px){
   #camp.camp2 #c2-bag-grid .c2-slot{height:50px}
 }
+/* 家長自選測試面板 */
+#sbx{position:fixed;right:8px;top:70px;z-index:9999;width:330px;max-height:calc(100vh - 90px);overflow:auto;background:rgba(255,255,255,.96);border-radius:14px;box-shadow:0 6px 24px rgba(0,0,0,.25);padding:8px 10px;font-size:13px;color:#333}
+#sbx.hidden{display:none}
+#sbx.fold .sbx-body{display:none}
+#sbx .sbx-h{display:flex;justify-content:space-between;align-items:center;margin-bottom:4px}
+#sbx .sbx-r{display:flex;gap:4px;align-items:center;margin:4px 0;flex-wrap:wrap}
+#sbx .sbx-r b{min-width:30px}
+#sbx .sbx-sub{color:#7b5cff;font-weight:bold}
+#sbx select,#sbx input{font-size:13px;padding:2px;border-radius:6px;border:1px solid #ccc;max-width:120px}
+#sbx input{width:60px}
+#sbx button{font-size:13px;padding:4px 8px;border-radius:8px;border:0;background:#7b5cff;color:#fff}
+#sbx .sbx-btns button{flex:1}
+#sbx small{color:#888}
