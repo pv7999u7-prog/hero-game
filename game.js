@@ -1,15 +1,15 @@
 // 星光勇者 · 試玩版（第 1 章第 1 關）
 // 角色／骷髏模型：KayKit (Kay Lousberg) CC0；史萊姆、菇菇、場景為程式生成原創造型
 import * as THREE from 'three';
-import { GLTFLoader } from './lib/GLTFLoader.js?v=20261216h';
+import { GLTFLoader } from './lib/GLTFLoader.js?v=20261216i';
 import * as SkeletonUtils from './lib/SkeletonUtils.js';
-import * as P from './progress.js?v=20261216h';
-import { buildWorld as buildStageWorld, STAR_TEX } from './world.js?v=20261216h';
-import { BUILD } from './monsters.js?v=20261216h';
-import * as AU from './audio.js?v=20261216h';
-import * as Study from './study/study.js?v=20261216h';
-import * as NewHero from './newhero.js?v=20261216h';
-import * as WING3D from './wings3d.js?v=20261216h';
+import * as P from './progress.js?v=20261216i';
+import { buildWorld as buildStageWorld, STAR_TEX } from './world.js?v=20261216i';
+import { BUILD } from './monsters.js?v=20261216i';
+import * as AU from './audio.js?v=20261216i';
+import * as Study from './study/study.js?v=20261216i';
+import * as NewHero from './newhero.js?v=20261216i';
+import * as WING3D from './wings3d.js?v=20261216i';
 
 // ================= 平衡數值（之後 100 關都從這裡調） =================
 const CLASSES = {
@@ -705,14 +705,23 @@ function applyCute(a, key) {
   head.add(heroHead(key));
 }
 // 原創半透明冰晶翅膀：多面體晶刃扇翼＋雙層尾羽＋中央冰晶扣飾＋浮動冰稜，會緩慢搧動（支援染色；+12 時加亮；第 96 關覺醒大幅進化）
-// 預設冰藍色時用 3D 翅膀（已下載好才用，否則先用程式翅膀）；染色後仍用程式翅膀以保留顏色
+// 冰晶之翼用 3D 翅膀（已下載好才用，否則先用程式翅膀）；染色時把 3D 翅膀轉黑白再套染色顏色
 const WING3D_KEY = (aw) => (aw ? 'wing_ice_awakened' : 'wing_ice');
 WING3D.preloadWing3d('wing_ice'); WING3D.preloadWing3d('wing_ice_awakened');
 function makeWingsAuto(colorId = 'ice', boost = false, awakened = false) {
-  if (colorId === 'ice') {
-    const w3 = WING3D.buildWing3d(WING3D_KEY(awakened), { boost, awakened, col: (P.WING_COLORS.ice || {}).glow });
-    if (w3) return w3;
-  }
+  const wc = P.WING_COLORS[colorId] || P.WING_COLORS.ice;
+  const isNight = colorId === 'night';
+  const tint = colorId === 'ice' ? null : {
+    shadow: isNight ? '#140d2e' : wc.deepEm,
+    deep: wc.deep,
+    pane: wc.pane,
+    high: wc.frame,
+    glow: wc.glow,
+    emCore: wc.vein || wc.frame,
+    night: isNight,
+  };
+  const w3 = WING3D.buildWing3d(WING3D_KEY(awakened), { boost, awakened, col: wc.glow, tint });
+  if (w3) return w3;
   return makeIceWings(colorId, boost, awakened);
 }
 function makeIceWings(colorId = 'ice', boost = false, awakened = false) {
@@ -8937,7 +8946,7 @@ function handleCoopMessage(type, data) {
 async function loadCoopMod() {
   if (coopMod) return coopMod;
   if (!coopModPromise) {
-    coopModPromise = import('./coop.js?v=20261216h').then((m) => {
+    coopModPromise = import('./coop.js?v=20261216i').then((m) => {
       coopMod = m;
       if (!coopMsgWired) {
         coopMsgWired = true;
