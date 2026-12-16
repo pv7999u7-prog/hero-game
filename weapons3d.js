@@ -1,7 +1,7 @@
 // 新版 3D 武器（騰訊 Hunyuan3D 轉檔＋概念圖投影上色），按需下載；還沒下載好或沒有檔案時回傳 null，由呼叫端先用程式武器頂著
 import * as THREE from 'three';
-import { GLTFLoader } from './lib/GLTFLoader.js?v=20261216f';
-import { applyEnhancements, makeGlint } from './weapons.js?v=20261216f';
+import { GLTFLoader } from './lib/GLTFLoader.js?v=20261216g';
+import { applyEnhancements } from './weapons.js?v=20261216g';
 
 // 目前已有的 3D 武器（之後新增檔案只要加進這裡）
 export const W3D_AVAILABLE = new Set(['sword', 'shield', 'staff'].flatMap(k => [1, 2, 3, 4, 5].map(i => `${k}_${i}`)));
@@ -18,7 +18,7 @@ export function preloadWeapon3d(kind, ch) {
   if (!W3D_AVAILABLE.has(key)) return Promise.resolve(null);
   if (cache.has(key)) return Promise.resolve(cache.get(key));
   if (!loading.has(key)) {
-    loading.set(key, loader.loadAsync(`assets/weapons/${key}.glb?v=20261216f`).then(g => {
+    loading.set(key, loader.loadAsync(`assets/weapons/${key}.glb?v=20261216g`).then(g => {
       cache.set(key, g.scene); return g.scene;
     }).catch(() => { W3D_AVAILABLE.delete(key); return null; }));
   }
@@ -69,10 +69,13 @@ export function buildWeapon3d(kind, ch, opts = {}) {
   if (kind === 'staff') inner.scale.multiplyScalar(0.82);   // 3D 杖頭較大，縮一點免得擋住身體
   root.add(inner);
   // 強化：+0 黯淡 → +6 正常亮度 → +7～+12 光澤（反光）越來越重
-  const p6 = Math.min(1, plus / 6), glossK = Math.max(0, Math.min(1, (plus - 6) / 6));
-  const diaK = Math.max(0, Math.min(1, (plus - 9) / 3));   // +10～+12：鑽石級閃亮
-  const brightK = 0.5 + 0.5 * p6 + 0.08 * glossK + 0.12 * diaK;
-  const lv = glowLevel(rarity, plus) * (0.3 + 0.7 * p6) * (1 + 0.6 * diaK);
+  // 強化外觀 9 段（與盔甲相同）：+0｜+1～3｜+4～6｜+7｜+8｜+9｜+10｜+11｜+12
+  const PT = plus <= 0 ? 0 : plus <= 3 ? 1 : plus <= 6 ? 2 : Math.min(8, plus - 4);
+  const brightK = [0.42, 0.68, 1.0, 1.12, 1.24, 1.34, 1.38, 1.4, 1.42][PT];
+  const p6 = [0, 0.4, 1, 1, 1, 1, 1, 1, 1][PT];
+  const glossK = [0, 0, 0.1, 0.35, 0.6, 0.85, 1, 1, 1][PT];
+  const diaK = [0, 0, 0, 0.15, 0.3, 0.45, 0.6, 0.8, 1][PT];
+  const lv = glowLevel(rarity, plus) * (0.3 + 0.7 * p6) * (1 + 1.1 * diaK);
   const env = getSheenEnv();
   inner.traverse(o => {
     if (!o.isMesh) return;
@@ -81,10 +84,26 @@ export function buildWeapon3d(kind, ch, opts = {}) {
     o.material = o.material.clone();
     if (o.material.color) o.material.color.multiplyScalar(brightK);
     if ('roughness' in o.material) {
-      o.material.roughness = THREE.MathUtils.lerp(o.material.roughness ?? 0.8, 0.18 - 0.1 * diaK, glossK);
-      o.material.metalness = THREE.MathUtils.lerp(o.material.metalness ?? 0, 0.75, glossK);
+      o.material.roughness = THREE.MathUtils.lerp(o.material.roughness ?? 0.8, 0.18 - 0.14 * diaK, glossK);
+      o.material.metalness = THREE.MathUtils.lerp(o.material.metalness ?? 0, 0.75 - 0.35 * diaK, glossK);
       o.material.envMap = env;
-      o.material.envMapIntensity = 0.1 + 0.25 * p6 + 2.0 * glossK + 2.5 * diaK;
+      o.material.envMapIntensity = 0.1 + 0.25 * p6 + 2.0 * glossK + 1.6 * diaK;
+    }
+    // +10～+12 水晶鑽石質感：換成可帶虹彩與透亮塗層的材質
+    if (diaK > 0 && o.material.isMeshStandardMaterial && !o.material.isMeshPhysicalMaterial) {
+      const m = o.material;
+      o.material = new THREE.MeshPhysicalMaterial({
+        map: m.map, normalMap: m.normalMap, emissiveMap: m.emissiveMap, emissive: m.emissive.clone(), emissiveIntensity: m.emissiveIntensity,
+        color: m.color.clone(), roughness: m.roughness, metalness: m.metalness, envMap: env, envMapIntensity: m.envMapIntensity,
+        clearcoat: diaK, clearcoatRoughness: 0.0, iridescence: diaK, iridescenceIOR: 1.8, iridescenceThicknessRange: [200, 700],
+        transparent: m.transparent, opacity: m.opacity, side: m.side, alphaTest: m.alphaTest,
+      });
+      m.dispose();
+    }
+    // +10～+12：沒有發光圖的部分（例如盾牌背面）也用自己的貼圖自體發亮，整件一起亮
+    if (diaK > 0 && !o.material.emissiveMap && o.material.map) {
+      o.material.emissiveMap = o.material.map; o.material.emissive = new THREE.Color(0xffffff);
+      o.material.emissiveIntensity = 0.5 * diaK; o.material.needsUpdate = true;
     }
     if (o.material.emissiveMap) {
       o.material.emissive = new THREE.Color(0xffffff);
@@ -102,16 +121,6 @@ export function buildWeapon3d(kind, ch, opts = {}) {
     ring.position.y = 0.42; ring.rotation.x = Math.PI / 2.4;
     ring.userData.spin = 1; ring.userData.spinAxis = 'z';
     root.add(ring);
-  }
-  // +10～+12 鑽石閃光：沿著武器隨機分布，數量 4／7／10
-  if (diaK > 0) {
-    const box = new THREE.Box3().setFromObject(inner), sz = box.getSize(new THREE.Vector3());
-    const n = Math.round(1 + 9 * diaK);
-    for (let i = 0; i < n; i++) {
-      const g = makeGlint(0.16 + 0.12 * Math.random());
-      g.position.set(box.min.x + sz.x * Math.random(), box.min.y + sz.y * (0.25 + 0.75 * Math.random()), box.max.z * (0.5 + 0.6 * Math.random()));
-      root.add(g);
-    }
   }
   return applyEnhancements(root, { rarity, plus }, ENH_META[kind] || ENH_META.sword) || root;
 }

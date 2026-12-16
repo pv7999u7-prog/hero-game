@@ -2,31 +2,31 @@
 // 沿用 KayKit 41 骨骨架與既有 AnimationClip，支援 weapons.js 武器掛點、progress.js 髮色切換、
 // 以及依章節（set 1～5）與稀有度（rarity 0～3）即時換色與周圍發光特效（applyArmorLook / updateArmorFx）
 import * as THREE from 'three';
-import { GLTFLoader } from './lib/GLTFLoader.js?v=20261216f';
+import { GLTFLoader } from './lib/GLTFLoader.js?v=20261216g';
 import * as SkeletonUtils from './lib/SkeletonUtils.js';
-import * as P from './progress.js?v=20261216f';
-import { buildSword, buildShield, buildStaff, WEAPON_FIT, animateWeapon, makeGlint, tickGlint } from './weapons.js?v=20261216f';
-import * as W3D from './weapons3d.js?v=20261216f';
+import * as P from './progress.js?v=20261216g';
+import { buildSword, buildShield, buildStaff, WEAPON_FIT, animateWeapon, tickGlint } from './weapons.js?v=20261216g';
+import * as W3D from './weapons3d.js?v=20261216g';
 
 const DEFAULT_MODEL_URL          = new URL('./assets/hero/knight_rigged.glb', import.meta.url).href;
-const DEFAULT_MASK_URL           = new URL('./assets/hero/knight_hairmask.png?v=20261216f', import.meta.url).href;
+const DEFAULT_MASK_URL           = new URL('./assets/hero/knight_hairmask.png?v=20261216g', import.meta.url).href;
 const DEFAULT_MAGE_MODEL_URL     = new URL('./assets/hero/mage_rigged.glb', import.meta.url).href;
-const DEFAULT_MAGE_MASK_URL      = new URL('./assets/hero/mage_hairmask.png?v=20261216f', import.meta.url).href;
-const DEFAULT_MAGE_BROW_MASK_URL = new URL('./assets/hero/mage_browmask.png?v=20261216f', import.meta.url).href;
+const DEFAULT_MAGE_MASK_URL      = new URL('./assets/hero/mage_hairmask.png?v=20261216g', import.meta.url).href;
+const DEFAULT_MAGE_BROW_MASK_URL = new URL('./assets/hero/mage_browmask.png?v=20261216g', import.meta.url).href;
 
 // 盔甲／法袍分區遮罩路徑（載入後於前端合併為單張 RGBA Texture，Shader 只採樣一次，對 iPad 最友善）
 export const ARMOR_MASK_URLS = {
   knight: {
-    armor: new URL('./assets/hero/knight_armormask.png?v=20261216f', import.meta.url).href,
-    trim:  new URL('./assets/hero/knight_trimmask.png?v=20261216f', import.meta.url).href,
-    cloth: new URL('./assets/hero/knight_clothmask.png?v=20261216f', import.meta.url).href,
-    gem:   new URL('./assets/hero/knight_gemmask.png?v=20261216f', import.meta.url).href,
+    armor: new URL('./assets/hero/knight_armormask.png?v=20261216g', import.meta.url).href,
+    trim:  new URL('./assets/hero/knight_trimmask.png?v=20261216g', import.meta.url).href,
+    cloth: new URL('./assets/hero/knight_clothmask.png?v=20261216g', import.meta.url).href,
+    gem:   new URL('./assets/hero/knight_gemmask.png?v=20261216g', import.meta.url).href,
   },
   mage: {
-    armor: new URL('./assets/hero/mage_robemask.png?v=20261216f', import.meta.url).href,
-    trim:  new URL('./assets/hero/mage_trimmask.png?v=20261216f', import.meta.url).href,
-    cloth: new URL('./assets/hero/mage_innermask.png?v=20261216f', import.meta.url).href,
-    gem:   new URL('./assets/hero/mage_gemmask.png?v=20261216f', import.meta.url).href,
+    armor: new URL('./assets/hero/mage_robemask.png?v=20261216g', import.meta.url).href,
+    trim:  new URL('./assets/hero/mage_trimmask.png?v=20261216g', import.meta.url).href,
+    cloth: new URL('./assets/hero/mage_innermask.png?v=20261216g', import.meta.url).href,
+    gem:   new URL('./assets/hero/mage_gemmask.png?v=20261216g', import.meta.url).href,
   },
 };
 
@@ -419,7 +419,8 @@ export function setupHeroHairShader(mat, hairMaskTex, opts = {}) {
     uTime:           { value: 0.0 },
     uArmorSheenMul:  { value: isMage ? 0.30 : 1.0 }, // 劍士金屬板甲強光澤；法師主法袍柔緞面、金邊強光澤
     uSheen:          { value: 0.0 },
-    uSheenGlow:      { value: 1.0 },  // 強化 +7 以上的反光亮度倍率  // 0..1 稀有度金屬光澤度
+    uSheenGlow:      { value: 1.0 },
+    uDiamond:        { value: 0.0 },  // 強化 +10～+12：水晶鑽石質感（整件更亮＋彩虹折射＋銳利高光）  // 強化 +7 以上的反光亮度倍率  // 0..1 稀有度金屬光澤度
     uTrimGlow:       { value: 0.0 },  // 稀有/傳說金邊呼吸發光強度
     uTrimFlow:       { value: 0.0 },  // 傳說金邊沿 UV 掃光強度
     uGemGlow:        { value: 0.0 },  // 精良/稀有/傳說胸前寶石發光強度
@@ -473,6 +474,7 @@ export function setupHeroHairShader(mat, hairMaskTex, opts = {}) {
         uniform float uArmorSheenMul;
         uniform float uSheen;
         uniform float uSheenGlow;
+        uniform float uDiamond;
         uniform float uTrimGlow;
         uniform float uTrimFlow;
         uniform float uGemGlow;
@@ -548,6 +550,7 @@ export function setupHeroHairShader(mat, hairMaskTex, opts = {}) {
           float mShiny = clamp(_nhArmorMasks.r * uArmorSheenMul + _nhArmorMasks.g + _nhArmorMasks.a, 0.0, 1.0);
           float targetRough = mix(0.68, 0.16, uSheen);
           roughnessFactor = mix(roughnessFactor, targetRough, mShiny * uSheen);
+          roughnessFactor = mix(roughnessFactor, 0.12, mShiny * uDiamond);
         }`
       )
       .replace(
@@ -557,6 +560,7 @@ export function setupHeroHairShader(mat, hairMaskTex, opts = {}) {
           float mMet = clamp(_nhArmorMasks.r * uArmorSheenMul * 0.85 + _nhArmorMasks.g, 0.0, 1.0);
           float targetMet = mix(0.08, 0.36, uSheen);
           metalnessFactor = mix(metalnessFactor, targetMet, mMet * uSheen);
+          metalnessFactor = mix(metalnessFactor, 0.55, mMet * uDiamond);
         }`
       )
       .replace(
@@ -582,6 +586,26 @@ export function setupHeroHairShader(mat, hairMaskTex, opts = {}) {
               vec3 hDir = normalize(vDir + normalize(vec3(0.45, 0.78, 0.42)));
               float specHi = pow(clamp(dot(normalize(normal), hDir), 0.0, 1.0), mix(12.0, 28.0, uSheen));
               totalEmissiveRadiance += uArmorSheenCol * (mSpec * uSheen * (0.06 + fres * 0.22 + specHi * 0.38) * uSheenGlow);
+              if (uDiamond > 0.001) {
+                float mDia = clamp(_nhArmorMasks.r + _nhArmorMasks.g * 1.15, 0.0, 1.0);
+                float lumB = dot(diffuseColor.rgb, vec3(0.3, 0.59, 0.11));
+                vec3 nn = normalize(normal);
+                // 多個方向的銳利高光：像寶石切面，一塊一塊亮面
+                float s1 = pow(clamp(dot(nn, hDir), 0.0, 1.0), 90.0);
+                float s2 = pow(clamp(dot(nn, normalize(vDir + normalize(vec3(-0.6, 0.5, 0.6)))), 0.0, 1.0), 70.0);
+                float s3 = pow(clamp(dot(nn, normalize(vDir + normalize(vec3(0.1, -0.2, 1.0)))), 0.0, 1.0), 120.0);
+                float spk = s1 * 4.5 + s2 * 2.5 + s3 * 2.0;
+                vec3 prism = 0.5 + 0.5 * cos(6.2832 * (fres * 1.8 + ndv * 0.6 + vec3(0.0, 0.33, 0.67)) + uTime * 0.5);
+                totalEmissiveRadiance += mDia * uDiamond * (diffuseColor.rgb * 2.2 * clamp(1.0 - lumB * 1.3, 0.15, 1.0) + prism * (0.12 + fres * 0.9) * (0.7 + lumB) + vec3(0.9, 0.95, 1.0) * fres * 0.4 + mix(vec3(1.0), prism, 0.3) * spk * 0.45);
+                // 水晶感：彩虹色散條紋＋內部閃粉＋切面白邊＋透亮偏白的底
+                float band = pow(0.5 + 0.5 * sin(fres * 14.0 + vMapUv.y * 40.0 + vMapUv.x * 25.0 + uTime * 0.8), 6.0);
+                vec3 rainbow = 0.5 + 0.5 * cos(6.2832 * (vMapUv.y * 3.0 + fres * 2.0 + vec3(0.0, 0.33, 0.67)));
+                vec2 gcell = floor(vMapUv * 420.0);
+                float gh = fract(sin(dot(gcell, vec2(12.9898, 78.233))) * 43758.5453);
+                float spark = step(0.982, gh) * (0.4 + 0.6 * sin(uTime * 3.0 + gh * 60.0));
+                float edge = smoothstep(0.55, 0.92, fres);
+                totalEmissiveRadiance += mDia * uDiamond * (rainbow * band * (0.9 + lumB * 0.6) + vec3(1.0) * max(spark, 0.0) * 1.8 + vec3(1.0) * edge * 0.5 + vec3(0.85, 0.9, 1.0) * 0.3 * clamp(1.0 - lumB * 1.3, 0.1, 1.0));
+              }
             }
           }
           // 2. 胸前星形寶石發光（精良微亮、稀有明顯、傳說璀璨脈動）
@@ -984,13 +1008,19 @@ export function applyArmorLook(model, cls = 'knight', set = 1, rarity = 0, opts 
 
   // 強化：+0 黯淡 → +6 正常亮度 → +7～+12 光澤越來越重
   const plusV = Math.max(0, Math.min(12, Math.round(Number(opts.plus) || 0)));
-  const brightK = 0.5 + 0.5 * Math.min(1, plusV / 6) + 0.05 * Math.max(0, plusV - 6) / 6 + 0.1 * Math.max(0, Math.min(1, (plusV - 9) / 3));
-  const glossK = Math.max(0, plusV - 6) / 6;
-  const diaK = Math.max(0, Math.min(1, (plusV - 9) / 3));   // +10～+12：鑽石級閃亮
-  const dimVec = (v, k) => v.multiplyScalar(k);
+  // 強化外觀 9 段：+0｜+1～3｜+4～6｜+7｜+8｜+9｜+10｜+11｜+12
+  const PT = plusV === 0 ? 0 : plusV <= 3 ? 1 : plusV <= 6 ? 2 : plusV - 4;
+  const brightK = [0.42, 0.68, 1.0, 1.14, 1.27, 1.38, 1.42, 1.44, 1.46][PT];   // 亮度
+  const satK    = [0.4, 0.75, 1, 1.08, 1.15, 1.2, 1.2, 1.2, 1.2][PT];                        // 飽和度（+0 灰暗）
+  const sheenT  = [0, 0.04, 0.22, 0.45, 0.65, 0.85, 0.95, 1.0, 1.0][PT];      // 光滑反光
+  const glowT   = [1, 1, 1.4, 3.0, 5.0, 6.5, 6.5, 6.5, 6.5][PT];                // 反光亮度
+  const trimT   = [0, 0, 0, 0.3, 0.5, 0.7, 0.8, 0.9, 0.9][PT];                    // +9 起金邊發光
+  const diaT    = [0, 0, 0, 0.08, 0.18, 0.3, 0.46, 0.68, 1.0][PT];                    // +10 起水晶感
+  const _grey = new THREE.Vector3();
+  const dimVec = (v, k) => { const l = (v.x + v.y + v.z) / 3; _grey.set(l, l, l); v.lerp(_grey, 1 - satK).multiplyScalar(k); const mx = Math.max(v.x, v.y, v.z); if (mx > 0.97) v.multiplyScalar(0.97 / mx); return v; };
   const armorPal = theme.armor.map(hexToSrgbVec3).map(v => dimVec(v, brightK));
   const trimPal  = theme.trim.map(hexToSrgbVec3).map(v => dimVec(v, brightK));
-  const clothPal = theme.cloth.map(hexToSrgbVec3).map(v => dimVec(v, 0.8 + 0.2 * Math.min(1, plusV / 6)));
+  const clothPal = theme.cloth.map(hexToSrgbVec3).map(v => dimVec(v, 0.7 + 0.3 * Math.min(1, brightK)));
   const gemPal   = theme.gem.map(hexToSrgbVec3).map(v => dimVec(v, brightK));
   const trimGlowLin  = hexToLinearVec3(theme.trimGlow);
   const gemGlowLin   = hexToLinearVec3(theme.gemGlow);
@@ -1024,10 +1054,11 @@ export function applyArmorLook(model, cls = 'knight', set = 1, rarity = 0, opts 
         u.uGemDark.value.copy(gemPal[0]);
         u.uGemMid.value.copy(gemPal[1]);
         u.uGemLight.value.copy(gemPal[2]);
-        u.uSheen.value = Math.min(1.0, SHEEN_TBL[rIdx] * (0.35 + 0.65 * Math.min(1, plusV / 6)) + 0.9 * glossK);
+        u.uSheen.value = Math.min(1.0, Math.max(sheenT, SHEEN_TBL[rIdx] * 0.3 * Math.min(1, brightK)));
         u.uGemGlow.value = GEM_GLOW_TBL[rIdx];
-        if (u.uSheenGlow) u.uSheenGlow.value = 1 + 3.2 * glossK + 5.0 * diaK;
-        u.uTrimGlow.value = TRIM_GLOW_TBL[rIdx] + 0.35 * Math.max(0, plusV - 8) / 4;
+        if (u.uSheenGlow) u.uSheenGlow.value = glowT;
+        if (u.uDiamond) u.uDiamond.value = diaT;
+        u.uTrimGlow.value = TRIM_GLOW_TBL[rIdx] + trimT;
         u.uTrimFlow.value = TRIM_FLOW_TBL[rIdx];
         u.uTrimGlowCol.value.copy(trimGlowLin);
         u.uGemGlowCol.value.copy(gemGlowLin);
@@ -1049,19 +1080,9 @@ export function applyArmorLook(model, cls = 'knight', set = 1, rarity = 0, opts 
     }).catch(() => {});
   }
 
-  // 鑽石閃光（+10～+12）：掛在身體骨頭上，一閃一閃
+  // 舊版旁邊閃光已移除；清掉殘留
   (model.userData._glints || []).forEach(g => { if (g.parent) g.parent.remove(g); g.material.dispose(); });
   model.userData._glints = [];
-  if (diaK > 0) {
-    // 位置用模型本身座標（身高約 2、正面 +Z）：胸口、肩甲、腰帶、大腿、小腿
-    const spots = [[0.14, 1.08, 0.3], [-0.16, 1.18, 0.28], [0.36, 1.25, 0.08], [-0.36, 1.22, 0.08], [0, 0.86, 0.32], [0.2, 0.62, 0.24], [-0.2, 0.55, 0.24], [0.14, 0.3, 0.24], [-0.14, 0.25, 0.24], [0, 1.32, 0.26]];
-    const n = Math.round(2 + 8 * diaK);
-    for (let i = 0; i < n; i++) {
-      const [x, y, z] = spots[i % spots.length];
-      const g = makeGlint(0.22 + 0.1 * Math.random());
-      g.position.set(x, y, z); model.add(g); model.userData._glints.push(g);
-    }
-  }
   // 重建周圍特效（rarity 0/1 不建立任何額外 Mesh，0 draw call）
   disposeArmorFx(model);
   if (rIdx < 2) return;
