@@ -2,31 +2,31 @@
 // 沿用 KayKit 41 骨骨架與既有 AnimationClip，支援 weapons.js 武器掛點、progress.js 髮色切換、
 // 以及依章節（set 1～5）與稀有度（rarity 0～3）即時換色與周圍發光特效（applyArmorLook / updateArmorFx）
 import * as THREE from 'three';
-import { GLTFLoader } from './lib/GLTFLoader.js?v=20261216n';
+import { GLTFLoader } from './lib/GLTFLoader.js?v=20261217a';
 import * as SkeletonUtils from './lib/SkeletonUtils.js';
-import * as P from './progress.js?v=20261216n';
-import { buildSword, buildShield, buildStaff, buildBook, WEAPON_FIT, BOOK_FLOAT_CH, isFloatingBook, animateWeapon, tickGlint } from './weapons.js?v=20261216n';
-import * as W3D from './weapons3d.js?v=20261216n';
+import * as P from './progress.js?v=20261217a';
+import { buildSword, buildShield, buildStaff, buildBook, WEAPON_FIT, BOOK_FLOAT_CH, isFloatingBook, animateWeapon, tickGlint } from './weapons.js?v=20261217a';
+import * as W3D from './weapons3d.js?v=20261217a';
 
 const DEFAULT_MODEL_URL          = new URL('./assets/hero/knight_rigged.glb', import.meta.url).href;
-const DEFAULT_MASK_URL           = new URL('./assets/hero/knight_hairmask.png?v=20261216n', import.meta.url).href;
+const DEFAULT_MASK_URL           = new URL('./assets/hero/knight_hairmask.png?v=20261217a', import.meta.url).href;
 const DEFAULT_MAGE_MODEL_URL     = new URL('./assets/hero/mage_rigged.glb', import.meta.url).href;
-const DEFAULT_MAGE_MASK_URL      = new URL('./assets/hero/mage_hairmask.png?v=20261216n', import.meta.url).href;
-const DEFAULT_MAGE_BROW_MASK_URL = new URL('./assets/hero/mage_browmask.png?v=20261216n', import.meta.url).href;
+const DEFAULT_MAGE_MASK_URL      = new URL('./assets/hero/mage_hairmask.png?v=20261217a', import.meta.url).href;
+const DEFAULT_MAGE_BROW_MASK_URL = new URL('./assets/hero/mage_browmask.png?v=20261217a', import.meta.url).href;
 
 // 盔甲／法袍分區遮罩路徑（載入後於前端合併為單張 RGBA Texture，Shader 只採樣一次，對 iPad 最友善）
 export const ARMOR_MASK_URLS = {
   knight: {
-    armor: new URL('./assets/hero/knight_armormask.png?v=20261216n', import.meta.url).href,
-    trim:  new URL('./assets/hero/knight_trimmask.png?v=20261216n', import.meta.url).href,
-    cloth: new URL('./assets/hero/knight_clothmask.png?v=20261216n', import.meta.url).href,
-    gem:   new URL('./assets/hero/knight_gemmask.png?v=20261216n', import.meta.url).href,
+    armor: new URL('./assets/hero/knight_armormask.png?v=20261217a', import.meta.url).href,
+    trim:  new URL('./assets/hero/knight_trimmask.png?v=20261217a', import.meta.url).href,
+    cloth: new URL('./assets/hero/knight_clothmask.png?v=20261217a', import.meta.url).href,
+    gem:   new URL('./assets/hero/knight_gemmask.png?v=20261217a', import.meta.url).href,
   },
   mage: {
-    armor: new URL('./assets/hero/mage_robemask.png?v=20261216n', import.meta.url).href,
-    trim:  new URL('./assets/hero/mage_trimmask.png?v=20261216n', import.meta.url).href,
-    cloth: new URL('./assets/hero/mage_innermask.png?v=20261216n', import.meta.url).href,
-    gem:   new URL('./assets/hero/mage_gemmask.png?v=20261216n', import.meta.url).href,
+    armor: new URL('./assets/hero/mage_robemask.png?v=20261217a', import.meta.url).href,
+    trim:  new URL('./assets/hero/mage_trimmask.png?v=20261217a', import.meta.url).href,
+    cloth: new URL('./assets/hero/mage_innermask.png?v=20261217a', import.meta.url).href,
+    gem:   new URL('./assets/hero/mage_gemmask.png?v=20261217a', import.meta.url).href,
   },
 };
 
@@ -174,6 +174,11 @@ export const NEW_MAGE_WEAPON_FIT = {
 };
 NEW_MAGE_WEAPON_FIT.bookOpen = NEW_MAGE_WEAPON_FIT.bookFloat;
 
+// 法師左手（拿書）上臂側舉預覽參數：目標「上臂與身體側面自然垂下（-Y）之夾角（度）」；
+// 使用者決定 55°（只左手，右手維持原本）；設 0 = 關閉；預覽可透過 model.userData.mageArmLRaiseDeg 或 window.__mageArmLRaiseDeg 覆寫
+export const MAGE_ARM_L_RAISE_DEG = 55;
+export const MAGE_ARM_L_LOWER_ADJ_DEG = [4, 46, -6]; // 抬起時微調前臂 lowerarm.l [rx, ry, rz]（度），讓拿書自然、書面朝前且跑步不擦衣
+
 const _gltfCache = new Map();
 const _maskCache = new Map();
 const _packedArmorCache = new Map();
@@ -181,6 +186,10 @@ const _heroReadyCache = new Map();
 const _heroPreloadPromise = new Map();
 const _fxTexCache = new Map();
 const _tmpPos = new THREE.Vector3();
+const _armDir = new THREE.Vector3();
+const _armQuat = new THREE.Quaternion();
+const _armEuler = new THREE.Euler(0, 0, 0, 'YXZ');
+const _AXIS_Z = new THREE.Vector3(0, 0, 1);
 
 function normBoneName(name) {
   return (name || '').toLowerCase().replace(/\./g, '');
@@ -1194,7 +1203,52 @@ export function applyArmorLook(model, cls = 'knight', set = 1, rarity = 0, opts 
   model.userData._armorFxGroup = fxGroup;
   model.userData._armorFxCtrl = ctrl;
   // 立即以目前時間同步一幀狀態（靜態截圖立即可見流光與粒子）
-  updateArmorFx(model, 0);
+  updateArmorFx(model, 0, true);
+}
+
+/**
+ * 在動畫更新後，對法師手持書（非漂浮書）的左上臂 upperarm.l 疊加「往上抬（側舉）」旋轉，
+ * 並微調前臂 lowerarm.l 讓拿書自然、書面朝前。
+ * 角度定義：上臂骨軸（upperarm.l +Y）在父骨 chest XY 平面與自然垂下（-Y）之間的夾角；預設 0 = 完全不更動。
+ */
+export function applyMageArmPose(model, degOverride) {
+  if (!model || !model.userData || model.userData.heroClass !== 'mage') return;
+  // 第 4、5 章漂浮的書不受影響
+  if (model.userData.book && model.userData.book.userData && model.userData.book.userData.floatBook) return;
+  const winDeg = (typeof window !== 'undefined' && typeof window.__mageArmLRaiseDeg === 'number')
+    ? window.__mageArmLRaiseDeg
+    : undefined;
+  const targetDeg = degOverride ?? model.userData.mageArmLRaiseDeg ?? winDeg ?? MAGE_ARM_L_RAISE_DEG;
+  if (!(targetDeg > 0)) return;
+
+  let bones = model.userData._armLBones;
+  if (!bones) {
+    bones = {
+      up: findBone(model, 'upperarm.l'),
+      lo: findBone(model, 'lowerarm.l'),
+    };
+    model.userData._armLBones = bones;
+  }
+  const { up, lo } = bones;
+  if (!up) return;
+
+  // 在 chest（upperarm.l 父骨）空間內：+X 為左側、-Y 為自然垂下、+Z 為正前方
+  // 繞 +Z 左乘正角度即為左上臂由身體側面往上方側舉
+  _armDir.set(0, 1, 0).applyQuaternion(up.quaternion);
+  const curDeg = Math.atan2(_armDir.x, -_armDir.y) * (180 / Math.PI);
+  const deltaDeg = Math.max(0, targetDeg - curDeg);
+  const D2R = Math.PI / 180;
+  if (deltaDeg > 0.01) {
+    _armQuat.setFromAxisAngle(_AXIS_Z, deltaDeg * D2R);
+    up.quaternion.premultiply(_armQuat);
+  }
+  if (lo) {
+    const k = Math.min(1, targetDeg / 70);
+    const adj = model.userData.mageArmLLowerAdjDeg || MAGE_ARM_L_LOWER_ADJ_DEG;
+    _armEuler.set(adj[0] * k * D2R, adj[1] * k * D2R, adj[2] * k * D2R, 'YXZ');
+    _armQuat.setFromEuler(_armEuler);
+    lo.quaternion.multiply(_armQuat);
+  }
 }
 
 /**
@@ -1202,8 +1256,9 @@ export function applyArmorLook(model, cls = 'knight', set = 1, rarity = 0, opts 
  * @param {THREE.Object3D} model - loadNewKnight / loadNewMage 回傳的模型
  * @param {number} dt - 本幀秒數（建議 clamp <= 0.1）
  */
-export function updateArmorFx(model, dt = 0) {
+export function updateArmorFx(model, dt = 0, skipPose = false) {
   if (!model || !model.userData) return;
+  if (!skipPose) applyMageArmPose(model);
   const gl = model.userData._glints;
   if (gl && gl.length) { model.userData._glintT = (model.userData._glintT || 0) + Math.min(Math.max(dt || 0, 0), 0.1); for (const g of gl) tickGlint(g, model.userData._glintT); }
   const rIdx = model.userData.armorRarity || 0;
