@@ -1,15 +1,16 @@
 // 星光勇者 · 試玩版（第 1 章第 1 關）
 // 角色／骷髏模型：KayKit (Kay Lousberg) CC0；史萊姆、菇菇、場景為程式生成原創造型
 import * as THREE from 'three';
-import { GLTFLoader } from './lib/GLTFLoader.js?v=20261217a';
+import { GLTFLoader } from './lib/GLTFLoader.js?v=20261217b';
 import * as SkeletonUtils from './lib/SkeletonUtils.js';
-import * as P from './progress.js?v=20261217a';
-import { buildWorld as buildStageWorld, STAR_TEX } from './world.js?v=20261217a';
-import { BUILD } from './monsters.js?v=20261217a';
-import * as AU from './audio.js?v=20261217a';
-import * as Study from './study/study.js?v=20261217a';
-import * as NewHero from './newhero.js?v=20261217a';
-import * as WING3D from './wings3d.js?v=20261217a';
+import * as P from './progress.js?v=20261217b';
+import { buildWorld as buildStageWorld, STAR_TEX } from './world.js?v=20261217b';
+import { BUILD } from './monsters.js?v=20261217b';
+import * as AU from './audio.js?v=20261217b';
+import * as Study from './study/study.js?v=20261217b';
+import * as NewHero from './newhero.js?v=20261217b';
+import * as WING3D from './wings3d.js?v=20261217b';
+import * as PETS3D from './pets3d.js?v=20261217b';
 
 // ================= 平衡數值（之後 100 關都從這裡調） =================
 const CLASSES = {
@@ -722,6 +723,9 @@ WING3D.preloadWing3d('wing_ice');
 WING3D.preloadWing3d('wing_ice_awakened');
 WING3D.preloadWing3d('wing_tech');
 WING3D.preloadWing3d('wing_dragon');
+WING3D.preloadWing3d('wing_bat');
+WING3D.preloadWing3d('wing_angel');
+WING3D.preloadWing3d('wing_star');
 function makeWingsAuto(colorId = 'ice', boost = false, awakened = false, kind = 'ice') {
   const k = P.WING_KINDS[kind] ? kind : 'ice';
   const info = P.WING_KINDS[k];
@@ -2224,10 +2228,49 @@ function updateRevive(dt) {
 let petObj = null;
 let peerPetObj = null;
 const PET_SCALE = 2, PET_D = 1.35, PET_CAMP = 2, PET_CAMP_D = 1.35;   // 寵物一律放大 2 倍，跟隨距離拉開一點
+// 各寵物技能發射／特效口位置（以 body 區域座標為準，與 3D／程式模型對齊）
+const PET_MUZZLE = {
+  starling:  { y: 0.04, z: 0.34 },
+  emberfox:  { y: 0.46, z: 0.44 },
+  gearegg:   { y: 0.02, z: 0.32 },
+  cloudpuff: { y: 0.44, z: 0.36 },
+  frostpen:  { y: 0.48, z: 0.28 },
+  stardrake: { y: 0.18, z: 0.38 },
+};
+function petMuzzlePos(pt) {
+  const mz = PET_MUZZLE[pt.id] || { y: pt.fly ? 0.05 : 0.45, z: 0.34 };
+  const s = (pt.body && pt.body.scale.x) || PET_SCALE;
+  const ang = pt.body ? pt.body.rotation.y : 0;
+  const localY = pt.p3d && pt.p3d.animRoot ? pt.p3d.animRoot.position.y : 0;
+  return new THREE.Vector3(
+    pt.pos.x + Math.sin(ang) * mz.z * s,
+    (pt.body ? pt.body.position.y : 0) + (mz.y + localY) * s,
+    pt.pos.z + Math.cos(ang) * mz.z * s
+  );
+}
+function disposePetBodyChildren(body) {
+  if (!body) return;
+  for (let i = body.children.length - 1; i >= 0; i--) {
+    const ch = body.children[i];
+    body.remove(ch);
+    ch.traverse(o => {
+      if (o.isSprite) { o.material.dispose(); return; }
+      if (!o.isMesh || o.userData.shared) return;
+      if (!o.userData.glb) o.geometry.dispose();
+      (Array.isArray(o.material) ? o.material : [o.material]).forEach(m => m.dispose());
+    });
+  }
+}
 function makePetModel(petId) {
   const root = new THREE.Group(); root.name = 'pet_' + petId;
   const body = new THREE.Group(); root.add(body);
   const sh = blobShadow(0.68); sh.position.y = 0.02; root.add(sh);
+  const p3 = PETS3D.buildPet3d(petId, { addMat });
+  if (p3) {
+    body.add(p3.animRoot);
+    sh.userData.base = sh.scale.x;
+    return { root, body, shadow: sh, parts: p3.parts, p3d: p3 };
+  }
   const std = (col, em = '#000000', emI = 0, rough = 0.45, metal = 0.08, op = 1) => new THREE.MeshStandardMaterial({
     color: col, emissive: em, emissiveIntensity: emI, roughness: rough, metalness: metal,
     transparent: op < 1, opacity: op,
@@ -2473,7 +2516,7 @@ function makePetModel(petId) {
   }
 
   sh.userData.base = sh.scale.x;
-  return { root, body, shadow: sh, parts };
+  return { root, body, shadow: sh, parts, p3d: null };
 }
 function disposePet(pt) {
   if (!pt) return;
@@ -2481,7 +2524,7 @@ function disposePet(pt) {
   pt.root.traverse(o => {
     if (o.isSprite) { o.material.dispose(); return; }
     if (!o.isMesh || o.userData.shared) return;
-    o.geometry.dispose();
+    if (!o.userData.glb) o.geometry.dispose();
     (Array.isArray(o.material) ? o.material : [o.material]).forEach(m => m.dispose());
   });
 }
@@ -2495,11 +2538,25 @@ function createPetFor(owner, petId) {
   m.body.position.y = fly ? 1.48 : 0;
   scene.add(m.root);
   const obj = {
-    id: petId, cfg, fly, owner, root: m.root, body: m.body, shadow: m.shadow, parts: m.parts,
+    id: petId, cfg, fly, owner, root: m.root, body: m.body, shadow: m.shadow, parts: m.parts, p3d: m.p3d || null,
     pos: m.root.position, t: 0, ang: 0.35, cd: cfg.id === 'gearegg' ? 1.5 : Math.min(3.5, cfg.cd || 5),
-    facing: 0, fetchTarget: null,
+    facing: 0, fetchTarget: null, castT: 0, castDur: 0.55,
   };
   owner.pet = obj;
+  // 按需下載 3D 寵物：還沒載好先用程式寵物頂著，載好後原地無縫替換
+  if (!obj.p3d) {
+    PETS3D.preloadPet3d(petId).then(ok => {
+      if (!ok || !owner || owner.disposed || owner.pet !== obj) return;
+      if (obj !== petObj && obj !== peerPetObj) return;
+      const p3 = PETS3D.buildPet3d(petId, { addMat });
+      if (!p3) return;
+      disposePetBodyChildren(obj.body);
+      obj.body.add(p3.animRoot);
+      obj.parts = p3.parts;
+      obj.p3d = p3;
+      p3.update(obj.t, 0.016, 'idle', 0);
+    });
+  }
   return obj;
 }
 function spawnPet(petId = sv && sv.activePet) {
@@ -2517,7 +2574,7 @@ function spawnPeerPet(peerPl, petId = peerPl && peerPl.activePet) {
 }
 function shootPetBolt(pt, target) {
   const owner = pt.owner || player;
-  const from = new THREE.Vector3(pt.pos.x, (pt.fly ? pt.body.position.y : 0) + 0.3 * PET_SCALE, pt.pos.z);
+  const from = petMuzzlePos(pt);
   const dir = new THREE.Vector3(target.pos.x - from.x, 0, target.pos.z - from.z).normalize();
   const vel = dir.multiplyScalar(16);
   const col = pt.cfg.shotCol || '#ffd478';
@@ -2535,7 +2592,7 @@ function shootPetBolt(pt, target) {
   });
   burst(from, col, 6, 3, 0.9);
   if (isNetHost()) {
-    netEmit('fx', { k: 'petShot', x: +from.x.toFixed(2), y: +from.y.toFixed(2), z: +from.z.toFixed(2), vx: +vel.x.toFixed(2), vz: +vel.z.toFixed(2), col, slowR: pt.cfg.slowR || 0 });
+    netEmit('fx', { k: 'petShot', who: owner === player ? 0 : 1, x: +from.x.toFixed(2), y: +from.y.toFixed(2), z: +from.z.toFixed(2), vx: +vel.x.toFixed(2), vz: +vel.z.toFixed(2), col, slowR: pt.cfg.slowR || 0 });
   }
 }
 function updateOnePet(pt, dt) {
@@ -2554,20 +2611,22 @@ function updateOnePet(pt, dt) {
     pt.pos.x += (tx - pt.pos.x) * Math.min(1, dt * 10);
     pt.pos.z += (tz - pt.pos.z) * Math.min(1, dt * 10);
     if (pt.fly) {
-      pt.body.position.y = 1.35 + Math.sin(pt.t * 3.2) * 0.14;
+      pt.body.position.y = pt.p3d ? 1.38 : (1.35 + Math.sin(pt.t * 3.2) * 0.14);
       pt.body.rotation.y = Math.sin(pt.t * 1.4) * 0.35 - 0.18;
     } else {
       const hop = Math.abs(Math.sin(pt.t * 4.5));
-      pt.body.position.y = hop * 0.14;
+      pt.body.position.y = pt.p3d ? 0 : (hop * 0.14);
       pt.body.rotation.y = Math.sin(pt.t * 1.5) * 0.28 - 0.18;
     }
+    pt._moving = false;
   } else if (state === 'camp') {
     if (pt.fly) {
       pt.ang += dt * 0.95;
       const r = 1.52 * PET_CAMP_D;
       pt.pos.set(owner.pos.x + Math.cos(pt.ang) * r, 0, owner.pos.z + Math.sin(pt.ang) * r);
-      pt.body.position.y = 1.50 + Math.sin(pt.t * 3.4) * 0.15;
+      pt.body.position.y = pt.p3d ? 1.48 : (1.50 + Math.sin(pt.t * 3.4) * 0.15);
       pt.body.rotation.y = Math.atan2(-Math.sin(pt.ang), Math.cos(pt.ang));
+      pt._moving = true;
     } else {
       // 地面型在營地裡在主角右前方輕鬆蹦跳張望，面向鏡頭方便欣賞
       const sw = Math.sin(pt.t * 0.9) * 0.16;
@@ -2575,8 +2634,9 @@ function updateOnePet(pt, dt) {
       pt.pos.x += (tx - pt.pos.x) * Math.min(1, dt * 6);
       pt.pos.z += (tz - pt.pos.z) * Math.min(1, dt * 6);
       const hop = Math.abs(Math.sin(pt.t * 4.8));
-      pt.body.position.y = hop * 0.12;
+      pt.body.position.y = pt.p3d ? 0 : (hop * 0.12);
       pt.body.rotation.y = -0.22 + Math.sin(pt.t * 1.4) * 0.24;
+      pt._moving = false;
     }
   } else {
     // 戰鬥／撿寶／結算期間
@@ -2604,7 +2664,7 @@ function updateOnePet(pt, dt) {
       pt.pos.x += dx / d * Math.min(d, spd);
       pt.pos.z += dz / d * Math.min(d, spd);
       pt.body.rotation.y = Math.atan2(dx, dz);
-      pt.body.position.y = pt.fly ? (1.15 + Math.sin(pt.t * 5) * 0.14) : Math.abs(Math.sin(pt.t * 13)) * 0.24;
+      pt.body.position.y = pt.fly ? (pt.p3d ? 1.18 : (1.15 + Math.sin(pt.t * 5) * 0.14)) : (pt.p3d ? 0 : Math.abs(Math.sin(pt.t * 13)) * 0.24);
       moving = true;
     } else if (pt.fly) {
       pt.ang += dt * 1.45;
@@ -2613,8 +2673,9 @@ function updateOnePet(pt, dt) {
       const dx = tx - pt.pos.x, dz = tz - pt.pos.z;
       pt.pos.x += dx * Math.min(1, dt * 6.5);
       pt.pos.z += dz * Math.min(1, dt * 6.5);
-      pt.body.position.y = 1.45 + Math.sin(pt.t * 3.6) * 0.16;
+      pt.body.position.y = pt.p3d ? 1.45 : (1.45 + Math.sin(pt.t * 3.6) * 0.16);
       pt.body.rotation.y = Math.atan2(-Math.sin(pt.ang), Math.cos(pt.ang));
+      moving = true;
     } else {
       // 地面型：跟在主人斜後方小跑跳
       const sideAng = owner.facing - Math.PI * 0.65;
@@ -2625,10 +2686,10 @@ function updateOnePet(pt, dt) {
         pt.pos.x += dx / d * Math.min(d, spd);
         pt.pos.z += dz / d * Math.min(d, spd);
         pt.body.rotation.y = Math.atan2(dx, dz);
-        pt.body.position.y = Math.abs(Math.sin(pt.t * 11)) * 0.22;
+        pt.body.position.y = pt.p3d ? 0 : (Math.abs(Math.sin(pt.t * 11)) * 0.22);
         moving = true;
       } else {
-        pt.body.position.y = Math.abs(Math.sin(pt.t * 4.2)) * 0.07;
+        pt.body.position.y = pt.p3d ? 0 : (Math.abs(Math.sin(pt.t * 4.2)) * 0.07);
         pt.body.rotation.y = owner.facing;
       }
     }
@@ -2639,11 +2700,12 @@ function updateOnePet(pt, dt) {
         pt.cd -= dt;
         if (pt.cd <= 0 && owner.hp < owner.maxHp) {
           pt.cd = cfg.cd;
+          pt.castT = pt.castDur || 0.55;
           const gain = Math.max(1, Math.round(owner.maxHp * cfg.healPct));
           owner.hp = Math.min(owner.maxHp, owner.hp + gain);
           floatText('✨+' + gain, owner.pos, 'heal');
           ring(owner.pos, '#ffe078', 2.0, 0.38);
-          burst(new THREE.Vector3(pt.pos.x, pt.body.position.y, pt.pos.z), '#ffe88a', 8, 3, 1.0);
+          burst(petMuzzlePos(pt), '#ffe88a', 8, 3, 1.0);
           if (isNetHost()) netEmit('fx', { k: 'petHeal', who, amt: gain });
         }
       } else if (cfg.id === 'gearegg') {
@@ -2651,7 +2713,9 @@ function updateOnePet(pt, dt) {
           pt.cd -= dt;
           if (pt.cd <= 0) {
             owner.petShield = true;
+            pt.castT = pt.castDur || 0.55;
             ring(owner.pos, '#64e8d8', 1.8, 0.35);
+            burst(petMuzzlePos(pt), '#84fff2', 7, 2.8, 0.9);
             if (isNetHost()) netEmit('fx', { k: 'petShield', who, on: true });
           }
         }
@@ -2659,8 +2723,10 @@ function updateOnePet(pt, dt) {
         pt.cd -= dt;
         if (pt.cd <= 0) {
           pt.cd = cfg.cd;
+          pt.castT = pt.castDur || 0.55;
           owner.petGuard = cfg.guardDur;
           ring(owner.pos, '#ffd6ec', 2.3, 0.45);
+          burst(petMuzzlePos(pt), '#ffd6ec', 7, 2.8, 0.95);
           burst(new THREE.Vector3(owner.pos.x, 1.0, owner.pos.z), '#ffffff', 10, 3.2, 1.1);
           if (isNetHost()) netEmit('fx', { k: 'petGuard', who });
         }
@@ -2670,6 +2736,7 @@ function updateOnePet(pt, dt) {
           const t = nearestEnemyFrom(pt.pos, 11.8);
           if (t) {
             pt.cd = cfg.cd;
+            pt.castT = pt.castDur || 0.55;
             pt.body.rotation.y = Math.atan2(t.pos.x - pt.pos.x, t.pos.z - pt.pos.z);
             shootPetBolt(pt, t);
           }
@@ -2684,7 +2751,19 @@ function updateOnePet(pt, dt) {
     pt._moving = moving;
   }
 
-  // 3. 通用可愛局部動畫（翅膀拍動／小腿邁步／尾巴搖擺／陀螺環／光珠）
+  // 3. 3D 寵物骨架節點動作（待機／移動／施法）或程式寵物局部動畫
+  if (pt.p3d) {
+    let mode = pt._moving ? 'move' : 'idle';
+    let castPhase = 0;
+    if (pt.castT > 0) {
+      const dur = pt.castDur || 0.55;
+      castPhase = 1 - pt.castT / dur;
+      pt.castT = Math.max(0, pt.castT - dt);
+      mode = 'cast';
+    }
+    pt.p3d.update(pt.t, dt, mode, castPhase);
+    return;
+  }
   const flap = Math.sin(pt.t * (pt.fly ? 12 : 7.5));
   if (P2.leftWing && P2.rightWing) {
     if (pt.id === 'frostpen') {
@@ -7704,6 +7783,9 @@ function sbxBuild() {
       n: ['ice', false], aw: ['ice', true],
       tech: ['tech', false], tech_aw: ['tech', true],
       dragon: ['dragon', false], dragon_aw: ['dragon', true],
+      bat: ['bat', false], bat_aw: ['bat', true],
+      angel: ['angel', false], angel_aw: ['angel', true],
+      star: ['star', false], star_aw: ['star', true],
     };
     const [wKind, wAw] = wMap[c.wing] || ['ice', false];
     s.equip.wing = P.makeWing(null, wAw, wKind);
@@ -7731,6 +7813,9 @@ function sbxHtml() {
     ['none', '沒有'], ['n', '冰晶之翼'], ['aw', '覺醒・冰晶'],
     ['tech', '科技機翼'], ['tech_aw', '覺醒・科技'],
     ['dragon', '烈焰龍翼'], ['dragon_aw', '覺醒・龍翼'],
+    ['bat', '暗夜蝠翼'], ['bat_aw', '覺醒・蝠翼'],
+    ['angel', '聖光羽翼'], ['angel_aw', '覺醒・聖光'],
+    ['star', '星辰幻翼'], ['star_aw', '覺醒・星辰'],
   ];
   const sbxCanDye = c.wing === 'n' || c.wing === 'aw';
   return `<div class="sbx-h"><b>🧪 自選測試（不存檔）</b><button data-sbx="fold">收合</button></div>
@@ -8099,6 +8184,7 @@ function selectPickPet(petId) {
   renderPetPick();
   if (player) {
     spawnPet(petId);
+    if (petObj) petObj.castT = petObj.castDur || 0.55;
     const p = P.PETS[petId];
     burst(new THREE.Vector3(player.pos.x + 1.18, p.move === 'fly' ? 1.32 : 0.4, player.pos.z + 0.32), p.color, 14, 4, 1.1);
   }
@@ -8122,6 +8208,7 @@ function openPetPickNow() {
   player.a.root.rotation.y = 0.25;
   player.a.play(player.c.anim.idle);
   pickedStarterPet = P.STARTER_PETS[0].id;
+  P.STARTER_PETS.forEach(p => PETS3D.preloadPet3d(p.id));
   spawnPet(pickedStarterPet);
   renderPetPick();
   $('pet-pick').classList.remove('hidden');
@@ -8991,9 +9078,10 @@ function playRemoteFx(d) {
       case 'petHeal': {
         const pl = d.who === 1 ? player : net.peerPlayer;
         if (!pl) break;
+        if (pl.pet) pl.pet.castT = pl.pet.castDur || 0.55;
         floatText('✨+' + (d.amt || 1), pl.pos, 'heal');
         ring(pl.pos, '#ffe078', 2.0, 0.38);
-        burst(new THREE.Vector3(pl.pos.x, 1.2, pl.pos.z), '#ffe88a', 8, 3, 1.0);
+        burst(pl.pet ? petMuzzlePos(pl.pet) : new THREE.Vector3(pl.pos.x, 1.2, pl.pos.z), '#ffe88a', 8, 3, 1.0);
         break;
       }
       case 'petShield': {
@@ -9005,18 +9093,28 @@ function playRemoteFx(d) {
           ring(pl.pos, '#64e8d8', 2.4, 0.35);
           burst(new THREE.Vector3(pl.pos.x, 1.1, pl.pos.z), '#84fff2', 12, 4.5);
         } else if (d.on) {
+          if (pl.pet) pl.pet.castT = pl.pet.castDur || 0.55;
           ring(pl.pos, '#64e8d8', 1.8, 0.35);
+          if (pl.pet) burst(petMuzzlePos(pl.pet), '#84fff2', 7, 2.8, 0.9);
         }
         break;
       }
       case 'petGuard': {
         const pl = d.who === 1 ? player : net.peerPlayer;
         if (!pl) break;
+        if (pl.pet) {
+          pl.pet.castT = pl.pet.castDur || 0.55;
+          burst(petMuzzlePos(pl.pet), '#ffd6ec', 7, 2.8, 0.95);
+        }
         ring(pl.pos, '#ffd6ec', 2.3, 0.45);
         burst(new THREE.Vector3(pl.pos.x, 1.0, pl.pos.z), '#ffffff', 10, 3.2, 1.1);
         break;
       }
       case 'petShot': {
+        if (typeof d.who === 'number') {
+          const pl = d.who === 1 ? player : net.peerPlayer;
+          if (pl && pl.pet) pl.pet.castT = pl.pet.castDur || 0.55;
+        }
         const col = d.col || '#ffd478';
         const k = {
           core: SPORE.core, glow: SPORE.glow,
@@ -9295,7 +9393,7 @@ function handleCoopMessage(type, data) {
 async function loadCoopMod() {
   if (coopMod) return coopMod;
   if (!coopModPromise) {
-    coopModPromise = import('./coop.js?v=20261217a').then((m) => {
+    coopModPromise = import('./coop.js?v=20261217b').then((m) => {
       coopMod = m;
       if (!coopMsgWired) {
         coopMsgWired = true;

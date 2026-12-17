@@ -117,10 +117,9 @@ export const WING_KINDS = {
   ice:    { id: 'ice',    name: '冰晶之翼', icon: '❄️', price: 0,    mainAffix: null,    dyeable: true,  forSale: false, model: 'wing_ice',    awModel: 'wing_ice_awakened', color: '#6ecbff', desc: '第 48 關通關免費獲得・可染色・隨機詞條' },
   tech:   { id: 'tech',   name: '科技機翼', icon: '⚡', price: 2000, mainAffix: 'aspd',  dyeable: false, forSale: true,  model: 'wing_tech',   awModel: null,                color: '#38d9ff', desc: '固定主詞條「攻速・冷卻」・顏色固定不可染色' },
   dragon: { id: 'dragon', name: '烈焰龍翼', icon: '🔥', price: 2000, mainAffix: 'dmg',   dyeable: false, forSale: true,  model: 'wing_dragon', awModel: null,                color: '#ff6b3d', desc: '固定主詞條「傷害加成」・顏色固定不可染色' },
-  // 預留欄位（3D 素材完成後將 forSale 改為 true 即可開賣）
-  bat:    { id: 'bat',    name: '暗夜蝠翼', icon: '🦇', price: 2000, mainAffix: 'crit',  dyeable: false, forSale: false, model: 'wing_bat',    awModel: null,                color: '#9b6bff', desc: '敬請期待' },
-  angel:  { id: 'angel',  name: '聖光羽翼', icon: '🕊️', price: 2000, mainAffix: 'regen', dyeable: false, forSale: false, model: 'wing_angel',  awModel: null,                color: '#ffe078', desc: '敬請期待' },
-  star:   { id: 'star',   name: '星辰幻翼', icon: '🌟', price: 2000, mainAffix: 'def',   dyeable: false, forSale: false, model: 'wing_star',   awModel: null,                color: '#c084ff', desc: '敬請期待' },
+  bat:    { id: 'bat',    name: '暗夜蝠翼', icon: '🦇', price: 2000, mainAffix: 'crit',  dyeable: false, forSale: true,  model: 'wing_bat',    awModel: null,                color: '#9b6bff', desc: '固定主詞條「爆擊」・顏色固定不可染色' },
+  angel:  { id: 'angel',  name: '聖光羽翼', icon: '🕊️', price: 2000, mainAffix: 'regen', dyeable: false, forSale: true,  model: 'wing_angel',  awModel: null,                color: '#ffe078', desc: '固定主詞條「每秒回血」・顏色固定不可染色' },
+  star:   { id: 'star',   name: '星辰幻翼', icon: '🌟', price: 2000, mainAffix: 'def',   dyeable: false, forSale: true,  model: 'wing_star',   awModel: null,                color: '#c084ff', desc: '固定主詞條「受傷減免」・顏色固定不可染色' },
 };
 export const WING_KIND_LIST = Object.values(WING_KINDS);
 export const SHOP_WING_KINDS = WING_KIND_LIST.filter(w => w.forSale);
