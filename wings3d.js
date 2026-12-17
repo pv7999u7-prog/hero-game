@@ -1,15 +1,15 @@
 // 新版 3D 翅膀（騰訊 Hunyuan3D 轉檔＋概念圖投影上色）；左右兩片可拍動。還沒下載好時回傳 null，由呼叫端先用程式翅膀頂著
 import * as THREE from 'three';
-import { GLTFLoader } from './lib/GLTFLoader.js?v=20261217b';
+import { GLTFLoader } from './lib/GLTFLoader.js?v=20261217c';
 
 const cache = new Map(), loading = new Map();
 const loader = new GLTFLoader();
 let META = null;
-const metaP = fetch('assets/wings/meta.json?v=20261217b').then(r => r.json()).then(m => { META = m; return m; }).catch(() => null);
+const metaP = fetch('assets/wings/meta.json?v=20261217c').then(r => r.json()).then(m => { META = m; return m; }).catch(() => null);
 
 export function preloadWing3d(key) {
   if (!loading.has(key)) {
-    loading.set(key, metaP.then(() => loader.loadAsync(`assets/wings/${key}.glb?v=20261217b`)).then(g => { cache.set(key, g.scene); return g.scene; }).catch(() => null));
+    loading.set(key, metaP.then(() => loader.loadAsync(`assets/wings/${key}.glb?v=20261217c`)).then(g => { cache.set(key, g.scene); return g.scene; }).catch(() => null));
   }
   return loading.get(key);
 }
@@ -119,7 +119,20 @@ export function buildWing3d(key, { boost = false, awakened = false, col = '#78dc
   } else if (isBat) {
     attachSideFx(getBatFlameGeos(), createBatFlameMat({ awakened, boost, uTime }), 'batDarkFlames', 2);
   } else if (isAngel) {
-    attachSideFx(getAngelRayGeos(), createAngelRayMat({ awakened, boost, uTime }), 'angelRays', 2);
+    const rayGeo = getAngelRayGeo();
+    const warmMesh = new THREE.Mesh(rayGeo, createAngelRayMat({ awakened, boost, uTime, additive: false }));
+    warmMesh.name = 'angelRayWarm';
+    warmMesh.frustumCulled = false;
+    warmMesh.renderOrder = 2;
+    warmMesh.userData.glb = true;
+    inner.add(warmMesh);
+
+    const addMesh = new THREE.Mesh(rayGeo, createAngelRayMat({ awakened, boost, uTime, additive: true }));
+    addMesh.name = 'angelRayAdd';
+    addMesh.frustumCulled = false;
+    addMesh.renderOrder = 3;
+    addMesh.userData.glb = true;
+    inner.add(addMesh);
   } else if (isStar) {
     attachSideFx(getStarDustGeos(), createStarDustMat({ awakened, boost, uTime }), 'starDust', 3);
   }
@@ -887,18 +900,18 @@ function createBatFlameMat({ awakened = false, boost = false, uTime }) {
   });
 }
 
-// ================= 聖光羽翼特效：羽緣暖金微光＋外圍柔和金色光暈＋緩慢呼吸金色光束與光羽 =================
+// ================= 聖光羽翼特效：羽緣亮金輪廓光＋背後中心放射金白光束（god rays） =================
 function applyAngelFx(m, { awakened = false, boost = false, uTime }) {
   const hi = awakened || boost;
   const aw = awakened ? 1 : 0;
-  // (emMul, rimIntensity, waveGlow, 0)
+  // (emMul, rimIntensity, waveGlow, tipBoost)
   const u = {
     uTime,
     uAngelCfg: { value: new THREE.Vector4(
-      aw ? 1.24 : (hi ? 1.12 : 1.02),
-      aw ? 0.44 : (hi ? 0.34 : 0.26),
-      aw ? 0.26 : (hi ? 0.19 : 0.14),
-      0
+      aw ? 1.44 : (hi ? 1.28 : 1.18),
+      aw ? 1.15 : (hi ? 0.88 : 0.74),
+      aw ? 0.54 : (hi ? 0.40 : 0.32),
+      aw ? 0.32 : (hi ? 0.22 : 0.16)
     ) },
   };
   m.onBeforeCompile = (sh) => {
@@ -915,150 +928,129 @@ function applyAngelFx(m, { awakened = false, boost = false, uTime }) {
         uniform vec4 uAngelCfg;`)
       .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
         float _aRad = length( vWingLocal.xy );
-        float _aBreath = 0.88 + 0.16 * sin( uTime * 2.0 );
-        float _aWave = pow( 0.5 + 0.5 * sin( _aRad * 6.2 - uTime * 1.9 ), 3.2 );
-        totalEmissiveRadiance *= ( _aBreath * uAngelCfg.x + _aWave * 0.26 );
-        float _aFres = pow( 1.0 - clamp( abs( dot( normalize( normal ), normalize( vViewPosition ) ) ), 0.0, 1.0 ), 2.2 );
-        float _aTip = smoothstep( 0.22, 0.92, _aRad );
-        vec3 _aGold = mix( vec3( 1.0, 0.80, 0.30 ), vec3( 1.0, 0.95, 0.68 ), _aWave * 0.5 + _aTip * 0.35 );
-        totalEmissiveRadiance += _aGold * ( _aFres * uAngelCfg.y * _aBreath + _aWave * _aTip * uAngelCfg.z );`);
+        float _aBreath = 0.90 + 0.14 * sin( uTime * 2.0 );
+        float _aWave = pow( 0.5 + 0.5 * sin( _aRad * 6.0 - uTime * 2.1 ), 2.6 );
+        totalEmissiveRadiance *= ( _aBreath * uAngelCfg.x + _aWave * 0.34 );
+        float _aFres = pow( 1.0 - clamp( abs( dot( normalize( normal ), normalize( vViewPosition ) ) ), 0.0, 1.0 ), 1.75 );
+        float _aTip = smoothstep( 0.16, 0.86, _aRad );
+        vec3 _aGold = mix( vec3( 1.0, 0.80, 0.22 ), vec3( 1.0, 0.97, 0.72 ), _aWave * 0.40 + _aTip * 0.42 + _aFres * 0.26 );
+        totalEmissiveRadiance += _aGold * ( _aFres * uAngelCfg.y * _aBreath * ( 0.75 + 0.48 * _aTip ) + _aWave * _aTip * uAngelCfg.z + _aTip * _aTip * uAngelCfg.w );`);
   };
-  m.customProgramCacheKey = () => 'wing3d-angel-v1';
+  m.customProgramCacheKey = () => 'wing3d-angel-v3';
   m.needsUpdate = true;
 }
 
-// 聖光羽翼：單一合併幾何同時繪製「外圍柔和羽化金色光暈」＋「7 道緩慢呼吸金色光束」＋「7 縷輕飄金光羽」（無任何硬邊框或十字星）
-// 沿 wing_angel.glb 左翼實測輪廓分布的 18 團柔焦金色光暈：[x, y, z, radius]
-const ANGEL_LEFT_GLOWS = [
-  [-0.22,  0.42, 0.0, 0.30],
-  [-0.40,  0.54, 0.0, 0.34],
-  [-0.58,  0.64, 0.0, 0.36],
-  [-0.76,  0.76, 0.0, 0.38],
-  [-0.86,  0.80, 0.0, 0.34],
-  [-0.88,  0.60, 0.0, 0.36],
-  [-0.86,  0.40, 0.0, 0.36],
-  [-0.80,  0.22, 0.0, 0.34],
-  [-0.66,  0.08, 0.0, 0.32],
-  [-0.54, -0.06, 0.0, 0.30],
-  [-0.48, -0.24, 0.0, 0.32],
-  [-0.52, -0.46, 0.0, 0.34],
-  [-0.40, -0.48, 0.0, 0.32],
-  [-0.28, -0.42, 0.0, 0.30],
-  [-0.18, -0.32, 0.0, 0.28],
-  [-0.56,  0.34, 0.0, 0.40], // 翼心柔光補底
-  [-0.36,  0.16, 0.0, 0.38],
-  [-0.32, -0.14, 0.0, 0.34],
-];
-const ANGEL_LEFT_RAYS = [
-  [-0.18,  0.34, 0.00,  2.14, 1.12, 0.26], // 上內斜出
-  [-0.26,  0.30, 0.00,  2.38, 1.28, 0.30], // 上主羽方向
-  [-0.32,  0.22, 0.00,  2.64, 1.30, 0.30], // 外上羽方向
-  [-0.34,  0.10, 0.00,  2.90, 1.20, 0.28], // 外中展開
-  [-0.30, -0.02, 0.00,  3.18, 1.08, 0.26], // 外側展開
-  [-0.24, -0.14, 0.00, -2.62, 0.98, 0.24], // 下外羽方向
-  [-0.16, -0.20, 0.00, -2.14, 0.90, 0.23], // 下尾羽方向
-];
-const ANGEL_LEFT_FEATHERS = [
-  [-0.82,  0.78, 0.02, 0.145],
-  [-0.90,  0.54, 0.02, 0.135],
-  [-0.84,  0.26, 0.02, 0.130],
-  [-0.68,  0.04, 0.02, 0.125],
-  [-0.56, -0.24, 0.02, 0.130],
-  [-0.50, -0.52, 0.02, 0.140],
-  [-0.28, -0.38, 0.02, 0.120],
+// 聖光羽翼：從背後翅膀根部向外放射的金色光線（god rays，收束在翅膀外緣附近柔和淡出）
+// 每條格式：[baseAngle, length, width, rotSpeed, phase, pulseFreq, tier(0=主光束,1=細光絲,2=覺醒追加), innerStart]
+const ANGEL_GOD_RAYS = [
+  // 一般＋覺醒：8 道主光束（長短粗細錯落、緩慢順時針旋轉與交替呼吸）
+  [ 0.12, 1.06, 0.28,  0.11, 0.05, 1.65, 0, 0.14],
+  [ 0.72, 1.16, 0.30,  0.10, 0.28, 1.45, 0, 0.15],
+  [ 1.38, 0.98, 0.24,  0.12, 0.52, 1.80, 0, 0.16],
+  [ 2.26, 1.14, 0.30,  0.11, 0.76, 1.55, 0, 0.15],
+  [ 2.96, 1.04, 0.28,  0.10, 0.18, 1.70, 0, 0.14],
+  [-2.52, 0.92, 0.24,  0.12, 0.41, 1.60, 0, 0.15],
+  [-1.62, 0.80, 0.21,  0.11, 0.67, 1.50, 0, 0.16],
+  [-0.64, 0.92, 0.24,  0.10, 0.89, 1.75, 0, 0.15],
+  // 一般＋覺醒：6 道銳利細光線（緩慢逆時針旋轉、形成動態交錯層次）
+  [ 0.42, 1.10, 0.14, -0.17, 0.12, 2.35, 1, 0.13],
+  [ 1.06, 0.98, 0.13, -0.19, 0.37, 2.55, 1, 0.15],
+  [ 1.86, 0.98, 0.13, -0.16, 0.61, 2.20, 1, 0.15],
+  [ 2.62, 1.12, 0.15, -0.18, 0.84, 2.45, 1, 0.13],
+  [-2.86, 0.90, 0.13, -0.20, 0.25, 2.60, 1, 0.14],
+  [-0.28, 0.92, 0.14, -0.17, 0.72, 2.30, 1, 0.14],
+  // 覺醒限定追加：10 道更亮略長的金白聖光束（5 主＋5 細，同樣收在翅膀周圍）
+  [ 0.28, 1.16, 0.26,  0.14, 0.14, 1.95, 2, 0.13],
+  [ 1.22, 1.02, 0.23,  0.15, 0.46, 2.05, 2, 0.15],
+  [ 2.04, 1.04, 0.23,  0.14, 0.79, 1.90, 2, 0.15],
+  [ 2.80, 1.16, 0.26,  0.15, 0.33, 2.10, 2, 0.13],
+  [-0.96, 0.88, 0.21,  0.14, 0.64, 1.85, 2, 0.15],
+  [ 0.58, 1.12, 0.14, -0.22, 0.08, 2.75, 2, 0.13],
+  [ 1.68, 0.98, 0.12, -0.21, 0.55, 2.65, 2, 0.15],
+  [ 2.44, 1.14, 0.14, -0.23, 0.91, 2.85, 2, 0.13],
+  [-2.18, 0.88, 0.12, -0.21, 0.40, 2.50, 2, 0.14],
+  [-0.46, 0.92, 0.14, -0.22, 0.77, 2.70, 2, 0.14],
 ];
 
-let _angelRayGeos = null;
-function buildAngelRayGeo(mirrorX) {
-  const s = mirrorX ? -1 : 1;
-  const total = ANGEL_LEFT_GLOWS.length + ANGEL_LEFT_RAYS.length + ANGEL_LEFT_FEATHERS.length;
+let _angelRayGeo = null;
+function getAngelRayGeo() {
+  if (_angelRayGeo) return _angelRayGeo;
+  const total = ANGEL_GOD_RAYS.length;
   const pos = new Float32Array(total * 4 * 3);
   const corner = new Float32Array(total * 4 * 2);
-  const params = new Float32Array(total * 4 * 4); // (lenOrSize, modeOrWidth, phase, angleOrSide)
+  const ray1 = new Float32Array(total * 4 * 4);
+  const ray2 = new Float32Array(total * 4 * 4);
   const idx = new Uint16Array(total * 6);
-  const cornersRay = [[0.0, -0.5], [1.0, -0.5], [1.0, 0.5], [0.0, 0.5]];
-  const cornersQuad = [[-0.5, -0.5], [0.5, -0.5], [0.5, 0.5], [-0.5, 0.5]];
-  let q = 0;
+  const corners = [[0.0, -0.5], [1.0, -0.5], [1.0, 0.5], [0.0, 0.5]];
 
-  const pushQuad = (ax, ay, az, p0, p1, p2, p3, cList) => {
+  ANGEL_GOD_RAYS.forEach((r, q) => {
     const vBase = q * 4;
     for (let k = 0; k < 4; k++) {
       const vi = vBase + k;
-      pos[vi * 3] = ax; pos[vi * 3 + 1] = ay; pos[vi * 3 + 2] = az;
-      corner[vi * 2] = cList[k][0]; corner[vi * 2 + 1] = cList[k][1];
-      params[vi * 4] = p0; params[vi * 4 + 1] = p1; params[vi * 4 + 2] = p2; params[vi * 4 + 3] = p3;
+      // 翅膀根部（背後中心）起點
+      pos[vi * 3] = 0.0; pos[vi * 3 + 1] = 0.16; pos[vi * 3 + 2] = 0.0;
+      corner[vi * 2] = corners[k][0]; corner[vi * 2 + 1] = corners[k][1];
+      ray1[vi * 4] = r[0]; ray1[vi * 4 + 1] = r[1]; ray1[vi * 4 + 2] = r[2]; ray1[vi * 4 + 3] = r[3];
+      ray2[vi * 4] = r[4]; ray2[vi * 4 + 1] = r[5]; ray2[vi * 4 + 2] = r[6]; ray2[vi * 4 + 3] = r[7];
     }
     const iBase = q * 6;
     idx[iBase] = vBase; idx[iBase + 1] = vBase + 1; idx[iBase + 2] = vBase + 2;
     idx[iBase + 3] = vBase; idx[iBase + 4] = vBase + 2; idx[iBase + 5] = vBase + 3;
-    q++;
-  };
-
-  // mode: p1 < 5 -> ray (p1 = width), 5..15 -> soft aura glow, > 15 -> floating light feather
-  ANGEL_LEFT_GLOWS.forEach((g, i) => {
-    const phase = (i * 0.19 + (mirrorX ? 0.45 : 0.0)) % 1.0;
-    pushQuad(g[0] * s, g[1], g[2], g[3], 10.0, phase, 0.0, cornersQuad);
-  });
-  ANGEL_LEFT_RAYS.forEach((r, i) => {
-    const phase = (i * 0.21 + (mirrorX ? 0.5 : 0.0)) % 1.0;
-    const ang = mirrorX ? (Math.PI - r[3]) : r[3];
-    pushQuad(r[0] * s, r[1], r[2], r[4], r[5], phase, ang, cornersRay);
-  });
-  ANGEL_LEFT_FEATHERS.forEach((f, i) => {
-    const phase = (i * 0.167 + (mirrorX ? 0.43 : 0.08)) % 1.0;
-    pushQuad(f[0] * s, f[1], f[2], f[3], 20.0, phase, mirrorX ? -1.0 : 1.0, cornersQuad);
   });
 
   const geo = new THREE.BufferGeometry();
   geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
   geo.setAttribute('aCorner', new THREE.BufferAttribute(corner, 2));
-  geo.setAttribute('aParams', new THREE.BufferAttribute(params, 4));
+  geo.setAttribute('aRay1', new THREE.BufferAttribute(ray1, 4));
+  geo.setAttribute('aRay2', new THREE.BufferAttribute(ray2, 4));
   geo.setIndex(new THREE.BufferAttribute(idx, 1));
-  return geo;
+  _angelRayGeo = geo;
+  return _angelRayGeo;
 }
 
-function getAngelRayGeos() {
-  if (!_angelRayGeos) {
-    _angelRayGeos = {
-      left: buildAngelRayGeo(false),
-      right: buildAngelRayGeo(true),
-    };
-  }
-  return _angelRayGeos;
-}
-
-function createAngelRayMat({ awakened = false, boost = false, uTime }) {
+function createAngelRayMat({ awakened = false, boost = false, uTime, additive = true }) {
   const hi = awakened || boost;
   const aw = awakened ? 1 : 0;
   return new THREE.ShaderMaterial({
     transparent: true,
     depthWrite: false,
-    blending: THREE.NormalBlending,
+    blending: additive ? THREE.AdditiveBlending : THREE.NormalBlending,
     side: THREE.DoubleSide,
     uniforms: {
       uTime,
-      // (scaleMul, rayAlpha, featherAlpha, auraAlpha)
+      // (scaleMul, alphaMul, awakenedFlag, depthPush)
       uRayCfg: { value: new THREE.Vector4(
-        aw ? 1.18 : (hi ? 1.08 : 1.0),
-        aw ? 0.52 : (hi ? 0.42 : 0.36),
-        aw ? 0.84 : (hi ? 0.72 : 0.64),
-        aw ? 0.38 : (hi ? 0.30 : 0.25)
+        aw ? 1.07 : (hi ? 1.03 : 1.0),
+        additive
+          ? (aw ? 0.98 : (hi ? 0.86 : 0.78))
+          : (aw ? 0.56 : (hi ? 0.49 : 0.44)),
+        aw ? 1.0 : 0.0,
+        additive ? 0.34 : 0.36
       ) },
+      uMode: { value: additive ? 1.0 : 0.0 },
     },
     vertexShader: `
       attribute vec2 aCorner;
-      attribute vec4 aParams;
+      attribute vec4 aRay1; // (baseAngle, length, width, rotSpeed)
+      attribute vec4 aRay2; // (phase, pulseFreq, tier, innerStart)
       uniform float uTime;
       uniform vec4 uRayCfg;
       varying vec2 vUv;
-      varying float vPhase;
-      varying float vMode; // 0=ray, 1=aura, 2=feather
-      varying float vLife;
+      varying float vTier;
+      varying float vDirWeight;
+      varying float vPulse;
+      varying float vWorldY;
       void main() {
-        float mode = aParams.y > 15.0 ? 2.0 : ( aParams.y > 5.0 ? 1.0 : 0.0 );
-        float phase = aParams.z;
-        vMode = mode;
-        vPhase = phase;
+        float isAwOnly = step( 1.5, aRay2.z );
+        if ( isAwOnly > 0.5 && uRayCfg.z < 0.5 ) {
+          gl_Position = vec4( 2.0, 2.0, 2.0, 1.0 );
+          vUv = vec2( 0.0 );
+          vTier = 0.0;
+          vDirWeight = 0.0;
+          vPulse = 0.0;
+          vWorldY = 1.0;
+          return;
+        }
 
         vec3 worldAnchor = ( modelMatrix * vec4( position, 1.0 ) ).xyz;
         float wScale = length( modelMatrix[0].xyz );
@@ -1066,85 +1058,87 @@ function createAngelRayMat({ awakened = false, boost = false, uTime }) {
         vec3 camUp = normalize( vec3( viewMatrix[0][1], viewMatrix[1][1], viewMatrix[2][1] ) );
         vec3 camFwd = normalize( vec3( viewMatrix[0][2], viewMatrix[1][2], viewMatrix[2][2] ) );
 
-        vec3 offset = vec3( 0.0 );
-        if ( mode > 1.5 ) {
-          float life = fract( uTime * 0.28 + phase );
-          vLife = life;
-          float sz = aParams.x * uRayCfg.x * ( 0.88 + 0.28 * sin( life * 3.14159265 ) );
-          float sway = sin( uTime * 2.2 + phase * 15.0 ) * 0.055;
-          vec3 outDir = normalize( modelMatrix[0].xyz ) * ( position.x < 0.0 ? -1.0 : 1.0 );
-          vec3 drift = outDir * ( 0.16 * life ) + vec3( 0.0, -0.20 * life + 0.05 * sin( life * 6.28 ), 0.0 ) + camRight * sway;
-          float rot = sin( uTime * 1.8 + phase * 11.0 ) * 0.45 + aParams.w * 0.35;
-          float c = cos( rot ), sn = sin( rot );
-          vec2 rc = vec2( aCorner.x * c - aCorner.y * sn, aCorner.x * sn + aCorner.y * c );
-          offset = ( drift + camRight * ( rc.x * sz * 0.58 ) + camUp * ( rc.y * sz * 1.18 ) + camFwd * 0.03 ) * wScale;
-          vUv = aCorner + 0.5;
-        } else if ( mode > 0.5 ) {
-          vLife = 0.0;
-          float breath = 0.92 + 0.12 * sin( uTime * 1.8 + phase * 6.283 );
-          float sz = aParams.x * uRayCfg.x * breath;
-          // 柔焦光暈置於羽毛後方，任何角度皆靠深度測試保留羽毛本體銳利度、只在外緣柔和暈開
-          offset = ( camRight * ( aCorner.x * sz ) + camUp * ( aCorner.y * sz ) - camFwd * 0.09 ) * wScale;
-          vUv = aCorner + 0.5;
-        } else {
-          vLife = 0.0;
-          float len = aParams.x * uRayCfg.x * ( 0.92 + 0.14 * sin( uTime * 1.5 + phase * 12.0 ) );
-          float wid = aParams.y * uRayCfg.x * ( 0.82 + 0.32 * aCorner.x );
-          float ang = aParams.w + sin( uTime * 0.75 + phase * 9.0 ) * 0.08;
-          vec3 localDir = vec3( cos( ang ), sin( ang ), 0.0 );
-          vec3 worldDir = normalize( ( modelMatrix * vec4( localDir, 0.0 ) ).xyz );
-          vec3 side = cross( camFwd, worldDir );
-          float sl = length( side );
-          side = sl > 0.001 ? ( side / sl ) : camRight;
-          offset = ( worldDir * ( aCorner.x * len ) + side * ( aCorner.y * wid ) - camFwd * 0.12 ) * wScale;
-          vUv = vec2( aCorner.x, aCorner.y + 0.5 );
-        }
-        gl_Position = projectionMatrix * viewMatrix * vec4( worldAnchor + offset, 1.0 );
+        float ang = aRay1.x + uTime * aRay1.w;
+        float ca = cos( ang );
+        float sa = sin( ang );
+
+        // 依翅膀外輪廓收束光束長度：斜上翼尖略長、頭頂上方與下方兩側收短，集中在翅膀周圍
+        float downMask = smoothstep( 0.08, -0.42, sa );
+        float deepDown = smoothstep( -0.48, -0.95, sa );
+        float headMask = smoothstep( 0.72, 0.97, sa );
+        float lenDirMul = mix( 1.0, 0.60, downMask ) * mix( 1.0, 0.78, deepDown ) * mix( 1.0, 0.56, headMask );
+        float alphaDirMul = mix( 1.0, 0.50, downMask ) * mix( 1.0, 0.72, deepDown ) * mix( 1.0, 0.88, headMask );
+
+        float wave = 0.5 + 0.5 * sin( uTime * aRay2.y + aRay2.x * 6.2831853 );
+        float pulse = mix( 0.30, 1.0, pow( wave, 1.2 ) );
+        float lenBreath = 0.90 + 0.16 * wave;
+
+        float innerR = aRay2.w * uRayCfg.x;
+        float rayLen = aRay1.y * uRayCfg.x * lenDirMul * lenBreath;
+        // 根部收窄、向外呈放射光束展開
+        float wid = aRay1.z * uRayCfg.x * mix( 0.24, 1.18, aCorner.x );
+
+        vec3 rayDir = camRight * ca + camUp * sa;
+        vec3 raySide = -camRight * sa + camUp * ca;
+
+        float dist = innerR + aCorner.x * rayLen;
+        // 退於角色與雙翼後方並微呈淺錐後傾，各角度皆不蓋住頭與身體
+        float depthPush = uRayCfg.w + 0.15 * aCorner.x;
+        vec3 offset = ( rayDir * dist + raySide * ( aCorner.y * wid ) - camFwd * depthPush ) * wScale;
+        vec3 worldPos = worldAnchor + offset;
+
+        vUv = vec2( aCorner.x, aCorner.y + 0.5 );
+        vTier = aRay2.z;
+        vDirWeight = alphaDirMul;
+        vPulse = pulse;
+        vWorldY = worldPos.y;
+        gl_Position = projectionMatrix * viewMatrix * vec4( worldPos, 1.0 );
       }
     `,
     fragmentShader: `
-      uniform float uTime;
       uniform vec4 uRayCfg;
+      uniform float uMode;
       varying vec2 vUv;
-      varying float vPhase;
-      varying float vMode;
-      varying float vLife;
+      varying float vTier;
+      varying float vDirWeight;
+      varying float vPulse;
+      varying float vWorldY;
       void main() {
-        if ( vMode > 1.5 ) {
-          // 柔和流線金光羽（絕非十字星）
-          vec2 p = ( vUv - 0.5 ) * 2.0;
-          float curve = p.x - 0.18 * sin( p.y * 2.6 );
-          float widthAtY = max( 0.08, 0.62 * ( 1.0 - p.y * p.y * 0.80 ) );
-          float feather = smoothstep( widthAtY + 0.18, 0.0, abs( curve ) ) * smoothstep( 1.0, 0.22, abs( p.y ) );
-          float spine = smoothstep( 0.24, 0.0, abs( curve ) ) * smoothstep( 0.92, 0.0, abs( p.y ) );
-          float fade = sin( vLife * 3.14159265 );
-          float a = clamp( ( feather * 0.74 + spine * 0.48 ) * fade * uRayCfg.z, 0.0, 0.88 );
-          if ( a < 0.012 ) discard;
-          vec3 col = mix( vec3( 1.0, 0.74, 0.16 ), vec3( 1.0, 0.97, 0.74 ), spine * 0.68 + 0.22 );
-          gl_FragColor = vec4( col, a );
-          return;
-        }
-        if ( vMode > 0.5 ) {
-          // 柔焦高斯羽化金色外光暈（邊緣完全平滑漸隱到 0，無任何貼紙外框）
-          float r = length( ( vUv - 0.5 ) * 2.0 );
-          if ( r > 1.0 ) discard;
-          float g = exp( -r * r * 3.6 ) * smoothstep( 1.0, 0.55, r );
-          float breath = 0.84 + 0.18 * sin( uTime * 1.9 + vPhase * 6.283 );
-          float a = clamp( g * breath * uRayCfg.w, 0.0, 0.46 );
-          if ( a < 0.008 ) discard;
-          vec3 col = mix( vec3( 1.0, 0.74, 0.16 ), vec3( 1.0, 0.96, 0.68 ), g * 0.65 );
-          gl_FragColor = vec4( col, a );
-          return;
-        }
-        // 柔和放射金色光束：根部與尾端皆平滑漸隱
         float along = vUv.x;
         float across = abs( vUv.y - 0.5 ) * 2.0;
-        float beamW = pow( clamp( 1.0 - across, 0.0, 1.0 ), 2.2 );
-        float beamL = smoothstep( 0.0, 0.30, along ) * pow( clamp( 1.0 - along, 0.0, 1.0 ), 1.45 );
-        float breath = 0.72 + 0.28 * sin( uTime * 1.65 + vPhase * 12.566 );
-        float a = clamp( beamW * beamL * breath * uRayCfg.y, 0.0, 0.56 );
-        if ( a < 0.01 ) discard;
-        vec3 col = mix( vec3( 1.0, 0.74, 0.16 ), vec3( 1.0, 0.96, 0.66 ), ( 1.0 - across ) * 0.58 + ( 1.0 - along ) * 0.24 );
+        if ( across >= 0.995 || along <= 0.001 || along >= 0.999 ) discard;
+
+        // 接近地面處平滑淡隱，完全消除與地面交接的硬切線
+        float groundFade = smoothstep( 0.06, 0.42, vWorldY );
+        if ( groundFade <= 0.005 ) discard;
+
+        float edgeFade = smoothstep( 1.0, 0.65, across );
+        float isFine = step( 0.5, vTier ) * ( 1.0 - step( 1.5, vTier ) );
+
+        // 靠近身體處柔和淡入，翅膀外緣維持飽滿亮度後於末端柔和淡出
+        float beamL = smoothstep( 0.0, 0.18, along ) * smoothstep( 1.0, 0.24, along );
+
+        if ( uMode < 0.5 ) {
+          // 暖金底層光暈：確保在亮藍天背景下仍呈現清晰飽滿的金光色澤
+          float softW = pow( clamp( 1.0 - across, 0.0, 1.0 ), 1.65 ) * edgeFade;
+          float a = clamp( softW * beamL * vPulse * vDirWeight * groundFade * uRayCfg.y, 0.0, 0.58 );
+          if ( a < 0.006 ) discard;
+          vec3 col = mix( vec3( 1.0, 0.72, 0.06 ), vec3( 1.0, 0.88, 0.30 ), ( 1.0 - across ) * 0.65 );
+          gl_FragColor = vec4( col, a );
+          return;
+        }
+
+        // 主光束（加色混合）：濃郁金外暈＋耀眼金白光芯
+        float outerW = pow( clamp( 1.0 - across, 0.0, 1.0 ), mix( 1.95, 2.35, isFine ) ) * edgeFade;
+        float coreW = pow( clamp( 1.0 - across, 0.0, 1.0 ), mix( 5.0, 4.0, isFine ) ) * edgeFade;
+        float shape = ( outerW * 0.60 + coreW * 0.76 ) * beamL;
+        float a = clamp( shape * vPulse * vDirWeight * groundFade * uRayCfg.y, 0.0, 0.96 );
+        if ( a < 0.008 ) discard;
+
+        vec3 warmGold = vec3( 1.0, 0.74, 0.10 );
+        vec3 goldWhite = vec3( 1.0, 0.97, 0.68 );
+        float coreMix = clamp( coreW * 1.10 + ( 1.0 - along ) * 0.20, 0.0, 1.0 );
+        vec3 col = mix( warmGold, goldWhite, coreMix );
         gl_FragColor = vec4( col, a );
       }
     `,
