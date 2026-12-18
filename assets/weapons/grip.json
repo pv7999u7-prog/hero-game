@@ -1014,6 +1014,361 @@
         ],
         "faces": 1800
       }
+    },
+    "book_1": {
+      "name": "book_1",
+      "label": "微光葉語魔導書",
+      "kind": "book",
+      "chapter": 1,
+      "isOpen": false,
+      "glb": "book_1.glb",
+      "glowMap": "book_1_glow.png",
+      "rawFaces": 505756,
+      "faces": 5000,
+      "originIsGrip": true,
+      "grip": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "gripDescription": "左手握書位置（書脊下緣中央）",
+      "gripNormalizedY": 0.0,
+      "upAxis": [
+        0.0,
+        1.0,
+        0.0
+      ],
+      "frontAxis": [
+        0.0,
+        0.0,
+        1.0
+      ],
+      "rightAxis": [
+        1.0,
+        0.0,
+        0.0
+      ],
+      "handslot": "handslot.l",
+      "recommendedFit": {
+        "scale": 0.74,
+        "position": [
+          0.04,
+          0.02,
+          0.09
+        ],
+        "rotation": [
+          -0.24,
+          1.08,
+          -0.16
+        ]
+      },
+      "bounds": {
+        "min": [
+          -0.0372,
+          0.0,
+          -0.1522
+        ],
+        "max": [
+          0.5133,
+          0.6,
+          0.1541
+        ],
+        "size": [
+          0.5504,
+          0.6,
+          0.3064
+        ]
+      },
+      "alignIoU": 0.982,
+      "sizeKB": 1635.9,
+      "ring": {
+        "separable": false,
+        "reason": "白模為單一連通網格（comps=1），無獨立可分離漂浮符文環或寶石節點"
+      }
+    },
+    "book_2": {
+      "name": "book_2",
+      "label": "糖霜霓虹魔導書",
+      "kind": "book",
+      "chapter": 2,
+      "isOpen": false,
+      "glb": "book_2.glb",
+      "glowMap": "book_2_glow.png",
+      "rawFaces": 428556,
+      "faces": 5200,
+      "originIsGrip": true,
+      "grip": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "gripDescription": "左手握書位置（書脊下緣中央）",
+      "gripNormalizedY": 0.0,
+      "upAxis": [
+        0.0,
+        1.0,
+        0.0
+      ],
+      "frontAxis": [
+        0.0,
+        0.0,
+        1.0
+      ],
+      "rightAxis": [
+        1.0,
+        0.0,
+        0.0
+      ],
+      "handslot": "handslot.l",
+      "recommendedFit": {
+        "scale": 0.74,
+        "position": [
+          0.04,
+          0.02,
+          0.09
+        ],
+        "rotation": [
+          -0.24,
+          1.08,
+          -0.16
+        ]
+      },
+      "bounds": {
+        "min": [
+          -0.0356,
+          -0.044,
+          -0.1572
+        ],
+        "max": [
+          0.4931,
+          0.61,
+          0.2487
+        ],
+        "size": [
+          0.5287,
+          0.654,
+          0.4059
+        ]
+      },
+      "alignIoU": 0.9722,
+      "sizeKB": 1631.4,
+      "ring": {
+        "separable": false,
+        "reason": "白模為單一連通網格（comps=1），無獨立可分離漂浮符文環或寶石節點"
+      }
+    },
+    "book_3": {
+      "name": "book_3",
+      "label": "沙海烈日魔導書",
+      "kind": "book",
+      "chapter": 3,
+      "isOpen": false,
+      "glb": "book_3.glb",
+      "glowMap": "book_3_glow.png",
+      "rawFaces": 493209,
+      "faces": 5000,
+      "originIsGrip": true,
+      "grip": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "gripDescription": "左手握書位置（書脊下緣中央）",
+      "gripNormalizedY": 0.0,
+      "upAxis": [
+        0.0,
+        1.0,
+        0.0
+      ],
+      "frontAxis": [
+        0.0,
+        0.0,
+        1.0
+      ],
+      "rightAxis": [
+        1.0,
+        0.0,
+        0.0
+      ],
+      "handslot": "handslot.l",
+      "recommendedFit": {
+        "scale": 0.74,
+        "position": [
+          0.04,
+          0.02,
+          0.09
+        ],
+        "rotation": [
+          -0.24,
+          1.08,
+          -0.16
+        ]
+      },
+      "bounds": {
+        "min": [
+          -0.0304,
+          0.0,
+          -0.1437
+        ],
+        "max": [
+          0.5398,
+          0.62,
+          0.1769
+        ],
+        "size": [
+          0.5703,
+          0.62,
+          0.3206
+        ]
+      },
+      "alignIoU": 0.9813,
+      "sizeKB": 1676.9,
+      "ring": {
+        "separable": false,
+        "reason": "白模為單一連通網格（comps=1），無獨立可分離漂浮符文環或寶石節點"
+      }
+    },
+    "book_4": {
+      "name": "book_4",
+      "label": "極霜星輝魔導書",
+      "kind": "book",
+      "chapter": 4,
+      "isOpen": true,
+      "glb": "book_4.glb",
+      "glowMap": "book_4_glow.png",
+      "rawFaces": 268280,
+      "faces": 5400,
+      "originIsGrip": true,
+      "grip": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "gripDescription": "左手握書位置（書脊下緣中央）",
+      "gripNormalizedY": 0.0,
+      "upAxis": [
+        0.0,
+        1.0,
+        0.0
+      ],
+      "frontAxis": [
+        0.0,
+        0.0,
+        1.0
+      ],
+      "rightAxis": [
+        1.0,
+        0.0,
+        0.0
+      ],
+      "handslot": "handslot.l",
+      "recommendedFit": {
+        "scale": 0.71,
+        "position": [
+          0.76,
+          0.94,
+          0.36
+        ],
+        "rotation": [
+          -0.76,
+          -0.2,
+          0.04
+        ]
+      },
+      "bounds": {
+        "min": [
+          -0.3661,
+          -0.0199,
+          -0.0357
+        ],
+        "max": [
+          0.3663,
+          0.58,
+          0.0712
+        ],
+        "size": [
+          0.7324,
+          0.5999,
+          0.1069
+        ]
+      },
+      "alignIoU": 0.9521,
+      "sizeKB": 1511.7,
+      "ring": {
+        "separable": false,
+        "reason": "白模為單一連通網格（comps=1），無獨立可分離漂浮符文環或寶石節點"
+      }
+    },
+    "book_5": {
+      "name": "book_5",
+      "label": "星塵天穹聖典",
+      "kind": "book",
+      "chapter": 5,
+      "isOpen": true,
+      "glb": "book_5.glb",
+      "glowMap": "book_5_glow.png",
+      "rawFaces": 312996,
+      "faces": 5200,
+      "originIsGrip": true,
+      "grip": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "gripDescription": "左手握書位置（書脊下緣中央）",
+      "gripNormalizedY": 0.0,
+      "upAxis": [
+        0.0,
+        1.0,
+        0.0
+      ],
+      "frontAxis": [
+        0.0,
+        0.0,
+        1.0
+      ],
+      "rightAxis": [
+        1.0,
+        0.0,
+        0.0
+      ],
+      "handslot": "handslot.l",
+      "recommendedFit": {
+        "scale": 0.71,
+        "position": [
+          0.76,
+          0.94,
+          0.36
+        ],
+        "rotation": [
+          -0.76,
+          -0.2,
+          0.04
+        ]
+      },
+      "bounds": {
+        "min": [
+          -0.3957,
+          -0.005,
+          -0.0428
+        ],
+        "max": [
+          0.3973,
+          0.6515,
+          0.1105
+        ],
+        "size": [
+          0.793,
+          0.6565,
+          0.1533
+        ]
+      },
+      "alignIoU": 0.9611,
+      "sizeKB": 1236.7,
+      "ring": {
+        "separable": false,
+        "reason": "白模為單一連通網格（comps=1），無獨立可分離漂浮符文環或寶石節點"
+      }
     }
   }
 }

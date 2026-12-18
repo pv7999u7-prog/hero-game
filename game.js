@@ -1,16 +1,16 @@
 // 星光勇者 · 試玩版（第 1 章第 1 關）
 // 角色／骷髏模型：KayKit (Kay Lousberg) CC0；史萊姆、菇菇、場景為程式生成原創造型
 import * as THREE from 'three';
-import { GLTFLoader } from './lib/GLTFLoader.js?v=20261217c';
+import { GLTFLoader } from './lib/GLTFLoader.js?v=20261218a';
 import * as SkeletonUtils from './lib/SkeletonUtils.js';
-import * as P from './progress.js?v=20261217c';
-import { buildWorld as buildStageWorld, STAR_TEX } from './world.js?v=20261217c';
-import { BUILD } from './monsters.js?v=20261217c';
-import * as AU from './audio.js?v=20261217c';
-import * as Study from './study/study.js?v=20261217c';
-import * as NewHero from './newhero.js?v=20261217c';
-import * as WING3D from './wings3d.js?v=20261217c';
-import * as PETS3D from './pets3d.js?v=20261217c';
+import * as P from './progress.js?v=20261218a';
+import { buildWorld as buildStageWorld, STAR_TEX } from './world.js?v=20261218a';
+import { BUILD } from './monsters.js?v=20261218a';
+import * as AU from './audio.js?v=20261218a';
+import * as Study from './study/study.js?v=20261218a';
+import * as NewHero from './newhero.js?v=20261218a';
+import * as WING3D from './wings3d.js?v=20261218a';
+import * as PETS3D from './pets3d.js?v=20261218a';
 
 // ================= 平衡數值（之後 100 關都從這裡調） =================
 const CLASSES = {
@@ -2235,7 +2235,7 @@ const PET_MUZZLE = {
   gearegg:   { y: 0.02, z: 0.32 },
   cloudpuff: { y: 0.44, z: 0.36 },
   frostpen:  { y: 0.48, z: 0.28 },
-  stardrake: { y: 0.18, z: 0.38 },
+  stardrake: { y: 0.11, z: 0.64 },
 };
 function petMuzzlePos(pt) {
   const mz = PET_MUZZLE[pt.id] || { y: pt.fly ? 0.05 : 0.45, z: 0.34 };
@@ -9393,7 +9393,7 @@ function handleCoopMessage(type, data) {
 async function loadCoopMod() {
   if (coopMod) return coopMod;
   if (!coopModPromise) {
-    coopModPromise = import('./coop.js?v=20261217c').then((m) => {
+    coopModPromise = import('./coop.js?v=20261218a').then((m) => {
       coopMod = m;
       if (!coopMsgWired) {
         coopMsgWired = true;

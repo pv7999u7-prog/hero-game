@@ -1,14 +1,14 @@
 // 新版 3D 寵物夥伴（Hunyuan3D 轉檔＋概念圖投影上色），按需下載；
-// 還沒下載好或沒有 3D 檔（例如尚未轉好的星輝幼龍）時回傳 null，由呼叫端先用程式寵物頂著，下載完自動無縫替換。
+// 還沒下載好或沒有 3D 檔時回傳 null，由呼叫端先用程式寵物頂著，下載完自動無縫替換。
 import * as THREE from 'three';
-import { GLTFLoader } from './lib/GLTFLoader.js?v=20261217c';
+import { GLTFLoader } from './lib/GLTFLoader.js?v=20261218a';
 
 const cache = new Map();     // petId -> gltf.scene
 const loading = new Map();   // petId -> Promise<Group|null>
 const loader = new GLTFLoader();
 let META = null;
 
-const metaP = fetch('assets/pets/meta.json?v=20261217c')
+const metaP = fetch('assets/pets/meta.json?v=20261218a')
   .then(r => (r.ok ? r.json() : null))
   .then(m => { META = m; return m; })
   .catch(() => null);
@@ -34,7 +34,7 @@ export function preloadPet3d(petId) {
   if (!loading.has(petId)) {
     const p = metaP.then(m => {
       if (!m || !m[`pet_${petId}`]) return null;
-      return loader.loadAsync(`assets/pets/pet_${petId}.glb?v=20261217c`).then(g => {
+      return loader.loadAsync(`assets/pets/pet_${petId}.glb?v=20261218a`).then(g => {
         cache.set(petId, g.scene);
         return g.scene;
       }).catch(() => null);
@@ -43,6 +43,9 @@ export function preloadPet3d(petId) {
   }
   return loading.get(petId);
 }
+
+// 3D 寵物整體大小（使用者 2026-12-18：縮小 10%）
+export const PET3D_SCALE = 0.9;
 
 // 建立一隻 3D 寵物實例，回傳 { animRoot, parts, update, isFlying, meta }；未載入完成則回傳 null
 export function buildPet3d(petId, { addMat = null } = {}) {
@@ -58,7 +61,8 @@ export function buildPet3d(petId, { addMat = null } = {}) {
   const height = (meta.size && meta.size[1]) || 0.72;
   // 飛行型 3D 模型原點在底部 (y=0)，往下移半高讓中心與程式飛行寵物／護盾光環一致；地面型腳貼 y=0
   const baseYOffset = isFlying ? -height * 0.48 : 0;
-  inner.position.y = baseYOffset;
+  inner.scale.setScalar(PET3D_SCALE);
+  inner.position.y = baseYOffset * PET3D_SCALE;
   animRoot.add(inner);
 
   const emMats = [];

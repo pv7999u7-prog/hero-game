@@ -2,31 +2,31 @@
 // 沿用 KayKit 41 骨骨架與既有 AnimationClip，支援 weapons.js 武器掛點、progress.js 髮色切換、
 // 以及依章節（set 1～5）與稀有度（rarity 0～3）即時換色與周圍發光特效（applyArmorLook / updateArmorFx）
 import * as THREE from 'three';
-import { GLTFLoader } from './lib/GLTFLoader.js?v=20261217c';
+import { GLTFLoader } from './lib/GLTFLoader.js?v=20261218a';
 import * as SkeletonUtils from './lib/SkeletonUtils.js';
-import * as P from './progress.js?v=20261217c';
-import { buildSword, buildShield, buildStaff, buildBook, WEAPON_FIT, BOOK_FLOAT_CH, isFloatingBook, animateWeapon, tickGlint } from './weapons.js?v=20261217c';
-import * as W3D from './weapons3d.js?v=20261217c';
+import * as P from './progress.js?v=20261218a';
+import { buildSword, buildShield, buildStaff, buildBook, WEAPON_FIT, BOOK_FLOAT_CH, isFloatingBook, animateWeapon, tickGlint } from './weapons.js?v=20261218a';
+import * as W3D from './weapons3d.js?v=20261218a';
 
 const DEFAULT_MODEL_URL          = new URL('./assets/hero/knight_rigged.glb', import.meta.url).href;
-const DEFAULT_MASK_URL           = new URL('./assets/hero/knight_hairmask.png?v=20261217c', import.meta.url).href;
+const DEFAULT_MASK_URL           = new URL('./assets/hero/knight_hairmask.png?v=20261218a', import.meta.url).href;
 const DEFAULT_MAGE_MODEL_URL     = new URL('./assets/hero/mage_rigged.glb', import.meta.url).href;
-const DEFAULT_MAGE_MASK_URL      = new URL('./assets/hero/mage_hairmask.png?v=20261217c', import.meta.url).href;
-const DEFAULT_MAGE_BROW_MASK_URL = new URL('./assets/hero/mage_browmask.png?v=20261217c', import.meta.url).href;
+const DEFAULT_MAGE_MASK_URL      = new URL('./assets/hero/mage_hairmask.png?v=20261218a', import.meta.url).href;
+const DEFAULT_MAGE_BROW_MASK_URL = new URL('./assets/hero/mage_browmask.png?v=20261218a', import.meta.url).href;
 
 // 盔甲／法袍分區遮罩路徑（載入後於前端合併為單張 RGBA Texture，Shader 只採樣一次，對 iPad 最友善）
 export const ARMOR_MASK_URLS = {
   knight: {
-    armor: new URL('./assets/hero/knight_armormask.png?v=20261217c', import.meta.url).href,
-    trim:  new URL('./assets/hero/knight_trimmask.png?v=20261217c', import.meta.url).href,
-    cloth: new URL('./assets/hero/knight_clothmask.png?v=20261217c', import.meta.url).href,
-    gem:   new URL('./assets/hero/knight_gemmask.png?v=20261217c', import.meta.url).href,
+    armor: new URL('./assets/hero/knight_armormask.png?v=20261218a', import.meta.url).href,
+    trim:  new URL('./assets/hero/knight_trimmask.png?v=20261218a', import.meta.url).href,
+    cloth: new URL('./assets/hero/knight_clothmask.png?v=20261218a', import.meta.url).href,
+    gem:   new URL('./assets/hero/knight_gemmask.png?v=20261218a', import.meta.url).href,
   },
   mage: {
-    armor: new URL('./assets/hero/mage_robemask.png?v=20261217c', import.meta.url).href,
-    trim:  new URL('./assets/hero/mage_trimmask.png?v=20261217c', import.meta.url).href,
-    cloth: new URL('./assets/hero/mage_innermask.png?v=20261217c', import.meta.url).href,
-    gem:   new URL('./assets/hero/mage_gemmask.png?v=20261217c', import.meta.url).href,
+    armor: new URL('./assets/hero/mage_robemask.png?v=20261218a', import.meta.url).href,
+    trim:  new URL('./assets/hero/mage_trimmask.png?v=20261218a', import.meta.url).href,
+    cloth: new URL('./assets/hero/mage_innermask.png?v=20261218a', import.meta.url).href,
+    gem:   new URL('./assets/hero/mage_gemmask.png?v=20261218a', import.meta.url).href,
   },
 };
 
@@ -160,7 +160,7 @@ export const NEW_MAGE_WEAPON_FIT = {
     bone: null,
     scale: WEAPON_FIT.book.scale * 0.86,
     position: [0.76, 0.94, 0.36],
-    rotation: [-0.76, -0.20, 0.04],
+    rotation: [-0.52, -0.22, 0.04],
     bobAmp: 0.055,
     period: 2.6,
     swayX: 0.022,
@@ -1378,7 +1378,8 @@ export function setHairColor(model, key = 'sky') {
  */
 // 新版 3D 武器優先；還沒下載好就先用程式武器，下載完成後自動換上
 function pickWeapon(model, kind, spec, buildFn, reattach) {
-  const ch = spec.ch ?? 1, o = { rarity: spec.rarity ?? 0, plus: spec.plus ?? 0 };
+  const ch = Math.max(1, Math.min(5, Math.round(spec.ch ?? 1)));
+  const o = { rarity: spec.rarity ?? 0, plus: spec.plus ?? 0 };
   const w3 = W3D.buildWeapon3d(kind, ch, o);
   if (w3) return w3;
   if (W3D.hasWeapon3d(kind, ch)) {
@@ -1648,6 +1649,7 @@ export function attachMageWeapons(model, opts = {}) {
         const anchor = new THREE.Group();
         anchor.name = 'newMageBook';
         anchor.rotation.order = 'YXZ';
+        if (rawBook.userData && rawBook.userData.w3d) anchor.userData.w3d = rawBook.userData.w3d;
         rawBook.scale.setScalar(fit.scale);
         rawBook.position.set(0, 0, 0);
         rawBook.rotation.set(0, 0, 0);
