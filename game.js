@@ -1,16 +1,16 @@
 // 星光勇者 · 試玩版（第 1 章第 1 關）
 // 角色／骷髏模型：KayKit (Kay Lousberg) CC0；史萊姆、菇菇、場景為程式生成原創造型
 import * as THREE from 'three';
-import { GLTFLoader } from './lib/GLTFLoader.js?v=20261218a';
+import { GLTFLoader } from './lib/GLTFLoader.js?v=20261218b';
 import * as SkeletonUtils from './lib/SkeletonUtils.js';
-import * as P from './progress.js?v=20261218a';
-import { buildWorld as buildStageWorld, STAR_TEX } from './world.js?v=20261218a';
-import { BUILD } from './monsters.js?v=20261218a';
-import * as AU from './audio.js?v=20261218a';
-import * as Study from './study/study.js?v=20261218a';
-import * as NewHero from './newhero.js?v=20261218a';
-import * as WING3D from './wings3d.js?v=20261218a';
-import * as PETS3D from './pets3d.js?v=20261218a';
+import * as P from './progress.js?v=20261218b';
+import { buildWorld as buildStageWorld, STAR_TEX } from './world.js?v=20261218b';
+import { BUILD } from './monsters.js?v=20261218b';
+import * as AU from './audio.js?v=20261218b';
+import * as Study from './study/study.js?v=20261218b';
+import * as NewHero from './newhero.js?v=20261218b';
+import * as WING3D from './wings3d.js?v=20261218b';
+import * as PETS3D from './pets3d.js?v=20261218b';
 
 // ================= 平衡數值（之後 100 關都從這裡調） =================
 const CLASSES = {
@@ -228,10 +228,11 @@ const $ = (id) => document.getElementById(id);
 // 場景：依關卡換（world.js）
 let world = null, worldKey = '';
 function setWorld(stage, boss) {
-  const key = stage + (boss ? 'b' : '');
+  const cs = mode === 'challenge' && stage === P.STAGES ? chalStar : 0;
+  const key = stage + (boss ? 'b' : '') + (cs ? 'c' + cs : '');
   if (key === worldKey) return; worldKey = key;
   if (world) world.dispose();
-  world = buildStageWorld(scene, stage, ARENA, boss);
+  world = buildStageWorld(scene, stage, ARENA, boss, { challengeStar: cs });
   sun.intensity = world.sun; hemi.intensity = world.hemi; sun.color.set('#fff4dd').lerp(new THREE.Color(world.tint), 0.35);
 }
 
@@ -9393,7 +9394,7 @@ function handleCoopMessage(type, data) {
 async function loadCoopMod() {
   if (coopMod) return coopMod;
   if (!coopModPromise) {
-    coopModPromise = import('./coop.js?v=20261218a').then((m) => {
+    coopModPromise = import('./coop.js?v=20261218b').then((m) => {
       coopMod = m;
       if (!coopMsgWired) {
         coopMsgWired = true;
