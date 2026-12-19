@@ -78,31 +78,53 @@
   </div>
   <div id="camp2-ui" class="hidden">
     <div id="c2-stage"><div id="c2-rot-hint">👆 左右拖曳旋轉人物</div></div>
-    <div id="c2-left">
-      <div id="c2-head"></div>
-      <div id="c2-mini-stats"></div>
-      <div id="c2-tabs">
-        <button data-t="gear" class="on">⚔️ 裝備</button>
-        <button data-t="stat">📊 數值</button>
-        <button data-t="skill">⚡ 技能</button>
-        <button data-t="achv">🏆 成就</button>
-      </div>
-      <div id="c2-body"></div>
-    </div>
+    <div id="c2-head" role="button" tabindex="0" title="查看角色數值"></div>
     <div id="c2-top">
       <div id="c2-res"></div>
-      <span class="c2-top-r"><button id="c2-home" title="回標題（家長專區在標題頁）">🏠</button><button class="c2-au au-music ico" title="背景音樂開關">🎵</button><button class="c2-au au-sfx ico" title="音效開關">🔊</button><button id="c2-study">📚 今日學習</button><button id="c2-slot" class="hidden">🎰 小瑪莉</button><button id="c2-shop-btn">🏪 商城</button></span>
+      <span class="c2-top-r"><button id="c2-slot" class="hidden">🎰 小瑪莉</button><button id="c2-home" title="回標題（家長專區在標題頁）">🏠</button><button class="c2-au au-music ico" title="背景音樂開關">🎵</button><button class="c2-au au-sfx ico" title="音效開關">🔊</button></span>
     </div>
-    <div id="c2-bag">
-      <div id="c2-bag-head"></div>
-      <div id="c2-bag-grid"></div>
+    <div id="c2-dock">
+      <button class="c2-dock-btn" data-dock="gear"><span class="c2-dock-ic"></span><span class="c2-dock-lb">裝備</span></button>
+      <button class="c2-dock-btn" data-dock="skill"><span class="c2-dock-ic"></span><span class="c2-dock-lb">技能</span></button>
+      <button class="c2-dock-btn" data-dock="stat"><span class="c2-dock-ic"></span><span class="c2-dock-lb">數值</span></button>
+      <button class="c2-dock-btn" data-dock="achv"><span class="c2-dock-ic"></span><span class="c2-dock-lb">成就</span></button>
+      <button class="c2-dock-btn" id="c2-shop-btn" data-dock="shop"><span class="c2-dock-ic"></span><span class="c2-dock-lb">商城</span></button>
+      <button class="c2-dock-btn" id="c2-study" data-dock="study"><span class="c2-dock-ic"></span><span class="c2-dock-lb">今日學習</span></button>
     </div>
-    <div id="c2-item-pop" class="hidden"></div>
+    <div id="c2-left" class="hidden">
+      <div class="c2-panel-wrap">
+        <div class="c2-panel-bar">
+          <div id="c2-panel-head"></div>
+          <div id="c2-tabs">
+            <button data-t="gear" class="on">⚔️ 裝備</button>
+            <button data-t="skill">⚡ 技能</button>
+            <button data-t="stat">📊 數值</button>
+            <button data-t="achv">🏆 成就</button>
+          </div>
+          <button class="c2-x bigx" data-c2="closePanel" title="關閉">✕</button>
+        </div>
+        <div class="c2-panel-frame c2-ornate">
+          <div id="c2-mini-stats" class="hidden"></div>
+          <div class="c2-panel-content">
+            <div id="c2-body"></div>
+            <div id="c2-gear-right" class="hidden">
+              <div id="c2-bag">
+                <div id="c2-bag-head"></div>
+                <div id="c2-bag-grid"></div>
+              </div>
+              <div id="c2-item-pop" class="hidden"></div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
     <div id="c2-shop-modal" class="hidden">
-      <div class="c2-shop-box">
+      <div class="c2-shop-wrap">
         <div id="c2-shop-head"></div>
-        <div id="c2-shop-tabs"></div>
-        <div id="c2-shop-body"></div>
+        <div class="c2-shop-box c2-ornate">
+          <div id="c2-shop-tabs"></div>
+          <div id="c2-shop-body"></div>
+        </div>
       </div>
     </div>
     <div id="c2-drag-ghost" class="hidden"></div>

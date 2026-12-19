@@ -1929,7 +1929,7 @@ function newPlayer(key, xray = false, custom = null) {
   const lvNow = custom ? (custom.lv || 1) : sv.level, slNow = custom ? (custom.sl || {}) : sv.sl;
   const c = { ...c0, skills: loadoutOf(key, lvNow, slNow, custom ? custom.skSlots : sv.skSlots) };   // 戰鬥欄：自選 2 招＋固定 3 招
   const a = new Actor(assets[c.model], 1.05, key);
-  const pv = !custom && state === 'camp' && dyePreview ? dyePreview : null;
+  const pv = !custom && state === 'camp' ? activeCampPreview() : null;
   let srcEquip = custom ? (custom.equip || {}) : sv.equip;
   if (!custom && pv) {
     if (pv.type === 'wingKind') {
@@ -5769,24 +5769,41 @@ function loop() {
       const portraitPhone = innerHeight > innerWidth && innerWidth <= 600;
       const portraitIpad = innerHeight > innerWidth && innerWidth > 600 && innerWidth <= 1024;
       const short = innerHeight < 500;
+      const detail3d = !!(camp2ShopOpen && camp2ShopDetail && !dyePreview && (camp2ShopDetail.kind === 'wing' || camp2ShopDetail.kind === 'pet'));
       if (dyePreview && camp2ShopOpen) {
-        const dist = portraitPhone ? 11.6 : portraitIpad ? 9.8 : short ? 8.5 : 8.2;
-        const lookY = portraitPhone ? 0.72 : portraitIpad ? 0.96 : short ? 1.06 : 1.12;
-        camera.position.set(0, portraitPhone ? 1.72 : portraitIpad ? 1.85 : short ? 1.80 : 1.88, dist);
+        const dist = portraitPhone ? 10.6 : portraitIpad ? 8.8 : short ? 7.8 : 7.5;
+        const lookY = portraitPhone ? 0.78 : portraitIpad ? 0.96 : short ? 1.04 : 1.08;
+        camera.position.set(0, portraitPhone ? 1.72 : portraitIpad ? 1.85 : short ? 1.78 : 1.84, dist);
         camera.lookAt(0, lookY, 0);
+      } else if (detail3d) {
+        if (portraitPhone || portraitIpad) {
+          const dist = portraitPhone ? 10.6 : 9.4;
+          const lookY = portraitPhone ? 0.28 : 0.42;
+          const ndcX = camp2ShopDetail.kind === 'pet' ? -0.10 : 0;
+          const cx = -ndcX * Math.tan(20 * Math.PI / 180) * dist * aspect;
+          camera.position.set(cx, 1.85, dist);
+          camera.lookAt(cx, lookY, 0);
+        } else {
+          const dist = short ? 8.2 : (camp2ShopDetail.kind === 'pet' ? 8.3 : 7.5);
+          const lookY = short ? 1.0 : 1.05;
+          const ndcX = camp2ShopDetail.kind === 'pet' ? -0.49 : -0.34;
+          const cx = -ndcX * Math.tan(20 * Math.PI / 180) * dist * aspect;
+          camera.position.set(cx, 1.82, dist);
+          camera.lookAt(cx, lookY, 0);
+        }
       } else if (portraitIpad) {
-        const dist = 11.2;
-        const lookY = -0.82;
-        const ndcX = -0.06;   // iPad 直式：人物與寵物居中展示在上方大舞台，下方留給角色欄＋背包＋出發
+        const dist = 9.0;
+        const lookY = -0.08;
+        const ndcX = -0.05;   // iPad 直式：人物與寵物完整落在上方舞台，不與下方關卡卡重疊
         const cx = -ndcX * Math.tan(20 * Math.PI / 180) * dist * aspect;
-        camera.position.set(cx, 1.85, dist);
+        camera.position.set(cx, 1.78, dist);
         camera.lookAt(cx, lookY, 0);
       } else {
-        const dist = portraitPhone ? 12.6 : short ? 9.8 : 9.1;
-        const lookY = portraitPhone ? -0.95 : short ? 0.38 : 0.42;
-        const ndcX = portraitPhone ? 0 : short ? 0.14 : 0.24;   // 人物在畫面中間偏右，避開左側欄與下方背包
+        const dist = portraitPhone ? 9.8 : short ? 8.0 : 7.35;
+        const lookY = portraitPhone ? 0.15 : short ? 0.78 : 0.84;
+        const ndcX = portraitPhone ? 0 : -0.06;   // 人物在畫面中央大展示，平衡右側關卡卡
         const cx = -ndcX * Math.tan(20 * Math.PI / 180) * dist * aspect;
-        camera.position.set(cx, portraitPhone ? 1.8 : short ? 1.85 : 2.0, dist);
+        camera.position.set(cx, portraitPhone ? 1.76 : short ? 1.74 : 1.78, dist);
         camera.lookAt(cx, lookY, 0);
       }
     } else {
@@ -6130,7 +6147,7 @@ function buildCoopCards() {
 function updateCampNameplate() {
   const el = $('camp-nameplate');
   if (!el) return;
-  if (state !== 'camp' || !player || !sv || camp2ShopOpen || !$('coop-modal').classList.contains('hidden') || !$('ui-confirm-modal').classList.contains('hidden')) {
+  if (state !== 'camp' || !player || !sv || camp2ShopOpen || camp2PanelOpen || !$('coop-modal').classList.contains('hidden') || !$('ui-confirm-modal').classList.contains('hidden')) {
     el.classList.add('hidden');
     return;
   }
@@ -6344,8 +6361,10 @@ function studyMainLocked() { return !STUDY_BYPASS && !demoBak && Study.isLocked(
 
 // ================= 營地（新版預設啟用；網址加 ?oldcamp 可切回舊版） =================
 let campTab = 'char', campSpin = 0;
-let camp2Tab = 'gear', camp2ShopOpen = false, camp2InspectId = null, camp2ShopTab = 'all';
-let dyePreview = null; // { type: 'hair'|'wing'|'wingKind', id: string, prevRot: number, backView: boolean } | null
+let camp2Tab = 'gear', camp2PanelOpen = false, camp2ShopOpen = false, camp2InspectId = null, camp2ShopTab = 'all';
+let camp2ShopDetail = null; // { kind: 'wing'|'pet'|'gear'|'sup', id: string|number, prevRot: number, backView: boolean } | null
+let camp2SkillTargetSlot = 0; // 0 或 1：點攻擊招式卡時優先放進哪一欄
+let dyePreview = null; // { type: 'hair'|'wing'|'wingKind'|'pet', id: string, prevRot: number, backView: boolean } | null
 let c2BagPage = 0;
 const SLOT_ICONS = {
   knight: { weapon: '⚔️', armor: '🛡️', off: '🔰', acc: '📿', wing: '🪽' },
@@ -6356,6 +6375,41 @@ const UI_ICO = {
   gem:  '<svg class="ui-svg gem" viewBox="0 0 20 20" aria-hidden="true"><polygon points="10,1.6 17.5,7.2 10,18.4 2.5,7.2" fill="#46baff" stroke="#d8f6ff" stroke-width="1.3"/><polygon points="10,1.6 13.8,7.2 10,18.4 6.2,7.2" fill="#9ee6ff" opacity=".82"/><polygon points="2.5,7.2 17.5,7.2 10,10.2" fill="#ffffff" opacity=".45"/></svg>',
   pot:  '<svg class="ui-svg pot" viewBox="0 0 20 20" aria-hidden="true"><rect x="7.5" y="1.8" width="5" height="2.6" rx="1" fill="#e8b878" stroke="#fff2d6" stroke-width=".9"/><path d="M8 4.4h4v2.1l3.7 4.4a4.6 4.6 0 0 1-3.5 7.5H7.8a4.6 4.6 0 0 1-3.5-7.5L8 6.5z" fill="#ff5b84" stroke="#ffd8e4" stroke-width="1.3"/><path d="M6.4 11.4h7.2a3.3 3.3 0 0 1-2.5 5.4H8.9a3.3 3.3 0 0 1-2.5-5.4z" fill="#ff96b2" opacity=".75"/><circle cx="8" cy="12.5" r="1.2" fill="#fff" opacity=".85"/></svg>',
 };
+const C2_DOCK_SVG = {
+  gear: `<svg viewBox="0 0 64 64" aria-hidden="true"><defs><linearGradient id="dg1" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#f2f6ff"/><stop offset="55%" stop-color="#9fb4d8"/><stop offset="100%" stop-color="#60729e"/></linearGradient><linearGradient id="dg2" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#fff4b8"/><stop offset="55%" stop-color="#f4ba48"/><stop offset="100%" stop-color="#b8721a"/></linearGradient></defs><path d="M32 7 L51 14 V31 C51 44 42 52 32 57 C22 52 13 44 13 31 V14 Z" fill="url(#dg1)" stroke="url(#dg2)" stroke-width="3.6" stroke-linejoin="round"/><path d="M32 13 L45 18 V30 C45 40 39 46 32 50 C25 46 19 40 19 30 V18 Z" fill="#6f87b8" opacity=".45"/><path d="M47 13 L21 43 L25 47 L51 17 Z" fill="#f7fbff" stroke="#536894" stroke-width="2"/><path d="M17 41 L27 51" stroke="url(#dg2)" stroke-width="4.5" stroke-linecap="round"/><path d="M14 52 L21 45" stroke="#a66424" stroke-width="4.5" stroke-linecap="round"/><circle cx="13" cy="53" r="3" fill="#ffe68c"/><path d="M11 16l2 4 4 2-4 2-2 4-2-4-4-2 4-2z" fill="#fff2a6"/></svg>`,
+  skill: `<svg viewBox="0 0 64 64" aria-hidden="true"><defs><linearGradient id="ds1" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#fff7d6"/><stop offset="100%" stop-color="#e3be84"/></linearGradient><linearGradient id="ds2" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#fff078"/><stop offset="100%" stop-color="#ff9924"/></linearGradient></defs><rect x="15" y="10" width="34" height="44" rx="7" fill="url(#ds1)" stroke="#a86d32" stroke-width="3"/><ellipse cx="32" cy="12" rx="19" ry="5" fill="#f3d49c" stroke="#a86d32" stroke-width="2.5"/><ellipse cx="32" cy="52" rx="19" ry="5" fill="#dfb374" stroke="#a86d32" stroke-width="2.5"/><path d="M35 19 L23 35 H32 L28 46 L42 30 H33 Z" fill="url(#ds2)" stroke="#b55d10" stroke-width="1.8" stroke-linejoin="round"/><path d="M53 16l1.8 3.5 3.5 1.8-3.5 1.8-1.8 3.5-1.8-3.5-3.5-1.8 3.5-1.8z" fill="#fff4a8"/></svg>`,
+  stat: `<svg viewBox="0 0 64 64" aria-hidden="true"><defs><linearGradient id="dt1" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#d29dff"/><stop offset="100%" stop-color="#7c50d6"/></linearGradient><linearGradient id="dt2" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#ffb8d4"/><stop offset="100%" stop-color="#f26b9a"/></linearGradient><linearGradient id="dt3" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#9cf2ff"/><stop offset="100%" stop-color="#3ea6f7"/></linearGradient></defs><rect x="11" y="34" width="11" height="19" rx="4" fill="url(#dt1)" stroke="#fff4c4" stroke-width="2.2"/><rect x="26.5" y="24" width="11" height="29" rx="4" fill="url(#dt2)" stroke="#fff4c4" stroke-width="2.2"/><rect x="42" y="13" width="11" height="40" rx="4" fill="url(#dt3)" stroke="#fff4c4" stroke-width="2.2"/><rect x="7" y="51" width="50" height="6" rx="3" fill="#ffe082" stroke="#9e621c" stroke-width="2"/><path d="M16 14l2 4 4 2-4 2-2 4-2-4-4-2 4-2z" fill="#fff4a8"/></svg>`,
+  achv: `<svg viewBox="0 0 64 64" aria-hidden="true"><defs><linearGradient id="da1" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#fff4ad"/><stop offset="48%" stop-color="#f5b832"/><stop offset="100%" stop-color="#ba6e12"/></linearGradient></defs><path d="M18 14 H10 C10 26 14 32 21 33" fill="none" stroke="#f5be42" stroke-width="4.2" stroke-linecap="round"/><path d="M46 14 H54 C54 26 50 32 43 33" fill="none" stroke="#f5be42" stroke-width="4.2" stroke-linecap="round"/><path d="M18 10 H46 V24 C46 34 40 41 32 42 C24 41 18 34 18 24 Z" fill="url(#da1)" stroke="#9a550c" stroke-width="2.5"/><rect x="28" y="41" width="8" height="9" fill="url(#da1)" stroke="#9a550c" stroke-width="2"/><rect x="20" y="49" width="24" height="7" rx="3.5" fill="url(#da1)" stroke="#9a550c" stroke-width="2.4"/><path d="M32 17l2.2 4.6 5 .7-3.6 3.5.9 5-4.5-2.4-4.5 2.4.9-5-3.6-3.5 5-.7z" fill="#fff9d6"/></svg>`,
+  shop: `<svg viewBox="0 0 64 64" aria-hidden="true"><defs><linearGradient id="dh1" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#9e74df"/><stop offset="100%" stop-color="#5d3b9e"/></linearGradient></defs><rect x="12" y="25" width="40" height="30" rx="6" fill="url(#dh1)" stroke="#f6cf70" stroke-width="3"/><path d="M9 26 L15 11 H49 L55 26 Z" fill="#ff74a4" stroke="#f6cf70" stroke-width="2.6" stroke-linejoin="round"/><path d="M21 11 L19 26 H28 L28 11 Z M36 11 L36 26 H45 L43 11 Z" fill="#fff5f9"/><rect x="26" y="34" width="12" height="11" rx="3" fill="#ffe17c" stroke="#9e6014" stroke-width="2"/><circle cx="32" cy="39.5" r="2.2" fill="#8d4e10"/><path d="M12 37 H26 M38 37 H52" stroke="#f6cf70" stroke-width="2.6"/></svg>`,
+  study: `<svg viewBox="0 0 64 64" aria-hidden="true"><defs><linearGradient id="du1" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#fffdf4"/><stop offset="100%" stop-color="#f0dfbe"/></linearGradient></defs><path d="M8 22 C16 18 26 20 32 25 C38 20 48 18 56 22 V50 C48 46 38 48 32 53 C26 48 16 46 8 50 Z" fill="#8b62cc" stroke="#f5ce72" stroke-width="2.8" stroke-linejoin="round"/><path d="M11 19 C18 16 26 18 32 23 C38 18 46 16 53 19 V45 C46 42 38 44 32 48 C26 44 18 42 11 45 Z" fill="url(#du1)" stroke="#c79e54" stroke-width="2"/><path d="M32 23 V48" stroke="#c79e54" stroke-width="2"/><path d="M16 28 H27 M16 34 H26 M37 28 H48 M38 34 H48" stroke="#b697d6" stroke-width="2.2" stroke-linecap="round"/><path d="M32 6l2.4 5 5 2.4-5 2.4-2.4 5-2.4-5-5-2.4 5-2.4z" fill="#fff19a"/></svg>`,
+};
+function c2WingArtSvg(wk) {
+  const c = wk.color || '#a878ff';
+  const pal = {
+    star:   ['#3a257d', '#8660ff', '#e7c8ff', '#ffe285'],
+    dragon: ['#8c1c14', '#ff5b2e', '#ffcf6b', '#ffe285'],
+    tech:   ['#104c8a', '#35d2ff', '#d6fbff', '#ffe285'],
+    bat:    ['#2a1852', '#7a45d6', '#e0b8ff', '#f5c76b'],
+    angel:  ['#d69b3a', '#fff0b2', '#ffffff', '#ffe588'],
+    ice:    ['#206ec4', '#74d6ff', '#ebfbff', '#ffe588'],
+  }[wk.id] || ['#4c2f96', c, '#f2e8ff', '#ffe285'];
+  const uid = `wg_${wk.id}`;
+  return `<svg class="c2-wing-svg" viewBox="0 0 160 110" aria-hidden="true"><defs><linearGradient id="${uid}" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="${pal[0]}"/><stop offset="55%" stop-color="${pal[1]}"/><stop offset="100%" stop-color="${pal[2]}"/></linearGradient></defs><g stroke="${pal[3]}" stroke-width="2.4" stroke-linejoin="round"><path d="M74 62 C56 34 32 16 10 14 C16 32 20 46 28 56 C18 58 14 66 20 74 C32 72 44 74 42 92 C58 84 68 74 74 68 Z" fill="url(#${uid})"/><path d="M86 62 C104 34 128 16 150 14 C144 32 140 46 132 56 C142 58 146 66 140 74 C128 72 116 74 118 92 C102 84 92 74 86 68 Z" fill="url(#${uid})"/></g><g stroke="#fff8d6" stroke-width="1.2" opacity=".78" fill="none"><path d="M70 58 C52 40 34 28 20 24 M64 66 C48 62 34 62 24 67 M90 58 C108 40 126 28 140 24 M96 66 C112 62 126 62 136 67"/></g><g fill="#fff8c4"><circle cx="34" cy="36" r="2.2"/><circle cx="52" cy="48" r="1.8"/><circle cx="126" cy="36" r="2.2"/><circle cx="108" cy="48" r="1.8"/><path d="M80 20l2 4.5 4.5 2-4.5 2-2 4.5-2-4.5-4.5-2 4.5-2z"/></g></svg>`;
+}
+function c2HeroAvatarSvg(cls, hairId) {
+  const hc = P.HAIR_COLORS[hairId] || P.HAIR_COLORS[P.defaultHairColor(cls)];
+  const armor = cls === 'knight' ? '#f2ba46' : '#8b63e8';
+  const armorHi = cls === 'knight' ? '#fff0a8' : '#d6b8ff';
+  return `<svg class="c2-av-svg" viewBox="0 0 64 64" aria-hidden="true"><defs><radialGradient id="avbg" cx="50%" cy="38%" r="60%"><stop offset="0%" stop-color="#8b6cd4"/><stop offset="100%" stop-color="#3c286e"/></radialGradient></defs><circle cx="32" cy="32" r="31" fill="url(#avbg)"/><path d="M14 58 C16 44 23 40 32 40 C41 40 48 44 50 58 Z" fill="${armor}" stroke="${armorHi}" stroke-width="2"/><path d="M13 30 C13 15 22 9 32 9 C42 9 51 15 51 30 C49 23 45 20 32 20 C19 20 15 23 13 30 Z" fill="${hc.pal[1]}" stroke="${hc.pal[0]}" stroke-width="1.6"/><ellipse cx="32" cy="31" rx="14.5" ry="13.5" fill="#ffe6d4"/><path d="M16 27 C19 16 26 12 33 13 C41 13 47 18 48 27 C44 22 39 20 35 23 C31 19 25 19 20 24 Z" fill="${hc.pal[1]}"/><path d="M21 15 C27 11 35 11 41 15 L37 19 H25 Z" fill="#ffd966" stroke="#b57614" stroke-width="1.4"/><circle cx="26.5" cy="31.5" r="2.7" fill="#3a2334"/><circle cx="37.5" cy="31.5" r="2.7" fill="#3a2334"/><circle cx="25.6" cy="30.4" r="1" fill="#fff"/><circle cx="36.6" cy="30.4" r="1" fill="#fff"/><ellipse cx="22.5" cy="35.5" rx="2.4" ry="1.3" fill="#ff9eb5" opacity=".6"/><ellipse cx="41.5" cy="35.5" rx="2.4" ry="1.3" fill="#ff9eb5" opacity=".6"/><path d="M29 37.5 Q32 40 35 37.5" fill="none" stroke="#9e5a4a" stroke-width="1.8" stroke-linecap="round"/></svg>`;
+}
+function fmtNum(n) { return Number(n || 0).toLocaleString('en-US'); }
+function activeCampPreview() {
+  if (dyePreview) return dyePreview;
+  if (camp2ShopOpen && camp2ShopDetail && (camp2ShopDetail.kind === 'wing' || camp2ShopDetail.kind === 'pet')) {
+    return { type: camp2ShopDetail.kind === 'wing' ? 'wingKind' : 'pet', id: camp2ShopDetail.id, backView: camp2ShopDetail.backView, inDetail: true };
+  }
+  return null;
+}
 const plusTierCls = (p) => p >= 9 ? 'p-gold' : p >= 5 ? 'p-mid' : '';
 async function openCamp() {
   if (!(await ensureModels([CLASSES[sv.cls].model], '下載角色中…'))) return;
@@ -6371,9 +6425,9 @@ function openCampNow() {
   if (!TEST) { P.rollDay(sv); P.syncAchievements(sv); P.save(sv); }
   else { P.syncAchievements(sv); }
   $('title').classList.add('hidden'); $('result').classList.add('hidden'); $('hud').classList.add('hidden'); $('pet-pick').classList.add('hidden'); closeConfirmModal(false);
-  camp2ShopOpen = false; camp2InspectId = null; camp2ShopTab = 'all'; dyePreview = null;
-  $('camp').classList.remove('dye-previewing');
-  $('c2-shop-modal').classList.remove('previewing');
+  camp2PanelOpen = false; camp2ShopOpen = false; camp2ShopDetail = null; camp2InspectId = null; camp2ShopTab = 'all'; dyePreview = null;
+  $('camp').classList.remove('dye-previewing', 'detail-3d-open', 'panel-open');
+  $('c2-shop-modal').classList.remove('previewing', 'detail-mode', 'detail-3d');
   $('camp').classList.toggle('camp2', CAMP2);
   $('camp2-ui').classList.toggle('hidden', !CAMP2);
   const hint = $('c2-rot-hint'); if (hint) hint.classList.remove('fade');
@@ -6390,7 +6444,8 @@ function refreshCampPlayer(keepRot = false, rotOverride = null) {
   disposePet(peerPetObj); peerPetObj = null;
   disposePlayer(player);
   player = newPlayer(sv.cls); player.pos.set(0, 0, 0); player.a.root.rotation.y = prevRot; player.a.play(player.c.anim.idle);
-  spawnPet();
+  const pv = state === 'camp' ? activeCampPreview() : null;
+  spawnPet(pv && pv.type === 'pet' ? pv.id : (sv && sv.activePet));
 }
 function clearDyePreview(restorePlayer = true) {
   if (!dyePreview) return false;
@@ -6403,6 +6458,34 @@ function clearDyePreview(restorePlayer = true) {
   }
   return true;
 }
+function closeShopDetail(restorePlayer = true) {
+  if (!camp2ShopDetail) return false;
+  const prevRot = camp2ShopDetail.prevRot;
+  const was3d = camp2ShopDetail.kind === 'wing' || camp2ShopDetail.kind === 'pet';
+  camp2ShopDetail = null;
+  $('camp').classList.remove('detail-3d-open');
+  $('c2-shop-modal').classList.remove('detail-mode', 'detail-3d');
+  if (restorePlayer && was3d && state === 'camp' && player && sv) {
+    refreshCampPlayer(false, prevRot);
+  }
+  return true;
+}
+function openShopDetail(kind, id) {
+  if (!sv || state !== 'camp') return false;
+  if (kind === 'wing' && !P.WING_KINDS[id]) return false;
+  if (kind === 'pet' && !P.PETS[id]) return false;
+  clearDyePreview(false);
+  const prevRot = camp2ShopDetail ? camp2ShopDetail.prevRot : (player ? player.a.root.rotation.y : (CAMP2 ? 0.36 : 0.5));
+  const backView = kind === 'wing';
+  camp2ShopDetail = { kind, id, prevRot, backView };
+  camp2ShopOpen = true;
+  camp2PanelOpen = false;
+  if (kind === 'wing' || kind === 'pet') {
+    refreshCampPlayer(false, backView ? (Math.PI - 0.35) : 0.22);
+  }
+  renderCamp2();
+  return true;
+}
 function startDyePreview(type, id) {
   if (!sv || state !== 'camp') return false;
   if (type === 'hair' && !P.HAIR_COLORS[id]) return false;
@@ -6411,25 +6494,34 @@ function startDyePreview(type, id) {
     if (sv.equip && sv.equip.wing && !P.isWingDyeable(sv.equip.wing)) return false;
   }
   if (type === 'wingKind' && !P.WING_KINDS[id]) return false;
+  if (type === 'pet' && !P.PETS[id]) return false;
   const isBackType = type === 'wing' || type === 'wingKind';
   const prevWasBack = dyePreview && (dyePreview.type === 'wing' || dyePreview.type === 'wingKind');
   const switchingView = !dyePreview || prevWasBack !== isBackType;
-  const prevRot = dyePreview ? dyePreview.prevRot : (player ? player.a.root.rotation.y : (CAMP2 ? 0.36 : 0.5));
+  const prevRot = dyePreview ? dyePreview.prevRot : (camp2ShopDetail ? camp2ShopDetail.prevRot : (player ? player.a.root.rotation.y : (CAMP2 ? 0.36 : 0.5)));
   const backView = switchingView ? isBackType : dyePreview.backView;
   const targetRot = switchingView
     ? (isBackType ? Math.PI - 0.35 : 0.36)
     : (player ? player.a.root.rotation.y : (backView ? Math.PI - 0.35 : 0.36));
   dyePreview = { type, id, prevRot, backView };
   camp2ShopOpen = true;
+  camp2PanelOpen = false;
   refreshCampPlayer(true, targetRot);
   renderCamp2();
   return true;
 }
 function flipDyePreviewRot() {
-  if (!dyePreview || !player) return;
-  dyePreview.backView = !dyePreview.backView;
-  player.a.root.rotation.y = dyePreview.backView ? (Math.PI - 0.35) : 0.36;
-  renderCamp2Shop();
+  if (dyePreview && player) {
+    dyePreview.backView = !dyePreview.backView;
+    player.a.root.rotation.y = dyePreview.backView ? (Math.PI - 0.35) : 0.36;
+    renderCamp2Shop();
+    return;
+  }
+  if (camp2ShopDetail && player && (camp2ShopDetail.kind === 'wing' || camp2ShopDetail.kind === 'pet')) {
+    camp2ShopDetail.backView = !camp2ShopDetail.backView;
+    player.a.root.rotation.y = camp2ShopDetail.backView ? (Math.PI - 0.35) : 0.22;
+    renderCamp2Shop();
+  }
 }
 function toast(t, ms = 1400) { const el = $('toast'); el.innerHTML = t; el.classList.add('show'); clearTimeout(toast.h); toast.h = setTimeout(() => el.classList.remove('show'), ms); }
 function inheritHintText(oldIt, newIt) {
@@ -6648,7 +6740,7 @@ function renderCamp() {
   if (CAMP2) {
     renderCamp2();
     const ch = P.chapterOf(sv.stage), boss = P.isBossStage(sv.stage);
-    $('cstage').innerHTML = `<div class="c2-ch-pill">第 ${ch} 章 · ${P.CHAPTER_NAMES[ch - 1]}</div><div class="big">第 ${sv.stage} 關${boss ? '　👑 Boss' : ''}</div>` +
+    $('cstage').innerHTML = `<div class="c2-ch-pill">✦ 第 ${ch} 章 · ${P.CHAPTER_NAMES[ch - 1]} ✦</div><div class="big">第 ${sv.stage} 關${boss ? ' 👑' : ''}</div>` +
       (sv.fails ? `<div class="c2-bless">✨ 祝福 +${Math.min(5, sv.fails) * 10}%（上次沒過）</div>` : '') +
       `<div class="c2-prog-row"><small>已通關 ${sv.cleared} / ${P.STAGES}</small>${stageBestLine(sv).replace(/^<br>/, '')}</div>`;
     renderDaily();
@@ -6761,43 +6853,196 @@ function renderCamp() {
     `<br><small>已通關 ${sv.cleared} / ${P.STAGES}</small>` + stageBestLine(sv);
   renderDaily();
 }
-// ---- 新版營地（?camp2 試作） ----
+// ---- 新版營地（CAMP2：星光夢幻概念圖版） ----
+function c2StarsHtml(lv, mx) {
+  let s = '';
+  for (let i = 0; i < mx; i++) s += `<i class="c2-star ${i < lv ? 'on' : ''}">★</i>`;
+  return `<div class="c2-stars ${mx > 5 ? 'many' : ''}">${s}</div>`;
+}
+function renderCamp2SkillHtml() {
+  const cls = sv.cls;
+  const slots = P.skSlotsOf(cls, sv.level, sv.sl, sv.skSlots);
+  const tgt = camp2SkillTargetSlot === 1 ? 1 : 0;
+
+  const slotCard = (n) => {
+    const sid = slots[n];
+    const d = sid ? SKILL_DEFS[sid] : null;
+    const m = (sid && SKILL_META[sid]) || { ic: '⚡', col: '#9a78e8' };
+    const nm = d ? d.name.replace('<br>', '') : '未配置';
+    const lv = sid ? P.skLv(sv, sid) : 0;
+    const isSel = tgt === n;
+    return `<button type="button" class="c2-sk-slot s${n + 1} ${isSel ? 'sel' : ''}" data-sk-target="${n}" style="--skc:${m.col}">
+      <span class="c2-sk-slot-tag">欄 ${n + 1}</span>
+      <span class="c2-sk-slot-ico">${m.ic}</span>
+      <span class="c2-sk-slot-txt"><b>${nm}</b><small>${lv > 0 ? `Lv.${lv}` : '點下方招式配置'}</small></span>
+    </button>`;
+  };
+
+  const atkCard = (id) => {
+    const d = SKILL_DEFS[id], nm = d.name.replace('<br>', ''), lv = P.skLv(sv, id), mx = P.skMax(id);
+    const t = P.SKILL_TEXT[id] || ['', '', ''], def = P.SKILL_DEF[id] || {};
+    const m = SKILL_META[id] || { ic: '✨', col: '#8c6ae8', role: '' };
+    const learnLv = P.skLearnLv(id);
+    const slotIdx = slots.indexOf(id);
+
+    if (lv <= 0) {
+      return `<div class="c2-sk-card locked" style="--skc:${m.col}">
+        <div class="c2-sk-ico locked"><span class="c2-sk-dim">${m.ic}</span><em class="c2-sk-lock">🔒</em></div>
+        <div class="c2-sk-lock-lv">Lv${learnLv}</div>
+        <div class="c2-sk-nm">${nm}</div>
+        <div class="c2-sk-desc">${t[0]}</div>
+      </div>`;
+    }
+
+    const can = P.skCanUp(sv, id) && sv.skillPts > 0;
+    const req = lv < mx ? P.skReq(id, lv + 1) : 0;
+    const s3On = P.skS3(id, lv), awOn = P.skAw(id, lv);
+    const mileTxt = awOn ? `🌟 ${t[2]}` : s3On ? `✨ ${t[1]}` : t[0];
+    const upBtn = lv >= mx
+      ? `<button class="c2-sk-up max" disabled>已滿級</button>`
+      : can
+        ? `<button class="c2-sk-up ready" data-act="skill" data-k="${id}">升級</button>`
+        : sv.level < req
+          ? `<button class="c2-sk-up wait" data-act="skill" data-k="${id}" disabled>需 Lv.${req}</button>`
+          : `<button class="c2-sk-up wait" data-act="skill" data-k="${id}" disabled>升級</button>`;
+    const slotPick = `<div class="c2-sk-picks">${[0, 1].map(n => slots[n] === id
+      ? `<button class="c2-sk-pick on s${n + 1}" disabled>欄${n + 1} ✓</button>`
+      : `<button class="c2-sk-pick" data-act="skslot" data-k="${id}" data-n="${n}">放欄${n + 1}</button>`).join('')}</div>`;
+
+    return `<div class="c2-sk-card ${slotIdx >= 0 ? `equipped s${slotIdx + 1}` : ''} ${can ? 'can-up' : ''}" data-sk-pick="${id}" style="--skc:${m.col}">
+      ${slotIdx >= 0 ? `<span class="c2-sk-eq-badge">出戰中</span>` : def.late ? `<span class="c2-sk-late-badge">後期招</span>` : ''}
+      <div class="c2-sk-ico">${m.ic}<em class="c2-sk-lv-tag">Lv.${lv}</em></div>
+      <div class="c2-sk-nm">${nm}</div>
+      ${c2StarsHtml(lv, mx)}
+      <div class="c2-sk-desc" title="${escHtml(t.join('｜'))}">${mileTxt}</div>
+      ${slotPick}
+      ${upBtn}
+    </div>`;
+  };
+
+  const fixCard = (id) => {
+    const d = SKILL_DEFS[id], nm = d.name.replace('<br>', ''), lv = P.skLv(sv, id), mx = P.skMax(id);
+    const t = P.SKILL_TEXT[id] || ['', '', ''], def = P.SKILL_DEF[id] || {};
+    const m = SKILL_META[id] || { ic: '✨', col: '#6ba8f5', role: '' };
+    const learnLv = P.skLearnLv(id);
+    const isUlt = def.kind === 'ult' || !!d.ult;
+
+    if (lv <= 0) {
+      return `<div class="c2-sk-fix locked ${isUlt ? 'ult' : ''}" style="--skc:${m.col}">
+        <div class="c2-sk-ico sm locked"><span class="c2-sk-dim">${m.ic}</span><em class="c2-sk-lock">🔒</em></div>
+        <div class="c2-sk-fix-body">
+          <div class="c2-sk-nm">${nm}</div>
+          <div class="c2-sk-lock-lv sm">🔒 Lv.${learnLv} 學會</div>
+          <div class="c2-sk-desc">${t[0]}</div>
+        </div>
+      </div>`;
+    }
+
+    const can = P.skCanUp(sv, id) && sv.skillPts > 0;
+    const req = lv < mx ? P.skReq(id, lv + 1) : 0;
+    const upBtn = lv >= mx
+      ? `<button class="c2-sk-up blue max" disabled>已滿級</button>`
+      : can
+        ? `<button class="c2-sk-up blue ready" data-act="skill" data-k="${id}">升級</button>`
+        : sv.level < req
+          ? `<button class="c2-sk-up blue wait" data-act="skill" data-k="${id}" disabled>需 Lv.${req}</button>`
+          : `<button class="c2-sk-up blue wait" data-act="skill" data-k="${id}" disabled>升級</button>`;
+
+    return `<div class="c2-sk-fix ${isUlt ? 'ult' : ''} ${can ? 'can-up' : ''}" style="--skc:${m.col}">
+      <div class="c2-sk-ico sm">${m.ic}<em class="c2-sk-lv-tag">Lv.${lv}</em></div>
+      <div class="c2-sk-fix-body">
+        <div class="c2-sk-nm">${nm}</div>
+        ${c2StarsHtml(lv, mx)}
+        <div class="c2-sk-desc" title="${escHtml(t.join('｜'))}">${t[0]}</div>
+        ${upBtn}
+      </div>
+    </div>`;
+  };
+
+  let h = `<div class="c2-sk-sec"><span>✦ 戰鬥欄 ✦</span><small>點欄位再點下方招式，或按「放欄1 / 放欄2」切換</small></div>`;
+  h += `<div class="c2-sk-slots">${slotCard(0)}${slotCard(1)}</div>`;
+  h += `<div class="c2-sk-sec"><span>✦ 攻擊招式 ✦</span><small>4 招自選 2 招出戰</small></div>`;
+  h += `<div class="c2-sk-atk-grid">${P.SKILL_POOL[cls].map(atkCard).join('')}</div>`;
+  h += `<div class="c2-sk-sec"><span>✦ 固定招式 ✦</span><small>輔助・位移・大招（永遠出戰）</small></div>`;
+  h += `<div class="c2-sk-fix-grid">${P.SKILL_FIXED[cls].map(fixCard).join('')}</div>`;
+  return h;
+}
 function renderCamp2() {
   const C = CLASSES[sv.cls], st = P.calcStats(sv), need = P.expNeed(sv.level), ic = SLOT_ICONS[sv.cls];
-  const advIcon = P.advTier(sv) ? P.ADV[sv.cls][sv.adv].icon : (sv.cls === 'knight' ? '⚔️' : '🔮');
   const tTxt = P.titleText(sv);
   const xpPct = sv.level >= P.MAX_LV ? 100 : Math.min(100, Math.round(sv.exp / need * 100));
-  $('c2-head').innerHTML = `${tTxt ? `<div class="c2-title-row"><em class="title-badge">✦ ${escHtml(tTxt)}</em></div>` : ''}<div class="c2-head-top">
-      <div class="c2-hero-id">
-        <span class="c2-cls-badge">${advIcon}</span>
-        <div class="c2-lv"><em>Lv.${sv.level}</em> <span>${P.advName(sv)}</span></div>
+  const curHair = sv.hairColor || P.defaultHairColor(sv.cls);
+
+  // 左上角英雄頭像名牌（概念圖 camp_main.png）
+  $('c2-head').innerHTML = `
+    <div class="c2-av-ring">${c2HeroAvatarSvg(sv.cls, curHair)}</div>
+    <div class="c2-head-info">
+      <div class="c2-head-row1">
+        <span class="c2-lv-txt">Lv.${sv.level}</span>
+        ${tTxt ? `<em class="c2-hd-title">✦ ${escHtml(tTxt)}</em>` : ''}
       </div>
-      <button class="mini alt c2-auto-btn" data-act="auto" title="自動配點並換上最強裝備">⚡ 整理</button>
-    </div>
-    <div class="c2-xp-wrap"><div class="xp"><i style="width:${xpPct}%"></i></div><span class="c2-xp-txt">${sv.level >= P.MAX_LV ? 'MAX' : `${xpPct}%`}</span></div>`;
+      <div class="c2-cls-txt">${P.advName(sv)}</div>
+      <div class="c2-xp-wrap"><div class="xp"><i style="width:${xpPct}%"></i></div><span class="c2-xp-txt">${sv.level >= P.MAX_LV ? 'MAX' : `${xpPct}%`}</span></div>
+    </div>`;
+
   $('c2-mini-stats').innerHTML = `
     <div class="c2-ms"><span>❤️ 生命</span><b>${st.hp}</b></div>
     <div class="c2-ms"><span>⚔️ 攻擊</span><b>${st.atk}</b></div>
     <div class="c2-ms"><span>🛡️ 防禦</span><b>${st.def}</b></div>
     <div class="c2-ms"><span>💥 爆擊</span><b>${st.crit.toFixed(0)}%</b></div>`;
+
   const statDot = sv.statPts > 0 || P.canAdv(sv);
   const skillDot = sv.skillPts > 0 && P.SKILL_IDS[sv.cls].some(id => P.skCanUp(sv, id));
+  const canBuyAny = ((P.DAY.stoneLimit - (sv.stoneBuy || 0)) > 0 && sv.coins >= P.stonePrice(sv.stage))
+    || (sv.wingGot && P.SHOP_WING_KINDS.some(w => P.canBuyWing(sv, w.id)));
+
+  // 底部 6 大圖示按鈕（裝備、技能、數值、成就、商城、今日學習）
+  document.querySelectorAll('#c2-dock .c2-dock-btn').forEach(btn => {
+    const dk = btn.dataset.dock;
+    const icEl = btn.querySelector('.c2-dock-ic');
+    if (icEl && !icEl.dataset.ready && C2_DOCK_SVG[dk]) {
+      icEl.innerHTML = C2_DOCK_SVG[dk];
+      icEl.dataset.ready = '1';
+    }
+    const isOn = (camp2PanelOpen && camp2Tab === dk) || (camp2ShopOpen && dk === 'shop');
+    btn.classList.toggle('on', isOn);
+    btn.classList.toggle('has-dot', (dk === 'skill' && skillDot) || (dk === 'stat' && statDot));
+    if (dk === 'shop') btn.classList.toggle('has-new', canBuyAny);
+  });
+
+  // 頂部資源膠囊（金幣、強化石、血罐）
+  $('c2-res').innerHTML = `<span class="c2-hud-cap coin" title="金幣">${UI_ICO.coin}<b>${fmtNum(sv.coins)}</b></span><span class="c2-hud-cap gem" title="強化石">${UI_ICO.gem}<b>${fmtNum(sv.stones)}</b></span><span class="c2-hud-cap pot" title="回復血罐">${UI_ICO.pot}<b>${sv.potions || 0}/${P.POTION.maxCarry}</b></span>`;
+
+  // 面板頂部標籤切換（保留在彈窗內供快速切換）
   $('c2-tabs').innerHTML = `
     <button data-t="gear" class="${camp2Tab === 'gear' ? 'on' : ''}">⚔️ 裝備</button>
-    <button data-t="stat" class="${camp2Tab === 'stat' ? 'on' : ''}">📊 數值${statDot ? '<i class="c2-dot"></i>' : ''}</button>
     <button data-t="skill" class="${camp2Tab === 'skill' ? 'on' : ''}">⚡ 技能${skillDot ? '<i class="c2-dot"></i>' : ''}</button>
+    <button data-t="stat" class="${camp2Tab === 'stat' ? 'on' : ''}">📊 數值${statDot ? '<i class="c2-dot"></i>' : ''}</button>
     <button data-t="achv" class="${camp2Tab === 'achv' ? 'on' : ''}">🏆 成就</button>`;
 
-  // 商城按鈕提示點（有每日強化石可買或有足夠金幣買新翅膀/寵物時顯示亮點）
-  const shopBtn = $('c2-shop-btn');
-  if (shopBtn) {
-    const canBuyAny = ((P.DAY.stoneLimit - (sv.stoneBuy || 0)) > 0 && sv.coins >= P.stonePrice(sv.stage))
-      || (sv.wingGot && P.SHOP_WING_KINDS.some(w => P.canBuyWing(sv, w.id)));
-    shopBtn.classList.toggle('has-new', canBuyAny);
-  }
+  // 面板頂部大標題（照 camp_skill.png 風格：金色大字＋粉紅膠囊）
+  const achvAll = P.getAchvListState(sv);
+  const achvDone = achvAll.filter(a => a.unlocked).length;
+  const panelTitles = {
+    gear:  `<span class="c2-p-title">✦ 裝備與背包</span><button class="c2-p-pill act" data-act="auto" title="自動配點並換上最強裝備">⚡ 一鍵整理</button>`,
+    skill: `<span class="c2-p-title">✦ 技能</span><span class="c2-p-pill ${sv.skillPts > 0 ? 'glow' : ''}">技能點 <b>${sv.skillPts}</b></span>`,
+    stat:  `<span class="c2-p-title">✦ 數值</span><span class="c2-p-pill ${sv.statPts > 0 ? 'glow' : ''}">能力點 <b>${sv.statPts}</b></span><button class="c2-p-pill act" data-act="auto" title="自動配點並換上最強裝備">⚡ 一鍵整理</button>`,
+    achv:  `<span class="c2-p-title">✦ 成就</span><span class="c2-p-pill">已完成 <b>${achvDone}/${achvAll.length}</b></span>`,
+  };
+  const pHead = $('c2-panel-head');
+  if (pHead) pHead.innerHTML = panelTitles[camp2Tab] || panelTitles.gear;
+
+  // 控制左側面板（已改為點底部按鈕才打開的彈窗）開關
+  const leftModal = $('c2-left');
+  leftModal.classList.toggle('hidden', !camp2PanelOpen);
+  leftModal.dataset.tab = camp2Tab;
+  $('camp').classList.toggle('panel-open', camp2PanelOpen);
+  const gearRight = $('c2-gear-right');
+  if (gearRight) gearRight.classList.toggle('hidden', camp2Tab !== 'gear');
 
   let h = '';
   if (camp2Tab === 'gear') {
+    h += `<div class="c2-sk-sec"><span>✦ 身上裝備 ✦</span><small>強化 +7 起發光，可從右側背包拖拉換穿</small></div>`;
     for (const slot of P.SLOTS) {
       const it = sv.equip[slot];
       if (!it) {
@@ -6870,34 +7115,37 @@ function renderCamp2() {
       </div>`;
     }
   } else if (camp2Tab === 'stat') {
-    h += advBlock();
-    h += `<div class="statgrid c2-statgrid">
-      <div>❤️ 生命<b>${st.hp}</b></div><div>⚔️ 攻擊<b>${st.atk}</b></div><div>🛡️ 防禦<b>${st.def}</b></div>
-      <div>💥 爆擊<b>${st.crit.toFixed(1)}%</b></div><div>⏱️ 冷卻縮短<b>${st.cdr.toFixed(1)}%</b></div><div>✨ 技能傷害<b>+${st.skill}%</b></div>` +
-      (sv.equip.wing || st.dr > 0 ? `<div>🔥 傷害加成<b>+${st.dmgPct}%</b></div><div>⚡ 攻擊速度<b>+${st.aspd}%</b></div><div>💚 每秒回血<b>${st.regen ? +st.regen.toFixed(2) + '%' : '0%'}</b></div><div>🔰 受傷減免<b>${st.dr ? +st.dr.toFixed(1) + '%' : '0%'}</b></div>` : '') +
-      `</div>`;
-    h += `<div class="sk-hero-bar c2-stat-bar ${sv.statPts > 0 ? 'has-pts' : ''}"><div class="sk-pts-pill">💎 可用能力點 <b>${sv.statPts}</b></div><div class="sk-pts-tip">${sv.statPts > 0 ? '自由分配強化角色能力！' : '可隨時免費重置重配'}</div></div>`;
+    h += `<div class="c2-stat-cols">
+      <div class="c2-stat-col">
+        <div class="c2-sk-sec"><span>✦ 戰鬥數值 ✦</span></div>
+        <div class="statgrid c2-statgrid">
+          <div>❤️ 生命<b>${st.hp}</b></div><div>⚔️ 攻擊<b>${st.atk}</b></div><div>🛡️ 防禦<b>${st.def}</b></div>
+          <div>💥 爆擊<b>${st.crit.toFixed(1)}%</b></div><div>⏱️ 冷卻縮短<b>${st.cdr.toFixed(1)}%</b></div><div>✨ 技能傷害<b>+${st.skill}%</b></div>` +
+          (sv.equip.wing || st.dr > 0 ? `<div>🔥 傷害加成<b>+${st.dmgPct}%</b></div><div>⚡ 攻擊速度<b>+${st.aspd}%</b></div><div>💚 每秒回血<b>${st.regen ? +st.regen.toFixed(2) + '%' : '0%'}</b></div><div>🔰 受傷減免<b>${st.dr ? +st.dr.toFixed(1) + '%' : '0%'}</b></div>` : '') +
+        `</div>
+        <div class="c2-adv-wrap">${advBlock()}</div>
+      </div>
+      <div class="c2-stat-col">
+        <div class="c2-sk-sec"><span>✦ 能力配點 ✦</span><small>可用 ${sv.statPts} 點・可免費重置</small></div>`;
     for (const [k, d] of Object.entries(P.STATS)) {
       h += `<div class="row c2-row c2-stat-row"><div class="grow"><b>${d.name} <em class="c2-stat-val">${sv.stats[k]}</em></b><small>${d.desc(sv.cls)}</small></div>
         <button class="mini c2-pt-btn" data-act="stat" data-k="${k}" data-n="1" ${sv.statPts < 1 ? 'disabled' : ''}>+1</button>
         <button class="mini alt c2-pt-btn" data-act="stat" data-k="${k}" data-n="5" ${sv.statPts < 5 ? 'disabled' : ''}>+5</button></div>`;
     }
     h += `<div class="c2-util-row">
-      <button class="mini gray c2-util-btn" data-act="resetstat">🔄 重置能力點（免費）</button>
-      <button class="mini alt c2-util-btn" data-act="class">🎭 改當${sv.cls === 'knight' ? '法師' : '劍士'}</button>
+          <button class="mini gray c2-util-btn" data-act="resetstat">🔄 重置能力點（免費）</button>
+          <button class="mini alt c2-util-btn" data-act="class">🎭 改當${sv.cls === 'knight' ? '法師' : '劍士'}</button>
+        </div>
+      </div>
     </div>`;
   } else if (camp2Tab === 'skill') {
-    h += skillTabHtml('c2-row');
+    h += renderCamp2SkillHtml();
   } else if (camp2Tab === 'achv') {
     h += renderAchvTabHtml();
   }
   $('c2-body').innerHTML = h;
 
-  // 頂部資源列（遊戲 HUD 風格膠囊）
-  $('c2-res').innerHTML = `<span class="c2-hud-cap coin" title="金幣">${UI_ICO.coin}<b>${sv.coins}</b></span><span class="c2-hud-cap gem" title="強化石">${UI_ICO.gem}<b>${sv.stones}</b></span><span class="c2-hud-cap pot" title="回復血罐">${UI_ICO.pot}<b>${sv.potions || 0}/${P.POTION.maxCarry}</b></span>`;
-
-  // 中下方背包格子
-  // 背包分頁：每頁 8 格、預設 3 頁（共 24 格），裝備超過 24 件時自動多開頁
+  // 裝備面板內的背包格子（拖拉換裝功能保留）
   const BAG_PER = 8, bagPages = Math.max(3, Math.ceil(sv.bag.length / BAG_PER));
   if (camp2InspectId != null) { const ii = sv.bag.findIndex(x => x.id === camp2InspectId); if (ii >= 0) c2BagPage = Math.floor(ii / BAG_PER); }
   if (c2BagPage >= bagPages) c2BagPage = bagPages - 1;
@@ -6922,11 +7170,9 @@ function renderCamp2() {
   }
   $('c2-bag-grid').innerHTML = bh;
 
-  // 點擊詳情彈卡
+  // 裝備面板內點擊詳情卡
   const pop = $('c2-item-pop');
   const inspectIt = camp2InspectId ? sv.bag.find(x => x.id === camp2InspectId) : null;
-  const rotHint = $('c2-rot-hint');
-  if (rotHint) rotHint.classList.toggle('pop-hide', !!inspectIt);
   if (!inspectIt) {
     camp2InspectId = null;
     pop.classList.add('hidden');
@@ -6955,12 +7201,146 @@ function renderCamp2() {
 
   // 商城彈窗
   const modal = $('c2-shop-modal');
-  if (!camp2ShopOpen && dyePreview) clearDyePreview(true);
+  if (!camp2ShopOpen) {
+    if (dyePreview) clearDyePreview(true);
+    if (camp2ShopDetail) closeShopDetail(true);
+  }
   const inPv = !!(camp2ShopOpen && dyePreview);
+  const inDet = !!(camp2ShopOpen && camp2ShopDetail && !dyePreview);
+  const inDet3d = !!(inDet && (camp2ShopDetail.kind === 'wing' || camp2ShopDetail.kind === 'pet'));
   $('camp').classList.toggle('dye-previewing', inPv);
+  $('camp').classList.toggle('detail-3d-open', inDet3d);
   modal.classList.toggle('previewing', inPv);
+  modal.classList.toggle('detail-mode', inDet);
+  modal.classList.toggle('detail-3d', inDet3d);
   modal.classList.toggle('hidden', !camp2ShopOpen);
   if (camp2ShopOpen) renderCamp2Shop();
+}
+function renderCamp2ShopDetail() {
+  const det = camp2ShopDetail;
+  if (!det) return;
+  const set = P.chapterOf(sv.stage), ic = SLOT_ICONS[sv.cls];
+  const hasWing = !!sv.equip.wing, curWingKind = hasWing ? P.wingKindOf(sv.equip.wing) : '';
+
+  $('c2-shop-head').innerHTML = `
+    <div class="c2-sh-left">
+      <button class="c2-det-back" data-c2="closeDetail">← 返回商城</button>
+    </div>
+    <div class="c2-sh-right">
+      <div class="c2-sh-cap coin">${UI_ICO.coin}<b>${fmtNum(sv.coins)}</b></div>
+      <div class="c2-sh-cap gem">${UI_ICO.gem}<b>${fmtNum(sv.stones)}</b></div>
+      <button class="c2-x bigx" data-c2="closeShop" title="關閉商城">✕</button>
+    </div>`;
+
+  let title = '', badge = '', rows = [], desc = '', priceHtml = '', leftBtn = '', rightBtn = '', stageHtml = '';
+
+  if (det.kind === 'wing') {
+    const wk = P.wingKindInfo(det.id);
+    const aw = !!sv.wingAwakened;
+    const tbl = aw ? P.WING_AFFIXES_AWAKENED : P.WING_AFFIXES;
+    const ma = wk.mainAffix && tbl[wk.mainAffix] ? tbl[wk.mainAffix] : null;
+    const own = P.hasWingKind(sv, wk.id);
+    const eq = hasWing && curWingKind === wk.id;
+    const can = P.canBuyWing(sv, wk.id);
+    title = aw ? `覺醒・${wk.name}` : wk.name;
+    badge = aw ? '覺醒限定翅膀' : '限定翅膀';
+    if (ma) rows.push(['🛡️', `固定主詞條：${ma.name} +${ma.min}~${ma.max}${ma.unit}`]);
+    rows.push(['✨', aw ? '額外附帶 2 條隨機覺醒詞條（共 3 條）' : '額外附帶 1 條隨機強化詞條（共 2 條）']);
+    rows.push(['🌟', '附帶專屬 3D 羽翼特效・已擁有款式可免費切換']);
+    desc = wk.desc;
+    priceHtml = own ? `<div class="c2-det-owned-lbl">✨ 已收藏於翅膀衣櫥</div>` : `<div class="c2-det-price">${UI_ICO.coin}<b>${fmtNum(wk.price)}</b></div>`;
+    leftBtn = `<button class="c2-det-btn try" data-pv="wingKind" data-k="${wk.id}">試穿</button>`;
+    rightBtn = eq
+      ? `<button class="c2-det-btn done" disabled>✅ 裝備中</button>`
+      : own
+        ? `<button class="c2-det-btn buy" data-act="equipWing" data-k="${wk.id}">換上翅膀</button>`
+        : !sv.wingGot
+          ? `<button class="c2-det-btn buy poor" disabled>🔒 需冰晶之翼</button>`
+          : `<button class="c2-det-btn buy ${can ? '' : 'poor'}" data-act="buyWing" data-k="${wk.id}" ${can ? '' : 'disabled'}>${can ? '購買' : '金幣不足'}</button>`;
+    stageHtml = `<div class="c2-det-stage live3d" data-rot3d="1">
+      <div class="c2-det-pedestal" style="--pc:${wk.color}"></div>
+      <div class="c2-det-stage-tools">
+        <span class="c2-det-rot-lbl">↻ 拖曳旋轉 360°</span>
+        <button class="c2-det-flip" data-c2="flipPreview">${det.backView ? '🔄 轉正面' : '🔄 轉背面'}</button>
+      </div>
+    </div>`;
+  } else if (det.kind === 'pet') {
+    const p = P.PETS[det.id];
+    const own = (sv.pets || []).includes(p.id), act = sv.activePet === p.id, can = sv.petPicked && !own && sv.coins >= p.price;
+    title = p.name;
+    badge = p.tag || '寵物夥伴';
+    rows = p.desc.split('・').map((part, idx) => [['✨', '⚡', '🛡️'][idx % 3], part]);
+    rows.push(['🐾', p.move === 'fly' ? '飛行型夥伴・戰鬥中全程陪伴支援' : '奔跑型夥伴・戰鬥中全程陪伴支援']);
+    desc = !sv.petPicked ? `通關第 1 章 Boss（第 ${P.PET_STAGE} 關）領取首隻寵物後開放購買` : '購買後立刻出戰，隨時可在裝備頁自由切換夥伴';
+    priceHtml = own ? `<div class="c2-det-owned-lbl">✨ 已成為冒險夥伴</div>` : `<div class="c2-det-price">${UI_ICO.coin}<b>${fmtNum(p.price)}</b></div>`;
+    leftBtn = `<button class="c2-det-btn try" data-pv="pet" data-k="${p.id}">試穿</button>`;
+    rightBtn = act
+      ? `<button class="c2-det-btn done" disabled>✅ 出戰中</button>`
+      : own
+        ? `<button class="c2-det-btn buy" data-act="equipPet" data-k="${p.id}">切換出戰</button>`
+        : !sv.petPicked
+          ? `<button class="c2-det-btn buy poor" disabled>🔒 需過第 ${P.PET_STAGE} 關</button>`
+          : `<button class="c2-det-btn buy ${can ? '' : 'poor'}" data-act="buyPet" data-k="${p.id}" ${can ? '' : 'disabled'}>${can ? '購買' : '金幣不足'}</button>`;
+    stageHtml = `<div class="c2-det-stage live3d" data-rot3d="1">
+      <div class="c2-det-pedestal" style="--pc:${p.color}"></div>
+      <div class="c2-det-stage-tools">
+        <span class="c2-det-rot-lbl">↻ 拖曳旋轉 360°</span>
+        <button class="c2-det-flip" data-c2="flipPreview">${det.backView ? '🔄 轉正面' : '🔄 轉背面'}</button>
+      </div>
+    </div>`;
+  } else if (det.kind === 'gear') {
+    const list = P.shopItems(sv.stage), idx = +det.id, it = list[idx];
+    if (!it) { closeShopDetail(false); renderCamp2Shop(); return; }
+    const price = P.itemPrice(it), can = sv.coins >= price, st = P.itemStats(it, sv.cls);
+    const old = sv.equip[it.slot], inh = inheritHintText(old, it);
+    title = P.itemName(it, sv.cls);
+    badge = `${P.RARITY_NAME[it.rarity]}・${P.SLOT_NAME[it.slot]}`;
+    rows = Object.entries(st).map(([k, v]) => ['⚔️', `${P.statLabel[k]} +${v}`]);
+    if (inh) rows.push(['✨', inh]);
+    desc = `第 ${set} 章・${P.SET_NAME[set - 1]}系列裝備，購買後放進背包`;
+    priceHtml = `<div class="c2-det-price">${UI_ICO.coin}<b>${fmtNum(price)}</b></div>`;
+    leftBtn = `<button class="c2-det-btn try" data-c2="closeDetail">返回列表</button>`;
+    rightBtn = `<button class="c2-det-btn buy ${can ? '' : 'poor'}" data-act="buy" data-k="${idx}" ${can ? '' : 'disabled'}>${can ? '購買' : '金幣不足'}</button>`;
+    stageHtml = `<div class="c2-det-stage static r${it.rarity}">
+      <div class="c2-det-big-ico">${ic[it.slot]}</div>
+      <div class="c2-det-pedestal" style="--pc:${it.rarity >= 1 ? '#68b3ff' : '#c8a8ff'}"></div>
+    </div>`;
+  } else if (det.kind === 'sup') {
+    const isStone = det.id === 'stone';
+    const left = P.DAY.stoneLimit - (sv.stoneBuy || 0), stPrice = P.stonePrice(sv.stage), canStone = left > 0 && sv.coins >= stPrice;
+    const pots = sv.potions || 0, potPrice = P.potionPrice(sv.stage), potFull = pots >= P.POTION.maxCarry, canPot = !potFull && sv.coins >= potPrice;
+    title = isStone ? '強化石' : '回復血罐';
+    badge = isStone ? '每日限量補給' : '戰鬥回復補給';
+    rows = isStone
+      ? [['💎', `今日剩餘可購：${left} / ${P.DAY.stoneLimit}`], ['✨', '強化武器與防具必備素材'], ['🌟', '武器 +7 起發光，+9 閃粒子，+12 全身光環']]
+      : [['🧪', `目前持有：${pots} / ${P.POTION.maxCarry} 瓶`], ['💚', `戰鬥中立即回復 ${Math.round(P.POTION.healPct * 100)}% 生命`], ['⏱️', `使用冷卻 ${P.POTION.cd} 秒`]];
+    desc = isStone ? '每日零點重置限購次數' : '關鍵時刻補血救命的必備藥水';
+    priceHtml = `<div class="c2-det-price">${UI_ICO.coin}<b>${fmtNum(isStone ? stPrice : potPrice)}</b></div>`;
+    leftBtn = `<button class="c2-det-btn try" data-c2="closeDetail">返回列表</button>`;
+    rightBtn = isStone
+      ? `<button class="c2-det-btn buy ${canStone ? '' : 'poor'}" data-act="stone" ${canStone ? '' : 'disabled'}>${left <= 0 ? '已售完' : canStone ? '購買' : '金幣不足'}</button>`
+      : `<button class="c2-det-btn buy ${canPot ? '' : 'poor'}" data-act="potion" ${canPot ? '' : 'disabled'}>${potFull ? '已帶滿' : canPot ? '購買' : '金幣不足'}</button>`;
+    stageHtml = `<div class="c2-det-stage static">
+      <div class="c2-det-big-ico svg">${isStone ? UI_ICO.gem : UI_ICO.pot}</div>
+      <div class="c2-det-pedestal" style="--pc:${isStone ? '#56c2ff' : '#ff6b98'}"></div>
+    </div>`;
+  }
+
+  $('c2-shop-body').innerHTML = `
+    <div class="c2-det-grid">
+      ${stageHtml}
+      <div class="c2-det-info">
+        <div class="c2-det-title">${escHtml(title)}</div>
+        <div class="c2-det-badge-row"><i class="c2-det-line"></i><span class="c2-det-badge">${escHtml(badge)}</span><i class="c2-det-line"></i></div>
+        <div class="c2-det-card">
+          <div class="c2-det-card-hd">✦ 專屬詞條 ✦</div>
+          <div class="c2-det-rows">${rows.map(([ico, txt]) => `<div class="c2-det-row"><span>${ico}</span><b>${escHtml(txt)}</b></div>`).join('')}</div>
+        </div>
+        <div class="c2-det-desc">${escHtml(desc)}</div>
+        ${priceHtml}
+        <div class="c2-det-acts">${leftBtn}${rightBtn}</div>
+      </div>
+    </div>`;
 }
 function renderCamp2Shop() {
   const set = P.chapterOf(sv.stage), ic = SLOT_ICONS[sv.cls];
@@ -6975,8 +7355,56 @@ function renderCamp2Shop() {
   const wingDyeable = !hasWing || P.isWingDyeable(sv.equip.wing);
   const tab = camp2ShopTab || 'all';
 
-  // 造型即時預覽模式：露出中間 3D 主角，上方顯示預覽狀態＋購買／取消，下方提供快速切換條
+  // 造型／翅膀／寵物即時 3D 試穿預覽模式
   if (dyePreview) {
+    if (dyePreview.type === 'pet') {
+      const p = P.PETS[dyePreview.id] || P.PET_LIST[0];
+      const own = (sv.pets || []).includes(p.id), act = sv.activePet === p.id, canBuy = sv.petPicked && !own && sv.coins >= p.price;
+      const buyBtn = act
+        ? `<button class="c2-pv-buy cur" disabled>✅ 出戰中</button>`
+        : own
+          ? `<button class="c2-pv-buy use" data-act="equipPet" data-k="${p.id}">✨ 切換出戰</button>`
+          : !sv.petPicked
+            ? `<button class="c2-pv-buy lock" disabled>🔒 需先過第 ${P.PET_STAGE} 關</button>`
+            : `<button class="c2-pv-buy ${canBuy ? '' : 'poor'}" data-act="buyPet" data-k="${p.id}" ${canBuy ? '' : 'disabled'}>${UI_ICO.coin}<b>${fmtNum(p.price)}</b> ${canBuy ? '購買' : '金幣不足'}</button>`;
+
+      $('c2-shop-head').innerHTML = `
+        <div class="c2-pv-bar">
+          <div class="c2-pv-info">
+            <span class="c2-pv-wico" style="--pc:${p.color}">${p.icon}</span>
+            <div class="c2-pv-txt">
+              <b>👀 寵物預覽：${escHtml(p.name)}</b>
+              <small>${escHtml(p.desc)}・不扣金幣</small>
+            </div>
+          </div>
+          <div class="c2-pv-acts">
+            <div class="shop-coins">${UI_ICO.coin}<b>${fmtNum(sv.coins)}</b></div>
+            <button class="c2-pv-btn flip" data-c2="flipPreview">${dyePreview.backView ? '🔄 轉正面' : '🔄 轉背面'}</button>
+            ${buyBtn}
+            <button class="c2-pv-btn cancel" data-c2="cancelPreview">返回</button>
+            <button class="c2-x bigx" data-c2="closeShop" title="關閉商城">✕</button>
+          </div>
+        </div>`;
+
+      const swBtns = P.PET_LIST.map(pt => {
+        const sel = dyePreview.id === pt.id, o = (sv.pets || []).includes(pt.id), a = sv.activePet === pt.id;
+        return `<button class="c2-pv-sw ${sel ? 'on' : ''} ${o ? 'cur' : ''}" data-pv="pet" data-k="${pt.id}">
+          <span class="c2-pv-wico sm" style="--pc:${pt.color}">${pt.icon}</span>
+          <span>${pt.name}</span>${a ? '<em>出戰中</em>' : o ? '<em>已擁有</em>' : ''}
+        </button>`;
+      }).join('');
+
+      $('c2-shop-body').innerHTML = `
+        <div class="c2-pv-dock-wrap">
+          <div id="c2-pv-rot-hint" class="c2-pv-rot-hint">👆 左右拖曳角色可 360° 旋轉查看寵物</div>
+          <div class="c2-pv-dock">
+            <div class="c2-pv-swlist wkind" style="grid-template-columns:repeat(${P.PET_LIST.length},minmax(0,1fr))">${swBtns}</div>
+            <button class="c2-pv-back" data-c2="cancelPreview">← 返回</button>
+          </div>
+        </div>`;
+      return;
+    }
+
     if (dyePreview.type === 'wingKind') {
       const wk = P.wingKindInfo(dyePreview.id);
       const aw = !!sv.wingAwakened;
@@ -7006,7 +7434,7 @@ function renderCamp2Shop() {
             </div>
           </div>
           <div class="c2-pv-acts">
-            <div class="shop-coins">${UI_ICO.coin}<b>${sv.coins}</b></div>
+            <div class="shop-coins">${UI_ICO.coin}<b>${fmtNum(sv.coins)}</b></div>
             <button class="c2-pv-btn flip" data-c2="flipPreview">${dyePreview.backView ? '🔄 轉正面' : '🔄 轉背面'}</button>
             ${buyBtn}
             <button class="c2-pv-btn cancel" data-c2="cancelPreview">取消預覽</button>
@@ -7068,7 +7496,7 @@ function renderCamp2Shop() {
           </div>
         </div>
         <div class="c2-pv-acts">
-          <div class="shop-coins">${UI_ICO.coin}<b>${sv.coins}</b></div>
+          <div class="shop-coins">${UI_ICO.coin}<b>${fmtNum(sv.coins)}</b></div>
           <button class="c2-pv-btn flip" data-c2="flipPreview">${dyePreview.backView ? '🔄 轉正面' : '🔄 轉背面'}</button>
           ${buyBtn}
           <button class="c2-pv-btn cancel" data-c2="cancelPreview">取消預覽</button>
@@ -7105,90 +7533,180 @@ function renderCamp2Shop() {
     return;
   }
 
+  // 商品詳情模式（照 shop_item.png）
+  if (camp2ShopDetail) {
+    renderCamp2ShopDetail();
+    return;
+  }
+
+  // 商城主畫面頂部列（照 shop_main.png）
   $('c2-shop-head').innerHTML = `
-    <div class="c2-sh-left"><b>🏪 勇者商城</b><span class="shop-ch">第 ${set} 章・${P.SET_NAME[set - 1]}</span></div>
+    <div class="c2-sh-left"><span class="c2-p-title">✦ 勇者商城 ✦</span><span class="shop-ch">第 ${set} 章・${P.SET_NAME[set - 1]}</span></div>
     <div class="c2-sh-right">
-      <div class="c2-sh-mini-res"><span>${UI_ICO.gem}<b>${sv.stones}</b></span><span>${UI_ICO.pot}<b>${pots}/${P.POTION.maxCarry}</b></span></div>
-      <div class="shop-coins">${UI_ICO.coin}<b>${sv.coins}</b></div>
-      <button class="c2-x bigx" data-c2="closeShop">✕</button>
+      <div class="c2-sh-cap coin">${UI_ICO.coin}<b>${fmtNum(sv.coins)}</b></div>
+      <div class="c2-sh-cap gem">${UI_ICO.gem}<b>${fmtNum(sv.stones)}</b></div>
+      <button class="c2-x bigx" data-c2="closeShop" title="關閉商城">✕</button>
     </div>`;
 
   const unownedWings = P.SHOP_WING_KINDS.filter(w => !P.hasWingKind(sv, w.id)).length;
   const unownedPets = sv.petPicked ? P.PET_LIST.filter(p => !(sv.pets || []).includes(p.id)).length : 0;
   const shTabs = [
-    ['all', '🌟 全部', ''],
-    ['gear', '⚔️ 裝備', set >= 2 ? 'NEW' : ''],
-    ['wing', '🪽 翅膀', unownedWings ? `${unownedWings}` : ''],
-    ['pet', '🐾 寵物', unownedPets ? `${unownedPets}` : ''],
-    ['dye', '🎨 外觀', '試穿'],
-    ['sup', '💎 補給', left > 0 ? `剩${left}` : ''],
+    ['all', '⭐', '推薦', ''],
+    ['gear', '⚔️', '裝備', set >= 2 ? 'NEW' : ''],
+    ['wing', '🪽', '翅膀', unownedWings ? `${unownedWings}` : ''],
+    ['pet', '🐾', '寵物', unownedPets ? `${unownedPets}` : ''],
+    ['dye', '👑', '外觀', ''],
+    ['sup', '🧪', '補給', left > 0 ? `剩${left}` : ''],
   ];
   const tabsEl = $('c2-shop-tabs');
   if (tabsEl) {
-    tabsEl.innerHTML = shTabs.map(([id, lb, bd]) => `<button data-st="${id}" class="${tab === id ? 'on' : ''}"><span>${lb}</span>${bd ? `<em class="c2-st-bd ${bd === 'NEW' ? 'new' : ''}">${bd}</em>` : ''}</button>`).join('');
+    tabsEl.innerHTML = shTabs.map(([id, ico, lb, bd]) => `<button data-st="${id}" class="${tab === id ? 'on' : ''}"><span class="c2-st-ic">${ico}</span><span class="c2-st-lb">${lb}</span>${bd ? `<em class="c2-st-bd ${bd === 'NEW' ? 'new' : ''}">${bd}</em>` : ''}</button>`).join('');
   }
 
-  let h = '';
-  if (tab === 'all' || tab === 'sup') {
-    h += `<div class="c2-sh-sec">💎 冒險補給 <small>強化裝備與戰鬥回血必備道具</small></div>`;
-    h += `<div class="c2-sh-supplies">
-      <div class="shop-stone c2-sup ${canStone ? '' : 'cant-buy'}">
-        <span class="shop-ribbon limit">每日限量</span>
-        <div class="shop-ic gem">${UI_ICO.gem}</div>
-        <div class="grow"><div class="shop-st-top"><b>強化石</b><span class="shop-stock ${left <= 0 ? 'out' : ''}">今日剩 ${left}/${P.DAY.stoneLimit}</span></div><small>強化裝備必備素材，武器 +7 起發光</small></div>
-        <button class="shop-buy ${canStone ? '' : 'poor'}" data-act="stone" ${canStone ? '' : 'disabled'}><span class="shop-price-pill">${UI_ICO.coin}${stPrice}</span><b>${left <= 0 ? '已售完' : canStone ? '購買' : '金幣不足'}</b></button>
-      </div>
-      <div class="shop-stone shop-pot c2-sup ${canPot ? '' : 'cant-buy'}">
-        <span class="shop-ribbon hot">戰鬥必備</span>
-        <div class="shop-ic pot">${UI_ICO.pot}</div>
-        <div class="grow"><div class="shop-st-top"><b>回復血罐</b><span class="shop-stock ${potFull ? 'out' : ''}">持有 ${pots}/${P.POTION.maxCarry}</span></div><small>戰鬥中補 ${Math.round(P.POTION.healPct * 100)}% 血（冷卻 ${P.POTION.cd} 秒）</small></div>
-        <button class="shop-buy ${canPot ? '' : 'poor'}" data-act="potion" ${canPot ? '' : 'disabled'}><span class="shop-price-pill">${UI_ICO.coin}${potPrice}</span><b>${potFull ? '已帶滿' : canPot ? '購買' : '金幣不足'}</b></button>
-      </div>
-    </div>`;
-  }
-
-  if (tab === 'all' || tab === 'wing') {
+  const wingCardHtml = (wk) => {
     const aw = !!sv.wingAwakened;
     const tbl = aw ? P.WING_AFFIXES_AWAKENED : P.WING_AFFIXES;
-    h += `<div class="c2-sh-sec">🪽 專屬翅膀 <small>點「👀 試穿預覽」可 360° 看外觀・固定主詞條${aw ? '（已覺醒：直接 3 條覺醒詞條）' : ''}</small></div>`;
-    if (!sv.wingGot) {
-      h += `<div class="pet-shop-lock wing-shop-lock">🔒 需先打倒第 2 章 Boss（第 ${P.WING_STAGE} 關）獲得「冰晶之翼」後，才能購買其他翅膀！（可先點下方「👀 試穿預覽」查看外觀）</div>`;
+    const own = P.hasWingKind(sv, wk.id);
+    const eq = hasWing && curWingKind === wk.id;
+    const can = P.canBuyWing(sv, wk.id);
+    const ma = wk.mainAffix && tbl[wk.mainAffix] ? tbl[wk.mainAffix] : null;
+    const mainTag = ma ? `${ma.name} +${ma.min}~${ma.max}${ma.unit}` : '隨機詞條';
+    const ribbon = eq ? '<span class="c2-srib owned">裝備中</span>'
+      : own ? '<span class="c2-srib have">已擁有</span>'
+      : '<span class="c2-srib new">新品</span>';
+    const actBtn = eq
+      ? `<button class="c2-sbuy pet-sc-btn cur" disabled>裝備中</button>`
+      : own
+        ? `<button class="c2-sbuy pet-sc-btn use" data-act="equipWing" data-k="${wk.id}">換上</button>`
+        : !sv.wingGot
+          ? `<button class="c2-sbuy pet-sc-btn poor" disabled>需冰晶</button>`
+          : `<button class="c2-sbuy pet-sc-btn ${can ? '' : 'poor'}" data-act="buyWing" data-k="${wk.id}" ${can ? '' : 'disabled'}>${can ? '購買' : '金幣不足'}</button>`;
+    return `<div class="c2-scard-v2 wing-scard ${eq ? 'active' : own ? 'owned' : can ? '' : 'cant-buy'}" data-wkind="${wk.id}" data-detail-kind="wing" data-detail-id="${wk.id}" style="--pc:${wk.color}">
+      ${ribbon}
+      <button class="c2-scard-pv" data-pv="wingKind" data-k="${wk.id}" title="3D 試穿預覽">👀 試穿</button>
+      <div class="c2-scard-art">${c2WingArtSvg(wk)}<div class="c2-scard-ring"></div></div>
+      <div class="c2-scard-nm">${aw ? `覺醒・${wk.name}` : wk.name}</div>
+      <div class="c2-scard-sub">${mainTag}</div>
+      <div class="c2-scard-foot">
+        <span class="c2-scard-price">${UI_ICO.coin}<b>${fmtNum(wk.price)}</b></span>
+        ${actBtn}
+      </div>
+    </div>`;
+  };
+
+  const petCardHtml = (p) => {
+    const own = (sv.pets || []).includes(p.id), act = sv.activePet === p.id, can = sv.petPicked && !own && sv.coins >= p.price;
+    const ribbon = act ? '<span class="c2-srib owned">出戰中</span>'
+      : own ? '<span class="c2-srib have">已擁有</span>'
+      : p.id === 'stardrake' ? '<span class="c2-srib hot">熱賣</span>'
+      : !p.starter ? '<span class="c2-srib new">新品</span>' : '<span class="c2-srib new">人氣</span>';
+    const actBtn = act
+      ? `<button class="c2-sbuy pet-sc-btn cur" disabled>出戰中</button>`
+      : own
+        ? `<button class="c2-sbuy pet-sc-btn use" data-act="equipPet" data-k="${p.id}">切換</button>`
+        : !sv.petPicked
+          ? `<button class="c2-sbuy pet-sc-btn poor" disabled>未解鎖</button>`
+          : `<button class="c2-sbuy pet-sc-btn ${can ? '' : 'poor'}" data-act="buyPet" data-k="${p.id}" ${can ? '' : 'disabled'}>${can ? '購買' : '金幣不足'}</button>`;
+    return `<div class="c2-scard-v2 pet-scard ${act ? 'active' : own ? 'owned' : can ? '' : 'cant-buy'}" data-detail-kind="pet" data-detail-id="${p.id}" style="--pc:${p.color}">
+      ${ribbon}
+      <button class="c2-scard-pv" data-pv="pet" data-k="${p.id}" title="3D 預覽">👀 試穿</button>
+      <div class="c2-scard-art"><div class="c2-pet-orb" style="--pc:${p.color}">${p.icon}</div><div class="c2-scard-ring"></div></div>
+      <div class="c2-scard-nm">${p.name}</div>
+      <div class="c2-scard-sub">${p.tag}</div>
+      <div class="c2-scard-foot">
+        <span class="c2-scard-price">${UI_ICO.coin}<b>${fmtNum(p.price)}</b></span>
+        ${actBtn}
+      </div>
+    </div>`;
+  };
+
+  const supCardsHtml = () => `
+    <div class="c2-scard-v2 sup-scard ${canStone ? '' : 'cant-buy'}" data-detail-kind="sup" data-detail-id="stone" style="--pc:#56c2ff">
+      <span class="c2-srib hot">每日限量</span>
+      <div class="c2-scard-art"><div class="c2-sup-orb gem">${UI_ICO.gem}</div><div class="c2-scard-ring"></div></div>
+      <div class="c2-scard-nm">強化石</div>
+      <div class="c2-scard-sub">今日剩 ${left}/${P.DAY.stoneLimit}・武器 +7 起發光</div>
+      <div class="c2-scard-foot">
+        <span class="c2-scard-price">${UI_ICO.coin}<b>${fmtNum(stPrice)}</b></span>
+        <button class="c2-sbuy ${canStone ? '' : 'poor'}" data-act="stone" ${canStone ? '' : 'disabled'}>${left <= 0 ? '已售完' : canStone ? '購買' : '不足'}</button>
+      </div>
+    </div>
+    <div class="c2-scard-v2 sup-scard ${canPot ? '' : 'cant-buy'}" data-detail-kind="sup" data-detail-id="potion" style="--pc:#ff6b98">
+      <span class="c2-srib new">戰鬥必備</span>
+      <div class="c2-scard-art"><div class="c2-sup-orb pot">${UI_ICO.pot}</div><div class="c2-scard-ring"></div></div>
+      <div class="c2-scard-nm">回復血罐</div>
+      <div class="c2-scard-sub">持有 ${pots}/${P.POTION.maxCarry}・補 ${Math.round(P.POTION.healPct * 100)}% 血</div>
+      <div class="c2-scard-foot">
+        <span class="c2-scard-price">${UI_ICO.coin}<b>${fmtNum(potPrice)}</b></span>
+        <button class="c2-sbuy ${canPot ? '' : 'poor'}" data-act="potion" ${canPot ? '' : 'disabled'}>${potFull ? '已帶滿' : canPot ? '購買' : '不足'}</button>
+      </div>
+    </div>`;
+
+  let h = '';
+  if (tab === 'all') {
+    // 推薦頁：優先展示精選翅膀＋寵物（對齊 shop_main.png），往下可逛補給與本章裝備
+    const featWings = [P.WING_KINDS.star, P.WING_KINDS.dragon].filter(Boolean);
+    const featPets = [P.PETS.starling, P.PETS.stardrake].filter(Boolean);
+    h += `<div class="c2-shop-v2-grid">`;
+    h += wingCardHtml(featWings[0]);
+    h += petCardHtml(featPets[0]);
+    h += wingCardHtml(featWings[1]);
+    h += petCardHtml(featPets[1]);
+    h += `</div>`;
+    h += `<div class="c2-sh-sec">🧪 冒險補給 <small>點卡片看詳情</small></div><div class="c2-shop-v2-grid">${supCardsHtml()}</div>`;
+    const bestGear = P.shopItems(sv.stage).map((it, i) => ({ it, i })).filter(x => x.it.rarity >= 1);
+    if (bestGear.length) {
+      h += `<div class="c2-sh-sec">⚔️ 第 ${set} 章精良裝備</div><div class="c2-shop-v2-grid">`;
+      for (const { it, i } of bestGear) {
+        const price = P.itemPrice(it), can = sv.coins >= price, st = P.itemStats(it, sv.cls);
+        const sub = Object.entries(st).map(([k, v]) => `${P.statLabel[k]}+${v}`).join('・');
+        h += `<div class="c2-scard-v2 r${it.rarity} ${can ? '' : 'cant-buy'}" data-detail-kind="gear" data-detail-id="${i}" style="--pc:#68b3ff">
+          <span class="c2-srib new">精良</span>
+          <div class="c2-scard-art"><div class="c2-gear-orb r${it.rarity}">${ic[it.slot]}</div><div class="c2-scard-ring"></div></div>
+          <div class="c2-scard-nm">${P.itemName(it, sv.cls)}</div>
+          <div class="c2-scard-sub">${sub}</div>
+          <div class="c2-scard-foot">
+            <span class="c2-scard-price">${UI_ICO.coin}<b>${fmtNum(price)}</b></span>
+            <button class="c2-sbuy ${can ? '' : 'poor'}" data-act="buy" data-k="${i}" ${can ? '' : 'disabled'}>${can ? '購買' : '不足'}</button>
+          </div>
+        </div>`;
+      }
+      h += `</div>`;
     }
-    h += `<div class="c2-wing-grid">`;
-    for (const wk of P.SHOP_WING_KINDS) {
-      const own = P.hasWingKind(sv, wk.id);
-      const eq = hasWing && curWingKind === wk.id;
-      const can = P.canBuyWing(sv, wk.id);
-      const ma = wk.mainAffix && tbl[wk.mainAffix] ? tbl[wk.mainAffix] : null;
-      const mainTag = ma ? `主詞條：${ma.name} +${ma.min}~${ma.max}${ma.unit}` : '隨機詞條';
-      const ribbon = eq ? '<span class="shop-ribbon owned">裝備中</span>'
-        : own ? '<span class="shop-ribbon have">已擁有</span>'
-        : '<span class="shop-ribbon new">✨ 新品</span>';
-      const actBtn = eq
-        ? `<button class="pet-sc-btn cur" disabled>✅ 裝備中</button>`
-        : own
-          ? `<button class="pet-sc-btn use" data-act="equipWing" data-k="${wk.id}">✨ 換上翅膀</button>`
-          : !sv.wingGot
-            ? `<button class="pet-sc-btn buy poor" disabled>🔒 需冰晶之翼</button>`
-            : `<button class="pet-sc-btn buy ${can ? '' : 'poor'}" data-act="buyWing" data-k="${wk.id}" ${can ? '' : 'disabled'}><span class="shop-price-pill">${UI_ICO.coin}${wk.price}</span><b>${can ? '購買' : '金幣不足'}</b></button>`;
-      h += `<div class="pet-scard wing-scard ${eq ? 'active' : own ? 'owned' : can ? '' : 'cant-buy'}" data-wkind="${wk.id}" style="--pc:${wk.color}">
+  } else if (tab === 'wing') {
+    if (!sv.wingGot) {
+      h += `<div class="pet-shop-lock wing-shop-lock">🔒 需先打倒第 2 章 Boss（第 ${P.WING_STAGE} 關）獲得「冰晶之翼」後，才能購買其他翅膀！（可先點卡片或「👀 試穿」預覽外觀）</div>`;
+    }
+    h += `<div class="c2-shop-v2-grid">${P.SHOP_WING_KINDS.map(wingCardHtml).join('')}</div>`;
+  } else if (tab === 'pet') {
+    if (!sv.petPicked) {
+      h += `<div class="pet-shop-lock">🔒 首次打倒第 1 章 Boss（第 ${P.PET_STAGE} 關）免費領取第一隻寵物後，即可在此購買更多小夥伴！</div>`;
+    }
+    h += `<div class="c2-shop-v2-grid">${P.PET_LIST.map(petCardHtml).join('')}</div>`;
+  } else if (tab === 'sup') {
+    h += `<div class="c2-shop-v2-grid">${supCardsHtml()}</div>`;
+  } else if (tab === 'gear') {
+    h += `<div class="c2-sh-sec">⚔️ ${P.SET_NAME[set - 1]}裝備商店 <small>第 ${set} 章普通與精良裝備（點卡片看詳情）</small></div>`;
+    h += `<div class="c2-shop-v2-grid">`;
+    P.shopItems(sv.stage).forEach((it, i) => {
+      const price = P.itemPrice(it), can = sv.coins >= price, st = P.itemStats(it, sv.cls);
+      const sub = Object.entries(st).map(([k, v]) => `${P.statLabel[k]}+${v}`).join('・');
+      const eqCur = sv.equip[it.slot];
+      const isBetter = itemScore({ ...it, plus: P.inheritPlus(eqCur, it) }) > itemScore(eqCur);
+      const ribbon = isBetter ? '<span class="c2-srib owned">▲ 更強</span>' : it.rarity >= 1 ? '<span class="c2-srib new">精良</span>' : '';
+      h += `<div class="c2-scard-v2 r${it.rarity} ${can ? '' : 'cant-buy'}" data-detail-kind="gear" data-detail-id="${i}" style="--pc:${it.rarity >= 1 ? '#68b3ff' : '#c0a8f0'}">
         ${ribbon}
-        <div class="pet-sc-top">
-          <div class="pet-sc-ic" style="--pc:${wk.color}">${wk.icon}</div>
-          <div><div class="pet-sc-nm">${aw ? `覺醒・${wk.name}` : wk.name}</div><span class="pet-sc-tag wing-main-tag">${mainTag}</span></div>
-        </div>
-        <div class="pet-sc-desc">${wk.desc}・洗詞條主詞條種類固定${aw ? '・覺醒 3 詞條' : ''}</div>
-        <div class="wing-sc-acts">
-          <button class="wing-pv-btn" data-pv="wingKind" data-k="${wk.id}">👀 試穿預覽</button>
-          ${actBtn}
+        <div class="c2-scard-art"><div class="c2-gear-orb r${it.rarity}">${ic[it.slot]}</div><div class="c2-scard-ring"></div></div>
+        <div class="c2-scard-nm">${P.itemName(it, sv.cls)}</div>
+        <div class="c2-scard-sub">${P.RARITY_NAME[it.rarity]} ${P.SLOT_NAME[it.slot]}・${sub}</div>
+        <div class="c2-scard-foot">
+          <span class="c2-scard-price">${UI_ICO.coin}<b>${fmtNum(price)}</b></span>
+          <button class="c2-sbuy ${can ? '' : 'poor'}" data-act="buy" data-k="${i}" ${can ? '' : 'disabled'}>${can ? '購買' : '不足'}</button>
         </div>
       </div>`;
-    }
+    });
     h += `</div>`;
-  }
-
-  if (tab === 'all' || tab === 'dye') {
-    // 外觀換色：點色塊先進入即時預覽試穿，滿意再購買（購買照常跳確認視窗）
+  } else if (tab === 'dye') {
     const hairBtns = P.HAIR_COLOR_LIST.map(c => {
       const isCur = curHair === c.id;
       return `<button class="c2-dye-btn ${isCur ? 'cur' : ''}" data-pv="hair" data-k="${c.id}">
@@ -7196,7 +7714,6 @@ function renderCamp2Shop() {
         <span>${c.name}</span>${isCur ? '<em>使用中</em>' : '<em class="pv">👀 試穿</em>'}
       </button>`;
     }).join('');
-
     const wingDyeLockedNonIce = hasWing && !wingDyeable;
     const wingBtns = P.WING_COLOR_LIST.map(c => {
       const isCur = hasWing && wingDyeable && curWing === c.id;
@@ -7205,8 +7722,7 @@ function renderCamp2Shop() {
         <span>${c.name}</span>${wingDyeLockedNonIce ? '<em>🔒 鎖定</em>' : isCur ? '<em>使用中</em>' : '<em class="pv">👀 試穿</em>'}
       </button>`;
     }).join('');
-
-    h += `<div class="c2-sh-sec">🎨 星光造型沙龍 <small>點任一顏色即可免費 3D 試穿預覽，滿意再購買</small></div>`;
+    h += `<div class="c2-sh-sec">👑 星光造型沙龍 <small>點任一顏色即可免費 3D 試穿預覽，滿意再購買</small></div>`;
     h += `<div class="c2-sh-dyes">
       <div class="c2-dye-card">
         <div class="c2-dye-head"><b>💇 染髮沙龍</b><span class="c2-price">${UI_ICO.coin}${P.HAIR_DYE_PRICE} / 次</span></div>
@@ -7217,61 +7733,11 @@ function renderCamp2Shop() {
         ${!hasWing
           ? `<div class="c2-wing-lock compact"><span>🔒 尚未獲得翅膀（第 ${P.WING_STAGE} 關解鎖後才能購買）</span><small>點下方色塊可先試穿預覽一般冰晶之翼！</small></div>`
           : wingDyeLockedNonIce
-            ? `<div class="c2-wing-lock compact"><span>🔒 只有冰晶之翼可以染色</span><small>目前裝備「${escHtml(P.wingKindInfo(sv.equip.wing).name)}」顏色固定，請先在營地換回冰晶之翼（預覽也只限冰晶）</small></div>`
+            ? `<div class="c2-wing-lock compact"><span>🔒 只有冰晶之翼可以染色</span><small>目前裝備「${escHtml(P.wingKindInfo(sv.equip.wing).name)}」顏色固定，請先在裝備頁換回冰晶之翼</small></div>`
             : ''}
         <div class="c2-dye-grid wing6">${wingBtns}</div>
       </div>
     </div>`;
-  }
-
-  if (tab === 'all' || tab === 'pet') {
-    // 寵物夥伴商店
-    h += `<div class="c2-sh-sec">🐾 寵物夥伴商店 <small>收集不同可愛小夥伴，可在營地自由切換出戰（一次帶 1 隻）</small></div>`;
-    if (!sv.petPicked) {
-      h += `<div class="pet-shop-lock">🔒 首次打倒第 1 章 Boss（第 ${P.PET_STAGE} 關）免費領取第一隻寵物後，即可在此購買更多小夥伴！</div>`;
-    } else {
-      h += `<div class="c2-pet-grid">`;
-      for (const p of P.PET_LIST) {
-        const own = (sv.pets || []).includes(p.id), act = sv.activePet === p.id, can = !own && sv.coins >= p.price;
-        const ribbon = act ? '<span class="shop-ribbon owned">出戰中</span>'
-          : own ? '<span class="shop-ribbon have">已擁有</span>'
-          : p.id === 'stardrake' ? '<span class="shop-ribbon star">🔥 超人氣</span>'
-          : !p.starter ? '<span class="shop-ribbon new">✨ 新品</span>' : '';
-        h += `<div class="pet-scard ${act ? 'active' : own ? 'owned' : can ? '' : 'cant-buy'}" style="--pc:${p.color}">
-          ${ribbon}
-          <div class="pet-sc-top"><div class="pet-sc-ic" style="--pc:${p.color}">${p.icon}</div><div><div class="pet-sc-nm">${p.name}</div><span class="pet-sc-tag">${p.tag}</span></div></div>
-          <div class="pet-sc-desc">${p.desc}</div>
-          ${act ? `<button class="pet-sc-btn cur" disabled>✅ 出戰中</button>`
-            : own ? `<button class="pet-sc-btn use" data-act="equipPet" data-k="${p.id}">✨ 切換出戰</button>`
-            : `<button class="pet-sc-btn buy ${can ? '' : 'poor'}" data-act="buyPet" data-k="${p.id}" ${can ? '' : 'disabled'}><span class="shop-price-pill">${UI_ICO.coin}${p.price}</span><b>${can ? '購買' : '金幣不足'}</b></button>`}
-        </div>`;
-      }
-      h += `</div>`;
-    }
-  }
-
-  if (tab === 'all' || tab === 'gear') {
-    // 本章裝備
-    h += `<div class="c2-sh-sec">⚔️ ${P.SET_NAME[set - 1]}裝備商店 <small>第 ${set} 章普通與精良裝備（稀有／傳說由打怪掉落）</small></div>`;
-    h += `<div class="shop-grid c2-shop-grid">`;
-    P.shopItems(sv.stage).forEach((it, i) => {
-      const price = P.itemPrice(it), can = sv.coins >= price, st = P.itemStats(it, sv.cls);
-      const chips = Object.entries(st).map(([k, v]) => `<span>${P.statLabel[k]} +${v}</span>`).join('');
-      const eqCur = sv.equip[it.slot];
-      const isBetter = itemScore({ ...it, plus: P.inheritPlus(eqCur, it) }) > itemScore(eqCur);
-      const isNewChapter = !eqCur || eqCur.set < it.set;
-      const ribbon = isNewChapter && it.rarity >= 1 ? '<span class="shop-ribbon new">✨ 新品</span>'
-        : it.rarity >= 1 ? '<span class="shop-ribbon rec">精良推薦</span>'
-        : isNewChapter ? '<span class="shop-ribbon new">✨ 新品</span>' : '';
-      h += `<div class="shop-card r${it.rarity} c2-scard ${can ? '' : 'cant-buy'}">
-        ${ribbon}
-        <div class="shop-card-top"><span class="shop-rar ${P.RARITY_CLS[it.rarity]}">${P.RARITY_NAME[it.rarity]}</span><span class="shop-slot">${P.SLOT_NAME[it.slot]}</span>${isBetter ? '<span class="shop-up-tag">▲ 更強</span>' : ''}</div>
-        <div class="shop-card-mid"><div class="shop-ic">${ic[it.slot]}</div><div class="shop-name">${P.itemName(it, sv.cls)}</div></div>
-        <div class="shop-stats">${chips}</div>
-        <button class="shop-buy ${can ? '' : 'poor'}" data-act="buy" data-k="${i}" ${can ? '' : 'disabled'}><span class="shop-price-pill">${UI_ICO.coin}${price}</span><b>${can ? '購買' : '金幣不足'}</b></button>
-      </div>`;
-    });
-    h += `</div>`;
   }
   $('c2-shop-body').innerHTML = h;
 }
@@ -7845,27 +8311,79 @@ $('cbody').addEventListener('click', (ev) => { const b = ev.target.closest('butt
 $('ctabs').addEventListener('click', (ev) => { const b = ev.target.closest('button'); if (b) { campTab = b.dataset.t; renderCamp(); } });
 $('b-go').addEventListener('click', () => { if (studyMainLocked() && sv && sv.cleared < P.STAGES) { Study.openStudy(); return; } startStage(); });
 
-// ---- 新版營地（?camp2）互動：分頁、商城彈窗、人物拖曳旋轉、背包拖拉換裝 ----
-$('c2-tabs').addEventListener('click', (ev) => { const b = ev.target.closest('button[data-t]'); if (b) { camp2Tab = b.dataset.t; renderCamp2(); const bd = $('c2-body'); if (bd) bd.scrollTop = 0; } });
-$('c2-left').addEventListener('click', (ev) => { const b = ev.target.closest('button[data-act]'); if (b && !b.disabled) campAction(b.dataset.act, b.dataset.k, b.dataset.n); });
-$('c2-home').addEventListener('click', () => { clearDyePreview(false); if (!TEST) P.save(sv); showTitle(); });   // 主畫面 App 沒有重新整理，從營地回標題（家長專區在標題頁）
-$('c2-study').addEventListener('click', () => { clearDyePreview(true); if (!TEST && sv) P.save(sv); Study.openStudy(); });
+// ---- 新版營地（CAMP2）互動：底部大按鈕、面板彈窗、商城與商品詳情、人物拖曳旋轉、背包拖拉換裝 ----
+$('c2-head').addEventListener('click', () => {
+  if (!CAMP2 || state !== 'camp') return;
+  closeShopDetail(true); clearDyePreview(true); camp2ShopOpen = false;
+  camp2Tab = 'stat'; camp2PanelOpen = true; renderCamp2();
+  const bd = $('c2-body'); if (bd) bd.scrollTop = 0;
+});
+$('c2-dock').addEventListener('click', (ev) => {
+  const b = ev.target.closest('.c2-dock-btn[data-dock]');
+  if (!b || !CAMP2 || state !== 'camp') return;
+  const dk = b.dataset.dock;
+  if (dk === 'shop' || dk === 'study') return; // 由專屬監聽器處理
+  closeShopDetail(true); clearDyePreview(true); camp2ShopOpen = false;
+  if (camp2PanelOpen && camp2Tab === dk) {
+    camp2PanelOpen = false; camp2InspectId = null;
+  } else {
+    camp2Tab = dk; camp2PanelOpen = true; camp2InspectId = null;
+  }
+  renderCamp2();
+  const bd = $('c2-body'); if (bd) bd.scrollTop = 0;
+});
+$('c2-tabs').addEventListener('click', (ev) => { const b = ev.target.closest('button[data-t]'); if (b) { camp2Tab = b.dataset.t; camp2InspectId = null; renderCamp2(); const bd = $('c2-body'); if (bd) bd.scrollTop = 0; } });
+$('c2-left').addEventListener('click', (ev) => {
+  if (ev.target === $('c2-left') || ev.target.closest('[data-c2="closePanel"]')) {
+    camp2PanelOpen = false; camp2InspectId = null; renderCamp2(); return;
+  }
+  const slotBtn = ev.target.closest('[data-sk-target]');
+  if (slotBtn) { camp2SkillTargetSlot = +slotBtn.dataset.skTarget; renderCamp2(); return; }
+  const b = ev.target.closest('button[data-act]');
+  if (b) { if (!b.disabled) campAction(b.dataset.act, b.dataset.k, b.dataset.n); return; }
+  const skCard = ev.target.closest('.c2-sk-card[data-sk-pick]');
+  if (skCard) {
+    const id = skCard.dataset.skPick;
+    const tgt = camp2SkillTargetSlot === 1 ? 1 : 0;
+    campAction('skslot', id, tgt);
+    camp2SkillTargetSlot = 1 - tgt;
+    renderCamp2();
+  }
+});
+$('c2-home').addEventListener('click', () => { closeShopDetail(false); clearDyePreview(false); camp2PanelOpen = false; camp2ShopOpen = false; if (!TEST) P.save(sv); showTitle(); });   // 主畫面 App 沒有重新整理，從營地回標題（家長專區在標題頁）
+$('c2-study').addEventListener('click', () => { closeShopDetail(true); clearDyePreview(true); camp2PanelOpen = false; camp2ShopOpen = false; if (!TEST && sv) P.save(sv); Study.openStudy(); });
 $('b-title-study').addEventListener('click', () => Study.openStudy());
-$('c2-shop-btn').addEventListener('click', () => { clearDyePreview(false); camp2InspectId = null; camp2ShopTab = 'all'; camp2ShopOpen = true; renderCamp2(); });
+$('c2-shop-btn').addEventListener('click', () => { closeShopDetail(false); clearDyePreview(false); camp2PanelOpen = false; camp2InspectId = null; camp2ShopTab = 'all'; camp2ShopOpen = true; renderCamp2(); });
 $('c2-shop-modal').addEventListener('click', (ev) => {
   if ((!dyePreview && ev.target === $('c2-shop-modal')) || ev.target.closest('[data-c2="closeShop"]')) {
-    closeConfirmModal(false); clearDyePreview(true); camp2ShopOpen = false; renderCamp2(); return;
+    closeConfirmModal(false); clearDyePreview(false); closeShopDetail(false); camp2ShopOpen = false;
+    if (state === 'camp' && player && sv) refreshCampPlayer(false);
+    renderCamp2(); return;
+  }
+  if (ev.target.closest('[data-c2="closeDetail"]')) {
+    closeConfirmModal(false); closeShopDetail(true); renderCamp2(); return;
   }
   if (ev.target.closest('[data-c2="cancelPreview"]')) {
-    closeConfirmModal(false); clearDyePreview(true); renderCamp2(); return;
+    closeConfirmModal(false);
+    if (camp2ShopDetail) {
+      const d = camp2ShopDetail;
+      clearDyePreview(false);
+      if (d.kind === 'wing' || d.kind === 'pet') refreshCampPlayer(false, d.backView ? (Math.PI - 0.35) : 0.22);
+      renderCamp2();
+    } else {
+      clearDyePreview(true); renderCamp2();
+    }
+    return;
   }
   if (ev.target.closest('[data-c2="flipPreview"]')) { flipDyePreviewRot(); return; }
   const pv = ev.target.closest('button[data-pv]');
-  if (pv && !pv.disabled) { startDyePreview(pv.dataset.pv, pv.dataset.k); return; }
+  if (pv) { if (!pv.disabled) startDyePreview(pv.dataset.pv, pv.dataset.k); return; }
   const tb = ev.target.closest('#c2-shop-tabs button[data-st]');
-  if (tb) { clearDyePreview(true); camp2ShopTab = tb.dataset.st; renderCamp2Shop(); const sb = $('c2-shop-body'); if (sb) sb.scrollTop = 0; return; }
+  if (tb) { clearDyePreview(false); closeShopDetail(true); camp2ShopTab = tb.dataset.st; renderCamp2(); const sb = $('c2-shop-body'); if (sb) sb.scrollTop = 0; return; }
   const b = ev.target.closest('button[data-act]');
-  if (b && !b.disabled) campAction(b.dataset.act, b.dataset.k, b.dataset.n);
+  if (b) { if (!b.disabled) campAction(b.dataset.act, b.dataset.k, b.dataset.n); return; }
+  const detCard = ev.target.closest('[data-detail-kind]');
+  if (detCard) { openShopDetail(detCard.dataset.detailKind, detCard.dataset.detailId); }
 });
 $('c2-item-pop').addEventListener('click', (ev) => {
   if (ev.target.closest('[data-c2="closePop"]')) { camp2InspectId = null; renderCamp2(); return; }
@@ -7873,17 +8391,26 @@ $('c2-item-pop').addEventListener('click', (ev) => {
   if (b && !b.disabled) campAction(b.dataset.act, b.dataset.k, b.dataset.n);
 });
 
-// 人物左右拖曳旋轉（觸控＋滑鼠）
+// 人物左右拖曳旋轉（觸控＋滑鼠，支援營地大廳與商品詳情 3D 預覽）
 let c2RotDrag = null;
 const c2Stage = $('c2-stage');
+function c2StartRot(ev, el) {
+  if (!CAMP2 || state !== 'camp' || !player) return;
+  c2RotDrag = { pid: ev.pointerId, lastX: ev.clientX, el };
+  try { el.setPointerCapture(ev.pointerId); } catch (_) {}
+  el.classList.add('grabbing');
+}
 c2Stage.addEventListener('pointerdown', (ev) => {
-  if (!CAMP2 || state !== 'camp' || !player || (camp2ShopOpen && !dyePreview)) return;
+  if (!CAMP2 || state !== 'camp' || !player || camp2PanelOpen || (camp2ShopOpen && !dyePreview)) return;
   if (camp2InspectId) { camp2InspectId = null; renderCamp2(); }
-  c2RotDrag = { pid: ev.pointerId, lastX: ev.clientX };
-  try { c2Stage.setPointerCapture(ev.pointerId); } catch (_) {}
-  c2Stage.classList.add('grabbing');
+  c2StartRot(ev, c2Stage);
 });
-c2Stage.addEventListener('pointermove', (ev) => {
+$('c2-shop-modal').addEventListener('pointerdown', (ev) => {
+  if (ev.target.closest('button')) return;
+  const st = ev.target.closest('.c2-det-stage[data-rot3d]');
+  if (st) c2StartRot(ev, st);
+});
+addEventListener('pointermove', (ev) => {
   if (!c2RotDrag || c2RotDrag.pid !== ev.pointerId || !player) return;
   const dx = ev.clientX - c2RotDrag.lastX;
   c2RotDrag.lastX = ev.clientX;
@@ -7891,9 +8418,9 @@ c2Stage.addEventListener('pointermove', (ev) => {
   const hint = $('c2-rot-hint'); if (hint && Math.abs(dx) > 1) hint.classList.add('fade');
   const pvHint = $('c2-pv-rot-hint'); if (pvHint && Math.abs(dx) > 2) pvHint.classList.add('fade');
 });
-const c2RotEnd = (ev) => { if (!c2RotDrag || c2RotDrag.pid !== ev.pointerId) return; c2RotDrag = null; c2Stage.classList.remove('grabbing'); };
-c2Stage.addEventListener('pointerup', c2RotEnd);
-c2Stage.addEventListener('pointercancel', c2RotEnd);
+const c2RotEnd = (ev) => { if (!c2RotDrag || c2RotDrag.pid !== ev.pointerId) return; c2RotDrag.el.classList.remove('grabbing'); c2RotDrag = null; };
+addEventListener('pointerup', c2RotEnd);
+addEventListener('pointercancel', c2RotEnd);
 
 // 背包格子拖拉換裝（pointer 事件，iPad 觸控可用；輕點打開詳情卡）
 let c2Drag = null;
@@ -8786,7 +9313,7 @@ document.addEventListener('visibilitychange', () => {
 });
 
 // 測試用：網址加 ?test 可用 window.__game 查狀態
-window.__game = { P, CAMP2, sbxStart: () => sbxStart(), sbxEnd: () => sbxEnd(), COOP, spawnEnemy: (t, x, z, el, bb) => spawnEnemy(t, new THREE.Vector3(x, 0, z), el, bb), forceMove: (e, m) => startMove(e, m), stageMon, CHAPTER_POOL, get hazards() { return hazards; }, setSave: (x) => { sv = x; }, get sv() { return sv; }, openCamp, openPetPick, selectPickPet, spawnPet, openWingCmpModal, chooseWingPending, get pet() { return petObj; }, get peerPet() { return peerPetObj; }, startStage, tab: (t) => { if (CAMP2) { camp2Tab = t === 'char' ? 'stat' : t; renderCamp(); } else { campTab = t; renderCamp(); } }, setCamp2Shop: (v) => { if (!v) clearDyePreview(true); camp2ShopOpen = !!v; if (CAMP2) renderCamp(); }, startDyePreview, clearDyePreview, get dyePreview() { return dyePreview; }, setCamp2Inspect: (id) => { camp2InspectId = id; if (CAMP2) renderCamp(); }, campAction, refreshCampPlayer, renderClassInfo, showTitle, updateTitlePreview, inheritHintText, teles, get projectiles() { return projectiles; }, get player() { return player; }, get players() { return players; }, get coopMode() { return coopMode; }, get isHelper() { return isHelper; }, get net() { return net; }, get coop() { return coopMod; }, openCoopModal, checkCoopStartEligible, updateCoopBot, addPeer, removePeer, makeCoopBotProfile, get ally() { return ally; }, castSummon, usePotion, startUltStorm, SUMMON_DUR, SUMMON_CD, get enemies() { return enemies; }, get lootDrops() { return lootDrops; }, get lootCollected() { return lootCollected; }, get timeLeft() { return timeLeft; }, get stageTime() { return stageTime; }, get curStage() { return curStage; }, get waveIdx() { return waveIdx; }, get graceLeft() { return graceLeft; }, setGraceLeft: (v) => { graceLeft = v; }, collectAllLoot, get state() { return state; }, get stats() { return stats; }, get lastRating() { return lastBattleRating; }, get lastCoopCards() { return lastCoopCards; }, get coopMatch() { return coopMatch; }, triggerStarResonance, get hitstop() { return hitstop; }, get bossSlow() { return bossSlow; }, get localHitstop() { return localHitstop; }, get localBossSlow() { return localBossSlow; }, triggerBossWarnFlash: () => bossParryFlash(player), triggerPerfectDodge: () => triggerPerfectDodge(player), triggerSkillReady, hurtPlayer, input, startGame, get wave() { return waveIdx; }, jump: (i) => { enemies.forEach(e => { disposeEnemy(e); e.bar && e.bar.remove(); }); enemies.length = 0; startWave(i); }, ENEMY, stageWaves, endGame, renderDaily };
+window.__game = { P, CAMP2, sbxStart: () => sbxStart(), sbxEnd: () => sbxEnd(), COOP, spawnEnemy: (t, x, z, el, bb) => spawnEnemy(t, new THREE.Vector3(x, 0, z), el, bb), forceMove: (e, m) => startMove(e, m), stageMon, CHAPTER_POOL, get hazards() { return hazards; }, setSave: (x) => { sv = x; }, get sv() { return sv; }, openCamp, openPetPick, selectPickPet, spawnPet, openWingCmpModal, chooseWingPending, get pet() { return petObj; }, get peerPet() { return peerPetObj; }, startStage, tab: (t) => { if (CAMP2) { if (!t) { camp2PanelOpen = false; } else { camp2Tab = t === 'char' ? 'stat' : t; camp2PanelOpen = true; camp2ShopOpen = false; } renderCamp(); } else { campTab = t; renderCamp(); } }, closeCamp2Panel: () => { camp2PanelOpen = false; camp2InspectId = null; if (CAMP2) renderCamp(); }, setCamp2Shop: (v) => { if (!v) { clearDyePreview(true); closeShopDetail(true); } else { camp2PanelOpen = false; } camp2ShopOpen = !!v; if (CAMP2) renderCamp(); }, openShopDetail, closeShopDetail, startDyePreview, clearDyePreview, get dyePreview() { return dyePreview; }, setCamp2Inspect: (id) => { camp2InspectId = id; if (CAMP2) renderCamp(); }, campAction, refreshCampPlayer, renderClassInfo, showTitle, updateTitlePreview, inheritHintText, teles, get projectiles() { return projectiles; }, get player() { return player; }, get players() { return players; }, get coopMode() { return coopMode; }, get isHelper() { return isHelper; }, get net() { return net; }, get coop() { return coopMod; }, openCoopModal, checkCoopStartEligible, updateCoopBot, addPeer, removePeer, makeCoopBotProfile, get ally() { return ally; }, castSummon, usePotion, startUltStorm, SUMMON_DUR, SUMMON_CD, get enemies() { return enemies; }, get lootDrops() { return lootDrops; }, get lootCollected() { return lootCollected; }, get timeLeft() { return timeLeft; }, get stageTime() { return stageTime; }, get curStage() { return curStage; }, get waveIdx() { return waveIdx; }, get graceLeft() { return graceLeft; }, setGraceLeft: (v) => { graceLeft = v; }, collectAllLoot, get state() { return state; }, get stats() { return stats; }, get lastRating() { return lastBattleRating; }, get lastCoopCards() { return lastCoopCards; }, get coopMatch() { return coopMatch; }, triggerStarResonance, get hitstop() { return hitstop; }, get bossSlow() { return bossSlow; }, get localHitstop() { return localHitstop; }, get localBossSlow() { return localBossSlow; }, triggerBossWarnFlash: () => bossParryFlash(player), triggerPerfectDodge: () => triggerPerfectDodge(player), triggerSkillReady, hurtPlayer, input, startGame, get wave() { return waveIdx; }, jump: (i) => { enemies.forEach(e => { disposeEnemy(e); e.bar && e.bar.remove(); }); enemies.length = 0; startWave(i); }, ENEMY, stageWaves, endGame, renderDaily };
 
 function syncStudyReview() {
   if (!sv) return;
