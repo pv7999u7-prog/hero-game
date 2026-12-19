@@ -1,17 +1,19 @@
 // 新版 3D Boss（Hunyuan3D 轉檔＋概念圖投影上色）。進遊戲先背景下載；
 // 下載好之前或沒有 3D 檔的 Boss 仍用程式方塊模型，攻擊判定完全不變，只換外觀。
 import * as THREE from 'three';
-import { GLTFLoader } from './lib/GLTFLoader.js?v=20261219g';
+import { GLTFLoader } from './lib/GLTFLoader.js?v=20261219h';
 
-export const BOSS3D_LIST = ['iceWolf', 'frostColossus', 'slimeKing', 'grassKing', 'beeCaptain', 'treeGuard', 'queenTree'];   // 骷髏將軍、骷髏法師、暗影騎士長是骨架動畫角色，先不換
+export const BOSS3D_LIST = ['iceWolf', 'frostColossus', 'slimeKing', 'grassKing', 'beeCaptain', 'treeGuard', 'queenTree', 'general', 'skMage', 'darkLord'];
 const cache = new Map();
 const loader = new GLTFLoader();
+
+export const boss3dReady = (id) => !!cache.get(id);
 
 export function preloadBoss3d() {
   BOSS3D_LIST.forEach(id => {
     if (cache.has(id)) return;
     cache.set(id, null);
-    loader.loadAsync(`assets/bosses/boss_${id}.glb?v=20261219g`).then(g => {
+    loader.loadAsync(`assets/bosses/boss_${id}.glb?v=20261219h`).then(g => {
       g.scene.traverse(o => { if (o.isMesh) { o.castShadow = false; o.receiveShadow = false; } });
       cache.set(id, g.scene);
     }).catch(() => cache.delete(id));

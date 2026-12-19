@@ -1,17 +1,17 @@
 // 星光勇者 · 試玩版（第 1 章第 1 關）
 // 角色／骷髏模型：KayKit (Kay Lousberg) CC0；史萊姆、菇菇、場景為程式生成原創造型
 import * as THREE from 'three';
-import { GLTFLoader } from './lib/GLTFLoader.js?v=20261219g';
+import { GLTFLoader } from './lib/GLTFLoader.js?v=20261219h';
 import * as SkeletonUtils from './lib/SkeletonUtils.js';
-import * as P from './progress.js?v=20261219g';
-import { buildWorld as buildStageWorld, STAR_TEX } from './world.js?v=20261219g';
-import { BUILD } from './monsters.js?v=20261219g';
-import * as AU from './audio.js?v=20261219g';
-import * as Study from './study/study.js?v=20261219g';
-import * as NewHero from './newhero.js?v=20261219g';
-import * as WING3D from './wings3d.js?v=20261219g';
-import * as PETS3D from './pets3d.js?v=20261219g';
-import * as BOSS3D from './boss3d.js?v=20261219g';
+import * as P from './progress.js?v=20261219h';
+import { buildWorld as buildStageWorld, STAR_TEX } from './world.js?v=20261219h';
+import { BUILD } from './monsters.js?v=20261219h';
+import * as AU from './audio.js?v=20261219h';
+import * as Study from './study/study.js?v=20261219h';
+import * as NewHero from './newhero.js?v=20261219h';
+import * as WING3D from './wings3d.js?v=20261219h';
+import * as PETS3D from './pets3d.js?v=20261219h';
+import * as BOSS3D from './boss3d.js?v=20261219h';
 
 // ================= 平衡數值（之後 100 關都從這裡調） =================
 const CLASSES = {
@@ -3057,16 +3057,18 @@ const DRAGON_HP_CUT = 0.95;   // ★1／★2 星級龍血量再降 5%（實測�
 const DRAGON_HP3 = 0.94;      // 最終龍 ★3 專用血量係數（取代 DRAGON_HP_CUT；不影響其他 Boss 與 ★1／★2）
 const DRAGON_ATK3 = 1.15;     // 最終龍 ★3 攻擊倍率由 ×1.5 調降至 ×1.15（實測法師常被打死；不影響其他 Boss 與 ★1／★2）
 const BOSS_SIZE = 2.4, BOSS_RAD = 1.6;   // Boss 外觀放大 2.4 倍才有魄力；碰撞半徑只放大 1.6 倍，攻擊範圍不會跟著暴增
+function kayRef() { const g = new THREE.Group(), m = new THREE.Mesh(new THREE.BoxGeometry(0.8, 1.75, 0.8)); m.position.y = 0.875; g.add(m); return g; }   // 骨架角色的身高參考（Q 版 3D 模型較壯，取原身高 7 成）
 function spawnEnemy(type, pos, elite = false, bossBig = false) {
   const d = ENEMY[type], sc = stageScale, eh = elite ? 6 : 1, hpBump = bossBig ? 1 : DIFF_BUMP;
   const e = { type, d, elite, boss: false, big: !!d.big || elite, hp: Math.round(d.hp * sc.hp * eh * hpBump), maxHp: Math.round(d.hp * sc.hp * eh * hpBump), atk: Math.round(d.atk * sc.atk * DIFF_BUMP * (elite ? 1.25 * (P.chapterOf(curStage) === 1 ? ROOKIE_ELITE_ATK : 1) : 1)), def: Math.round(d.def * sc.def), speed: d.speed, radius: d.radius * (elite ? 1.3 : 1) * (bossBig ? BOSS_RAD : 1),
     moves: elite ? [...new Set([...d.moves.filter(m => m !== 'summonOnly'), 'slam', 'charge'])] : d.moves,   // 菁英多會重擊、衝撞
     state: 'spawn', st: 0, cd: rand(0.5, 1.5), stun: 0, slow: 0, alive: true, tele: null, sq: 0, lean: 0, lift: 0 };
   const size = (d.scale || 1) * (elite ? 1.35 : 1) * (bossBig ? BOSS_SIZE : 1);
-  if (d.build) {
+  const kay3d = !d.build && BOSS3D.boss3dReady(type);   // 骷髏將軍／骷髏法師／暗影騎士長：有上色好的 3D 模型就不用骨架角色
+  if (d.build || kay3d) {
     const dStar = bossBig && type === 'dragon' && mode === 'challenge' ? DRAGON_STAR[chalStar] : null;
-    let model = BUILD[d.build](); model.scale.multiplyScalar(size * (dStar ? dStar.size : 1));
-    if (!dStar) { const m3 = BOSS3D.buildBoss3d(d.build, model); if (m3) { model = m3; e.m3d = m3; } }   // 有上色好的 3D Boss 就換外觀
+    let model = d.build ? BUILD[d.build]() : kayRef(); model.scale.multiplyScalar(size * (dStar ? dStar.size : 1));
+    if (!dStar) { const m3 = BOSS3D.buildBoss3d(d.build || type, model); if (m3) { model = m3; e.m3d = m3; } }   // 有上色好的 3D Boss 就換外觀
     if (dStar) { recolorDragon(model, chalStar); e.star = chalStar; e.flame = dStar.flame; e.dispName = dStar.name; e.moves = [...d.moves, ...dStar.extra]; e.radius *= dStar.size; }
     e.body = new THREE.Group(); e.body.add(model);
     e.root = new THREE.Group(); e.root.add(e.body);
@@ -3714,7 +3716,7 @@ function tornado(follow, dur, rad = 1, gold = false) {
 const FX_SHEETS = {};
 const FX_N = { tornado_blue: 23, spin_gold: 24, spin_fire: 24, judge: 24, bash: 24, roar: 24, leap: 24, spin_lv1: 24, mage_fire: 24, mage_fire_blue: 24, mage_nova: 24, mage_heal: 24, mage_heal_gold: 24, mage_blink: 24, mage_storm: 24, knight_crush: 24, knight_crush_aw: 24, knight_flame: 24, knight_flame_aw: 24, mage_chain: 24, mage_chain_aw: 24, mage_vortex: 24, mage_vortex_aw: 24, dodge: 24, perfect_dodge: 24, perfect_block: 24, block_shield: 24 };   // 每張序列圖的格數（6×4）
 function fxSheet(name, cols, rows, n) {
-  if (!FX_SHEETS[name]) { const t = new THREE.TextureLoader().load(`assets/fx/${name}.webp?v=20261219g`); t.colorSpace = THREE.SRGBColorSpace; FX_SHEETS[name] = { t, cols, rows, n }; }
+  if (!FX_SHEETS[name]) { const t = new THREE.TextureLoader().load(`assets/fx/${name}.webp?v=20261219h`); t.colorSpace = THREE.SRGBColorSpace; FX_SHEETS[name] = { t, cols, rows, n }; }
   return FX_SHEETS[name];
 }
 // 序列圖拆上下兩層：同一位置、同一大小。上層（split 以上）正常深度 → 在主角後面；
@@ -9662,7 +9664,7 @@ function handleCoopMessage(type, data) {
 async function loadCoopMod() {
   if (coopMod) return coopMod;
   if (!coopModPromise) {
-    coopModPromise = import('./coop.js?v=20261219g').then((m) => {
+    coopModPromise = import('./coop.js?v=20261219h').then((m) => {
       coopMod = m;
       if (!coopMsgWired) {
         coopMsgWired = true;
