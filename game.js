@@ -7983,12 +7983,14 @@ let demoBak = null, demoCls = '', demoTier = 'base';
 const DEMO_TIER = { base: { name: '基準' }, mid: { name: '認真' }, max: { name: '滿裝' } };
 function demoHtml() {
   const rows = P.CHAPTER_NAMES.map((nm, i) => {
-    const b = i * P.CH_LEN, btn = (st, t) => `<button class="mini${P.isBossStage(st) ? '' : ' alt'}" data-p="demo" data-st="${st}">${t}</button>`;
-    return `<div class="demo-row"><b>第 ${i + 1} 章</b>${btn(b + 1, `第 ${b + 1} 關`)}${btn(b + 8, `Boss ${b + 8}`)}${btn(b + 16, `Boss ${b + 16}`)}${btn(b + 24, `👑 ${b + 24}`)}</div>`;
-  }).join('') + `<div class="demo-row"><b>🐉 星級龍</b>${[1, 2, 3].map(k => `<button class="mini" data-p="demoStar" data-star="${k}">${'★'.repeat(k)} ${DRAGON_STAR[k].name}</button>`).join('')}</div>`;
-  return `<div class="pdemo"><div class="prow"><button class="mini" data-p="sandbox" style="background:#7b5cff;color:#fff">🧪 自選測試角色（等級／章節／裝備／翅膀／寵物，可看外觀、數值、直接開打）</button></div><div class="prow"><span>🎮 家長試玩關卡<small>照該關的等級與轉職進度直接開打，不存檔、不影響孩子的進度<br>基準＝全身稀有（後半傳武）｜認真＝2～3 件傳說、較高強化｜滿裝＝全身傳說 +12</small></span><select id="p-demo-tier">${Object.entries(DEMO_TIER).map(([v, t]) => `<option value="${v}" ${demoTier === v ? 'selected' : ''}>${t.name}</option>`).join('')}</select> <select id="p-demo-cls">${[['knight', '劍士'], ['mage', '法師']].map(([v, t]) => `<option value="${v}" ${(demoCls || sv.cls) === v ? 'selected' : ''}>${t}</option>`).join('')}</select></div>${rows}</div>`;
+    const b = i * P.CH_LEN;
+    const btn = (st, t) => `<button class="mini${P.isBossStage(st) ? '' : ' alt'}" data-p="demo" data-st="${st}">${t}</button>`;
+    const bbtn = (st, t) => `<button class="mini boss-direct" data-p="demoBoss" data-st="${st}">${t}</button>`;
+    return `<div class="demo-ch"><div class="demo-row"><b>第 ${i + 1} 章</b><span class="demo-btns">${btn(b + 1, `第 ${b + 1} 關`)}${btn(b + 8, `Boss ${b + 8}`)}${btn(b + 16, `Boss ${b + 16}`)}${btn(b + 24, `👑 ${b + 24}`)}</span></div><div class="demo-row demo-boss-row"><span class="demo-boss-lbl">直打 Boss</span><span class="demo-btns">${bbtn(b + 8, `⚡ Boss ${b + 8}`)}${bbtn(b + 16, `⚡ Boss ${b + 16}`)}${bbtn(b + 24, `👑 Boss ${b + 24}`)}</span></div></div>`;
+  }).join('') + `<div class="demo-ch"><div class="demo-row"><b>🐉 星級龍</b><span class="demo-btns">${[1, 2, 3].map(k => `<button class="mini" data-p="demoStar" data-star="${k}">${'★'.repeat(k)} ${DRAGON_STAR[k].name}</button>`).join('')}</span></div><div class="demo-row demo-boss-row"><span class="demo-boss-lbl">直打星龍</span><span class="demo-btns">${[1, 2, 3].map(k => `<button class="mini boss-direct" data-p="demoStarBoss" data-star="${k}">⚡ ${'★'.repeat(k)} 直打</button>`).join('')}</span></div></div>`;
+  return `<div class="pdemo"><div class="prow"><button class="mini sbx-entry" data-p="sandbox">🧪 自選測試角色（技能／等級／裝備／翅膀／寵物，可看外觀或直接打 Boss）</button></div><div class="prow demo-ctrl"><span>🎮 家長試玩關卡<small>照該關的等級與轉職進度直接開打，不存檔、不影響孩子的進度<br>基準＝全身稀有（後半傳武）｜認真＝2～3 件傳說、較高強化｜滿裝＝全身傳說 +12</small></span><span class="demo-sels"><select id="p-demo-tier">${Object.entries(DEMO_TIER).map(([v, t]) => `<option value="${v}" ${demoTier === v ? 'selected' : ''}>${t.name}</option>`).join('')}</select><select id="p-demo-cls">${[['knight', '劍士'], ['mage', '法師']].map(([v, t]) => `<option value="${v}" ${(demoCls || sv.cls) === v ? 'selected' : ''}>${t}</option>`).join('')}</select></span></div>${rows}</div>`;
 }
-async function startDemo(stage, key, star = 0) {
+async function startDemo(stage, key, star = 0, directBoss = false) {
   if (demoBak) return;
   demoBak = sv; P.setSaveLock(true);
   const tier = DEMO_TIER[demoTier] ? demoTier : 'base';
@@ -7996,7 +7998,8 @@ async function startDemo(stage, key, star = 0) {
   if (star) sv.cleared = P.STAGES;   // 試玩星級龍＝已破關
   $('parent').classList.add('hidden');
   await startStage(star ? { stage, demo: true, challenge: true, star } : { stage, demo: true });
-  if (state !== 'play') endDemo();
+  if (state !== 'play') { endDemo(); return; }
+  if (directBoss) sbxJumpLastWave();
 }
 function endDemo() {
   if (!demoBak) return;
@@ -8008,18 +8011,64 @@ function endDemo() {
   $('hud').classList.add('hidden'); $('result').classList.add('hidden'); $('pause').classList.add('hidden');
   showTitle(); renderParent(); $('parent').classList.remove('hidden');
 }
-// ================= 家長自選測試角色：自己挑職業、關卡、等級、轉職、每件裝備、翅膀、寵物、髮色，看外觀／數值／直接開打；不存檔 =================
+// ================= 家長自選測試角色：自己挑職業、關卡、等級、轉職、技能與等級、每件裝備、翅膀、寵物、髮色，看外觀／數值／開打／直打 Boss；不存檔 =================
 let sbxBak = null, sbxTimer = 0;
 const SBX_SLOT_NAME = { weapon: '武器', off: '副手', armor: '盔甲', acc: '飾品' };
-const sbxCfg = { cls: 'knight', stage: 49, level: 0, adv: 'auto', eq: { weapon: [3, 2, 7], off: [3, 2, 7], armor: [3, 2, 7], acc: [3, 2, 7] }, wing: 'n', wingColor: 'ice', pet: 'starling', hair: '', summon: 1 };
+const sbxCfg = { cls: 'knight', stage: 49, level: 0, adv: 'auto', skSlots: ['spin', 'bash'], sl: {}, eq: { weapon: [3, 2, 7], off: [3, 2, 7], armor: [3, 2, 7], acc: [3, 2, 7] }, wing: 'n', wingColor: 'ice', pet: 'starling', hair: '', summon: 1 };
+const sbxSkName = (id) => (SKILL_DEFS[id] ? SKILL_DEFS[id].name : id).replace(/<br\s*\/?>/gi, '');
+function sbxNormSkills() {
+  const pool = P.SKILL_POOL[sbxCfg.cls] || P.SKILL_POOL.knight;
+  const out = [];
+  if (Array.isArray(sbxCfg.skSlots)) {
+    for (const id of sbxCfg.skSlots) if (pool.includes(id) && !out.includes(id) && out.length < 2) out.push(id);
+  }
+  for (const id of pool) if (out.length < 2 && !out.includes(id)) out.push(id);
+  sbxCfg.skSlots = out;
+  if (!sbxCfg.sl || typeof sbxCfg.sl !== 'object') sbxCfg.sl = {};
+  for (const id of P.SKILL_IDS[sbxCfg.cls]) {
+    const v = Math.round(+sbxCfg.sl[id] || 0);
+    sbxCfg.sl[id] = v > 0 ? Math.min(P.skMax(id), Math.max(1, v)) : 0;
+  }
+}
+function sbxJumpLastWave() {
+  if (state !== 'play' || !curWaves || !curWaves.length) return;
+  timers = [];
+  enemies.forEach(e => { disposeEnemy(e); e.bar && e.bar.remove(); });
+  enemies.length = 0;
+  startWave(curWaves.length - 1);
+}
+function sbxSetFold(el, fold) {
+  if (!el) return;
+  el.classList.toggle('fold', !!fold);
+  const fb = el.querySelector('button[data-sbx="fold"]');
+  if (fb) fb.textContent = fold ? '展開' : '收合';
+}
 function sbxBuild() {
+  sbxNormSkills();
   const c = sbxCfg, st = Math.max(1, Math.min(P.STAGES, Math.round(+c.stage) || 1));
   const s = P.refProfile(st, c.cls, 'base');
   s.pin = (sbxBak || sv || {}).pin || '';
-  if (+c.level > 0) {
-    s.level = Math.min(P.MAX_LV, Math.max(1, Math.round(+c.level)));
+  const setLv = (lv) => {
+    s.level = Math.min(P.MAX_LV, Math.max(1, Math.round(lv)));
     const pts = (s.level - 1) * P.STAT_PER_LV, main = Math.round(pts * 0.6);
-    s.statPts = 0; s.stats = { str: c.cls === 'knight' ? main : 0, int: c.cls === 'mage' ? main : 0, vit: pts - main, agi: 0 };
+    s.statPts = 0;
+    s.stats = { str: c.cls === 'knight' ? main : 0, int: c.cls === 'mage' ? main : 0, vit: pts - main, agi: 0 };
+  };
+  if (+c.level > 0) {
+    setLv(+c.level);
+    s.sl = {};
+  }
+  const needLv = Math.max(
+    1,
+    ...c.skSlots.map(id => P.skLearnLv(id)),
+    ...P.SKILL_FIXED[c.cls].filter(id => +(c.sl[id] || 0) > 0).map(id => P.skLearnLv(id))
+  );
+  if (s.level < needLv) setLv(needLv);
+  s.skSlots = [...c.skSlots];
+  if (!s.sl) s.sl = {};
+  for (const id of P.SKILL_IDS[c.cls]) {
+    const lv = Math.round(+(c.sl[id] || 0));
+    if (lv > 0) s.sl[id] = Math.min(P.skMax(id), Math.max(1, lv));
   }
   if (c.adv === 'none') { s.adv = null; s.advT = 0; }
   else if (c.adv !== 'auto') { const [path, t] = c.adv.split(':'); s.adv = path; s.advT = +t; }
@@ -8051,14 +8100,47 @@ function sbxBuild() {
   return s;
 }
 function sbxOpt(list, cur) { return list.map(([v, t]) => `<option value="${v}" ${String(cur) === String(v) ? 'selected' : ''}>${t}</option>`).join(''); }
+function sbxSkLvOpts(id, cur) {
+  const max = P.skMax(id), list = [[0, '自動']];
+  for (let lv = 1; lv <= max; lv++) {
+    const tag = P.skAw(id, lv) && !P.skAw(id, lv - 1) ? ' 覺醒' : P.skS3(id, lv) && !P.skS3(id, lv - 1) ? ' 強化' : '';
+    list.push([lv, `Lv.${lv}${tag}`]);
+  }
+  return sbxOpt(list, cur || 0);
+}
 function sbxHtml() {
+  sbxNormSkills();
   const c = sbxCfg, A = P.ADV[c.cls];
+  const st = Math.max(1, Math.min(P.STAGES, Math.round(+c.stage) || 1));
+  const ch = P.chapterOf(st), rel = P.relOf(st), bType = P.BOSS_STAGES[rel];
+  const baseLv = +c.level > 0 ? Math.min(P.MAX_LV, Math.max(1, Math.round(+c.level))) : P.refProfile(st, c.cls, 'base').level;
   const advOpts = [['auto', '照關卡進度'], ['none', '未轉職'], ...Object.entries(A).flatMap(([k, a]) => [[`${k}:1`, `一轉 ${a.name[0]}`], [`${k}:2`, `二轉 ${a.name[1]}`]])];
+  const pool = P.SKILL_POOL[c.cls], fixed = P.SKILL_FIXED[c.cls];
+  const poolOpts = pool.map(id => {
+    const lvReq = P.skLearnLv(id);
+    return [id, `${sbxSkName(id)}${lvReq > 1 ? ` (Lv${lvReq})` : ''}`];
+  });
+  const atkRows = [0, 1].map(idx => {
+    const sid = c.skSlots[idx], lvReq = P.skLearnLv(sid);
+    return `<div class="sbx-sk-row"><b>攻擊${idx + 1}</b><select data-skslot="${idx}">${sbxOpt(poolOpts, sid)}</select><select data-sklv="${sid}">${sbxSkLvOpts(sid, c.sl[sid] || 0)}</select>${lvReq > baseLv ? `<span class="sbx-lv-tag">Lv${lvReq}</span>` : ''}</div>`;
+  }).join('');
+  const fixItems = fixed.map(id => {
+    const lvReq = P.skLearnLv(id);
+    return `<label class="sbx-fix-item"><span>${sbxSkName(id)}${lvReq > baseLv ? `<em>Lv${lvReq}</em>` : ''}</span><select data-sklv="${id}">${sbxSkLvOpts(id, c.sl[id] || 0)}</select></label>`;
+  }).join('');
+  const needSkills = [...c.skSlots, ...fixed.filter(id => +(c.sl[id] || 0) > 0)].filter(id => P.skLearnLv(id) > baseLv);
+  const needLv = needSkills.length ? Math.max(...needSkills.map(id => P.skLearnLv(id))) : 0;
+  const lockedFixed = fixed.filter(id => !(+(c.sl[id] || 0) > 0) && P.skLearnLv(id) > baseLv);
+  const skWarn = needSkills.length
+    ? `<div class="sbx-warn">⚠️ ${needSkills.map(id => `${sbxSkName(id)} 角色 Lv${P.skLearnLv(id)} 才學會`).join('、')}（測試時自動升至 Lv.${needLv}）</div>`
+    : lockedFixed.length
+      ? `<div class="sbx-hint">💡 ${lockedFixed.map(id => `${sbxSkName(id)} 角色 Lv${P.skLearnLv(id)} 才學會`).join('、')}（設 Lv.1 以上可自動升等測試）</div>`
+      : '';
   const chOpts = [[0, '不裝'], ...P.CHAPTER_NAMES.map((n, i) => [i + 1, `第${i + 1}章 ${n}`])];
   const rOpts = P.RARITY_NAME.map((n, i) => [i, n]);
   const plOpts = Array.from({ length: P.MAX_PLUS + 1 }, (_, i) => [i, `+${i}`]);
-  const eqRows = P.SLOTS.map(slot => { const [ch, r, pl] = c.eq[slot];
-    return `<div class="sbx-r"><b>${SBX_SLOT_NAME[slot] || slot}</b><select data-eq="${slot}" data-i="0">${sbxOpt(chOpts, ch)}</select><select data-eq="${slot}" data-i="1">${sbxOpt(rOpts, r)}</select><select data-eq="${slot}" data-i="2">${sbxOpt(plOpts, pl)}</select></div>`; }).join('');
+  const eqRows = P.SLOTS.map(slot => { const [chv, r, pl] = c.eq[slot];
+    return `<div class="sbx-eq-row"><b>${SBX_SLOT_NAME[slot] || slot}</b><select data-eq="${slot}" data-i="0">${sbxOpt(chOpts, chv)}</select><select data-eq="${slot}" data-i="1">${sbxOpt(rOpts, r)}</select><select data-eq="${slot}" data-i="2">${sbxOpt(plOpts, pl)}</select></div>`; }).join('');
   const sbxWingOpts = [
     ['none', '沒有'], ['n', '冰晶之翼'], ['aw', '覺醒・冰晶'],
     ['tech', '科技機翼'], ['tech_aw', '覺醒・科技'],
@@ -8068,45 +8150,90 @@ function sbxHtml() {
     ['star', '星辰幻翼'], ['star_aw', '覺醒・星辰'],
   ];
   const sbxCanDye = c.wing === 'n' || c.wing === 'aw';
-  return `<div class="sbx-h"><b>🧪 自選測試（不存檔）</b><button data-sbx="fold">收合</button></div>
+  const foldEl = $('sbx');
+  const folded = Boolean(foldEl && foldEl.classList.contains('fold'));
+  return `<div class="sbx-h"><b>🧪 自選測試（不存檔）</b><button data-sbx="fold">${folded ? '展開' : '收合'}</button></div>
   <div class="sbx-body">
-  <div class="sbx-r"><b>職業</b><select data-k="cls">${sbxOpt([['knight', '劍士'], ['mage', '法師']], c.cls)}</select><b>關卡</b><input data-k="stage" type="number" min="1" max="${P.STAGES}" value="${c.stage}"></div>
-  <div class="sbx-r"><b>等級</b><select data-k="level">${sbxOpt([[0, '照關卡'], ...Array.from({ length: P.MAX_LV }, (_, i) => [i + 1, `Lv.${i + 1}`])], c.level)}</select><b>轉職</b><select data-k="adv">${sbxOpt(advOpts, c.adv)}</select></div>
-  <div class="sbx-r sbx-sub">裝備：章節／稀有度／強化</div>${eqRows}
-  <div class="sbx-r"><b>翅膀</b><select data-k="wing">${sbxOpt(sbxWingOpts, c.wing)}</select><select data-k="wingColor" ${sbxCanDye ? '' : 'disabled'}>${sbxOpt(P.WING_COLOR_LIST.map(w => [w.id, w.name]), c.wingColor)}</select></div>
-  <div class="sbx-r"><b>寵物</b><select data-k="pet">${sbxOpt([['', '沒有'], ...P.PET_LIST.map(p => [p.id, `${p.icon} ${p.name}`])], c.pet)}</select><b>召喚</b><select data-k="summon">${sbxOpt([[1, '有'], [0, '沒有']], c.summon)}</select></div>
-  <div class="sbx-r"><b>髮色</b><select data-k="hair">${sbxOpt([['', '預設'], ...P.HAIR_COLOR_LIST.map(h => [h.id, h.name])], c.hair)}</select></div>
-  <div class="sbx-r sbx-btns"><button data-sbx="apply">✅ 套用看營地</button><button data-sbx="go">⚔️ 出發這關</button><button data-sbx="end">🚪 結束測試</button></div>
-  <small>金幣 99999、寶石 999 可以試商城；結束後回到孩子原本的存檔。</small></div>`;
+  <div class="sbx-g2">
+    <div class="sbx-f"><b>職業</b><select data-k="cls">${sbxOpt([['knight', '劍士'], ['mage', '法師']], c.cls)}</select></div>
+    <div class="sbx-f sbx-st-f"><b>關卡</b><input data-k="stage" type="number" min="1" max="${P.STAGES}" value="${st}"><span class="sbx-st-tag${bType ? ' boss' : ''}">第${ch}章${bType ? `・${bType}` : ''}</span></div>
+    <div class="sbx-f"><b>等級</b><select data-k="level">${sbxOpt([[0, `照關卡(Lv${P.refProfile(st, c.cls, 'base').level})`], ...Array.from({ length: P.MAX_LV }, (_, i) => [i + 1, `Lv.${i + 1}`])], c.level)}</select></div>
+    <div class="sbx-f"><b>轉職</b><select data-k="adv">${sbxOpt(advOpts, c.adv)}</select></div>
+  </div>
+  <div class="sbx-sub">⚔️ 技能：自選 2 招攻擊＋固定 3 招等級</div>
+  <div class="sbx-sk-box">${atkRows}<div class="sbx-fix-grid">${fixItems}</div>${skWarn}</div>
+  <div class="sbx-sub">🛡️ 裝備：章節／稀有度／強化</div>${eqRows}
+  <div class="sbx-sub">✨ 外觀與夥伴</div>
+  <div class="sbx-eq-row sbx-wing-row"><b>翅膀</b><select data-k="wing">${sbxOpt(sbxWingOpts, c.wing)}</select><select data-k="wingColor" ${sbxCanDye ? '' : 'disabled'}>${sbxOpt(P.WING_COLOR_LIST.map(w => [w.id, w.name]), c.wingColor)}</select></div>
+  <div class="sbx-g2">
+    <div class="sbx-f"><b>寵物</b><select data-k="pet">${sbxOpt([['', '沒有'], ...P.PET_LIST.map(p => [p.id, `${p.icon} ${p.name}`])], c.pet)}</select></div>
+    <div class="sbx-f"><b>召喚</b><select data-k="summon">${sbxOpt([[1, '有'], [0, '沒有']], c.summon)}</select></div>
+  </div>
+  <div class="sbx-f sbx-hair-row"><b>髮色</b><select data-k="hair">${sbxOpt([['', '預設'], ...P.HAIR_COLOR_LIST.map(h => [h.id, h.name])], c.hair)}</select></div>
+  <div class="sbx-btns"><button data-sbx="apply">✅ 套用看營地</button><button data-sbx="go" class="sbx-go">⚔️ 開打</button><button data-sbx="boss" class="sbx-boss" title="跳至該關最後一波（非 Boss 關跳最後一波）">👑 直接打 Boss</button><button data-sbx="end" class="sbx-end">🚪 結束測試</button></div>
+  <small>金幣 99999、寶石 999 可試商城；「直接打 Boss」跳該關最後一波；結束後還原孩子存檔。</small></div>`;
 }
 function sbxRender() { let el = $('sbx'); if (!el) { el = document.createElement('div'); el.id = 'sbx'; document.body.appendChild(el); sbxBind(el); } el.innerHTML = sbxHtml(); el.classList.remove('hidden'); }
 function sbxBind(el) {
   el.addEventListener('change', (ev) => {
     const t = ev.target;
     if (t.dataset.eq) { sbxCfg.eq[t.dataset.eq][+t.dataset.i] = +t.value; return; }
+    if (t.dataset.skslot !== undefined) {
+      const idx = +t.dataset.skslot, other = 1 - idx, val = t.value;
+      sbxNormSkills();
+      if (sbxCfg.skSlots[other] === val) sbxCfg.skSlots[other] = sbxCfg.skSlots[idx];
+      sbxCfg.skSlots[idx] = val;
+      sbxRender();
+      return;
+    }
+    if (t.dataset.sklv) {
+      sbxCfg.sl[t.dataset.sklv] = Math.max(0, Math.round(+t.value || 0));
+      sbxRender();
+      return;
+    }
     if (t.dataset.k) {
       sbxCfg[t.dataset.k] = t.value;
-      if (t.dataset.k === 'cls') { sbxCfg.adv = 'auto'; sbxRender(); }
-      else if (t.dataset.k === 'wing') { sbxRender(); }
+      if (t.dataset.k === 'cls') {
+        sbxCfg.adv = 'auto';
+        sbxCfg.skSlots = P.SKILL_POOL[sbxCfg.cls].slice(0, 2);
+        sbxCfg.sl = {};
+        sbxRender();
+      } else if (t.dataset.k === 'wing' || t.dataset.k === 'level' || t.dataset.k === 'stage') {
+        sbxRender();
+      }
     }
   });
   el.addEventListener('click', async (ev) => {
     const b = ev.target.closest('button[data-sbx]'); if (!b) return;
     const k = b.dataset.sbx;
-    if (k === 'fold') { el.classList.toggle('fold'); b.textContent = el.classList.contains('fold') ? '展開' : '收合'; return; }
+    if (k === 'fold') { sbxSetFold(el, !el.classList.contains('fold')); return; }
     if (k === 'end') { sbxEnd(); return; }
-    if (state === 'play') { cleanup(); player = null; $('hud').classList.add('hidden'); $('pause').classList.add('hidden'); }
+    if (state === 'play' || state === 'loot') { cleanup(); player = null; $('hud').classList.add('hidden'); $('pause').classList.add('hidden'); $('result').classList.add('hidden'); }
     sv = sbxBuild();
     if (k === 'apply') { await openCamp(); }
-    if (k === 'go') { $('camp').classList.add('hidden'); await startStage({ stage: sv.stage }); }
+    if (k === 'go' || k === 'boss') {
+      $('camp').classList.add('hidden');
+      const ok = await startStage({ stage: sv.stage, demo: true });
+      if (ok && state === 'play') {
+        if (k === 'boss') sbxJumpLastWave();
+        sbxSetFold(el, true);
+      }
+    }
   });
 }
 async function sbxStart() {
   if (sbxBak || demoBak) return;
   sbxBak = sv; P.setSaveLock(true);
-  if (sbxBak && sbxBak.cls) sbxCfg.cls = sbxBak.cls;
+  if (sbxBak && sbxBak.cls && sbxCfg.cls !== sbxBak.cls) {
+    sbxCfg.cls = sbxBak.cls;
+    sbxCfg.adv = 'auto';
+    sbxCfg.skSlots = P.SKILL_POOL[sbxCfg.cls].slice(0, 2);
+    sbxCfg.sl = {};
+  }
+  sbxNormSkills();
   $('parent').classList.add('hidden');
   sv = sbxBuild(); sbxRender();
+  sbxSetFold($('sbx'), false);
   sbxTimer = setInterval(() => { if (sbxBak && sv) { sv.campUsed = 0; sv.battleUsed = 0; } }, 1000);
   await openCamp();
 }
@@ -8196,7 +8323,9 @@ $('pbody').addEventListener('click', (ev) => {
   if (k === 'date' && confirm(`以現在 iPad 的日期（${P.today()}）繼續？`)) { sv.day = P.today(); sv.dateWarn = ''; if (sv.bossTry > sv.day) sv.bossTry = ''; if (sv.helpDay > sv.day) sv.helpDay = ''; if (sv.helpWeek && sv.helpWeek > P.weekKey(sv.day)) { sv.helpWeek = ''; sv.helpWeekCount = 0; } if (sv.endless && sv.endless.day > sv.day) sv.endless = null; if (sv.bonus && sv.bonus.day > sv.day) sv.bonus = null; }
   if (k === 'sandbox') { sbxStart(); return; }
   if (k === 'demo') { startDemo(+b.dataset.st, $('p-demo-cls').value); return; }
+  if (k === 'demoBoss') { startDemo(+b.dataset.st, $('p-demo-cls').value, 0, true); return; }
   if (k === 'demoStar') { startDemo(P.STAGES, $('p-demo-cls').value, +b.dataset.star); return; }
+  if (k === 'demoStarBoss') { startDemo(P.STAGES, $('p-demo-cls').value, +b.dataset.star, true); return; }
   if (k === 'pin') { const old = sv.pin; sv.pin = ''; if (!parentLogin()) sv.pin = old; }
   if (!TEST) P.save(sv); renderParent();
 });

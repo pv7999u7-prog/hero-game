@@ -615,11 +615,25 @@ html,body{margin:0;height:100%;overflow:hidden;-webkit-text-size-adjust:100%;tex
   .pp-card{flex-direction:row;text-align:left;padding:10px}
 }
 /* 家長試玩關卡 */
+.ppanel{max-width:min(600px,94vw)}
 .ppanel .pdemo{margin-top:6px;padding-top:2px}
-.ppanel .pdemo select{font:inherit;font-weight:800;padding:6px 8px;border-radius:10px;border:2px solid #e4dcef}
-.ppanel .demo-row{display:flex;flex-wrap:wrap;align-items:center;gap:6px;padding:6px 0;border-bottom:1px dashed #eee6f5}
-.ppanel .demo-row b{min-width:58px;color:#5d4b82}
-.ppanel .demo-row .mini{padding:6px 9px;font-size:13px}
+.ppanel .pdemo .sbx-entry{width:100%;padding:10px 12px;font-size:14px;background:linear-gradient(135deg,#7b5cff,#996eff);color:#fff;white-space:normal;line-height:1.35;text-align:center;box-shadow:0 3px 0 #5b3fd6}
+.ppanel .demo-ctrl{flex-wrap:wrap;gap:8px}
+.ppanel .demo-sels{display:flex;gap:6px;flex-shrink:0;align-items:center}
+.ppanel .pdemo select{font:inherit;font-weight:800;padding:6px 8px;border-radius:10px;border:2px solid #e4dcef;background:#fff;color:#4a3b6b}
+.ppanel .demo-ch{padding:6px 0;border-bottom:1px dashed #e6dcf5}
+.ppanel .demo-row{display:flex;flex-wrap:wrap;align-items:center;gap:6px;padding:3px 0;border-bottom:0}
+.ppanel .demo-row b{min-width:64px;color:#5d4b82;flex-shrink:0}
+.ppanel .demo-btns{display:flex;flex-wrap:wrap;gap:5px;flex:1;min-width:0}
+.ppanel .demo-row .mini{padding:5px 9px;font-size:13px}
+.ppanel .demo-boss-row{padding-top:2px}
+.ppanel .demo-boss-lbl{min-width:64px;font-size:12px;font-weight:800;color:#c2467c;flex-shrink:0}
+.ppanel .demo-row .mini.boss-direct{background:linear-gradient(180deg,#ff80a8,#e0487a);color:#fff;padding:4px 9px;font-size:12.5px}
+@media (max-width:520px){
+  .ppanel{padding:18px 14px}
+  .ppanel .demo-row b,.ppanel .demo-boss-lbl{min-width:54px;font-size:12.5px}
+  .ppanel .demo-row .mini{padding:5px 7px;font-size:12px}
+}
 
 /* iPhone 等矮螢幕橫向：標題頁內容太高時可以捲動，不要上下被切掉 */
 @media (max-height:500px){
@@ -2150,18 +2164,51 @@ html,body{margin:0;height:100%;overflow:hidden;-webkit-text-size-adjust:100%;tex
   #camp.camp2 #c2-bag-grid .c2-slot{height:50px}
 }
 /* 家長自選測試面板 */
-#sbx{position:fixed;right:8px;top:70px;z-index:9999;width:330px;max-height:calc(100vh - 90px);overflow:auto;background:rgba(255,255,255,.96);border-radius:14px;box-shadow:0 6px 24px rgba(0,0,0,.25);padding:8px 10px;font-size:13px;color:#333}
+#sbx{position:fixed;right:8px;top:calc(62px + env(safe-area-inset-top));z-index:9999;width:min(392px,calc(100vw - 16px));max-height:calc(100dvh - 70px - env(safe-area-inset-top));overflow-y:auto;-webkit-overflow-scrolling:touch;touch-action:pan-y;background:rgba(255,255,255,.97);border:1.5px solid #dfd3f8;border-radius:15px;box-shadow:0 8px 26px rgba(32,18,68,.26);padding:6px 10px 8px;font-size:12.5px;color:#392a58}
 #sbx.hidden{display:none}
+#sbx.fold{width:auto;max-width:250px;padding:6px 10px}
 #sbx.fold .sbx-body{display:none}
-#sbx .sbx-h{display:flex;justify-content:space-between;align-items:center;margin-bottom:4px}
-#sbx .sbx-r{display:flex;gap:4px;align-items:center;margin:4px 0;flex-wrap:wrap}
-#sbx .sbx-r b{min-width:30px}
-#sbx .sbx-sub{color:#7b5cff;font-weight:bold}
-#sbx select,#sbx input{font-size:13px;padding:2px;border-radius:6px;border:1px solid #ccc;max-width:120px}
-#sbx input{width:60px}
-#sbx button{font-size:13px;padding:4px 8px;border-radius:8px;border:0;background:#7b5cff;color:#fff}
-#sbx .sbx-btns button{flex:1}
-#sbx small{color:#888}
+#sbx.fold .sbx-h{margin-bottom:0;padding-bottom:0;border-bottom:0}
+#sbx .sbx-h{position:sticky;top:-6px;z-index:2;display:flex;justify-content:space-between;align-items:center;gap:8px;background:rgba(255,255,255,.98);margin:-6px -10px 5px;padding:6px 10px 5px;border-bottom:1px solid #ece4fa;border-radius:14px 14px 0 0}
+#sbx .sbx-sub{margin:6px 0 3px;padding-top:4px;border-top:1px dashed #e6dcf8;color:#6845db;font-weight:900;font-size:12px}
+#sbx .sbx-g2{display:grid;grid-template-columns:1fr 1fr;gap:4px 6px;margin:3px 0}
+#sbx .sbx-f{display:flex;align-items:center;gap:4px;min-width:0}
+#sbx .sbx-f b{flex-shrink:0;min-width:28px;font-size:12px;color:#514075}
+#sbx .sbx-f select{flex:1;min-width:0;width:100%;max-width:none}
+#sbx .sbx-st-f input{width:50px;flex-shrink:0;text-align:center}
+#sbx .sbx-st-tag{font-size:10.5px;font-weight:800;color:#6845db;background:#f2ecff;padding:2px 5px;border-radius:99px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#sbx .sbx-st-tag.boss{background:#ffe4ee;color:#c9326a}
+#sbx .sbx-sk-box{background:#faf7ff;border:1px solid #ebe3fb;border-radius:11px;padding:5px 6px;display:flex;flex-direction:column;gap:4px}
+#sbx .sbx-sk-row{display:grid;grid-template-columns:36px minmax(0,1.25fr) minmax(0,.9fr) auto;gap:4px;align-items:center}
+#sbx .sbx-sk-row b{font-size:12px;color:#514075}
+#sbx .sbx-sk-row select{width:100%;min-width:0;max-width:none}
+#sbx .sbx-lv-tag{font-size:10px;font-weight:900;color:#c9326a;background:#ffe4ee;padding:1px 4px;border-radius:6px;white-space:nowrap}
+#sbx .sbx-fix-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px;padding-top:3px;border-top:1px dashed #e6dcf8}
+#sbx .sbx-fix-item{display:flex;flex-direction:column;gap:2px;min-width:0;font-size:11px;font-weight:800;color:#57447d}
+#sbx .sbx-fix-item span{display:flex;align-items:center;justify-content:space-between;gap:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#sbx .sbx-fix-item em{font-style:normal;font-size:10px;color:#c9326a;background:#ffe4ee;padding:0 4px;border-radius:5px;flex-shrink:0}
+#sbx .sbx-fix-item select{width:100%;min-width:0;max-width:none;font-size:11.5px}
+#sbx .sbx-warn{background:#fff1f5;border:1px solid #ffc0d3;color:#b8285c;border-radius:7px;padding:3px 6px;font-size:11px;font-weight:800;line-height:1.35}
+#sbx .sbx-hint{background:#f2f6ff;border:1px solid #cadbff;color:#3058a8;border-radius:7px;padding:3px 6px;font-size:11px;font-weight:700;line-height:1.35}
+#sbx .sbx-eq-row{display:grid;grid-template-columns:34px minmax(0,1.45fr) minmax(0,.82fr) minmax(0,.72fr);gap:4px;align-items:center;margin:3px 0}
+#sbx .sbx-eq-row b{font-size:12px;color:#514075}
+#sbx .sbx-eq-row select{width:100%;min-width:0;max-width:none}
+#sbx .sbx-wing-row{grid-template-columns:34px minmax(0,1.25fr) minmax(0,1fr)}
+#sbx .sbx-hair-row{margin:3px 0}
+#sbx select,#sbx input{font:inherit;font-size:12px;padding:3px 4px;border-radius:7px;border:1.5px solid #d7ccee;background:#fff;color:#392a58}
+#sbx select:disabled{opacity:.45;background:#f4f1f8}
+#sbx button{font:inherit;font-size:12.5px;font-weight:800;padding:5px 8px;border-radius:9px;border:0;background:#7b5cff;color:#fff;cursor:pointer}
+#sbx .sbx-h button{padding:3px 9px;font-size:12px}
+#sbx .sbx-btns{display:grid;grid-template-columns:1fr 1fr;gap:5px;margin:6px 0 4px}
+#sbx .sbx-btns button{padding:7px 6px;font-size:12.5px}
+#sbx .sbx-btns .sbx-go{background:#4d9bff}
+#sbx .sbx-btns .sbx-boss{background:linear-gradient(180deg,#ff7ca8,#e3457b)}
+#sbx .sbx-btns .sbx-end{background:#8b829e}
+#sbx small{display:block;color:#7c6f97;font-size:11px;line-height:1.35}
+@media (max-width:460px){
+  #sbx .sbx-g2{grid-template-columns:1fr}
+  #sbx .sbx-fix-grid{grid-template-columns:1fr 1fr}
+}
 
 /* ================= 商城髮色／翅膀染色即時預覽 ================= */
 #camp.camp2 .c2-dye-btn em.pv{
