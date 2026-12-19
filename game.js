@@ -1,17 +1,17 @@
 // 星光勇者 · 試玩版（第 1 章第 1 關）
 // 角色／骷髏模型：KayKit (Kay Lousberg) CC0；史萊姆、菇菇、場景為程式生成原創造型
 import * as THREE from 'three';
-import { GLTFLoader } from './lib/GLTFLoader.js?v=20261219d';
+import { GLTFLoader } from './lib/GLTFLoader.js?v=20261219e';
 import * as SkeletonUtils from './lib/SkeletonUtils.js';
-import * as P from './progress.js?v=20261219d';
-import { buildWorld as buildStageWorld, STAR_TEX } from './world.js?v=20261219d';
-import { BUILD } from './monsters.js?v=20261219d';
-import * as AU from './audio.js?v=20261219d';
-import * as Study from './study/study.js?v=20261219d';
-import * as NewHero from './newhero.js?v=20261219d';
-import * as WING3D from './wings3d.js?v=20261219d';
-import * as PETS3D from './pets3d.js?v=20261219d';
-import * as BOSS3D from './boss3d.js?v=20261219d';
+import * as P from './progress.js?v=20261219e';
+import { buildWorld as buildStageWorld, STAR_TEX } from './world.js?v=20261219e';
+import { BUILD } from './monsters.js?v=20261219e';
+import * as AU from './audio.js?v=20261219e';
+import * as Study from './study/study.js?v=20261219e';
+import * as NewHero from './newhero.js?v=20261219e';
+import * as WING3D from './wings3d.js?v=20261219e';
+import * as PETS3D from './pets3d.js?v=20261219e';
+import * as BOSS3D from './boss3d.js?v=20261219e';
 
 // ================= 平衡數值（之後 100 關都從這裡調） =================
 const CLASSES = {
@@ -3699,7 +3699,7 @@ function tornado(follow, dur, rad = 1, gold = false) {
 const FX_SHEETS = {};
 const FX_N = { tornado_blue: 23, spin_gold: 24, spin_fire: 24, judge: 24, bash: 24, roar: 24, leap: 24, spin_lv1: 24, mage_fire: 24, mage_fire_blue: 24, mage_nova: 24, mage_heal: 24, mage_heal_gold: 24, mage_blink: 24, mage_storm: 24, dodge: 24, perfect_dodge: 24, perfect_block: 24, block_shield: 24 };   // 每張序列圖的格數（6×4）
 function fxSheet(name, cols, rows, n) {
-  if (!FX_SHEETS[name]) { const t = new THREE.TextureLoader().load(`assets/fx/${name}.webp?v=20261219d`); t.colorSpace = THREE.SRGBColorSpace; FX_SHEETS[name] = { t, cols, rows, n }; }
+  if (!FX_SHEETS[name]) { const t = new THREE.TextureLoader().load(`assets/fx/${name}.webp?v=20261219e`); t.colorSpace = THREE.SRGBColorSpace; FX_SHEETS[name] = { t, cols, rows, n }; }
   return FX_SHEETS[name];
 }
 // 序列圖拆上下兩層：同一位置、同一大小。上層（split 以上）正常深度 → 在主角後面；
@@ -3731,11 +3731,14 @@ function sheetFx(name, follow, dur, size, fps = 12, cy = 0.3) {   // 循環播�
   });
 }
 // 序列圖特效（只播一次）：cy = 地面點在貼圖由下往上的比例
-function sheetOnce(name, at, dur, size, cy = 0.1, f0 = 0) {
+function sheetOnce(name, at, dur, size, cy = 0.1, f0 = 0, slowIn = null) {   // slowIn=[秒, 格]：前段放慢（例如隕石落下）
   const L = splitSheet(name, size, cy, Math.min(0.9, cy + 0.08));
   L.g.position.set(at.x, 0, at.z); L.size(size, size);
   return addFx(L.g, dur, (o, k) => {
-    L.frame(Math.min(L.S.n - 1, f0 + Math.floor(k * (L.S.n - f0))));
+    let fr;
+    if (slowIn) { const t = k * dur, [ts, fs] = slowIn; fr = t < ts ? Math.floor(t / ts * fs) : Math.floor(fs + (t - ts) / (dur - ts) * (L.S.n - fs)); }
+    else fr = f0 + Math.floor(k * (L.S.n - f0));
+    L.frame(Math.min(L.S.n - 1, fr));
     L.opacity(k < 0.9 ? 1 : (1 - k) / 0.1);
     if (k >= 1) L.dispose();
   });
@@ -3849,10 +3852,10 @@ function startUltStorm(center, lv = 1, extra = 0, pl = player) {
       const a = rand(0, 7), d = Math.sqrt(Math.random()) * 4.5 * P.skillRad(lv);
       const pt = new THREE.Vector3(center.x + Math.cos(a) * d, 0, center.z + Math.sin(a) * d);
       const tl = telegraph(pt, 2.0, 0.5); tl.friendly = true; tl.g.children.forEach(c => c.material.color.set(sc));
-      later(0.32, () => { if (plAlive(pl)) sheetOnce('mage_storm', pt, 1.5, 4.2 * ms, 0.34); });   // Gemini 星隕：隕石落下→爆炸
+      sheetOnce('mage_storm', pt, 1.75, 5.6 * Math.min(ms, 1.5), 0.34, 0, [0.5, 3]);   // Gemini 星隕：隕石放慢落下 0.5 秒（對準落地傷害）→爆炸
       later(0.5, () => {
         if (!plAlive(pl)) return;
-        flash(pt.clone().setY(0.7), aw ? '#ffe9a8' : '#d9a8ff', 2.6 * ms / 1.3, 0.35);
+        
         AU.sfx('thunder'); lightFlash(pt, '#c58cff', 35, 0.3);
         burst(pt.clone().setY(0.5), '#e3c2ff', 18, 7, 1.6); if (isLocal(pl)) shake = Math.max(shake, 0.22);
         const hit = new Set(near(pt, 2.0));
@@ -9528,7 +9531,7 @@ function handleCoopMessage(type, data) {
 async function loadCoopMod() {
   if (coopMod) return coopMod;
   if (!coopModPromise) {
-    coopModPromise = import('./coop.js?v=20261219d').then((m) => {
+    coopModPromise = import('./coop.js?v=20261219e').then((m) => {
       coopMod = m;
       if (!coopMsgWired) {
         coopMsgWired = true;
