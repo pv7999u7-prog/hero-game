@@ -5766,19 +5766,27 @@ function loop() {
   } else if (player && state === 'camp') {
     const aspect = innerWidth / innerHeight;
     if (CAMP2) {
-      const portrait = innerHeight > innerWidth && innerWidth <= 600;
+      const portraitPhone = innerHeight > innerWidth && innerWidth <= 600;
+      const portraitIpad = innerHeight > innerWidth && innerWidth > 600 && innerWidth <= 1024;
       const short = innerHeight < 500;
       if (dyePreview && camp2ShopOpen) {
-        const dist = portrait ? 11.6 : short ? 8.5 : 8.2;
-        const lookY = portrait ? 0.72 : short ? 1.06 : 1.12;
-        camera.position.set(0, portrait ? 1.72 : short ? 1.80 : 1.88, dist);
+        const dist = portraitPhone ? 11.6 : portraitIpad ? 9.8 : short ? 8.5 : 8.2;
+        const lookY = portraitPhone ? 0.72 : portraitIpad ? 0.96 : short ? 1.06 : 1.12;
+        camera.position.set(0, portraitPhone ? 1.72 : portraitIpad ? 1.85 : short ? 1.80 : 1.88, dist);
         camera.lookAt(0, lookY, 0);
-      } else {
-        const dist = portrait ? 12.6 : short ? 9.8 : 9.1;
-        const lookY = portrait ? -0.95 : short ? 0.38 : 0.40;
-        const ndcX = portrait ? 0 : short ? 0.14 : 0.21;   // 人物在畫面中間偏右，避開左側欄與下方背包
+      } else if (portraitIpad) {
+        const dist = 11.2;
+        const lookY = -0.82;
+        const ndcX = -0.06;   // iPad 直式：人物與寵物居中展示在上方大舞台，下方留給角色欄＋背包＋出發
         const cx = -ndcX * Math.tan(20 * Math.PI / 180) * dist * aspect;
-        camera.position.set(cx, portrait ? 1.8 : short ? 1.85 : 2.0, dist);
+        camera.position.set(cx, 1.85, dist);
+        camera.lookAt(cx, lookY, 0);
+      } else {
+        const dist = portraitPhone ? 12.6 : short ? 9.8 : 9.1;
+        const lookY = portraitPhone ? -0.95 : short ? 0.38 : 0.42;
+        const ndcX = portraitPhone ? 0 : short ? 0.14 : 0.24;   // 人物在畫面中間偏右，避開左側欄與下方背包
+        const cx = -ndcX * Math.tan(20 * Math.PI / 180) * dist * aspect;
+        camera.position.set(cx, portraitPhone ? 1.8 : short ? 1.85 : 2.0, dist);
         camera.lookAt(cx, lookY, 0);
       }
     } else {
@@ -6431,25 +6439,117 @@ function inheritHintText(oldIt, newIt) {
     ? `同章換裝強化完整保留（+${ip}）`
     : `${newIt.set > oldIt.set ? '換到新章' : '跨章'}裝備強化 -3（繼承 +${ip}）`;
 }
-// 營地技能頁（舊營地與新營地共用）：攻擊招 4 選 2＋固定招
+const SKILL_META = {
+  spin:  { ic: '🌀', col: '#359cf2', role: '範圍連轉' },
+  bash:  { ic: '🛡️', col: '#ef8b24', role: '衝鋒暈眩' },
+  crush: { ic: '⚡', col: '#e64660', role: '必爆重斬' },
+  flame: { ic: '🔥', col: '#f25b32', role: '火焰裂痕' },
+  roar:  { ic: '📣', col: '#28b468', role: '💚 輔助' },
+  leap:  { ic: '🦘', col: '#3b98f2', role: '💨 位移' },
+  judge: { ic: '⚔️', col: '#e69b16', role: '⭐ 大招' },
+  fire:  { ic: '☄️', col: '#f25c30', role: '隕石爆發' },
+  nova:  { ic: '❄️', col: '#28a4f0', role: '冰凍控場' },
+  chain: { ic: '⚡', col: '#e09a12', role: '連鎖閃電' },
+  vortex:{ ic: '🌌', col: '#9252f0', role: '星塵聚怪' },
+  heal:  { ic: '💚', col: '#28b468', role: '💚 輔助' },
+  blink: { ic: '✨', col: '#4a96f8', role: '💨 位移' },
+  storm: { ic: '🌠', col: '#e69b16', role: '⭐ 大招' },
+};
+// 營地技能頁（舊營地與新營地共用）：卡片式「攻擊招 4 選 2」＋「固定招」
 function skillTabHtml(rc) {
   const cls = sv.cls, slots = P.skSlotsOf(cls, sv.level, sv.sl, sv.skSlots);
-  const row = (id, isAtk) => {
-    const d = SKILL_DEFS[id], nm = d.name.replace('<br>', ''), lv = P.skLv(sv, id), mx = P.skMax(id), t = P.SKILL_TEXT[id] || ['', '', ''], late = P.SKILL_DEF[id].late;
-    if (lv <= 0) return `<div class="row ${rc}" style="opacity:.6"><div class="grow"><b>🔒 ${nm}${d.ult ? '⭐' : ''}</b><small>${t[0]}</small><small>角色 Lv${P.skLearnLv(id)} 自動學會</small></div></div>`;
-    const can = P.skCanUp(sv, id) && sv.skillPts > 0, req = lv < mx ? P.skReq(id, lv + 1) : 0;
-    const nextTxt = lv >= mx ? '已滿級' : `下一級：傷害 ×${P.skDmg(id, lv + 1).toFixed(2)}（需角色 Lv${req}）`;
-    const slotBtns = isAtk ? `<div style="display:flex;gap:6px;margin-top:4px">${[0, 1].map(n => slots[n] === id ? `<button class="mini" disabled>✅ 戰鬥欄${n + 1}</button>` : `<button class="mini alt" data-act="skslot" data-k="${id}" data-n="${n}">放戰鬥欄${n + 1}</button>`).join('')}</div>` : '';
-    return `<div class="row ${rc}"><div class="grow"><b>${nm}${d.ult ? '⭐' : ''} ${dots(lv, mx)}${late ? ' <em style="color:#f0a020;font-style:normal">後期招</em>' : ''}</b>
-      <small>${t[0]}｜<span style="color:${P.skS3(id, lv) ? '#f0729f' : ''}">${t[1]}</span></small>
-      <small><span style="color:${P.skAw(id, lv) ? '#f0a020' : ''}">${t[2]}</span>・${nextTxt}</small>${slotBtns}</div>
-      <button class="mini" data-act="skill" data-k="${id}" ${can ? '' : 'disabled'}>升級</button></div>`;
+  const slotChip = (n) => {
+    const sid = slots[n], d = sid ? SKILL_DEFS[sid] : null, m = (sid && SKILL_META[sid]) || { ic: '⚡', col: '#9a78e8' };
+    const nm = d ? d.name.replace('<br>', '') : '未配置';
+    const lv = sid ? P.skLv(sv, sid) : 0;
+    return `<div class="sk-ld-slot s${n + 1}" style="--skc:${m.col}">
+      <span class="sk-ld-num">欄 ${n + 1}</span>
+      <span class="sk-ld-ic">${m.ic}</span>
+      <div class="sk-ld-info"><b>${nm}</b><small>${lv > 0 ? `Lv.${lv}` : '空'}</small></div>
+    </div>`;
   };
-  let h = `<div class="sec">技能點：${sv.skillPts} <small style="font-weight:600;color:#8a7aa8">初期招 Lv3 強化・Lv5 覺醒・最高 Lv7；後期招 Lv2 強化・Lv3 覺醒</small></div>`;
-  h += `<div class="sec">攻擊招（選 2 招放進戰鬥欄）</div>`;
-  for (const id of P.SKILL_POOL[cls]) h += row(id, true);
-  h += `<div class="sec">固定招</div>`;
-  for (const id of P.SKILL_FIXED[cls]) h += row(id, false);
+  const card = (id, isAtk) => {
+    const d = SKILL_DEFS[id], nm = d.name.replace('<br>', ''), lv = P.skLv(sv, id), mx = P.skMax(id);
+    const t = P.SKILL_TEXT[id] || ['', '', ''], def = P.SKILL_DEF[id] || {}, late = !!def.late;
+    const m = SKILL_META[id] || { ic: '✨', col: '#7c5cc4', role: '' };
+    const learnLv = P.skLearnLv(id);
+    const slotIdx = isAtk ? slots.indexOf(id) : -1;
+    const isUlt = def.kind === 'ult' || !!d.ult;
+
+    if (lv <= 0) {
+      return `<div class="sk-card locked ${rc} ${isUlt ? 'ult' : ''}" style="--skc:${m.col}">
+        <div class="sk-head">
+          <div class="sk-ico locked"><span class="sk-ico-dim">${m.ic}</span><em class="sk-lock-ic">🔒</em></div>
+          <div class="sk-title-wrap">
+            <div class="sk-title-row">
+              <b>${nm}</b>
+              ${late ? '<span class="sk-tag late">後期招</span>' : ''}
+              ${!isAtk ? `<span class="sk-tag role ${isUlt ? 'ult' : ''}">${m.role}</span>` : ''}
+            </div>
+            <div class="sk-lock-pill">🔒 角色 Lv.${learnLv} 自動學會</div>
+          </div>
+        </div>
+        <div class="sk-desc">${t[0]}</div>
+      </div>`;
+    }
+
+    const can = P.skCanUp(sv, id) && sv.skillPts > 0;
+    const req = lv < mx ? P.skReq(id, lv + 1) : 0;
+    const s3On = P.skS3(id, lv), awOn = P.skAw(id, lv);
+    const nextDmg = lv < mx ? P.skDmg(id, lv + 1).toFixed(2) : '';
+    const eqCls = slotIdx === 0 ? 'equipped slot1' : slotIdx === 1 ? 'equipped slot2' : '';
+    const eqPill = slotIdx >= 0 ? `<span class="sk-eq-pill s${slotIdx + 1}">戰鬥欄 ${slotIdx + 1}</span>` : '';
+    const upBtn = lv >= mx
+      ? `<button class="sk-up-btn max" disabled><span>✨ 已滿級</span><small>傷害 ×${P.skDmg(id, lv).toFixed(2)}</small></button>`
+      : can
+        ? `<button class="sk-up-btn ready" data-act="skill" data-k="${id}"><span>⬆️ 升級</span><small>傷害 ×${nextDmg}</small></button>`
+        : sv.level < req
+          ? `<button class="sk-up-btn wait" data-act="skill" data-k="${id}" disabled><span>🔒 需 Lv.${req}</span><small>下級 ×${nextDmg}</small></button>`
+          : `<button class="sk-up-btn wait" data-act="skill" data-k="${id}" disabled><span>點數不足</span><small>下級 ×${nextDmg}</small></button>`;
+    const slotBtns = isAtk
+      ? `<div class="sk-slot-btns">${[0, 1].map(n => slots[n] === id
+          ? `<button class="sk-slot-btn on s${n + 1}" disabled>✅ 戰鬥欄 ${n + 1}</button>`
+          : `<button class="sk-slot-btn pick" data-act="skslot" data-k="${id}" data-n="${n}">放進欄 ${n + 1}</button>`).join('')}</div>`
+      : '';
+
+    return `<div class="sk-card ${rc} ${eqCls} ${isUlt ? 'ult' : ''} ${can ? 'can-up' : ''}" style="--skc:${m.col}">
+      <div class="sk-head">
+        <div class="sk-ico">${m.ic}<em class="sk-lv-badge">Lv.${lv}</em></div>
+        <div class="sk-title-wrap">
+          <div class="sk-title-row">
+            <b>${nm}</b>
+            ${eqPill}
+            ${late ? '<span class="sk-tag late">後期招</span>' : ''}
+            ${!isAtk ? `<span class="sk-tag role ${isUlt ? 'ult' : ''}">${m.role}</span>` : ''}
+          </div>
+          <div class="sk-lv-row">${dots(lv, mx)}<span class="sk-lv-num">${lv}/${mx}</span></div>
+        </div>
+      </div>
+      <div class="sk-desc">${t[0]}</div>
+      <div class="sk-miles">
+        <div class="sk-mile ${s3On ? 'on s3' : ''}"><i>${s3On ? '✨' : '○'}</i><span>${t[1]}</span></div>
+        <div class="sk-mile ${awOn ? 'on aw' : ''}"><i>${awOn ? '🌟' : '○'}</i><span>${t[2]}</span></div>
+      </div>
+      <div class="sk-foot ${isAtk ? '' : 'fix-foot'}">
+        ${slotBtns}
+        ${upBtn}
+      </div>
+    </div>`;
+  };
+
+  let h = `<div class="sk-hero-bar ${sv.skillPts > 0 ? 'has-pts' : ''}">
+    <div class="sk-pts-pill">✨ 技能點 <b>${sv.skillPts}</b></div>
+    <div class="sk-pts-tip">${sv.skillPts > 0 ? '點擊亮起的「⬆️ 升級」按鈕強化招式！' : '升級角色會自動獲得技能點'}</div>
+  </div>`;
+  h += `<div class="sk-loadout">
+    <div class="sk-ld-hd">⚔️ 戰鬥欄裝備中（4 招選 2 招出戰）</div>
+    <div class="sk-ld-grid">${slotChip(0)}${slotChip(1)}</div>
+  </div>`;
+  h += `<div class="sec sk-sec">⚔️ 攻擊招式 <small>4 選 2 放進戰鬥欄</small></div><div class="sk-grid">`;
+  for (const id of P.SKILL_POOL[cls]) h += card(id, true);
+  h += `</div><div class="sec sk-sec">🛡️ 固定招式 <small>輔助・位移・大招（永遠出戰）</small></div><div class="sk-grid">`;
+  for (const id of P.SKILL_FIXED[cls]) h += card(id, false);
+  h += `</div>`;
   return h;
 }
 const dots = (n, max) => '<span class="lvdots">' + Array.from({ length: max }, (_, i) => `<i class="${i < n ? 'on' : ''}"></i>`).join('') + '</span>';
@@ -6548,9 +6648,9 @@ function renderCamp() {
   if (CAMP2) {
     renderCamp2();
     const ch = P.chapterOf(sv.stage), boss = P.isBossStage(sv.stage);
-    $('cstage').innerHTML = `第 ${ch} 章 · ${P.CHAPTER_NAMES[ch - 1]}<br><span class="big">第 ${sv.stage} 關${boss ? '　👑 Boss' : ''}</span>` +
-      (sv.fails ? `<br><span style="color:#f0729f">祝福 +${Math.min(5, sv.fails) * 10}%（上次沒過）</span>` : '') +
-      `<br><small>已通關 ${sv.cleared} / ${P.STAGES}</small>` + stageBestLine(sv);
+    $('cstage').innerHTML = `<div class="c2-ch-pill">第 ${ch} 章 · ${P.CHAPTER_NAMES[ch - 1]}</div><div class="big">第 ${sv.stage} 關${boss ? '　👑 Boss' : ''}</div>` +
+      (sv.fails ? `<div class="c2-bless">✨ 祝福 +${Math.min(5, sv.fails) * 10}%（上次沒過）</div>` : '') +
+      `<div class="c2-prog-row"><small>已通關 ${sv.cleared} / ${P.STAGES}</small>${stageBestLine(sv).replace(/^<br>/, '')}</div>`;
     renderDaily();
     return;
   }
@@ -6664,25 +6764,37 @@ function renderCamp() {
 // ---- 新版營地（?camp2 試作） ----
 function renderCamp2() {
   const C = CLASSES[sv.cls], st = P.calcStats(sv), need = P.expNeed(sv.level), ic = SLOT_ICONS[sv.cls];
-  const advIcon = P.advTier(sv) ? P.ADV[sv.cls][sv.adv].icon + ' ' : '';
+  const advIcon = P.advTier(sv) ? P.ADV[sv.cls][sv.adv].icon : (sv.cls === 'knight' ? '⚔️' : '🔮');
   const tTxt = P.titleText(sv);
+  const xpPct = sv.level >= P.MAX_LV ? 100 : Math.min(100, Math.round(sv.exp / need * 100));
   $('c2-head').innerHTML = `${tTxt ? `<div class="c2-title-row"><em class="title-badge">✦ ${escHtml(tTxt)}</em></div>` : ''}<div class="c2-head-top">
-      <div class="c2-lv">Lv.${sv.level} <span>${advIcon}${P.advName(sv)}</span></div>
+      <div class="c2-hero-id">
+        <span class="c2-cls-badge">${advIcon}</span>
+        <div class="c2-lv"><em>Lv.${sv.level}</em> <span>${P.advName(sv)}</span></div>
+      </div>
       <button class="mini alt c2-auto-btn" data-act="auto" title="自動配點並換上最強裝備">⚡ 整理</button>
     </div>
-    <div class="xp"><i style="width:${sv.level >= P.MAX_LV ? 100 : sv.exp / need * 100}%"></i></div>`;
+    <div class="c2-xp-wrap"><div class="xp"><i style="width:${xpPct}%"></i></div><span class="c2-xp-txt">${sv.level >= P.MAX_LV ? 'MAX' : `${xpPct}%`}</span></div>`;
   $('c2-mini-stats').innerHTML = `
-    <div class="c2-ms"><span>生命</span><b>${st.hp}</b></div>
-    <div class="c2-ms"><span>攻擊</span><b>${st.atk}</b></div>
-    <div class="c2-ms"><span>防禦</span><b>${st.def}</b></div>
-    <div class="c2-ms"><span>爆擊</span><b>${st.crit.toFixed(0)}%</b></div>`;
+    <div class="c2-ms"><span>❤️ 生命</span><b>${st.hp}</b></div>
+    <div class="c2-ms"><span>⚔️ 攻擊</span><b>${st.atk}</b></div>
+    <div class="c2-ms"><span>🛡️ 防禦</span><b>${st.def}</b></div>
+    <div class="c2-ms"><span>💥 爆擊</span><b>${st.crit.toFixed(0)}%</b></div>`;
   const statDot = sv.statPts > 0 || P.canAdv(sv);
   const skillDot = sv.skillPts > 0 && P.SKILL_IDS[sv.cls].some(id => P.skCanUp(sv, id));
   $('c2-tabs').innerHTML = `
-    <button data-t="gear" class="${camp2Tab === 'gear' ? 'on' : ''}">裝備</button>
-    <button data-t="stat" class="${camp2Tab === 'stat' ? 'on' : ''}">數值${statDot ? '<i class="c2-dot"></i>' : ''}</button>
-    <button data-t="skill" class="${camp2Tab === 'skill' ? 'on' : ''}">技能${skillDot ? '<i class="c2-dot"></i>' : ''}</button>
+    <button data-t="gear" class="${camp2Tab === 'gear' ? 'on' : ''}">⚔️ 裝備</button>
+    <button data-t="stat" class="${camp2Tab === 'stat' ? 'on' : ''}">📊 數值${statDot ? '<i class="c2-dot"></i>' : ''}</button>
+    <button data-t="skill" class="${camp2Tab === 'skill' ? 'on' : ''}">⚡ 技能${skillDot ? '<i class="c2-dot"></i>' : ''}</button>
     <button data-t="achv" class="${camp2Tab === 'achv' ? 'on' : ''}">🏆 成就</button>`;
+
+  // 商城按鈕提示點（有每日強化石可買或有足夠金幣買新翅膀/寵物時顯示亮點）
+  const shopBtn = $('c2-shop-btn');
+  if (shopBtn) {
+    const canBuyAny = ((P.DAY.stoneLimit - (sv.stoneBuy || 0)) > 0 && sv.coins >= P.stonePrice(sv.stage))
+      || (sv.wingGot && P.SHOP_WING_KINDS.some(w => P.canBuyWing(sv, w.id)));
+    shopBtn.classList.toggle('has-new', canBuyAny);
+  }
 
   let h = '';
   if (camp2Tab === 'gear') {
@@ -6759,18 +6871,21 @@ function renderCamp2() {
     }
   } else if (camp2Tab === 'stat') {
     h += advBlock();
-    h += `<div class="statgrid c2-statgrid"><div>生命<b>${st.hp}</b></div><div>攻擊<b>${st.atk}</b></div><div>防禦<b>${st.def}</b></div>
-      <div>爆擊<b>${st.crit.toFixed(1)}%</b></div><div>冷卻縮短<b>${st.cdr.toFixed(1)}%</b></div><div>技能傷害<b>+${st.skill}%</b></div>` +
-      (sv.equip.wing || st.dr > 0 ? `<div>傷害加成<b>+${st.dmgPct}%</b></div><div>攻擊速度<b>+${st.aspd}%</b></div><div>每秒回血<b>${st.regen ? +st.regen.toFixed(2) + '%' : '0%'}</b></div><div>受傷減免<b>${st.dr ? +st.dr.toFixed(1) + '%' : '0%'}</b></div>` : '') +
+    h += `<div class="statgrid c2-statgrid">
+      <div>❤️ 生命<b>${st.hp}</b></div><div>⚔️ 攻擊<b>${st.atk}</b></div><div>🛡️ 防禦<b>${st.def}</b></div>
+      <div>💥 爆擊<b>${st.crit.toFixed(1)}%</b></div><div>⏱️ 冷卻縮短<b>${st.cdr.toFixed(1)}%</b></div><div>✨ 技能傷害<b>+${st.skill}%</b></div>` +
+      (sv.equip.wing || st.dr > 0 ? `<div>🔥 傷害加成<b>+${st.dmgPct}%</b></div><div>⚡ 攻擊速度<b>+${st.aspd}%</b></div><div>💚 每秒回血<b>${st.regen ? +st.regen.toFixed(2) + '%' : '0%'}</b></div><div>🔰 受傷減免<b>${st.dr ? +st.dr.toFixed(1) + '%' : '0%'}</b></div>` : '') +
       `</div>`;
-    h += `<div class="sec">能力點：${sv.statPts}</div>`;
+    h += `<div class="sk-hero-bar c2-stat-bar ${sv.statPts > 0 ? 'has-pts' : ''}"><div class="sk-pts-pill">💎 可用能力點 <b>${sv.statPts}</b></div><div class="sk-pts-tip">${sv.statPts > 0 ? '自由分配強化角色能力！' : '可隨時免費重置重配'}</div></div>`;
     for (const [k, d] of Object.entries(P.STATS)) {
-      h += `<div class="row c2-row"><div class="grow"><b>${d.name} ${sv.stats[k]}</b><small>${d.desc(sv.cls)}</small></div>
-        <button class="mini" data-act="stat" data-k="${k}" data-n="1" ${sv.statPts < 1 ? 'disabled' : ''}>+1</button>
-        <button class="mini" data-act="stat" data-k="${k}" data-n="5" ${sv.statPts < 5 ? 'disabled' : ''}>+5</button></div>`;
+      h += `<div class="row c2-row c2-stat-row"><div class="grow"><b>${d.name} <em class="c2-stat-val">${sv.stats[k]}</em></b><small>${d.desc(sv.cls)}</small></div>
+        <button class="mini c2-pt-btn" data-act="stat" data-k="${k}" data-n="1" ${sv.statPts < 1 ? 'disabled' : ''}>+1</button>
+        <button class="mini alt c2-pt-btn" data-act="stat" data-k="${k}" data-n="5" ${sv.statPts < 5 ? 'disabled' : ''}>+5</button></div>`;
     }
-    h += `<div class="row c2-row"><div class="grow"><b>重置能力點</b><small>免費退回重配</small></div><button class="mini gray" data-act="resetstat">重置</button></div>`;
-    h += `<div class="row c2-row"><div class="grow"><b>換職業</b><small>改當${sv.cls === 'knight' ? '法師' : '劍士'}（退點與 6 成裝）</small></div><button class="mini alt" data-act="class">換職</button></div>`;
+    h += `<div class="c2-util-row">
+      <button class="mini gray c2-util-btn" data-act="resetstat">🔄 重置能力點（免費）</button>
+      <button class="mini alt c2-util-btn" data-act="class">🎭 改當${sv.cls === 'knight' ? '法師' : '劍士'}</button>
+    </div>`;
   } else if (camp2Tab === 'skill') {
     h += skillTabHtml('c2-row');
   } else if (camp2Tab === 'achv') {
@@ -6992,19 +7107,25 @@ function renderCamp2Shop() {
 
   $('c2-shop-head').innerHTML = `
     <div class="c2-sh-left"><b>🏪 勇者商城</b><span class="shop-ch">第 ${set} 章・${P.SET_NAME[set - 1]}</span></div>
-    <div class="c2-sh-right"><div class="shop-coins">${UI_ICO.coin}<b>${sv.coins}</b></div><button class="c2-x bigx" data-c2="closeShop">✕</button></div>`;
+    <div class="c2-sh-right">
+      <div class="c2-sh-mini-res"><span>${UI_ICO.gem}<b>${sv.stones}</b></span><span>${UI_ICO.pot}<b>${pots}/${P.POTION.maxCarry}</b></span></div>
+      <div class="shop-coins">${UI_ICO.coin}<b>${sv.coins}</b></div>
+      <button class="c2-x bigx" data-c2="closeShop">✕</button>
+    </div>`;
 
+  const unownedWings = P.SHOP_WING_KINDS.filter(w => !P.hasWingKind(sv, w.id)).length;
+  const unownedPets = sv.petPicked ? P.PET_LIST.filter(p => !(sv.pets || []).includes(p.id)).length : 0;
   const shTabs = [
-    ['all', '🌟 全部'],
-    ['sup', '💎 補給'],
-    ['gear', '⚔️ 裝備'],
-    ['pet', '🐾 寵物'],
-    ['wing', '🪽 翅膀'],
-    ['dye', '🎨 外觀'],
+    ['all', '🌟 全部', ''],
+    ['gear', '⚔️ 裝備', set >= 2 ? 'NEW' : ''],
+    ['wing', '🪽 翅膀', unownedWings ? `${unownedWings}` : ''],
+    ['pet', '🐾 寵物', unownedPets ? `${unownedPets}` : ''],
+    ['dye', '🎨 外觀', '試穿'],
+    ['sup', '💎 補給', left > 0 ? `剩${left}` : ''],
   ];
   const tabsEl = $('c2-shop-tabs');
   if (tabsEl) {
-    tabsEl.innerHTML = shTabs.map(([id, lb]) => `<button data-st="${id}" class="${tab === id ? 'on' : ''}">${lb}</button>`).join('');
+    tabsEl.innerHTML = shTabs.map(([id, lb, bd]) => `<button data-st="${id}" class="${tab === id ? 'on' : ''}"><span>${lb}</span>${bd ? `<em class="c2-st-bd ${bd === 'NEW' ? 'new' : ''}">${bd}</em>` : ''}</button>`).join('');
   }
 
   let h = '';
@@ -7014,7 +7135,7 @@ function renderCamp2Shop() {
       <div class="shop-stone c2-sup ${canStone ? '' : 'cant-buy'}">
         <span class="shop-ribbon limit">每日限量</span>
         <div class="shop-ic gem">${UI_ICO.gem}</div>
-        <div class="grow"><div class="shop-st-top"><b>強化石</b><span class="shop-stock ${left <= 0 ? 'out' : ''}">剩餘 ${left}/${P.DAY.stoneLimit}</span></div><small>強化裝備素材，武器 +7 起發光</small></div>
+        <div class="grow"><div class="shop-st-top"><b>強化石</b><span class="shop-stock ${left <= 0 ? 'out' : ''}">今日剩 ${left}/${P.DAY.stoneLimit}</span></div><small>強化裝備必備素材，武器 +7 起發光</small></div>
         <button class="shop-buy ${canStone ? '' : 'poor'}" data-act="stone" ${canStone ? '' : 'disabled'}><span class="shop-price-pill">${UI_ICO.coin}${stPrice}</span><b>${left <= 0 ? '已售完' : canStone ? '購買' : '金幣不足'}</b></button>
       </div>
       <div class="shop-stone shop-pot c2-sup ${canPot ? '' : 'cant-buy'}">
@@ -7029,7 +7150,7 @@ function renderCamp2Shop() {
   if (tab === 'all' || tab === 'wing') {
     const aw = !!sv.wingAwakened;
     const tbl = aw ? P.WING_AFFIXES_AWAKENED : P.WING_AFFIXES;
-    h += `<div class="c2-sh-sec">🪽 翅膀 <small>每款有固定主詞條・顏色固定不可染色・獲得冰晶之翼後可購買${aw ? '（已覺醒：購入即為 3 條覺醒詞條）' : ''}</small></div>`;
+    h += `<div class="c2-sh-sec">🪽 專屬翅膀 <small>點「👀 試穿預覽」可 360° 看外觀・固定主詞條${aw ? '（已覺醒：直接 3 條覺醒詞條）' : ''}</small></div>`;
     if (!sv.wingGot) {
       h += `<div class="pet-shop-lock wing-shop-lock">🔒 需先打倒第 2 章 Boss（第 ${P.WING_STAGE} 關）獲得「冰晶之翼」後，才能購買其他翅膀！（可先點下方「👀 試穿預覽」查看外觀）</div>`;
     }
@@ -7042,7 +7163,7 @@ function renderCamp2Shop() {
       const mainTag = ma ? `主詞條：${ma.name} +${ma.min}~${ma.max}${ma.unit}` : '隨機詞條';
       const ribbon = eq ? '<span class="shop-ribbon owned">裝備中</span>'
         : own ? '<span class="shop-ribbon have">已擁有</span>'
-        : '<span class="shop-ribbon star">主詞條固定</span>';
+        : '<span class="shop-ribbon new">✨ 新品</span>';
       const actBtn = eq
         ? `<button class="pet-sc-btn cur" disabled>✅ 裝備中</button>`
         : own
@@ -7050,13 +7171,13 @@ function renderCamp2Shop() {
           : !sv.wingGot
             ? `<button class="pet-sc-btn buy poor" disabled>🔒 需冰晶之翼</button>`
             : `<button class="pet-sc-btn buy ${can ? '' : 'poor'}" data-act="buyWing" data-k="${wk.id}" ${can ? '' : 'disabled'}><span class="shop-price-pill">${UI_ICO.coin}${wk.price}</span><b>${can ? '購買' : '金幣不足'}</b></button>`;
-      h += `<div class="pet-scard wing-scard ${eq ? 'active' : own ? 'owned' : can ? '' : 'cant-buy'}" data-wkind="${wk.id}">
+      h += `<div class="pet-scard wing-scard ${eq ? 'active' : own ? 'owned' : can ? '' : 'cant-buy'}" data-wkind="${wk.id}" style="--pc:${wk.color}">
         ${ribbon}
         <div class="pet-sc-top">
           <div class="pet-sc-ic" style="--pc:${wk.color}">${wk.icon}</div>
           <div><div class="pet-sc-nm">${aw ? `覺醒・${wk.name}` : wk.name}</div><span class="pet-sc-tag wing-main-tag">${mainTag}</span></div>
         </div>
-        <div class="pet-sc-desc">${wk.desc}・洗詞條時主詞條種類固定${aw ? '・覺醒 3 條詞條' : ''}</div>
+        <div class="pet-sc-desc">${wk.desc}・洗詞條主詞條種類固定${aw ? '・覺醒 3 詞條' : ''}</div>
         <div class="wing-sc-acts">
           <button class="wing-pv-btn" data-pv="wingKind" data-k="${wk.id}">👀 試穿預覽</button>
           ${actBtn}
@@ -7072,7 +7193,7 @@ function renderCamp2Shop() {
       const isCur = curHair === c.id;
       return `<button class="c2-dye-btn ${isCur ? 'cur' : ''}" data-pv="hair" data-k="${c.id}">
         <i class="c2-swatch" style="background:linear-gradient(135deg,${c.pal[2]},${c.pal[1]} 55%,${c.pal[0]})"></i>
-        <span>${c.name}</span>${isCur ? '<em>使用中</em>' : '<em class="pv">👀 預覽</em>'}
+        <span>${c.name}</span>${isCur ? '<em>使用中</em>' : '<em class="pv">👀 試穿</em>'}
       </button>`;
     }).join('');
 
@@ -7081,11 +7202,11 @@ function renderCamp2Shop() {
       const isCur = hasWing && wingDyeable && curWing === c.id;
       return `<button class="c2-dye-btn ${isCur ? 'cur' : ''} ${wingDyeLockedNonIce ? 'disabled' : ''}" data-pv="wing" data-k="${c.id}" ${wingDyeLockedNonIce ? 'disabled' : ''}>
         <i class="c2-swatch crystal" style="background:linear-gradient(135deg,${c.frame},${c.pane} 48%,${c.deep})"></i>
-        <span>${c.name}</span>${wingDyeLockedNonIce ? '<em>🔒 鎖定</em>' : isCur ? '<em>使用中</em>' : '<em class="pv">👀 預覽</em>'}
+        <span>${c.name}</span>${wingDyeLockedNonIce ? '<em>🔒 鎖定</em>' : isCur ? '<em>使用中</em>' : '<em class="pv">👀 試穿</em>'}
       </button>`;
     }).join('');
 
-    if (tab === 'dye') h += `<div class="c2-sh-sec">🎨 星光造型沙龍 <small>點任一顏色即可先看角色試穿預覽，滿意再花金幣購買</small></div>`;
+    h += `<div class="c2-sh-sec">🎨 星光造型沙龍 <small>點任一顏色即可免費 3D 試穿預覽，滿意再購買</small></div>`;
     h += `<div class="c2-sh-dyes">
       <div class="c2-dye-card">
         <div class="c2-dye-head"><b>💇 染髮沙龍</b><span class="c2-price">${UI_ICO.coin}${P.HAIR_DYE_PRICE} / 次</span></div>
@@ -7114,9 +7235,9 @@ function renderCamp2Shop() {
         const own = (sv.pets || []).includes(p.id), act = sv.activePet === p.id, can = !own && sv.coins >= p.price;
         const ribbon = act ? '<span class="shop-ribbon owned">出戰中</span>'
           : own ? '<span class="shop-ribbon have">已擁有</span>'
-          : p.id === 'stardrake' ? '<span class="shop-ribbon star">超人氣</span>'
-          : !p.starter ? '<span class="shop-ribbon rec">推薦</span>' : '';
-        h += `<div class="pet-scard ${act ? 'active' : own ? 'owned' : can ? '' : 'cant-buy'}">
+          : p.id === 'stardrake' ? '<span class="shop-ribbon star">🔥 超人氣</span>'
+          : !p.starter ? '<span class="shop-ribbon new">✨ 新品</span>' : '';
+        h += `<div class="pet-scard ${act ? 'active' : own ? 'owned' : can ? '' : 'cant-buy'}" style="--pc:${p.color}">
           ${ribbon}
           <div class="pet-sc-top"><div class="pet-sc-ic" style="--pc:${p.color}">${p.icon}</div><div><div class="pet-sc-nm">${p.name}</div><span class="pet-sc-tag">${p.tag}</span></div></div>
           <div class="pet-sc-desc">${p.desc}</div>
@@ -7131,15 +7252,20 @@ function renderCamp2Shop() {
 
   if (tab === 'all' || tab === 'gear') {
     // 本章裝備
-    h += `<div class="c2-sh-sec">⚔️ ${P.SET_NAME[set - 1]}裝備商店 <small>普通與精良裝備（稀有／傳說由打怪掉落）</small></div>`;
+    h += `<div class="c2-sh-sec">⚔️ ${P.SET_NAME[set - 1]}裝備商店 <small>第 ${set} 章普通與精良裝備（稀有／傳說由打怪掉落）</small></div>`;
     h += `<div class="shop-grid c2-shop-grid">`;
     P.shopItems(sv.stage).forEach((it, i) => {
       const price = P.itemPrice(it), can = sv.coins >= price, st = P.itemStats(it, sv.cls);
       const chips = Object.entries(st).map(([k, v]) => `<span>${P.statLabel[k]} +${v}</span>`).join('');
-      const ribbon = it.rarity >= 1 ? '<span class="shop-ribbon rec">精良推薦</span>' : '';
+      const eqCur = sv.equip[it.slot];
+      const isBetter = itemScore({ ...it, plus: P.inheritPlus(eqCur, it) }) > itemScore(eqCur);
+      const isNewChapter = !eqCur || eqCur.set < it.set;
+      const ribbon = isNewChapter && it.rarity >= 1 ? '<span class="shop-ribbon new">✨ 新品</span>'
+        : it.rarity >= 1 ? '<span class="shop-ribbon rec">精良推薦</span>'
+        : isNewChapter ? '<span class="shop-ribbon new">✨ 新品</span>' : '';
       h += `<div class="shop-card r${it.rarity} c2-scard ${can ? '' : 'cant-buy'}">
         ${ribbon}
-        <div class="shop-card-top"><span class="shop-rar ${P.RARITY_CLS[it.rarity]}">${P.RARITY_NAME[it.rarity]}</span><span class="shop-slot">${P.SLOT_NAME[it.slot]}</span></div>
+        <div class="shop-card-top"><span class="shop-rar ${P.RARITY_CLS[it.rarity]}">${P.RARITY_NAME[it.rarity]}</span><span class="shop-slot">${P.SLOT_NAME[it.slot]}</span>${isBetter ? '<span class="shop-up-tag">▲ 更強</span>' : ''}</div>
         <div class="shop-card-mid"><div class="shop-ic">${ic[it.slot]}</div><div class="shop-name">${P.itemName(it, sv.cls)}</div></div>
         <div class="shop-stats">${chips}</div>
         <button class="shop-buy ${can ? '' : 'poor'}" data-act="buy" data-k="${i}" ${can ? '' : 'disabled'}><span class="shop-price-pill">${UI_ICO.coin}${price}</span><b>${can ? '購買' : '金幣不足'}</b></button>
