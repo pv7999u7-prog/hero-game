@@ -30,36 +30,88 @@ export const STATS = {
 };
 
 // ---- 技能等級：每升 1 級傷害 +18%、範圍 +10%；Lv3 強化、Lv5 覺醒（特效換色＋額外效果）----
-export const SKILL_MAX = 5;
-export const skillReqLv = (slv, ult) => [0, 1, 5, 12, 22, 32][slv] + (ult ? 6 : 0);   // 升到 slv 需要的角色等級
+// 2026-12-19 新架構：每職業 4 招攻擊招（初期 2 招最高 Lv7、後期 2 招最高 Lv3 但較強），自選 2 招放進戰鬥欄；
+// 輔助、位移、大招固定。大招要到角色 Lv7 才學得。技能在角色等級到了自動學會（Lv1 免點數），升級才花技能點。
+export const SKILL_MAX = 5;   // 舊版通用上限（輔助／位移／大招），各招實際上限看 skMax()
+export const SKILL_DEF = {
+  // 初期攻擊招：最高 Lv7
+  spin:  { kind: 'atk', max: 7, learn: 1, req: [5, 12, 22, 32, 35, 39] },
+  bash:  { kind: 'atk', max: 7, learn: 1, req: [5, 12, 22, 32, 35, 39] },
+  fire:  { kind: 'atk', max: 7, learn: 1, req: [5, 12, 22, 32, 35, 39] },
+  nova:  { kind: 'atk', max: 7, learn: 1, req: [5, 12, 22, 32, 35, 39] },
+  // 後期攻擊招：最高 Lv3，Lv3 比初期招 Lv7 強約一成
+  crush: { kind: 'atk', late: true, max: 3, learn: 15, req: [24, 34] },
+  chain: { kind: 'atk', late: true, max: 3, learn: 15, req: [24, 34] },
+  flame: { kind: 'atk', late: true, max: 3, learn: 20, req: [28, 38] },
+  vortex:{ kind: 'atk', late: true, max: 3, learn: 20, req: [28, 38] },
+  // 固定：輔助、位移
+  roar:  { kind: 'fix', max: 5, learn: 1, req: [5, 12, 22, 32] },
+  leap:  { kind: 'fix', max: 5, learn: 1, req: [5, 12, 22, 32] },
+  heal:  { kind: 'fix', max: 5, learn: 1, req: [5, 12, 22, 32] },
+  blink: { kind: 'fix', max: 5, learn: 1, req: [5, 12, 22, 32] },
+  // 大招：角色 Lv7 學會
+  judge: { kind: 'ult', max: 5, learn: 7, req: [11, 18, 28, 38] },
+  storm: { kind: 'ult', max: 5, learn: 7, req: [11, 18, 28, 38] },
+};
+export const skMax = (id) => (SKILL_DEF[id] || {}).max || SKILL_MAX;
+export const skLearnLv = (id) => (SKILL_DEF[id] || {}).learn || 1;
+// 升到 slv 需要的角色等級（slv=1 就是學會的等級）
+export const skReq = (id, slv) => { const d = SKILL_DEF[id]; if (!d) return 1; return slv <= 1 ? d.learn : (d.req[slv - 2] ?? 99); };
+export const skillReqLv = (slv, ult) => [0, 1, 5, 12, 22, 32][slv] + (ult ? 6 : 0);   // 舊版（只給舊工具用）
+// 角色目前這招的等級：還沒到學會等級＝0（不能用）
+export const skLvOf = (level, sl, id) => (level >= skLearnLv(id) ? Math.max(1, (sl && sl[id]) || 1) : 0);
+export const skLv = (sv, id) => skLvOf(sv.level, sv.sl, id);
+export const skCanUp = (sv, id) => { const lv = skLv(sv, id); return lv >= 1 && lv < skMax(id) && sv.level >= skReq(id, lv + 1); };
 export const SKILL_TEXT = {
   spin:  ['連轉 2 圈（可邊轉邊走）', 'Lv3：連轉 3 圈', 'Lv5 覺醒：轉 4 圈＋把怪物吸過來，金色旋風'],
-  bash:  ['往前衝鋒沿路掃飛敵人＋終點震波', 'Lv3：衝更遠、暈更久', 'Lv5 覺醒：終點炸出大範圍衝擊波'],
+  bash:  ['往前衝鋒沿路掃飛敵人＋暈眩', 'Lv3：衝更遠、暈更久', 'Lv5 覺醒：終點炸出大範圍衝擊波'],
   roar:  ['回血 30%＋攻擊 +30% 8 秒', 'Lv3：回血 35%、攻擊 +40% 12 秒', 'Lv5 覺醒：再加受傷 -30%，金色光環'],
   leap:  ['跳躍大範圍砸地', 'Lv3：冷卻 -2 秒', 'Lv5 覺醒：落地兩圈大震波'],
   judge: ['聖劍從天而降', 'Lv3：範圍更大', 'Lv5 覺醒：三把聖劍'],
   fire:  ['一顆隕石', 'Lv3：兩顆隕石', 'Lv5 覺醒：三顆藍焰隕石'],
-  nova:  ['冰刺冰凍', 'Lv3：冰凍更久', 'Lv5 覺醒：第二波冰暴'],
+  nova:  ['冰刺冰凍＋緩速', 'Lv3：冰凍更久', 'Lv5 覺醒：第二波冰暴'],
   heal:  ['回復 35% 生命', 'Lv3：回復 45%', 'Lv5 覺醒：之後 5 秒持續回血，金色光'],
   blink: ['瞬間移動', 'Lv3：冷卻 -2 秒', 'Lv5 覺醒：路徑留下星爆'],
-  storm: ['10 顆星隕', 'Lv3：14 顆', 'Lv5 覺醒：18 顆金色星隕'],
+  storm: ['5 顆大星隕', 'Lv3：7 顆', 'Lv5 覺醒：9 顆金色星隕'],
+  crush: ['蓄力重劈前方，必定爆擊（打 Boss 用）', 'Lv2：傷害更高、範圍更大', 'Lv3 覺醒：赤紅雷電重斬，再多一圈衝擊波'],
+  flame: ['往前劈出燃燒裂痕，地面持續燒 4 秒', 'Lv2：燒更久、裂痕更寬', 'Lv3 覺醒：藍焰火牆，緩速敵人'],
+  chain: ['閃電在 4 隻怪之間跳，爆擊率加倍，小機率暈眩', 'Lv2：跳 5 隻', 'Lv3 覺醒：金色雷電跳 6 隻，暈眩機率更高'],
+  vortex:['放出星塵漩渦把怪吸在一起，持續傷害 3 秒', 'Lv2：吸力更強、範圍更大', 'Lv3 覺醒：金色漩渦，結束時爆炸'],
 };
 export const skillDmg = (lv) => 1 + 0.18 * (lv - 1);
 export const skillRad = (lv) => 1 + 0.1 * (lv - 1);
-export const SKILL_IDS = { knight: ['spin', 'bash', 'roar', 'leap', 'judge'], mage: ['fire', 'nova', 'heal', 'blink', 'storm'] };   // 最後一個是大招
+const LATE_DMG = [1, 1.75, 2.0, 2.3];   // 後期招 Lv1～3（初期招 Lv7＝2.08）
+export const skDmg = (id, lv) => (SKILL_DEF[id] && SKILL_DEF[id].late ? LATE_DMG[Math.max(1, Math.min(3, lv))] : skillDmg(lv));
+export const skS3 = (id, lv) => (SKILL_DEF[id] && SKILL_DEF[id].late ? lv >= 2 : lv >= 3);   // 強化
+export const skAw = (id, lv) => (SKILL_DEF[id] && SKILL_DEF[id].late ? lv >= 3 : lv >= 5);   // 覺醒
+export const SKILL_POOL = { knight: ['spin', 'bash', 'crush', 'flame'], mage: ['fire', 'nova', 'chain', 'vortex'] };   // 攻擊招（自選 2 招）
+export const SKILL_FIXED = { knight: ['roar', 'leap', 'judge'], mage: ['heal', 'blink', 'storm'] };                    // 固定：輔助、位移、大招
+export const SKILL_IDS = { knight: [...SKILL_POOL.knight, ...SKILL_FIXED.knight], mage: [...SKILL_POOL.mage, ...SKILL_FIXED.mage] };   // 最後一個是大招
+// 戰鬥欄的 2 招攻擊招：只能放已學會、這個職業的攻擊招，不可重複；不合法就補預設
+export function skSlotsOf(cls, level, sl, slots) {
+  const pool = SKILL_POOL[cls] || SKILL_POOL.knight, ok = (id) => pool.includes(id) && skLvOf(level, sl, id) > 0;
+  const out = [];
+  for (const id of (Array.isArray(slots) ? slots : [])) if (ok(id) && !out.includes(id) && out.length < 2) out.push(id);
+  for (const id of pool) if (out.length < 2 && ok(id) && !out.includes(id)) out.push(id);
+  return out;
+}
 // 自動配技能點：每次升「目前最低」的技能（大招優先），受角色等級限制。一鍵整理、保底玩家都用這個
 export function autoSkills(sv) {
   const ids = SKILL_IDS[sv.cls], ult = ids[ids.length - 1]; let n = 0;
   while (sv.skillPts > 0) {
-    const can = ids.filter(k => { const lv = sv.sl[k] || 1; return lv < SKILL_MAX && sv.level >= skillReqLv(lv + 1, k === ult); });
+    const can = ids.filter(k => skCanUp(sv, k));
     if (!can.length) break;
-    can.sort((a, b) => (sv.sl[a] || 1) - (sv.sl[b] || 1) || (b === ult) - (a === ult));
-    sv.sl[can[0]] = (sv.sl[can[0]] || 1) + 1; sv.skillPts--; n++;
+    can.sort((a, b) => skLv(sv, a) / skMax(a) - skLv(sv, b) / skMax(b) || (b === ult) - (a === ult));
+    sv.sl[can[0]] = skLv(sv, can[0]) + 1; sv.skillPts--; n++;
   }
   return n;
 }
-// 技能對整體輸出的影響：約一半傷害來自技能
-export const skillMul = (sv) => { const ids = SKILL_IDS[sv.cls]; return 1 + 0.5 * (ids.reduce((a, k) => a + skillDmg(sv.sl[k] || 1), 0) / ids.length - 1); };
+// 技能對整體輸出的影響：約一半傷害來自技能（看戰鬥欄 2 招攻擊招＋固定招）
+export const skillMul = (sv) => {
+  const ids = [...skSlotsOf(sv.cls, sv.level ?? 50, sv.sl, sv.skSlots), ...SKILL_FIXED[sv.cls]].filter(k => skLvOf(sv.level ?? 50, sv.sl, k) > 0);
+  if (!ids.length) return 1;
+  return 1 + 0.5 * (ids.reduce((a, k) => a + skDmg(k, skLvOf(sv.level ?? 50, sv.sl, k)), 0) / ids.length - 1);
+};
 
 // ---- 裝備：每章一套（外觀不同），稀有度影響數值，強化 +N 影響數值與發光 ----
 export const SLOTS = ['weapon', 'armor', 'off', 'acc'];
@@ -642,7 +694,7 @@ export function coopProfileStats(sv) {
   const cls = sv.cls;
   const ids = SKILL_IDS[cls] || [];
   const sl = {};
-  for (const k of ids) sl[k] = (sv.sl && sv.sl[k]) || 1;
+  for (const k of ids) sl[k] = skLv(sv, k);
   const equip = {};
   for (const slot of SLOTS) {
     const it = sv.equip && sv.equip[slot];
@@ -676,6 +728,7 @@ export function coopProfileStats(sv) {
     auraStyle: auraId,
     equip,
     sl,
+    skSlots: skSlotsOf(cls, sv.level, sv.sl, sv.skSlots),
     stats: { ...st },
   };
 }
@@ -706,7 +759,7 @@ function refSkills(stage, cls, lv) {
   let sp = 2; for (let s = 1; s < stage; s++) sp += stageReward(s, true).sp;
   const sv = { cls, level: lv, skillPts: sp, sl: {} }; autoSkills(sv); return sv.sl;
 }
-export const refSkillMul = (stage, cls) => skillMul({ cls, sl: refSkills(stage, cls, refLevel(stage)) });
+export const refSkillMul = (stage, cls) => { const level = refLevel(stage); return skillMul({ cls, level, sl: refSkills(stage, cls, level) }); };
 // 參考角色存檔：tier = 'base'（基準：剛好能過）／'mid'（認真玩）／'max'（滿裝）
 export function refProfile(stage, cls, tier = 'base') {
   const tName = tier === 'mid' || tier === 'max' ? tier : 'base';
@@ -995,10 +1048,10 @@ export function changeClass(sv, cls) {
   const val = (it) => it.starter && !it.plus ? 0 : Math.round(itemPrice(it) * 0.6);   // 送的見習裝不退錢（防刷金幣）
   for (const slot of SLOTS) if (sv.equip[slot]) refund += val(sv.equip[slot]);
   for (const it of sv.bag) refund += val(it);
-  const spent = Object.values(sv.sl).reduce((a, b) => a + (b - 1), 0);
+  const spent = Object.values(sv.sl).reduce((a, b) => a + Math.max(0, (b || 1) - 1), 0);
   sv.adv = null; sv.advT = 0;
   sv.cls = cls; sv.statPts = (sv.level - 1) * STAT_PER_LV; sv.stats = { str: 0, int: 0, vit: 0, agi: 0 };
-  sv.skillPts += spent; sv.sl = {}; sv.coins += refund; sv.bag = [];
+  sv.skillPts += spent; sv.sl = {}; sv.skSlots = []; sv.coins += refund; sv.bag = [];
   sv.equip = { weapon: makeItem('weapon', 1, 0, 0, true), armor: makeItem('armor', 1, 0, 0, true), off: makeItem('off', 1, 0, 0, true), acc: null, wing: sv.equip.wing || null };
   return refund;
 }

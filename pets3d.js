@@ -1,14 +1,14 @@
 // 新版 3D 寵物夥伴（Hunyuan3D 轉檔＋概念圖投影上色），按需下載；
 // 還沒下載好或沒有 3D 檔時回傳 null，由呼叫端先用程式寵物頂著，下載完自動無縫替換。
 import * as THREE from 'three';
-import { GLTFLoader } from './lib/GLTFLoader.js?v=20261219f';
+import { GLTFLoader } from './lib/GLTFLoader.js?v=20261219g';
 
 const cache = new Map();     // petId -> gltf.scene
 const loading = new Map();   // petId -> Promise<Group|null>
 const loader = new GLTFLoader();
 let META = null;
 
-const metaP = fetch('assets/pets/meta.json?v=20261219f')
+const metaP = fetch('assets/pets/meta.json?v=20261219g')
   .then(r => (r.ok ? r.json() : null))
   .then(m => { META = m; return m; })
   .catch(() => null);
@@ -34,7 +34,8 @@ export function preloadPet3d(petId) {
   if (!loading.has(petId)) {
     const p = metaP.then(m => {
       if (!m || !m[`pet_${petId}`]) return null;
-      return loader.loadAsync(`assets/pets/pet_${petId}.glb?v=20261219f`).then(g => {
+      return loader.loadAsync(`assets/pets/pet_${petId}.glb?v=20261219g`).then(g => {
+        if (petId === 'stardrake') tuckLegs(g.scene);
         cache.set(petId, g.scene);
         return g.scene;
       }).catch(() => null);
@@ -42,6 +43,23 @@ export function preloadPet3d(petId) {
     loading.set(petId, p);
   }
   return loading.get(petId);
+}
+
+// 星龍寵物：模型是站姿、腳跟身體連在一起，飛行時把腳往後折、貼在肚子下面（像鳥收腳）
+const LEG_TOP = 0.135, LEG_ANG = 1.15;   // 腳根高度、往後折的角度（弧度）
+function tuckLegs(root) {
+  const body = root.getObjectByName('body');
+  const mesh = body && (body.isMesh ? body : body.children.find(c => c.isMesh));
+  if (!mesh) return;
+  const pos = mesh.geometry.attributes.position;
+  for (let i = 0; i < pos.count; i++) {
+    const y = pos.getY(i);
+    if (y >= LEG_TOP) continue;
+    const d = LEG_TOP - y, w = Math.min(1, d / 0.04);   // 靠近腳根慢慢過渡，不會折出尖角
+    const a = LEG_ANG * w, ny = LEG_TOP - d * Math.cos(a), nz = pos.getZ(i) - d * Math.sin(a);
+    pos.setY(i, ny); pos.setZ(i, nz);
+  }
+  pos.needsUpdate = true; mesh.geometry.computeVertexNormals(); mesh.geometry.computeBoundingSphere();
 }
 
 // 3D 寵物整體大小（使用者 2026-12-18：縮小 10%）

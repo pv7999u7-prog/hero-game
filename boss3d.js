@@ -1,9 +1,9 @@
 // 新版 3D Boss（Hunyuan3D 轉檔＋概念圖投影上色）。進遊戲先背景下載；
 // 下載好之前或沒有 3D 檔的 Boss 仍用程式方塊模型，攻擊判定完全不變，只換外觀。
 import * as THREE from 'three';
-import { GLTFLoader } from './lib/GLTFLoader.js?v=20261219f';
+import { GLTFLoader } from './lib/GLTFLoader.js?v=20261219g';
 
-export const BOSS3D_LIST = ['iceWolf', 'frostColossus'];
+export const BOSS3D_LIST = ['iceWolf', 'frostColossus', 'slimeKing', 'grassKing', 'beeCaptain', 'treeGuard', 'queenTree'];   // 骷髏將軍、骷髏法師、暗影騎士長是骨架動畫角色，先不換
 const cache = new Map();
 const loader = new GLTFLoader();
 
@@ -11,7 +11,7 @@ export function preloadBoss3d() {
   BOSS3D_LIST.forEach(id => {
     if (cache.has(id)) return;
     cache.set(id, null);
-    loader.loadAsync(`assets/bosses/boss_${id}.glb?v=20261219f`).then(g => {
+    loader.loadAsync(`assets/bosses/boss_${id}.glb?v=20261219g`).then(g => {
       g.scene.traverse(o => { if (o.isMesh) { o.castShadow = false; o.receiveShadow = false; } });
       cache.set(id, g.scene);
     }).catch(() => cache.delete(id));
@@ -34,17 +34,23 @@ export function buildBoss3d(id, refModel) {
   return g;
 }
 
-// 部位動作：走路擺腳／擺尾、巨像擺手；攻擊時（state 不是 move/idle）加大
+// 部位動作：依節點名稱通用處理（四腳、雙臂、頭、尾、翅膀、身體）；攻擊時（state 不是 move/idle）加大
 export function animBoss3d(model, t, moving, attacking) {
   const u = model && model.userData.boss3d; if (!u) return;
   const N = u.nodes, R = u.rest, w = moving ? 9 : 2.2, a = moving ? 1 : 0.25;
   const set = (n, ax, v) => { if (N[n]) N[n].rotation[ax] = R[n][ax] + v; };
-  if (u.id === 'iceWolf') {
-    set('leg_fl', 'x', Math.sin(t * w) * 0.5 * a); set('leg_br', 'x', Math.sin(t * w) * 0.5 * a);
-    set('leg_fr', 'x', -Math.sin(t * w) * 0.5 * a); set('leg_bl', 'x', -Math.sin(t * w) * 0.5 * a);
-    set('tail', 'y', Math.sin(t * 6) * 0.45); set('head', 'x', attacking ? -0.25 : Math.sin(t * 2.2) * 0.05);
-  } else if (u.id === 'frostColossus') {
-    const sw = attacking ? -1.1 : Math.sin(t * w) * 0.35 * a;
-    set('arm_l', 'x', sw); set('arm_r', 'x', attacking ? sw : -sw); set('head', 'y', Math.sin(t * 1.3) * 0.12);
-  }
+  const sw = Math.sin(t * w);
+  // 四腳：對角同步
+  set('leg_fl', 'x', sw * 0.5 * a); set('leg_br', 'x', sw * 0.5 * a);
+  set('leg_fr', 'x', -sw * 0.5 * a); set('leg_bl', 'x', -sw * 0.5 * a);
+  set('leg_l', 'x', sw * 0.45 * a); set('leg_r', 'x', -sw * 0.45 * a);
+  // 雙臂：走路前後擺，攻擊時舉起
+  const arm = attacking ? -1.1 : sw * 0.35 * a;
+  set('arm_l', 'x', arm); set('arm_r', 'x', attacking ? arm : -arm);
+  // 尾巴、頭、翅膀、身體呼吸
+  set('tail', 'y', Math.sin(t * 6) * 0.45);
+  set('head', 'x', attacking ? -0.25 : Math.sin(t * 2.2) * 0.05); set('head', 'y', Math.sin(t * 1.3) * 0.12);
+  const fl = Math.sin(t * 14) * 0.5;
+  set('wing_l', 'z', fl); set('wing_r', 'z', -fl);
+  if (N.body) { const b = 1 + Math.sin(t * 2.4) * 0.03 + (attacking ? 0.06 : 0); N.body.scale.set(b, 1 / Math.sqrt(b), b); }
 }

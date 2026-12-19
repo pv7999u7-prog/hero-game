@@ -107,6 +107,7 @@ html,body{margin:0;height:100%;overflow:hidden;-webkit-text-size-adjust:100%;tex
 #btns button.canceling{background:radial-gradient(circle at 35% 30%,rgba(255,115,128,.85),rgba(210,34,58,.78))!important;border-color:#fff!important;box-shadow:0 0 16px rgba(255,62,84,.9)!important;filter:none!important;animation:none!important}
 #btns button.sk.cd-ready{animation:skReadyPop .48s cubic-bezier(.22,1.28,.45,1) 1!important;border-color:#fff!important}
 #btns button.ult.ult-ready{animation:ultBreath 1.5s ease-in-out infinite}
+#btns button.sk-locked{filter:grayscale(.85) brightness(.85);opacity:.7}
 #btns button:active,#btns button.on{animation:none!important}
 @keyframes skReadyPop{0%{transform:scale(1);box-shadow:0 0 0 0 rgba(255,250,195,.95),inset 0 0 18px rgba(255,255,255,.9);filter:brightness(1.55)}38%{transform:scale(1.14);box-shadow:0 0 0 10px rgba(255,240,150,.5),0 0 24px rgba(255,232,128,.95),inset 0 0 16px rgba(255,255,255,.72);filter:brightness(1.32)}100%{transform:scale(1);box-shadow:0 0 0 18px rgba(255,240,150,0),inset 0 0 10px rgba(255,255,255,.25);filter:brightness(1)}}
 @keyframes ultBreath{0%,100%{transform:scale(1);box-shadow:0 0 10px rgba(255,214,88,.68),0 0 22px rgba(255,172,38,.36),inset 0 0 12px rgba(255,248,198,.42);filter:brightness(1.04)}50%{transform:scale(1.07);box-shadow:0 0 18px rgba(255,238,132,1),0 0 34px rgba(255,186,44,.76),inset 0 0 18px rgba(255,255,228,.78);filter:brightness(1.24)}}

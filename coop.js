@@ -185,6 +185,7 @@ function cleanProfile(profile) {
     auraStyle: String(profile?.auraStyle || '').slice(0, 32),
     equip: cleanEquip(profile?.equip),
     sl: cleanSl(profile?.sl),
+    skSlots: Array.isArray(profile?.skSlots) ? profile.skSlots.slice(0, 2).map(x => String(x).slice(0, 16)) : [],
     canStart: profile?.canStart !== false,
     studyDone: profile?.studyDone !== false,
   };
