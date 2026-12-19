@@ -1,7 +1,7 @@
 // 新版 3D Boss（Hunyuan3D 轉檔＋概念圖投影上色）。進遊戲先背景下載；
 // 下載好之前或沒有 3D 檔的 Boss 仍用程式方塊模型，攻擊判定完全不變，只換外觀。
 import * as THREE from 'three';
-import { GLTFLoader } from './lib/GLTFLoader.js?v=20261219a';
+import { GLTFLoader } from './lib/GLTFLoader.js?v=20261219b';
 
 export const BOSS3D_LIST = ['iceWolf', 'frostColossus'];
 const cache = new Map();
@@ -11,7 +11,7 @@ export function preloadBoss3d() {
   BOSS3D_LIST.forEach(id => {
     if (cache.has(id)) return;
     cache.set(id, null);
-    loader.loadAsync(`assets/bosses/boss_${id}.glb?v=20261219a`).then(g => {
+    loader.loadAsync(`assets/bosses/boss_${id}.glb?v=20261219b`).then(g => {
       g.scene.traverse(o => { if (o.isMesh) { o.castShadow = false; o.receiveShadow = false; } });
       cache.set(id, g.scene);
     }).catch(() => cache.delete(id));

@@ -1,17 +1,17 @@
 // 星光勇者 · 試玩版（第 1 章第 1 關）
 // 角色／骷髏模型：KayKit (Kay Lousberg) CC0；史萊姆、菇菇、場景為程式生成原創造型
 import * as THREE from 'three';
-import { GLTFLoader } from './lib/GLTFLoader.js?v=20261219a';
+import { GLTFLoader } from './lib/GLTFLoader.js?v=20261219b';
 import * as SkeletonUtils from './lib/SkeletonUtils.js';
-import * as P from './progress.js?v=20261219a';
-import { buildWorld as buildStageWorld, STAR_TEX } from './world.js?v=20261219a';
-import { BUILD } from './monsters.js?v=20261219a';
-import * as AU from './audio.js?v=20261219a';
-import * as Study from './study/study.js?v=20261219a';
-import * as NewHero from './newhero.js?v=20261219a';
-import * as WING3D from './wings3d.js?v=20261219a';
-import * as PETS3D from './pets3d.js?v=20261219a';
-import * as BOSS3D from './boss3d.js?v=20261219a';
+import * as P from './progress.js?v=20261219b';
+import { buildWorld as buildStageWorld, STAR_TEX } from './world.js?v=20261219b';
+import { BUILD } from './monsters.js?v=20261219b';
+import * as AU from './audio.js?v=20261219b';
+import * as Study from './study/study.js?v=20261219b';
+import * as NewHero from './newhero.js?v=20261219b';
+import * as WING3D from './wings3d.js?v=20261219b';
+import * as PETS3D from './pets3d.js?v=20261219b';
+import * as BOSS3D from './boss3d.js?v=20261219b';
 
 // ================= 平衡數值（之後 100 關都從這裡調） =================
 const CLASSES = {
@@ -3286,8 +3286,7 @@ function hurtPlayer(src, mult, target = player) {
   if (p.state === 'block') {
     if (p.st < PERFECT_BLOCK) {
       floatText('完美格擋！', p.pos, 'info'); AU.sfx('perfect');
-      burst(new THREE.Vector3(p.pos.x, 1.2, p.pos.z), '#ffe066', 16, 6);
-      ring(p.pos, '#ffe066', 3, 0.35);
+      perfectBlockFx(p);
       if (src) src.stun = Math.max(src.stun, src.boss ? 1.6 : 2);
       if (p.adv === 'paladin') heal(Math.round(p.maxHp * 0.05), p);
       p.a.play(p.c.anim.blockHit, { loop: false, speed: 1.4 });
@@ -3490,9 +3489,9 @@ function perfectDodgeFx(p, fromPos = null) {
     const t = i / n, pt = start.clone().lerp(p.pos, t);
     const g = new THREE.Group();
     const baseOp = 0.32 + t * 0.36;
-    const bodyMat = new THREE.MeshBasicMaterial({ color: '#ffd040', transparent: true, opacity: baseOp, depthWrite: false });
-    const headMat = new THREE.MeshBasicMaterial({ color: '#fff099', transparent: true, opacity: baseOp + 0.08, depthWrite: false });
-    const rimMat = addMat('#ffae1a', baseOp * 0.55);
+    const bodyMat = new THREE.MeshBasicMaterial({ color: '#5fb8ff', transparent: true, opacity: baseOp, depthWrite: false });
+    const headMat = new THREE.MeshBasicMaterial({ color: '#cfeaff', transparent: true, opacity: baseOp + 0.08, depthWrite: false });
+    const rimMat = addMat('#2f7fff', baseOp * 0.55);
     const body = new THREE.Mesh(new THREE.CapsuleGeometry(0.36, 0.85, 4, 10), bodyMat);
     body.position.y = 0.88;
     const rim = new THREE.Mesh(new THREE.CapsuleGeometry(0.45, 0.92, 4, 10), rimMat);
@@ -3512,9 +3511,9 @@ function perfectDodgeFx(p, fromPos = null) {
       o.position.y = kk * 0.14;
     });
   }
-  ring(p.pos, '#ffd84d', 2.9, 0.4);
-  burst(new THREE.Vector3(p.pos.x, 1.0, p.pos.z), '#ffe066', 20, 6.5, 1.25);
-  if (p.a) p.a.flash('#ffe066', 0.15);
+  floatFx('perfect_dodge', new THREE.Vector3(p.pos.x, 1.0, p.pos.z), 0.9, 4.2);   // Gemini 藍色時鐘光圈（時間變慢）
+  burst(new THREE.Vector3(p.pos.x, 1.0, p.pos.z), '#9fd8ff', 20, 6.5, 1.25);
+  if (p.a) p.a.flash('#9fd8ff', 0.15);
 }
 function triggerPerfectDodge(p = player) {
   if (!p) return;
@@ -3699,36 +3698,102 @@ function tornado(follow, dur, rad = 1, gold = false) {
 }
 // 序列圖特效（Gemini 影片去綠幕後拆格）：面向鏡頭的貼片，循環播放
 const FX_SHEETS = {};
-const FX_N = { tornado_blue: 23, spin_gold: 24, spin_fire: 24, judge: 24, bash: 24, roar: 24, leap: 24, spin_lv1: 24 };   // 每張序列圖的格數（6×4）
+const FX_N = { tornado_blue: 23, spin_gold: 24, spin_fire: 24, judge: 24, bash: 24, roar: 24, leap: 24, spin_lv1: 24, dodge: 24, perfect_dodge: 24, perfect_block: 24, block_shield: 24 };   // 每張序列圖的格數（6×4）
 function fxSheet(name, cols, rows, n) {
-  if (!FX_SHEETS[name]) { const t = new THREE.TextureLoader().load(`assets/fx/${name}.webp?v=20261219a`); t.colorSpace = THREE.SRGBColorSpace; FX_SHEETS[name] = { t, cols, rows, n }; }
+  if (!FX_SHEETS[name]) { const t = new THREE.TextureLoader().load(`assets/fx/${name}.webp?v=20261219b`); t.colorSpace = THREE.SRGBColorSpace; FX_SHEETS[name] = { t, cols, rows, n }; }
   return FX_SHEETS[name];
 }
-function sheetFx(name, follow, dur, size, fps = 12, back = 1.2, cy = 0.1) {
-  const S = fxSheet(name, 6, 4, FX_N[name] || 23), tex = S.t.clone(); tex.needsUpdate = true; tex.repeat.set(1 / S.cols, 1 / S.rows);
-  const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, transparent: true, depthWrite: false }));
-  sp.center.set(0.5, cy); sp.scale.set(size, size, 1);
-  return addFx(sp, dur, (o, k) => {
-    const f = Math.floor(k * dur * fps) % S.n;
-    tex.offset.set((f % S.cols) / S.cols, 1 - (Math.floor(f / S.cols) + 1) / S.rows);
-    const dx = camera.position.x - follow.x, dz = camera.position.z - follow.z, L = Math.hypot(dx, dz) || 1;
-    o.position.set(follow.x - dx / L * back, 0, follow.z - dz / L * back);   // 稍微放在主角後面，讓主角站在龍捲風前
+// 序列圖拆上下兩層：同一位置、同一大小。上層（split 以上）正常深度 → 在主角後面；
+// 下層（split 以下，含地面圈）不做深度測試 → 蓋在主角腳前，也不會被地面切掉
+function splitSheet(name, size, cy, split) {
+  const S = fxSheet(name, 6, 4, FX_N[name] || 24);
+  const tb = S.t.clone(); tb.needsUpdate = true; tb.repeat.set(1 / S.cols, (1 - split) / S.rows);
+  const tf = S.t.clone(); tf.needsUpdate = true; tf.repeat.set(1 / S.cols, split / S.rows);
+  const back = new THREE.Sprite(new THREE.SpriteMaterial({ map: tb, transparent: true, depthWrite: false }));
+  const front = new THREE.Sprite(new THREE.SpriteMaterial({ map: tf, transparent: true, depthWrite: false, depthTest: false }));
+  back.center.set(0.5, (cy - split) / (1 - split)); front.center.set(0.5, cy / split); front.renderOrder = 5;
+  const g = new THREE.Group(); g.add(back, front);
+  return {
+    g, S,
+    frame(f) { const ox = (f % S.cols) / S.cols, oy = 1 - (Math.floor(f / S.cols) + 1) / S.rows; tb.offset.set(ox, oy + split / S.rows); tf.offset.set(ox, oy); },
+    size(w, h) { back.scale.set(w, h * (1 - split), 1); front.scale.set(w, h * split, 1); },
+    opacity(a) { back.material.opacity = a; front.material.opacity = a; },
+    dispose() { tb.dispose(); tf.dispose(); },
+  };
+}
+function sheetFx(name, follow, dur, size, fps = 12, cy = 0.3) {   // 循環播放、跟著主角（主角在龍捲風中心）
+  const L = splitSheet(name, size, cy, 0.36);
+  return addFx(L.g, dur, (o, k) => {
+    L.frame(Math.floor(k * dur * fps) % L.S.n);
+    o.position.set(follow.x, 0, follow.z);
     const grow = Math.min(1, k / 0.12), fade = k < 0.85 ? 1 : (1 - k) / 0.15;
-    o.scale.set(size * (0.7 + 0.3 * grow), size * grow, 1); o.material.opacity = fade;
-    if (k >= 1) tex.dispose();
+    L.size(size * (0.7 + 0.3 * grow), size * grow); L.opacity(fade);
+    if (k >= 1) L.dispose();
   });
 }
 // 序列圖特效（只播一次）：cy = 地面點在貼圖由下往上的比例
 function sheetOnce(name, at, dur, size, cy = 0.1) {
+  const L = splitSheet(name, size, cy, Math.min(0.9, cy + 0.08));
+  L.g.position.set(at.x, 0, at.z); L.size(size, size);
+  return addFx(L.g, dur, (o, k) => {
+    L.frame(Math.min(L.S.n - 1, Math.floor(k * L.S.n)));
+    L.opacity(k < 0.9 ? 1 : (1 - k) / 0.1);
+    if (k >= 1) L.dispose();
+  });
+}
+// 浮在空中的序列圖（只播一次）：中心點在 pos（含高度），一般深度
+function floatFx(name, pos, dur, size) {
   const S = fxSheet(name, 6, 4, FX_N[name] || 24), tex = S.t.clone(); tex.needsUpdate = true; tex.repeat.set(1 / S.cols, 1 / S.rows);
   const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, transparent: true, depthWrite: false }));
-  sp.center.set(0.5, cy); sp.scale.set(size, size, 1); sp.position.set(at.x, 0, at.z);
+  sp.center.set(0.5, 0.5); sp.scale.set(size, size, 1); sp.position.copy(pos);
   return addFx(sp, dur, (o, k) => {
     const f = Math.min(S.n - 1, Math.floor(k * S.n));
     tex.offset.set((f % S.cols) / S.cols, 1 - (Math.floor(f / S.cols) + 1) / S.rows);
-    o.material.opacity = k < 0.9 ? 1 : (1 - k) / 0.1;
+    o.material.opacity = k < 0.85 ? 1 : (1 - k) / 0.15;
     if (k >= 1) tex.dispose();
   });
+}
+// 有方向的序列圖（只播一次）：跟著主角，依面向在螢幕上旋轉；圖中前端朝右、在 x=cx 處
+function dirFx(name, p, dur, size, cx = 0.8, y = 0.9) {
+  const S = fxSheet(name, 6, 4, FX_N[name] || 24), tex = S.t.clone(); tex.needsUpdate = true; tex.repeat.set(1 / S.cols, 1 / S.rows);
+  const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, transparent: true, depthWrite: false }));
+  sp.center.set(cx, 0.5); sp.scale.set(size, size, 1);
+  const a = new THREE.Vector3(), b = new THREE.Vector3();
+  return addFx(sp, dur, (o, k) => {
+    const f = Math.min(S.n - 1, Math.floor(k * S.n));
+    tex.offset.set((f % S.cols) / S.cols, 1 - (Math.floor(f / S.cols) + 1) / S.rows);
+    const fw = forward(p);
+    o.position.set(p.pos.x, y, p.pos.z);
+    a.set(p.pos.x, y, p.pos.z).project(camera); b.set(p.pos.x + fw.x, y, p.pos.z + fw.z).project(camera);
+    o.material.rotation = Math.atan2((b.y - a.y) * innerHeight, (b.x - a.x) * innerWidth);
+    o.material.opacity = k < 0.85 ? 1 : (1 - k) / 0.15;
+    if (k >= 1) tex.dispose();
+  });
+}
+// 劍士格擋：盾前半透明藍色能量盾（Gemini 序列圖循環），側身時變窄
+function updateBlockShield(p, dt) {
+  const on = p.key === 'knight' && p.state === 'block' && isAlivePlayer(p);
+  if (!p.blockFx) {
+    if (!on) return;
+    const S = fxSheet('block_shield', 6, 4, FX_N.block_shield), tex = S.t.clone(); tex.needsUpdate = true; tex.repeat.set(1 / S.cols, 1 / S.rows);
+    const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, transparent: true, depthWrite: false, opacity: 0 }));
+    sp.center.set(0.5, 0.5); scene.add(sp); p.blockFx = { sp, tex, S, t: 0, a: 0 };
+  }
+  const B = p.blockFx, S = B.S;
+  B.a += ((on ? 0.85 : 0) - B.a) * Math.min(1, dt * 14); B.t += dt;
+  B.sp.visible = B.a > 0.02; if (!B.sp.visible) return;
+  const f = Math.floor(B.t * 12) % S.n;
+  B.tex.offset.set((f % S.cols) / S.cols, 1 - (Math.floor(f / S.cols) + 1) / S.rows);
+  const fw = forward(p), vx = camera.position.x - p.pos.x, vz = camera.position.z - p.pos.z, vl = Math.hypot(vx, vz) || 1;
+  const face = Math.max(0.3, Math.abs((fw.x * vx + fw.z * vz) / vl)), pop = 0.85 + 0.15 * Math.min(1, B.a / 0.85);
+  B.sp.position.set(p.pos.x + fw.x * 0.75, 1.0, p.pos.z + fw.z * 0.75);
+  B.sp.scale.set(2.4 * face * pop, 2.4 * pop, 1); B.sp.material.opacity = B.a;
+}
+// 完美格擋：盾前爆出金色火花和衝擊波
+function perfectBlockFx(p) {
+  if (!p || !p.pos) return;
+  const fw = forward(p);
+  floatFx('perfect_block', new THREE.Vector3(p.pos.x + fw.x * 0.9, 1.1, p.pos.z + fw.z * 0.9), 0.8, 3.6);
 }
 // 盾擊衝鋒序列圖：跟著主角，依衝刺方向在螢幕上旋轉（圖中盾牌朝右、在 x=0.8 處）
 function bashFx(p, dur, size) {
@@ -3942,7 +4007,7 @@ function castSkill(i, aim, pl = player, inp = pl?.input) {
       p.dur = p.a.play('2H_Melee_Attack_Spin', { loop: false, speed: 1.6 });
       p.spinTick = 0; p.fireSpin = p.adv === 'berserker' && p.advT >= 2;
       // 各等級旋風斬都用 Gemini 序列圖（自帶塵土與刀光），不另畫地面光圈
-      if (p.fireSpin) sheetFx('spin_fire', p.pos, p.dur + 0.25, 8.2 * sr, 12, 0.5); else if (s3 && !aw) sheetFx('tornado_blue', p.pos, p.dur + 0.25, 7.5 * sr, 12, 0.5); else if (s3) sheetFx('spin_gold', p.pos, p.dur + 0.25, 8.2 * sr, 12, 0.5); else sheetFx('spin_lv1', p.pos, p.dur + 0.25, 7 * sr, 12, 0, 0.5);
+      if (p.fireSpin) sheetFx('spin_fire', p.pos, p.dur + 0.25, 8.2 * sr); else if (s3 && !aw) sheetFx('tornado_blue', p.pos, p.dur + 0.25, 7.5 * sr); else if (s3) sheetFx('spin_gold', p.pos, p.dur + 0.25, 8.2 * sr); else sheetFx('spin_lv1', p.pos, p.dur + 0.25, 7 * sr);
       break;
     case 'bash': {
       p.facing = Math.atan2(dir.x, dir.z); p.a.root.rotation.y = p.facing;
@@ -3988,9 +4053,9 @@ function castSkill(i, aim, pl = player, inp = pl?.input) {
       p.a.play('Jump_Full_Long', { loop: false, speed: 1.1 });
       if (isLocal(p)) { banner('聖劍審判！', 1.2); edgeFlash('#ffe066'); }
       const jtl = telegraph(target, 4.5 * sr, 1.0); jtl.friendly = true; jtl.g.children.forEach(c => c.material.color.set('#ffd04d'));
-      sheetOnce('judge', target, 3.0, 10 * sr, 0.444);   // Gemini 聖劍序列圖：第 1.0 秒落地，對齊落地傷害
+      sheetOnce('judge', target, 3.0, 16 * sr, 0.444);   // Gemini 聖劍序列圖：第 1.0 秒落地，對齊落地傷害
       if (aw) { const side = new THREE.Vector3(-dir.z, 0, dir.x); p.extraSwords = [target.clone().addScaledVector(side, 3.2), target.clone().addScaledVector(side, -3.2)];
-        p.extraSwords.forEach(t => { sheetOnce('judge', t, 3.0, 6.5, 0.444); const tl = telegraph(t, 3, 1.0); tl.friendly = true; tl.g.children.forEach(c => c.material.color.set('#ffd04d')); }); } else p.extraSwords = null;
+        p.extraSwords.forEach(t => { sheetOnce('judge', t, 3.0, 10, 0.444); const tl = telegraph(t, 3, 1.0); tl.friendly = true; tl.g.children.forEach(c => c.material.color.set('#ffd04d')); }); } else p.extraSwords = null;
       break;
     case 'storm':
       p.facing = Math.atan2(dir.x, dir.z); p.dur = 1.0; p.iframe = 1.0;
@@ -4021,8 +4086,8 @@ function skillTick(pl = player, inp = pl?.input) {
           for (const e of near(c, 4.8 * r)) damageEnemy(e, 0.7 * m, { stun: 0.8, kb: 1.4, skill: true, sid: 'leap', color: '#ffe066', pl: p }); }); }
       } else {
         scorch(p.pos, 4, '#5a4010', 2.5);
-        burst(new THREE.Vector3(p.pos.x, 0.5, p.pos.z), '#ffe066', 60, 11, 2); rise(p.pos, '#fff1a8', 30, 4.5); if (loc) { shake = 0.8; stopFrame(0.1); edgeFlash('#ffe066'); }
-        shockwave(p.pos, '#ffd04d', 7, 2.2, 0.6); lightFlash(p.pos, '#ffd04d', 90, 0.8);
+        burst(new THREE.Vector3(p.pos.x, 0.5, p.pos.z), '#ffe066', 60, 11, 2); rise(p.pos, '#fff1a8', 30, 4.5); if (loc) { shake = 1.3; stopFrame(0.16); edgeFlash('#ffe066'); }
+        ring(p.pos, '#fff1a8', 9, 0.6); lightFlash(p.pos, '#ffd04d', 140, 1.0);
         AU.sfx('bigBoom'); for (const e of near(p.pos, 4.5 * sr)) damageEnemy(e, 3.5 * sd, { stun: 2, kb: 2, color: '#ffe066', skill: true, sid: 'judge', pl: p });
         if (p.extraSwords) p.extraSwords.forEach(t => { shockwave(t, '#ffd04d', 4, 1.6, 0.5);
           for (const e of near(t, 3 * sr)) damageEnemy(e, 2.0 * sd, { stun: 1.5, kb: 1.5, color: '#ffe066', skill: true, sid: 'judge', pl: p }); });
@@ -4181,6 +4246,7 @@ function updatePlayer(pl, inp, dt) {
   p.starCd = Math.max(0, p.starCd - dt);
   const star = p.adv === 'star' && p.advT >= 2 && p.starCd <= 0 && isAlivePlayer(p);
   p.bubble.visible = (p.key === 'mage' && p.state === 'block') || star;
+  updateBlockShield(p, dt);
   p.bubble.material.opacity = p.state === 'block' ? 0.28 : 0.13;
   if (!isAlivePlayer(p)) {
     if (inp) {
@@ -4200,7 +4266,7 @@ function updatePlayer(pl, inp, dt) {
     AU.sfx('dodge'); setState(p, 'dodge'); p.dur = 0.42; p.iframe = 0.38; p.dodgeCd = 0.9;
     p.dodgeStart = p.pos.clone(); p.perfectDodged = false;
     p.a.play(p.c.anim.dodge, { loop: false, speed: 2.2, fade: 0.05 });
-    burst(new THREE.Vector3(p.pos.x, 0.2, p.pos.z), '#ffffff', 5, 2);
+    burst(new THREE.Vector3(p.pos.x, 0.2, p.pos.z), '#ffffff', 5, 2); dirFx('dodge', p, 0.5, 4.5, 0.88, 0.6);   // Gemini 衝刺風痕
     if (net.active && isLocal(p) && !net.inRemoteFx) {
       netSend('act', { kind: 'dodge', x: +p.pos.x.toFixed(2), z: +p.pos.z.toFixed(2), r: +p.facing.toFixed(2) }, { reliable: true });
     }
@@ -8133,8 +8199,19 @@ const aimDot = new THREE.Mesh(new THREE.CircleGeometry(1, 40), aimMat);
 aimDot.rotation.x = -Math.PI / 2;
 aimLine.visible = aimRing.visible = aimDot.visible = false;
 scene.add(aimLine, aimRing, aimDot);
+// 聖劍審判瞄準：不畫圈圈，直接在落點顯示半透明的大聖劍（聖劍序列圖第 6 格，劍尖對準地面）
+let aimSword = null;
+function getAimSword() {
+  if (aimSword) return aimSword;
+  const S = fxSheet('judge', 6, 4, FX_N.judge), t = S.t.clone(); t.needsUpdate = true;
+  t.repeat.set(1 / S.cols, 1 / S.rows); t.offset.set(0, 1 - 2 / S.rows);
+  aimSword = new THREE.Sprite(new THREE.SpriteMaterial({ map: t, transparent: true, depthWrite: false, depthTest: false }));
+  aimSword.center.set(0.5, 0.45); aimSword.renderOrder = 6; aimSword.visible = false; scene.add(aimSword);
+  return aimSword;
+}
 function updateAim() {
   aimLine.visible = aimRing.visible = aimDot.visible = false;
+  if (aimSword) aimSword.visible = false;
   if (!aiming) return;
   syncCancelUI();
   if (!player || state !== 'play' || !isAlivePlayer(player) || player.cds[aiming.i] > 0) return;
@@ -8158,6 +8235,12 @@ function updateAim() {
     const r = (AOE_R[id] || 2.8) * P.skillRad(player.sl[id] || 1);
     aimRing.position.set(target.x, 0.07, target.z); aimRing.scale.setScalar(r);
     aimDot.position.set(target.x, 0.06, target.z); aimDot.scale.setScalar(r);
+    if (id === 'judge') {   // 大劍預覽取代圈圈
+      aimRing.visible = aimDot.visible = false;
+      const sw = getAimSword(), sz = 16 * P.skillRad(player.sl[id] || 1), bob = Math.sin(performance.now() / 260) * 0.25;
+      sw.visible = true; sw.position.set(target.x, 0.3 + bob, target.z); sw.scale.set(sz, sz, 1);
+      sw.material.opacity = cancel ? 0.3 : 0.8; sw.material.color.set(cancel ? '#9aa2ae' : '#ffffff');
+    }
   } else {
     aimRing.visible = true; aimRing.position.set(player.pos.x, 0.07, player.pos.z); aimRing.scale.setScalar((SELF_R[id] || 3) * P.skillRad(player.sl[id] || 1));
   }
@@ -9202,6 +9285,7 @@ function playRemoteFx(d) {
         break;
       }
       case 'perfectBlock': {
+        { const pl = d.who === 1 ? player : net.peerPlayer; if (pl) perfectBlockFx(pl); }
         if (d.who === 1) {
           AU.sfx('perfect');
           stats.perfect = (stats.perfect || 0) + 1;
@@ -9443,7 +9527,7 @@ function handleCoopMessage(type, data) {
 async function loadCoopMod() {
   if (coopMod) return coopMod;
   if (!coopModPromise) {
-    coopModPromise = import('./coop.js?v=20261219a').then((m) => {
+    coopModPromise = import('./coop.js?v=20261219b').then((m) => {
       coopMod = m;
       if (!coopMsgWired) {
         coopMsgWired = true;
