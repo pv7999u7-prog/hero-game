@@ -1,17 +1,17 @@
 // 星光勇者 · 試玩版（第 1 章第 1 關）
 // 角色／骷髏模型：KayKit (Kay Lousberg) CC0；史萊姆、菇菇、場景為程式生成原創造型
 import * as THREE from 'three';
-import { GLTFLoader } from './lib/GLTFLoader.js?v=20261219h';
+import { GLTFLoader } from './lib/GLTFLoader.js?v=20261219i';
 import * as SkeletonUtils from './lib/SkeletonUtils.js';
-import * as P from './progress.js?v=20261219h';
-import { buildWorld as buildStageWorld, STAR_TEX } from './world.js?v=20261219h';
-import { BUILD } from './monsters.js?v=20261219h';
-import * as AU from './audio.js?v=20261219h';
-import * as Study from './study/study.js?v=20261219h';
-import * as NewHero from './newhero.js?v=20261219h';
-import * as WING3D from './wings3d.js?v=20261219h';
-import * as PETS3D from './pets3d.js?v=20261219h';
-import * as BOSS3D from './boss3d.js?v=20261219h';
+import * as P from './progress.js?v=20261219i';
+import { buildWorld as buildStageWorld, STAR_TEX } from './world.js?v=20261219i';
+import { BUILD } from './monsters.js?v=20261219i';
+import * as AU from './audio.js?v=20261219i';
+import * as Study from './study/study.js?v=20261219i';
+import * as NewHero from './newhero.js?v=20261219i';
+import * as WING3D from './wings3d.js?v=20261219i';
+import * as PETS3D from './pets3d.js?v=20261219i';
+import * as BOSS3D from './boss3d.js?v=20261219i';
 
 // ================= 平衡數值（之後 100 關都從這裡調） =================
 const CLASSES = {
@@ -3056,7 +3056,8 @@ const FLAME = { fire: ['#ff3a0a', '#ffa030', ['#fff0a0', '#ffb04d', '#ff6a2a', '
 const DRAGON_HP_CUT = 0.95;   // ★1／★2 星級龍血量再降 5%（實測：滿裝高手常差一點點時間到）
 const DRAGON_HP3 = 0.94;      // 最終龍 ★3 專用血量係數（取代 DRAGON_HP_CUT；不影響其他 Boss 與 ★1／★2）
 const DRAGON_ATK3 = 1.15;     // 最終龍 ★3 攻擊倍率由 ×1.5 調降至 ×1.15（實測法師常被打死；不影響其他 Boss 與 ★1／★2）
-const BOSS_SIZE = 2.4, BOSS_RAD = 1.6;   // Boss 外觀放大 2.4 倍才有魄力；碰撞半徑只放大 1.6 倍，攻擊範圍不會跟著暴增
+const BOSS_SIZE = 2.4, BOSS_RAD = 1.6;
+const BOSS_H = 5.4;   // 2026-12-19 使用者：Boss 約主角（高 2.7）的 2 倍；最終星龍（dragon，第 120 關與星級挑戰）不縮   // Boss 外觀放大 2.4 倍才有魄力；碰撞半徑只放大 1.6 倍，攻擊範圍不會跟著暴增
 function kayRef() { const g = new THREE.Group(), m = new THREE.Mesh(new THREE.BoxGeometry(0.8, 1.75, 0.8)); m.position.y = 0.875; g.add(m); return g; }   // 骨架角色的身高參考（Q 版 3D 模型較壯，取原身高 7 成）
 function spawnEnemy(type, pos, elite = false, bossBig = false) {
   const d = ENEMY[type], sc = stageScale, eh = elite ? 6 : 1, hpBump = bossBig ? 1 : DIFF_BUMP;
@@ -3075,18 +3076,20 @@ function spawnEnemy(type, pos, elite = false, bossBig = false) {
     e.mats = []; model.traverse(o => o.isMesh && o.material.emissive && e.mats.push(o.material));
     if (elite) e.mats.forEach(m => m.color.lerp(new THREE.Color('#ff7a6a'), 0.35));
     e.root.updateMatrixWorld(true);
-    const box = new THREE.Box3().setFromObject(model);
+    let box = new THREE.Box3().setFromObject(model);
+    if (bossBig && type !== 'dragon' && box.max.y - box.min.y > 0.1) { const k = BOSS_H / (box.max.y - box.min.y); model.scale.multiplyScalar(k); model.position.y *= k; e.root.updateMatrixWorld(true); box = new THREE.Box3().setFromObject(model); e.shrink = k; }
     e.height = box.max.y + 0.45; e.fly = !!d.fly;
-    e.root.add(blobShadow(Math.max(1.4, d.radius * 1.9 * (elite ? 1.3 : 1) * (bossBig ? BOSS_SIZE * 0.8 : 1))));
+    e.root.add(blobShadow(Math.max(1.4, d.radius * 1.9 * (elite ? 1.3 : 1) * (bossBig ? BOSS_SIZE * 0.8 * Math.min(1, e.shrink || 1) : 1))));
     e.root.scale.setScalar(0.01);
   } else {
-    e.actor = new Actor(assets[d.kay], 1.05 * size); e.anims = KAY_ANIM[/Skeleton/.test(d.kay) ? 'skel' : 'hero'];
-    e.root = e.actor.root; e.mats = e.actor.mats; e.height = 2.5 * size + (e.big ? 0.2 : 0);
+    const kSize = bossBig ? BOSS_H / 2.5 : size;   // 骨架 Boss（3D 還沒下載好時）也縮到主角 2 倍
+    e.actor = new Actor(assets[d.kay], 1.05 * kSize); e.anims = KAY_ANIM[/Skeleton/.test(d.kay) ? 'skel' : 'hero'];
+    e.root = e.actor.root; e.mats = e.actor.mats; e.height = 2.5 * kSize + (e.big ? 0.2 : 0);
     if (d.show) e.actor.show(d.show);
     if (d.tint) e.mats.forEach(m => { m.color && m.color.lerp(new THREE.Color(d.tint[0]), d.tint[1]); if (d.tint[2] && m.emissive) { m.emissive.set(d.tint[2]); m.emissiveIntensity = 0.3; } });
     if (elite) e.mats.forEach(m => m.color && m.color.lerp(new THREE.Color('#ff9a7a'), 0.35));
     if (d.blade || elite) { const hand = e.actor.model.getObjectByName('handslot.r'); if (hand && !d.show) hand.add(bladeClone()); }
-    e.root.add(blobShadow(1.5 * size));
+    e.root.add(blobShadow(1.5 * kSize));
     eAnim(e, 'spawn', { loop: false });
   }
   keepEm(e.mats);
@@ -3716,7 +3719,7 @@ function tornado(follow, dur, rad = 1, gold = false) {
 const FX_SHEETS = {};
 const FX_N = { tornado_blue: 23, spin_gold: 24, spin_fire: 24, judge: 24, bash: 24, roar: 24, leap: 24, spin_lv1: 24, mage_fire: 24, mage_fire_blue: 24, mage_nova: 24, mage_heal: 24, mage_heal_gold: 24, mage_blink: 24, mage_storm: 24, knight_crush: 24, knight_crush_aw: 24, knight_flame: 24, knight_flame_aw: 24, mage_chain: 24, mage_chain_aw: 24, mage_vortex: 24, mage_vortex_aw: 24, dodge: 24, perfect_dodge: 24, perfect_block: 24, block_shield: 24 };   // 每張序列圖的格數（6×4）
 function fxSheet(name, cols, rows, n) {
-  if (!FX_SHEETS[name]) { const t = new THREE.TextureLoader().load(`assets/fx/${name}.webp?v=20261219h`); t.colorSpace = THREE.SRGBColorSpace; FX_SHEETS[name] = { t, cols, rows, n }; }
+  if (!FX_SHEETS[name]) { const t = new THREE.TextureLoader().load(`assets/fx/${name}.webp?v=20261219i`); t.colorSpace = THREE.SRGBColorSpace; FX_SHEETS[name] = { t, cols, rows, n }; }
   return FX_SHEETS[name];
 }
 // 序列圖拆上下兩層：同一位置、同一大小。上層（split 以上）正常深度 → 在主角後面；
@@ -9664,7 +9667,7 @@ function handleCoopMessage(type, data) {
 async function loadCoopMod() {
   if (coopMod) return coopMod;
   if (!coopModPromise) {
-    coopModPromise = import('./coop.js?v=20261219h').then((m) => {
+    coopModPromise = import('./coop.js?v=20261219i').then((m) => {
       coopMod = m;
       if (!coopMsgWired) {
         coopMsgWired = true;
