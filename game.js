@@ -1,17 +1,17 @@
 // 星光勇者 · 試玩版（第 1 章第 1 關）
 // 角色／骷髏模型：KayKit (Kay Lousberg) CC0；史萊姆、菇菇、場景為程式生成原創造型
 import * as THREE from 'three';
-import { GLTFLoader } from './lib/GLTFLoader.js?v=20261219c';
+import { GLTFLoader } from './lib/GLTFLoader.js?v=20261219d';
 import * as SkeletonUtils from './lib/SkeletonUtils.js';
-import * as P from './progress.js?v=20261219c';
-import { buildWorld as buildStageWorld, STAR_TEX } from './world.js?v=20261219c';
-import { BUILD } from './monsters.js?v=20261219c';
-import * as AU from './audio.js?v=20261219c';
-import * as Study from './study/study.js?v=20261219c';
-import * as NewHero from './newhero.js?v=20261219c';
-import * as WING3D from './wings3d.js?v=20261219c';
-import * as PETS3D from './pets3d.js?v=20261219c';
-import * as BOSS3D from './boss3d.js?v=20261219c';
+import * as P from './progress.js?v=20261219d';
+import { buildWorld as buildStageWorld, STAR_TEX } from './world.js?v=20261219d';
+import { BUILD } from './monsters.js?v=20261219d';
+import * as AU from './audio.js?v=20261219d';
+import * as Study from './study/study.js?v=20261219d';
+import * as NewHero from './newhero.js?v=20261219d';
+import * as WING3D from './wings3d.js?v=20261219d';
+import * as PETS3D from './pets3d.js?v=20261219d';
+import * as BOSS3D from './boss3d.js?v=20261219d';
 
 // ================= 平衡數值（之後 100 關都從這裡調） =================
 const CLASSES = {
@@ -3619,10 +3619,9 @@ function meteor(target, dur, blue = false, size = 1) {
 const FIRE_MULTI = [1, 0.42, 0.16, 0.18];
 function fireBoom(t, m, r, aw, hitCnt = null, pl = player) {
   const c1 = aw ? '#5fb8ff' : '#ff9a3d', c2 = aw ? '#dff8ff' : '#ffe066', c3 = aw ? '#2f7fff' : '#ff7a2e';
-  flash(t.clone().setY(0.8), c1, 3.2 * r, 0.4); flash(t.clone().setY(0.8), '#fff1a8', 1.6, 0.2);
-  ring(t, c1, 3.4 * r); scorch(t, 2.4 * r, aw ? '#10204a' : '#3a2010');
+  flash(t.clone().setY(0.8), '#fff1a8', 1.2, 0.2);
+  scorch(t, 2.4 * r, aw ? '#10204a' : '#3a2010');
   burst(t.clone().setY(0.6), c1, 40, 10, 2); burst(t.clone().setY(0.6), c2, 20, 7, 1.5); if (isLocal(pl)) shake = Math.max(shake, 0.4);
-  shockwave(t, c3, 4 * r, 1.6, 0.45); rays(t, c1, 10, 4.2 * r, 0.4); pillar(t, c3, { r: 1.1, h: 6, life: 0.6 });
   lightFlash(t, c1, 60, 0.45); if (isLocal(pl)) stopFrame(0.05); AU.sfx('boom');
   for (const e of near(t, 2.8 * r)) {
     const c = hitCnt ? (hitCnt.get(e) || 0) : 0;
@@ -3698,9 +3697,9 @@ function tornado(follow, dur, rad = 1, gold = false) {
 }
 // 序列圖特效（Gemini 影片去綠幕後拆格）：面向鏡頭的貼片，循環播放
 const FX_SHEETS = {};
-const FX_N = { tornado_blue: 23, spin_gold: 24, spin_fire: 24, judge: 24, bash: 24, roar: 24, leap: 24, spin_lv1: 24, dodge: 24, perfect_dodge: 24, perfect_block: 24, block_shield: 24 };   // 每張序列圖的格數（6×4）
+const FX_N = { tornado_blue: 23, spin_gold: 24, spin_fire: 24, judge: 24, bash: 24, roar: 24, leap: 24, spin_lv1: 24, mage_fire: 24, mage_fire_blue: 24, mage_nova: 24, mage_heal: 24, mage_heal_gold: 24, mage_blink: 24, mage_storm: 24, dodge: 24, perfect_dodge: 24, perfect_block: 24, block_shield: 24 };   // 每張序列圖的格數（6×4）
 function fxSheet(name, cols, rows, n) {
-  if (!FX_SHEETS[name]) { const t = new THREE.TextureLoader().load(`assets/fx/${name}.webp?v=20261219c`); t.colorSpace = THREE.SRGBColorSpace; FX_SHEETS[name] = { t, cols, rows, n }; }
+  if (!FX_SHEETS[name]) { const t = new THREE.TextureLoader().load(`assets/fx/${name}.webp?v=20261219d`); t.colorSpace = THREE.SRGBColorSpace; FX_SHEETS[name] = { t, cols, rows, n }; }
   return FX_SHEETS[name];
 }
 // 序列圖拆上下兩層：同一位置、同一大小。上層（split 以上）正常深度 → 在主角後面；
@@ -3732,11 +3731,11 @@ function sheetFx(name, follow, dur, size, fps = 12, cy = 0.3) {   // 循環播�
   });
 }
 // 序列圖特效（只播一次）：cy = 地面點在貼圖由下往上的比例
-function sheetOnce(name, at, dur, size, cy = 0.1) {
+function sheetOnce(name, at, dur, size, cy = 0.1, f0 = 0) {
   const L = splitSheet(name, size, cy, Math.min(0.9, cy + 0.08));
   L.g.position.set(at.x, 0, at.z); L.size(size, size);
   return addFx(L.g, dur, (o, k) => {
-    L.frame(Math.min(L.S.n - 1, Math.floor(k * L.S.n)));
+    L.frame(Math.min(L.S.n - 1, f0 + Math.floor(k * (L.S.n - f0))));
     L.opacity(k < 0.9 ? 1 : (1 - k) / 0.1);
     if (k >= 1) L.dispose();
   });
@@ -3844,18 +3843,17 @@ function startUltStorm(center, lv = 1, extra = 0, pl = player) {
   const n = (lv >= 5 ? 18 : lv >= 3 ? 14 : 10) + extra, m = P.skillDmg(lv) * (STORM_LV_MUL[lv] ?? 0.65), aw = lv >= 5, sc = aw ? '#ffd04d' : '#c58cff', ms = aw ? 2.4 : lv >= 3 ? 1.8 : 1.3;
   const R = 5 * P.skillRad(lv);   // 法陣範圍＝傷害範圍：圈內每顆星隕落地都會被波及，正中星隕再多一段傷害
   magicCircle(center, '#c58cff', R, 3.2); magicCircle(center, '#ffffff', R * 0.52, 3.2);
-  const sky = magicCircle(center, '#c58cff', 4, 3.2); sky.position.y = 9; sky.userData.sky = true;
   for (let k = 0; k < n; k++) {
     later(0.25 + k * 2.2 / n, () => {
       if (!plAlive(pl)) return;
       const a = rand(0, 7), d = Math.sqrt(Math.random()) * 4.5 * P.skillRad(lv);
       const pt = new THREE.Vector3(center.x + Math.cos(a) * d, 0, center.z + Math.sin(a) * d);
       const tl = telegraph(pt, 2.0, 0.5); tl.friendly = true; tl.g.children.forEach(c => c.material.color.set(sc));
-      meteor(pt, 0.5, false, ms);
+      later(0.32, () => { if (plAlive(pl)) sheetOnce('mage_storm', pt, 1.5, 4.2 * ms, 0.34); });   // Gemini 星隕：隕石落下→爆炸
       later(0.5, () => {
         if (!plAlive(pl)) return;
-        flash(pt.clone().setY(0.7), aw ? '#ffe9a8' : '#d9a8ff', 2.6 * ms / 1.3, 0.35); ring(pt, sc, 3 * ms / 1.3, 0.4); scorch(pt, 2 * ms / 1.3, '#2a1040', 1.4);
-        AU.sfx('thunder'); shockwave(pt, sc, 3, 1.2, 0.4); rays(pt, '#e3c2ff', 7, 3.2, 0.35); lightFlash(pt, '#c58cff', 35, 0.3);
+        flash(pt.clone().setY(0.7), aw ? '#ffe9a8' : '#d9a8ff', 2.6 * ms / 1.3, 0.35);
+        AU.sfx('thunder'); lightFlash(pt, '#c58cff', 35, 0.3);
         burst(pt.clone().setY(0.5), '#e3c2ff', 18, 7, 1.6); if (isLocal(pl)) shake = Math.max(shake, 0.22);
         const hit = new Set(near(pt, 2.0));
         for (const e of near(center, R)) damageEnemy(e, (hit.has(e) ? 0.85 : 0.25) * m, { color: aw ? '#ffe066' : '#e3c2ff', kb: hit.has(e) ? 0.6 : 0, slow: 1, skill: true, sid: 'storm', pl });
@@ -4025,7 +4023,7 @@ function castSkill(i, aim, pl = player, inp = pl?.input) {
       { const n = (aw ? 3 : s3 ? 2 : 1) + (p.adv === 'elem' && p.advT >= 2 ? 1 : 0), side = new THREE.Vector3(-dir.z, 0, dir.x), fc = aw ? '#5fb8ff' : '#ff7a2e';
         p.fireTargets = [target, target.clone().addScaledVector(side, 2.2), target.clone().addScaledVector(side, -2.2), target.clone().addScaledVector(dir, 2.4)].slice(0, n);
         magicCircle(p.pos, aw ? '#5fb8ff' : '#ff9a3d', 1.6, p.dur, p.pos);
-        p.fireTargets.forEach((t, k) => { magicCircle(t, fc, 2.6 * sr, p.dur * 0.5 + k * 0.15); const tl = telegraph(t, 2.8 * sr, p.dur * 0.45 + k * 0.15); tl.friendly = true; tl.g.children.forEach(c => c.material.color.set(aw ? '#7fd4ff' : '#ffb347')); const md = p.dur * 0.45, mb = aw, ms = aw ? 1.8 : s3 ? 1.4 : 1; later(k * 0.15, () => { if (state === 'play') meteor(t, md, mb, ms); }); }); }
+        p.fireTargets.forEach((t, k) => { magicCircle(t, fc, 2.6 * sr, p.dur * 0.5 + k * 0.15); const tl = telegraph(t, 2.8 * sr, p.dur * 0.45 + k * 0.15); tl.friendly = true; tl.g.children.forEach(c => c.material.color.set(aw ? '#7fd4ff' : '#ffb347')); const md = p.dur * 0.45; later(Math.max(0, md - 0.3) + k * 0.15, () => { if (state === 'play') sheetOnce(aw ? 'mage_fire_blue' : 'mage_fire', t, 1.9, 7.5 * sr, 0.345); }); }); }   // Gemini 火球落下→爆炸（第 0.3 秒落地）
       break;
     case 'nova':
       p.dur = p.a.play('Spellcast_Raise', { loop: false, speed: 2 });
@@ -4045,7 +4043,7 @@ function castSkill(i, aim, pl = player, inp = pl?.input) {
       p.facing = Math.atan2(dir.x, dir.z); p.a.root.rotation.y = p.facing;
       p.from = p.pos.clone(); p.to = target; p.dur = 0.3; p.iframe = 0.45;
       p.a.play('Spellcast_Shoot', { loop: false, speed: 3 });
-      flash(new THREE.Vector3(p.pos.x, 1, p.pos.z), '#b98cff', 1.6, 0.3); magicCircle(p.pos, '#c58cff', 1.4, 0.4);
+      flash(new THREE.Vector3(p.pos.x, 1, p.pos.z), '#b98cff', 1.6, 0.3); sheetOnce('mage_blink', p.pos, 0.7, 4.5, 0.348);   // Gemini 閃現：原地收縮消失
       break;
     case 'judge':
       p.facing = Math.atan2(dir.x, dir.z); p.a.root.rotation.y = p.facing;
@@ -4100,8 +4098,7 @@ function skillTick(pl = player, inp = pl?.input) {
       p.hitDone = true;
       for (let n = 0; n < 8; n++) burst(p.from.clone().lerp(p.to, n / 7).setY(1), '#c9a8ff', 3, 1.5, 1.4, 0); afterimage(p.from, p.to, '#b98cff', 6, 0.45);
       p.pos.x = p.to.x; p.pos.z = p.to.z;
-      flash(new THREE.Vector3(p.pos.x, 1, p.pos.z), '#b98cff', 1.8, 0.3); ring(p.pos, '#c58cff', 2.4, 0.35);
-      magicCircle(p.pos, '#c58cff', 1.6, 0.6); shockwave(p.pos, '#c58cff', 2.4, 1.2, 0.35); lightFlash(p.pos, '#b98cff', 20, 0.3);
+      flash(new THREE.Vector3(p.pos.x, 1, p.pos.z), '#b98cff', 1.8, 0.3); sheetOnce('mage_blink', p.pos, 0.9, 6 * sr, 0.348, 4); lightFlash(p.pos, '#b98cff', 20, 0.3);   // Gemini 閃現：到達點爆開
       for (const e of near(p.pos, 2.2 * sr)) damageEnemy(e, 0.6 * sd, { slow: 2, kb: 1.4, color: '#e3c2ff', skill: true, pl: p });
       if (aw) { const a = p.from.clone(), b = p.to.clone(), m = sd; [0.25, 0.5, 0.75].forEach((t, k) => later(0.12 * (k + 1), () => { if (!plAlive(p)) return; const c = a.clone().lerp(b, t);
         flash(c.clone().setY(0.8), '#e3c2ff', 1.8, 0.3); rays(c, '#ffffff', 8, 2.6, 0.35); ring(c, '#c58cff', 2.4, 0.35);
@@ -4175,17 +4172,17 @@ function skillTick(pl = player, inp = pl?.input) {
         p.fireTargets.forEach((t, k) => later(k * 0.15, () => { if (plAlive(p)) fireBoom(t, m, r, aw, hitCnt, p); })); }
       break;
     case 'nova':
-      iceSpikes(p.pos, 4.2); ring(p.pos, '#9fe8ff', 4.6, 0.55); flash(new THREE.Vector3(p.pos.x, 0.6, p.pos.z), '#bff4ff', 2.0, 0.3);
+      sheetOnce('mage_nova', p.pos, 1.8, 10.5 * sr, 0.353); flash(new THREE.Vector3(p.pos.x, 0.6, p.pos.z), '#bff4ff', 2.0, 0.3);   // Gemini 冰霜新星序列圖
       burst(new THREE.Vector3(p.pos.x, 0.5, p.pos.z), '#ffffff', 36, 8, 1.5); if (loc) shake = 0.28;
-      shockwave(p.pos, '#9fe8ff', 5, 1.6, 0.5); rays(p.pos, '#dff8ff', 12, 5, 0.45); rise(p.pos, '#dff8ff', 20, 4); lightFlash(p.pos, '#7fd4ff', 45, 0.5);
+      rise(p.pos, '#dff8ff', 20, 4); lightFlash(p.pos, '#7fd4ff', 45, 0.5);
       AU.sfx('ice'); for (const e of near(p.pos, 4.2 * sr)) damageEnemy(e, 1.2 * sd, { stun: (s3 ? 2.5 : 1.5) + (p.adv === 'elem' && p.advT >= 2 ? 1 : 0), slow: 3, color: '#bff4ff', kb: 0.8, freeze: true, skill: true, sid: 'nova', pl: p });
-      if (aw) { const c = p.pos.clone(), m = sd, r = sr; later(0.5, () => { if (!plAlive(p)) return; iceSpikes(c, 6 * r); shockwave(c, '#7fd4ff', 6.5 * r, 2, 0.55); ring(c, '#ffffff', 6.5 * r, 0.5); lightFlash(c, '#7fd4ff', 45, 0.5); if (loc) shake = Math.max(shake, 0.3);
+      if (aw) { const c = p.pos.clone(), m = sd, r = sr; later(0.5, () => { if (!plAlive(p)) return; sheetOnce('mage_nova', c, 1.8, 14 * r, 0.353); lightFlash(c, '#7fd4ff', 45, 0.5); if (loc) shake = Math.max(shake, 0.3);
         for (const e of near(c, 6 * r)) damageEnemy(e, 0.8 * m, { stun: 1.5, slow: 3, color: '#bff4ff', freeze: true, skill: true, sid: 'nova', pl: p }); }); }
       break;
     case 'heal':
       heal(Math.round(p.maxHp * ((s3 ? 0.45 : 0.35) + (p.adv === 'star' ? 0.1 : 0))), p); if (aw) p.regen = 5;
-      pillar(p.pos, aw ? '#ffe066' : '#8dff9c', { r: 1.0, h: 6, life: 0.8 }); ring(p.pos, '#8dff9c', 3);
-      rise(p.pos, '#8dff9c', 22, 1.6, 'plus'); flare(new THREE.Vector3(p.pos.x, 1.2, p.pos.z), '#8dff9c', 6, 0.6); shockwave(p.pos, '#8dff9c', 3, 1.2, 0.5); lightFlash(p.pos, '#8dff9c', 30, 0.6);
+      sheetOnce(aw ? 'mage_heal_gold' : 'mage_heal', p.pos, 2.0, aw ? 7.5 : 6.5, aw ? 0.318 : 0.274);   // Gemini 治癒之光序列圖
+      rise(p.pos, aw ? '#ffe066' : '#ffd8e8', 18, 1.6, 'plus'); lightFlash(p.pos, aw ? '#ffe066' : '#ffe8f0', 30, 0.6);
       break;
   }
 }
@@ -9531,7 +9528,7 @@ function handleCoopMessage(type, data) {
 async function loadCoopMod() {
   if (coopMod) return coopMod;
   if (!coopModPromise) {
-    coopModPromise = import('./coop.js?v=20261219c').then((m) => {
+    coopModPromise = import('./coop.js?v=20261219d').then((m) => {
       coopMod = m;
       if (!coopMsgWired) {
         coopMsgWired = true;

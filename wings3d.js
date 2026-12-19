@@ -1,15 +1,15 @@
 // 新版 3D 翅膀（騰訊 Hunyuan3D 轉檔＋概念圖投影上色）；左右兩片可拍動。還沒下載好時回傳 null，由呼叫端先用程式翅膀頂著
 import * as THREE from 'three';
-import { GLTFLoader } from './lib/GLTFLoader.js?v=20261219c';
+import { GLTFLoader } from './lib/GLTFLoader.js?v=20261219d';
 
 const cache = new Map(), loading = new Map();
 const loader = new GLTFLoader();
 let META = null;
-const metaP = fetch('assets/wings/meta.json?v=20261219c').then(r => r.json()).then(m => { META = m; return m; }).catch(() => null);
+const metaP = fetch('assets/wings/meta.json?v=20261219d').then(r => r.json()).then(m => { META = m; return m; }).catch(() => null);
 
 export function preloadWing3d(key) {
   if (!loading.has(key)) {
-    loading.set(key, metaP.then(() => loader.loadAsync(`assets/wings/${key}.glb?v=20261219c`)).then(g => { cache.set(key, g.scene); return g.scene; }).catch(() => null));
+    loading.set(key, metaP.then(() => loader.loadAsync(`assets/wings/${key}.glb?v=20261219d`)).then(g => { cache.set(key, g.scene); return g.scene; }).catch(() => null));
   }
   return loading.get(key);
 }
@@ -44,10 +44,11 @@ export function buildWing3d(key, { boost = false, awakened = false, col = '#78dc
     let emMap = null;
     for (const o of meshes) {
       applyTechFx(o.material, { awakened, boost, uTime });
+      if (!awakened) { o.material.transparent = false; o.material.opacity = 1; }   // 覺醒前降低冰透感
       o.renderOrder = 1;
       if (!emMap && o.material.emissiveMap) emMap = o.material.emissiveMap;
     }
-    if (emMap) {
+    if (emMap && awakened) {
       const haloMat = createTechHaloMat(emMap, { awakened, boost, uTime });
       for (const o of meshes) {
         const halo = new THREE.Mesh(o.geometry, haloMat);
@@ -88,6 +89,7 @@ export function buildWing3d(key, { boost = false, awakened = false, col = '#78dc
   } else {
     for (const o of meshes) {
       if (tint) applyTint(o.material, tint);
+      if (!awakened) { o.material.transparent = false; o.material.opacity = 1; if (typeof o.material.roughness === 'number') o.material.roughness = Math.max(o.material.roughness, 0.45); }   // 覺醒前降低冰透感
       if (o.material.emissiveMap) { o.material.emissive = new THREE.Color(0xffffff); mats.push(o.material); }
     }
   }
@@ -114,7 +116,9 @@ export function buildWing3d(key, { boost = false, awakened = false, col = '#78dc
     }
   };
 
-  if (isDragon) {
+  if (!awakened) {
+    // 覺醒前：烈焰／蝙蝠／聖光／星辰不加周圍火焰、光芒、星塵特效（使用者 2026-12-19）
+  } else if (isDragon) {
     attachSideFx(getDragonFlameGeos(), createDragonFlameMat({ awakened, boost, uTime }), 'dragonFlames', 2);
   } else if (isBat) {
     attachSideFx(getBatFlameGeos(), createBatFlameMat({ awakened, boost, uTime }), 'batDarkFlames', 2);
@@ -136,6 +140,9 @@ export function buildWing3d(key, { boost = false, awakened = false, col = '#78dc
   } else if (isStar) {
     attachSideFx(getStarDustGeos(), createStarDustMat({ awakened, boost, uTime }), 'starDust', 3);
   }
+
+  // 覺醒前後大小差（使用者 2026-12-19）
+  inner.scale.multiplyScalar(awakened ? 1.0925 : 0.648);   // 覺醒前 0.8×0.9×0.9、覺醒後 1.15×0.95
 
   return { group: root, ctrl: { is3d: true, kind, hasAwModel, left, right, core: null, crestRing: null, shards: [], mats, boost, awakened, glows: null, tipStars: [], col, updateFx } };
 }
