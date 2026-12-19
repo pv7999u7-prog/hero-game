@@ -2183,16 +2183,18 @@ html,body{margin:0;height:100%;overflow:hidden;-webkit-text-size-adjust:100%;tex
 #camp.camp2 .c2-wing-lock.compact span{font-size:12px;margin-bottom:1px}
 #camp.camp2 .c2-wing-lock.compact small{font-size:11px;display:block}
 
-/* 進入預覽時隱藏左右營地面板，露出中央 3D 主角並允許拖曳旋轉 */
+/* 進入預覽時立刻隱藏左右營地面板，露出中央 3D 主角並允許拖曳旋轉 */
 #camp.camp2.dye-previewing #c2-left,
 #camp.camp2.dye-previewing #c2-top,
 #camp.camp2.dye-previewing #c2-bag,
 #camp.camp2.dye-previewing #cside,
 #camp.camp2.dye-previewing #c2-rot-hint,
-#camp.camp2.dye-previewing #c2-item-pop{
-  opacity:0;
-  pointer-events:none;
-  transition:opacity .18s;
+#camp.camp2.dye-previewing #c2-item-pop,
+#camp.camp2.dye-previewing #camp-nameplate{
+  opacity:0!important;
+  visibility:hidden!important;
+  pointer-events:none!important;
+  transition:none!important;
 }
 #camp.camp2 #c2-shop-modal.previewing{
   background:transparent;
@@ -2467,4 +2469,425 @@ html,body{margin:0;height:100%;overflow:hidden;-webkit-text-size-adjust:100%;tex
 #camp.camp2 .c2-pv-mode:disabled:not(.on){opacity:.42;cursor:not-allowed}
 @media (max-width:600px){
   #camp.camp2 .c2-wing-grid{grid-template-columns:1fr}
+}
+
+/* ==========================================================================
+   營地大廳・卡片式技能頁・勇者商城・iPad 直橫雙向精緻升級
+   ========================================================================== */
+#camp.camp2{
+  --c2-lw:clamp(296px,30vw,336px);
+  --c2-rw:clamp(250px,25.2vw,282px);
+}
+
+/* 營地左側角色卡頭像與經驗條 */
+#camp.camp2 .c2-hero-id{display:flex;align-items:center;gap:8px;min-width:0;flex:1}
+#camp.camp2 .c2-cls-badge{
+  width:34px;height:34px;flex-shrink:0;border-radius:12px;
+  display:flex;align-items:center;justify-content:center;font-size:19px;
+  background:linear-gradient(145deg,#fff,#ede3ff);
+  border:2px solid #e6be58;
+  box-shadow:0 3px 8px rgba(72,40,130,.16),inset 0 1px 0 #fff;
+}
+#camp.camp2 .c2-lv{display:flex;align-items:baseline;gap:5px;min-width:0}
+#camp.camp2 .c2-lv em{
+  font-style:normal;font-size:13px;font-weight:900;
+  padding:1px 7px;border-radius:99px;
+  background:linear-gradient(180deg,#7a52d4,#5b35b2);color:#fff;
+  box-shadow:0 2px 5px rgba(91,53,178,.28);flex-shrink:0;
+}
+#camp.camp2 .c2-lv span{font-size:16.5px;font-weight:900;color:#3c2366;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#camp.camp2 .c2-auto-btn{padding:6px 11px;font-size:12.5px}
+#camp.camp2 .c2-xp-wrap{display:flex;align-items:center;gap:6px;margin-top:6px}
+#camp.camp2 .c2-xp-wrap .xp{flex:1;margin-top:0;height:9px}
+#camp.camp2 .c2-xp-txt{font-size:10.5px;font-weight:900;color:#7c65aa;min-width:28px;text-align:right}
+
+/* 左側分頁按鈕更清楚好按 */
+#camp.camp2 #c2-tabs{gap:5px;padding:3px 10px 8px}
+#camp.camp2 #c2-tabs button{
+  padding:8px 2px;font-size:12.5px;min-height:38px;
+  display:flex;align-items:center;justify-content:center;gap:2px;white-space:nowrap;
+}
+#camp.camp2 .c2-eq-stats span,
+#camp.camp2 .shop-stats span{white-space:nowrap}
+#camp.camp2 .c2-eq-card{padding:8px 9px;gap:8px}
+#camp.camp2 .c2-eq-ic{width:42px;height:42px;font-size:22px}
+#camp.camp2 .c2-eq-top b{font-size:13.5px}
+#camp.camp2 .c2-enh-btn{padding:6px 9px;font-size:12px;min-height:40px;min-width:78px}
+
+/* 頂部工具列＋商城新品小紅點 */
+#camp.camp2 #c2-shop-btn{position:relative;padding:9px 20px;font-size:16.5px}
+#camp.camp2 #c2-shop-btn.has-new::after{
+  content:"";position:absolute;top:-2px;right:-2px;width:12px;height:12px;border-radius:50%;
+  background:radial-gradient(circle at 35% 35%,#fff3a0,#ff3b72);
+  border:2px solid #fff;box-shadow:0 0 8px rgba(255,59,114,.75);
+}
+
+/* 右下出發面板：章節橫幅 */
+#camp.camp2 #cstage{
+  padding:9px 10px;text-align:center;
+  background:linear-gradient(155deg,#fff8fd,#f1eaff 55%,#eaf5ff);
+  border:1.5px solid rgba(231,190,88,.55);
+}
+#camp.camp2 .c2-ch-pill{
+  display:inline-block;padding:2px 10px;border-radius:99px;margin-bottom:3px;
+  background:linear-gradient(90deg,#7c54d4,#b668dc);color:#fff;
+  font-size:11.5px;font-weight:900;letter-spacing:.3px;
+  box-shadow:0 2px 6px rgba(108,68,192,.26);
+}
+#camp.camp2 #cstage .big{display:block;width:auto;height:auto;background:none;font-size:22px;line-height:1.25;margin:2px 0}
+#camp.camp2 .c2-bless{
+  display:inline-block;margin:2px 0;padding:1px 8px;border-radius:99px;
+  background:#ffe4ef;color:#c93066;font-size:11.5px;font-weight:900;
+}
+#camp.camp2 .c2-prog-row{display:flex;align-items:center;justify-content:center;gap:6px;flex-wrap:wrap;margin-top:2px}
+#camp.camp2 .c2-prog-row small{font-size:12px;font-weight:800;color:#6f5b99}
+#camp.camp2 .c2-prog-row .stage-best-tag{margin-top:0}
+#camp.camp2 #b-go{min-height:48px;font-size:18.5px}
+#camp.camp2 #b-coop{min-height:42px}
+
+/* 背包區精修 */
+#camp.camp2 #c2-bag-head{align-items:center;gap:6px;margin-bottom:6px}
+#camp.camp2 #c2-bag-head small{width:100%;font-size:11px;margin-top:-2px}
+#camp.camp2 #c2-bag-grid{gap:7px}
+#camp.camp2 #c2-bag-grid .c2-slot{height:64px}
+#camp.camp2 .c2-sic{font-size:25px}
+#camp.camp2 .c2-sname{font-size:10.5px}
+
+/* 數值頁精修 */
+.c2-stat-bar{margin:8px 0 7px}
+.c2-stat-val{
+  font-style:normal;display:inline-block;padding:0 7px;margin-left:3px;border-radius:99px;
+  background:#efe8fc;color:#5a38a8;font-size:13px;font-weight:900;
+}
+.c2-stat-row{padding:8px 9px}
+.c2-pt-btn{min-width:44px;min-height:36px;padding:6px 10px;font-size:13.5px}
+.c2-util-row{display:grid;grid-template-columns:1fr 1fr;gap:7px;margin-top:8px}
+.c2-util-btn{width:100%;min-height:38px;font-size:12px;padding:7px 6px}
+
+/* ================= 卡片式技能頁（攻擊招 4 選 2 ＋ 固定招） ================= */
+.sk-hero-bar{
+  display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;
+  padding:8px 10px;margin-bottom:8px;border-radius:15px;
+  background:linear-gradient(135deg,#f6f2ff,#edf6ff);
+  border:2px solid #dcd0f5;
+  box-shadow:0 3px 10px rgba(68,42,120,.08),inset 0 1px 0 #fff;
+}
+.sk-hero-bar.has-pts{
+  background:linear-gradient(135deg,#fff8d8,#ffeff8 60%,#eef6ff);
+  border-color:#efc24a;
+  box-shadow:0 4px 12px rgba(235,178,44,.24),inset 0 1px 0 #fff;
+}
+.sk-pts-pill{
+  display:inline-flex;align-items:center;gap:5px;
+  padding:4px 11px;border-radius:99px;
+  background:linear-gradient(180deg,#6e48c4,#4e2d9e);color:#fff;
+  font-size:13px;font-weight:900;box-shadow:0 2px 6px rgba(78,45,158,.28);
+}
+.sk-hero-bar.has-pts .sk-pts-pill{
+  background:linear-gradient(180deg,#ff94bd,#e64b89);
+  box-shadow:0 2px 8px rgba(230,75,137,.36);
+}
+.sk-pts-pill b{font-size:16px;color:#ffe780}
+.sk-pts-tip{font-size:11.5px;font-weight:800;color:#6c5794;flex:1;min-width:120px}
+
+/* 目前戰鬥欄 1 / 2 總覽卡 */
+.sk-loadout{
+  padding:8px 9px 9px;margin-bottom:9px;border-radius:16px;
+  background:linear-gradient(145deg,#ffffff,#f4eeff);
+  border:2px solid #d7c7f5;
+  box-shadow:0 4px 12px rgba(68,42,120,.1),inset 0 1px 0 #fff;
+}
+.sk-ld-hd{font-size:12px;font-weight:900;color:#54378c;margin-bottom:6px;display:flex;align-items:center;gap:5px}
+.sk-ld-grid{display:grid;grid-template-columns:1fr 1fr;gap:7px}
+.sk-ld-slot{
+  position:relative;display:flex;align-items:center;gap:6px;
+  padding:6px 7px;border-radius:13px;
+  background:linear-gradient(135deg,#fff,color-mix(in srgb,var(--skc,#7c5cc4) 12%,#fff));
+  border:2px solid color-mix(in srgb,var(--skc,#7c5cc4) 52%,#e2d6f8);
+  box-shadow:0 3px 8px rgba(56,34,104,.09);
+  min-width:0;
+}
+.sk-ld-slot.s1{border-color:#ff78ae;background:linear-gradient(135deg,#fff7fb,#ffedf5)}
+.sk-ld-slot.s2{border-color:#58b2ff;background:linear-gradient(135deg,#f5fbff,#e8f4ff)}
+.sk-ld-num{
+  position:absolute;top:-7px;left:7px;font-size:9.5px;font-weight:900;
+  padding:0 6px;border-radius:99px;color:#fff;line-height:1.45;
+  box-shadow:0 1px 4px rgba(0,0,0,.2);
+}
+.sk-ld-slot.s1 .sk-ld-num{background:linear-gradient(90deg,#ff7eb2,#e24384)}
+.sk-ld-slot.s2 .sk-ld-num{background:linear-gradient(90deg,#5eb8ff,#2a80e4)}
+.sk-ld-ic{
+  width:30px;height:30px;flex-shrink:0;border-radius:10px;
+  display:flex;align-items:center;justify-content:center;font-size:17px;
+  background:radial-gradient(circle at 30% 25%,#fff,color-mix(in srgb,var(--skc,#7c5cc4) 24%,#fff));
+  border:1.5px solid rgba(255,255,255,.95);margin-top:3px;
+}
+.sk-ld-info{min-width:0;flex:1;margin-top:3px}
+.sk-ld-info b{display:block;font-size:12.5px;color:#39235e;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;line-height:1.2}
+.sk-ld-info small{display:block;font-size:10.5px;font-weight:900;color:#7a65a6}
+
+.sk-sec{display:flex;align-items:baseline;justify-content:space-between;gap:6px;flex-wrap:wrap}
+.sk-sec small{font-size:10.5px;font-weight:700;color:#8572a8}
+.sk-grid{display:flex;flex-direction:column;gap:8px;margin-bottom:10px}
+
+/* 單張技能卡 */
+.sk-card{
+  position:relative;display:flex;flex-direction:column;gap:6px;
+  padding:9px 10px;border-radius:16px;
+  background:linear-gradient(150deg,#ffffff 0%,#f8f5ff 100%);
+  border:2px solid #e1d7f4;
+  box-shadow:0 3px 10px rgba(58,36,108,.08),inset 0 1px 0 #fff;
+  transition:border-color .14s,box-shadow .14s;
+}
+.sk-card.equipped.slot1{
+  background:linear-gradient(150deg,#ffffff 0%,#fff3f8 100%);
+  border-color:#ff78ae;
+  box-shadow:0 4px 13px rgba(238,88,148,.18),inset 0 1px 0 #fff;
+}
+.sk-card.equipped.slot2{
+  background:linear-gradient(150deg,#ffffff 0%,#eff7ff 100%);
+  border-color:#58b2ff;
+  box-shadow:0 4px 13px rgba(68,158,248,.18),inset 0 1px 0 #fff;
+}
+.sk-card.ult:not(.locked){
+  background:linear-gradient(150deg,#fffef6 0%,#fff4d4 100%);
+  border-color:#efc044;
+  box-shadow:0 4px 13px rgba(235,178,44,.22),inset 0 1px 0 #fff;
+}
+.sk-card.can-up:not(.locked){
+  box-shadow:0 0 0 2px rgba(255,196,74,.45),0 5px 14px rgba(235,168,40,.22);
+}
+.sk-card.locked{
+  background:linear-gradient(150deg,#f7f5fb,#efeaf8);
+  border:2px dashed #c8bce0;box-shadow:none;opacity:.92;
+}
+.sk-head{display:flex;align-items:center;gap:9px}
+.sk-ico{
+  position:relative;width:44px;height:44px;flex-shrink:0;border-radius:13px;
+  display:flex;align-items:center;justify-content:center;font-size:23px;
+  background:radial-gradient(circle at 30% 25%,#fff,color-mix(in srgb,var(--skc,#8c6ae8) 32%,#fff));
+  border:2px solid color-mix(in srgb,var(--skc,#8c6ae8) 48%,#fff);
+  box-shadow:0 3px 8px color-mix(in srgb,var(--skc,#8c6ae8) 26%,transparent),inset 0 1px 0 #fff;
+}
+.sk-ico.locked{background:#ece6f6;border-color:#cfc3e4;box-shadow:none}
+.sk-ico-dim{filter:grayscale(.85);opacity:.38}
+.sk-lock-ic{position:absolute;font-style:normal;font-size:18px;filter:drop-shadow(0 1px 3px rgba(0,0,0,.28))}
+.sk-lv-badge{
+  position:absolute;right:-5px;bottom:-5px;font-style:normal;
+  font-size:9.5px;font-weight:900;padding:1px 5px;border-radius:99px;
+  background:#4a2f82;color:#ffe994;border:1.5px solid #fff;line-height:1.25;
+}
+.sk-title-wrap{flex:1;min-width:0}
+.sk-title-row{display:flex;align-items:center;gap:4px;flex-wrap:wrap;line-height:1.25}
+.sk-title-row b{font-size:14.5px;font-weight:900;color:#38225e}
+.sk-eq-pill{
+  font-size:10px;font-weight:900;padding:1px 7px;border-radius:99px;color:#fff;line-height:1.4;
+}
+.sk-eq-pill.s1{background:linear-gradient(90deg,#ff7eb2,#e24384)}
+.sk-eq-pill.s2{background:linear-gradient(90deg,#5eb8ff,#2a80e4)}
+.sk-tag{font-size:10px;font-weight:900;padding:1px 6px;border-radius:99px;line-height:1.4}
+.sk-tag.late{background:#fff0cc;color:#a85a00;border:1px solid #f0c048}
+.sk-tag.role{background:#edf7f1;color:#1b7e4b;border:1px solid #a2e0bc}
+.sk-tag.role.ult{background:#fff2c6;color:#9a5400;border-color:#efc248}
+.sk-lock-pill{
+  display:inline-block;margin-top:4px;padding:2px 9px;border-radius:99px;
+  background:linear-gradient(135deg,#fff3d6,#ffe5c2);color:#9a4e00;
+  border:1.5px solid #f0b848;font-size:11.5px;font-weight:900;
+}
+.sk-lv-row{display:flex;align-items:center;gap:6px;margin-top:3px}
+.sk-lv-num{font-size:11px;font-weight:900;color:#7a67a6}
+.sk-desc{font-size:12px;font-weight:800;color:#4f3c78;line-height:1.38}
+.sk-miles{display:flex;flex-direction:column;gap:3px}
+.sk-mile{
+  display:flex;align-items:flex-start;gap:4px;
+  font-size:11px;font-weight:700;color:#8675a8;line-height:1.3;
+  padding:3px 7px;border-radius:8px;background:rgba(240,235,252,.65);
+}
+.sk-mile i{font-style:normal;flex-shrink:0}
+.sk-mile.on.s3{background:#ffeef5;color:#b82a64;font-weight:800;border:1px solid #ffc0da}
+.sk-mile.on.aw{background:#fff5d6;color:#995600;font-weight:800;border:1px solid #f0c95c}
+
+.sk-foot{display:flex;align-items:stretch;justify-content:space-between;gap:6px;margin-top:2px}
+.sk-foot.fix-foot{justify-content:flex-end}
+.sk-slot-btns{display:flex;gap:5px;flex:1;min-width:0}
+.sk-slot-btn{
+  flex:1;min-height:36px;padding:5px 4px;border-radius:11px;
+  font:inherit;font-size:11.5px;font-weight:900;cursor:pointer;white-space:nowrap;
+  transition:transform .1s,box-shadow .1s;
+}
+.sk-slot-btn.pick{
+  border:1.5px solid #bfe0ff;color:#1b62b0;
+  background:linear-gradient(180deg,#ffffff,#e6f3ff);
+  box-shadow:0 2px 0 #a9d2fa;
+}
+.sk-slot-btn.pick:active{transform:translateY(1px)}
+.sk-slot-btn.on{color:#fff;cursor:default}
+.sk-slot-btn.on.s1{border:1.5px solid #ffd2e6;background:linear-gradient(180deg,#ff8dbb,#e4498a);box-shadow:0 2px 0 #b52d66}
+.sk-slot-btn.on.s2{border:1.5px solid #c6e6ff;background:linear-gradient(180deg,#68c0ff,#2e86e6);box-shadow:0 2px 0 #1c62b4}
+
+.sk-up-btn{
+  flex-shrink:0;min-width:84px;min-height:36px;padding:4px 9px;border-radius:11px;
+  font:inherit;display:flex;flex-direction:column;align-items:center;justify-content:center;
+  line-height:1.15;cursor:pointer;transition:transform .1s,filter .1s;
+}
+.sk-up-btn span{font-size:12px;font-weight:900}
+.sk-up-btn small{font-size:9.5px;font-weight:800;opacity:.92}
+.sk-up-btn.ready{
+  border:1.5px solid #ffe799;color:#fff;
+  background:linear-gradient(180deg,#5ce096,#22ae62);
+  box-shadow:0 3px 0 #157d44,0 4px 10px rgba(34,174,98,.32);
+  text-shadow:0 1px 0 rgba(12,78,42,.45);
+}
+.sk-up-btn.ready:active{transform:translateY(2px);box-shadow:0 1px 0 #157d44}
+.sk-up-btn.wait{
+  border:1.5px solid #dfd6f0;color:#9082ae;background:#f0ecf8;box-shadow:none;cursor:default;
+}
+.sk-up-btn.max{
+  border:1.5px solid #f0cc64;color:#8e5400;
+  background:linear-gradient(180deg,#fff9df,#ffebaa);box-shadow:none;cursor:default;
+}
+
+/* ================= 勇者商城精修（分類頁籤・新品標示・卡片質感） ================= */
+#camp.camp2 .c2-sh-mini-res{
+  display:flex;align-items:center;gap:8px;padding:4px 10px;border-radius:99px;
+  background:rgba(36,20,74,.45);border:1.5px solid rgba(255,255,255,.32);
+  color:#fff;font-size:13px;font-weight:900;
+}
+#camp.camp2 .c2-sh-mini-res span{display:inline-flex;align-items:center;gap:3px}
+#camp.camp2 .c2-sh-mini-res .ui-svg{width:15px;height:15px}
+
+#camp.camp2 #c2-shop-tabs{gap:6px;padding:10px 14px 9px}
+#camp.camp2 #c2-shop-tabs button{
+  position:relative;display:inline-flex;align-items:center;justify-content:center;gap:5px;
+  min-height:42px;padding:8px 10px;font-size:14px;
+}
+#camp.camp2 .c2-st-bd{
+  font-style:normal;font-size:10px;font-weight:900;line-height:1.35;
+  padding:1px 6px;border-radius:99px;
+  background:#efe8fc;color:#6c4cb0;border:1px solid #d5c5f5;
+}
+#camp.camp2 .c2-st-bd.new{
+  background:linear-gradient(90deg,#ff6a98,#ff9438);color:#fff;border-color:#ffe598;
+  box-shadow:0 1px 4px rgba(240,86,120,.32);
+}
+#camp.camp2 #c2-shop-tabs button.on .c2-st-bd{
+  background:rgba(255,255,255,.26);color:#fff;border-color:rgba(255,255,255,.55);
+}
+#camp.camp2 #c2-shop-tabs button.on .c2-st-bd.new{
+  background:#ffe268;color:#7a3800;border-color:#fff;
+}
+
+.shop-ribbon.new{
+  background:linear-gradient(90deg,#ff5e94,#ff9636);
+  color:#fff;box-shadow:0 2px 8px rgba(242,92,124,.36);
+}
+.shop-up-tag{
+  margin-left:auto;font-size:10.5px;font-weight:900;padding:1px 7px;border-radius:99px;
+  background:#e4faee;color:#128046;border:1px solid #6bd99e;
+}
+.wing-scard::before,
+.pet-scard::before{
+  content:"";position:absolute;top:0;left:0;right:0;height:4px;
+  background:linear-gradient(90deg,var(--pc,#a878ff),color-mix(in srgb,var(--pc,#a878ff) 45%,#fff));
+  opacity:.85;
+}
+.wing-scard,.pet-scard{padding-top:13px}
+.wing-pv-btn{
+  min-height:38px;padding:6px 11px;font-size:12.5px;
+  background:linear-gradient(180deg,#ffffff,#efe7ff);
+  border-color:#cfb8f6;color:#4f338a;
+}
+.wing-sc-acts .pet-sc-btn,.pet-sc-btn,.shop-buy{min-height:38px}
+#camp.camp2 .c2-dye-btn{min-height:66px;padding:7px 4px 6px;font-size:12px}
+#camp.camp2 .c2-dye-btn .c2-swatch{width:28px;height:28px}
+
+/* ==========================================================================
+   iPad 直式專屬響應式排版（768×1024 等直式平板）
+   上方：單行 HUD ＋ 完整 3D 主角大舞台；下方：左角色分頁欄 ＋ 右背包與出發卡
+   ========================================================================== */
+@media (orientation:portrait) and (min-width:601px) and (max-width:1024px){
+  #camp.camp2{
+    --c2-pt-top:72px;
+    --c2-pt-stage:338px;
+    --c2-pt-rcol:312px;
+  }
+  #camp.camp2 #c2-top{
+    left:calc(14px + env(safe-area-inset-left));
+    right:calc(14px + env(safe-area-inset-right));
+    top:calc(12px + env(safe-area-inset-top));
+    flex-wrap:nowrap;gap:8px;
+  }
+  #camp.camp2 #c2-res{gap:6px;flex-wrap:nowrap}
+  #camp.camp2 .c2-hud-cap{padding:6px 10px 6px 8px;font-size:13.5px}
+  #camp.camp2 .c2-top-r{gap:6px;flex-shrink:0}
+  #camp.camp2 #c2-home,#camp.camp2 .c2-au{width:40px;height:40px;font-size:18px}
+  #camp.camp2 #c2-study{padding:8px 13px;font-size:14.5px;white-space:nowrap}
+  #camp.camp2 #c2-shop-btn{padding:8px 16px;font-size:15.5px;white-space:nowrap}
+
+  /* 3D 人物旋轉提示放在大舞台下方 */
+  #camp.camp2 #c2-rot-hint{
+    left:50%;top:calc(var(--c2-pt-top) + var(--c2-pt-stage) - 36px);bottom:auto;
+    transform:translateX(-50%);
+  }
+
+  /* 左下寬敞角色主面板（~414px 寬 × ~590px 高） */
+  #camp.camp2 #c2-left{
+    left:calc(14px + env(safe-area-inset-left));
+    right:calc(var(--c2-pt-rcol) + 26px + env(safe-area-inset-right));
+    top:calc(var(--c2-pt-top) + var(--c2-pt-stage) + env(safe-area-inset-top));
+    bottom:calc(14px + env(safe-area-inset-bottom));
+    width:auto;
+  }
+
+  /* 右欄上半：背包面板（312px 寬，4×2 舒適大格） */
+  #camp.camp2 #c2-bag{
+    left:auto;
+    right:calc(14px + env(safe-area-inset-right));
+    top:calc(var(--c2-pt-top) + var(--c2-pt-stage) + env(safe-area-inset-top));
+    bottom:auto;
+    width:var(--c2-pt-rcol);
+    padding:10px 11px 11px;
+  }
+  #camp.camp2 #c2-bag-head > small{display:block;font-size:11px;margin-top:0}
+  #camp.camp2 #c2-bag-grid{grid-template-columns:repeat(4,minmax(0,1fr));gap:7px}
+  #camp.camp2 #c2-bag-grid .c2-slot{height:76px}
+
+  /* 右欄下半：關卡出發卡 */
+  #camp.camp2 #cside{
+    right:calc(14px + env(safe-area-inset-right));
+    bottom:calc(14px + env(safe-area-inset-bottom));
+    width:var(--c2-pt-rcol);
+    padding:12px 12px 13px;
+    gap:9px;
+  }
+
+  /* 背包物品詳情卡：浮在右欄背包上方 */
+  #camp.camp2 #c2-item-pop{
+    left:auto;right:calc(14px + env(safe-area-inset-right));
+    bottom:calc(400px + env(safe-area-inset-bottom));
+    width:var(--c2-pt-rcol);z-index:15;
+  }
+
+  /* 商城直式 iPad 適配 */
+  #camp.camp2 .c2-shop-box{width:min(736px,96vw);max-height:calc(100vh - 32px)}
+  #camp.camp2 #c2-shop-tabs{padding:9px 12px;gap:6px}
+  #camp.camp2 #c2-shop-tabs button{min-width:0;padding:8px 6px;font-size:13px}
+  #camp.camp2 .c2-shop-grid{grid-template-columns:repeat(3,minmax(0,1fr));gap:9px}
+  #camp.camp2 .c2-pet-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+  #camp.camp2 .c2-wing-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+  #camp.camp2 .c2-sh-dyes{grid-template-columns:1fr;gap:10px}
+  #camp.camp2 .c2-pv-dock{flex-wrap:wrap;gap:8px}
+  #camp.camp2 .c2-pv-modes{flex-direction:row}
+  #camp.camp2 .c2-pv-swlist.hair8{grid-template-columns:repeat(4,minmax(0,1fr))}
+}
+
+@media (max-height:500px){
+  #camp.camp2 .c2-sh-mini-res{display:none}
+  .sk-card{padding:7px 8px}
+  .sk-ico{width:36px;height:36px;font-size:19px}
+  .sk-slot-btn,.sk-up-btn{min-height:32px}
+}
+@media (orientation:portrait) and (max-width:600px){
+  #camp.camp2 .c2-sh-mini-res{display:none}
+  #camp.camp2 .c2-st-bd{display:none}
 }
