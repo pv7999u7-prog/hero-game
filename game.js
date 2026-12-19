@@ -1,17 +1,17 @@
 // 星光勇者 · 試玩版（第 1 章第 1 關）
 // 角色／骷髏模型：KayKit (Kay Lousberg) CC0；史萊姆、菇菇、場景為程式生成原創造型
 import * as THREE from 'three';
-import { GLTFLoader } from './lib/GLTFLoader.js?v=20261219b';
+import { GLTFLoader } from './lib/GLTFLoader.js?v=20261219c';
 import * as SkeletonUtils from './lib/SkeletonUtils.js';
-import * as P from './progress.js?v=20261219b';
-import { buildWorld as buildStageWorld, STAR_TEX } from './world.js?v=20261219b';
-import { BUILD } from './monsters.js?v=20261219b';
-import * as AU from './audio.js?v=20261219b';
-import * as Study from './study/study.js?v=20261219b';
-import * as NewHero from './newhero.js?v=20261219b';
-import * as WING3D from './wings3d.js?v=20261219b';
-import * as PETS3D from './pets3d.js?v=20261219b';
-import * as BOSS3D from './boss3d.js?v=20261219b';
+import * as P from './progress.js?v=20261219c';
+import { buildWorld as buildStageWorld, STAR_TEX } from './world.js?v=20261219c';
+import { BUILD } from './monsters.js?v=20261219c';
+import * as AU from './audio.js?v=20261219c';
+import * as Study from './study/study.js?v=20261219c';
+import * as NewHero from './newhero.js?v=20261219c';
+import * as WING3D from './wings3d.js?v=20261219c';
+import * as PETS3D from './pets3d.js?v=20261219c';
+import * as BOSS3D from './boss3d.js?v=20261219c';
 
 // ================= 平衡數值（之後 100 關都從這裡調） =================
 const CLASSES = {
@@ -3700,7 +3700,7 @@ function tornado(follow, dur, rad = 1, gold = false) {
 const FX_SHEETS = {};
 const FX_N = { tornado_blue: 23, spin_gold: 24, spin_fire: 24, judge: 24, bash: 24, roar: 24, leap: 24, spin_lv1: 24, dodge: 24, perfect_dodge: 24, perfect_block: 24, block_shield: 24 };   // 每張序列圖的格數（6×4）
 function fxSheet(name, cols, rows, n) {
-  if (!FX_SHEETS[name]) { const t = new THREE.TextureLoader().load(`assets/fx/${name}.webp?v=20261219b`); t.colorSpace = THREE.SRGBColorSpace; FX_SHEETS[name] = { t, cols, rows, n }; }
+  if (!FX_SHEETS[name]) { const t = new THREE.TextureLoader().load(`assets/fx/${name}.webp?v=20261219c`); t.colorSpace = THREE.SRGBColorSpace; FX_SHEETS[name] = { t, cols, rows, n }; }
   return FX_SHEETS[name];
 }
 // 序列圖拆上下兩層：同一位置、同一大小。上層（split 以上）正常深度 → 在主角後面；
@@ -8201,6 +8201,7 @@ aimLine.visible = aimRing.visible = aimDot.visible = false;
 scene.add(aimLine, aimRing, aimDot);
 // 聖劍審判瞄準：不畫圈圈，直接在落點顯示半透明的大聖劍（聖劍序列圖第 6 格，劍尖對準地面）
 let aimSword = null;
+const aimJudgeDot = new THREE.Mesh(new THREE.CircleGeometry(1, 48)); aimJudgeDot.rotation.x = -Math.PI / 2; aimJudgeDot.visible = false;
 function getAimSword() {
   if (aimSword) return aimSword;
   const S = fxSheet('judge', 6, 4, FX_N.judge), t = S.t.clone(); t.needsUpdate = true;
@@ -8211,7 +8212,7 @@ function getAimSword() {
 }
 function updateAim() {
   aimLine.visible = aimRing.visible = aimDot.visible = false;
-  if (aimSword) aimSword.visible = false;
+  if (aimSword) aimSword.visible = false; aimJudgeDot.visible = false;
   if (!aiming) return;
   syncCancelUI();
   if (!player || state !== 'play' || !isAlivePlayer(player) || player.cds[aiming.i] > 0) return;
@@ -8237,6 +8238,9 @@ function updateAim() {
     aimDot.position.set(target.x, 0.06, target.z); aimDot.scale.setScalar(r);
     if (id === 'judge') {   // 大劍預覽取代圈圈
       aimRing.visible = aimDot.visible = false;
+      if (!aimSword) { aimJudgeDot.material = new THREE.MeshBasicMaterial({ color: '#ffd04d', transparent: true, opacity: 0.22, depthWrite: false }); scene.add(aimJudgeDot); }
+      aimJudgeDot.visible = true; aimJudgeDot.position.set(target.x, 0.06, target.z); aimJudgeDot.scale.setScalar(r);   // 地上淺淺的金色範圍圈
+      aimJudgeDot.material.color.set(cancel ? '#9aa2ae' : '#ffd04d'); aimJudgeDot.material.opacity = cancel ? 0.12 : 0.22;
       const sw = getAimSword(), sz = 16 * P.skillRad(player.sl[id] || 1), bob = Math.sin(performance.now() / 260) * 0.25;
       sw.visible = true; sw.position.set(target.x, 0.3 + bob, target.z); sw.scale.set(sz, sz, 1);
       sw.material.opacity = cancel ? 0.3 : 0.8; sw.material.color.set(cancel ? '#9aa2ae' : '#ffffff');
@@ -9527,7 +9531,7 @@ function handleCoopMessage(type, data) {
 async function loadCoopMod() {
   if (coopMod) return coopMod;
   if (!coopModPromise) {
-    coopModPromise = import('./coop.js?v=20261219b').then((m) => {
+    coopModPromise = import('./coop.js?v=20261219c').then((m) => {
       coopMod = m;
       if (!coopMsgWired) {
         coopMsgWired = true;
