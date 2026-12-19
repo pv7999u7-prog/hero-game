@@ -17,7 +17,7 @@ export function stageReward(stage, win) {
   const exp = Math.round((67 + stage * 4.2) * (boss ? 1.5 : 1) * (win ? 1 : 0.6));
   const coins = Math.round((42 + stage * 2.8) * 1.2 * (boss ? 1.5 : 1) * (win ? 1 : 0.5));
   const stones = win ? (boss ? 4 : 1 + (Math.random() < 0.5 ? 1 : 0)) + (stage <= 12 ? 1 : 0) : 1;   // 前 12 關過關多送 1 顆；沒過關只給 1 顆，避免故意輸來刷石頭
-  const sp = win && (boss || (relOf(stage) === 12 && chapterOf(stage) <= 3)) ? 1 : 0;   // 技能點：每章 3 隻 Boss＋第 1～3 章第 12 關（共 18 點，加開局 2 點＝整學期剛好 20 點）
+  const sp = win && (boss || relOf(stage) === 12 || (relOf(stage) === 20 && chapterOf(stage) <= 4)) ? 1 : 0;   // 技能點：每章 3 隻 Boss(15)＋每章第 12 關(5)＋Ch1～4 第 20 關(4)＝24 點，加開局 2 點＝整學期 26 點
   return { exp, coins, stones, sp };
 }
 
@@ -34,24 +34,26 @@ export const STATS = {
 // 輔助、位移、大招固定。大招要到角色 Lv7 才學得。技能在角色等級到了自動學會（Lv1 免點數），升級才花技能點。
 export const SKILL_MAX = 5;   // 舊版通用上限（輔助／位移／大招），各招實際上限看 skMax()
 export const SKILL_DEF = {
-  // 初期攻擊招：最高 Lv7
-  spin:  { kind: 'atk', max: 7, learn: 1, req: [5, 12, 22, 32, 35, 39] },
-  bash:  { kind: 'atk', max: 7, learn: 1, req: [5, 12, 22, 32, 35, 39] },
-  fire:  { kind: 'atk', max: 7, learn: 1, req: [5, 12, 22, 32, 35, 39] },
-  nova:  { kind: 'atk', max: 7, learn: 1, req: [5, 12, 22, 32, 35, 39] },
-  // 後期攻擊招：最高 Lv3，Lv3 比初期招 Lv7 強約一成
-  crush: { kind: 'atk', late: true, max: 3, learn: 15, req: [24, 34] },
-  chain: { kind: 'atk', late: true, max: 3, learn: 15, req: [24, 34] },
-  flame: { kind: 'atk', late: true, max: 3, learn: 20, req: [28, 38] },
-  vortex:{ kind: 'atk', late: true, max: 3, learn: 20, req: [28, 38] },
+  // 初期高傷攻擊招：Lv1 學會、最高 Lv7（可升 6 次，滿級 ×2.08）
+  spin:  { kind: 'atk', max: 7, learn: 1, req: [2, 9, 17, 25, 33, 42], s3: 3, aw: 5 },
+  fire:  { kind: 'atk', max: 7, learn: 1, req: [2, 9, 17, 25, 33, 42], s3: 3, aw: 5 },
+  // 初期傷害＋輔助攻擊招：Lv3 學會、最高 Lv6（可升 5 次，滿級 ×2.08）
+  bash:  { kind: 'atk', max: 6, learn: 3, req: [6, 13, 21, 29, 40], s3: 3, aw: 5, dmg: [0, 1.00, 1.22, 1.43, 1.65, 1.86, 2.08] },
+  nova:  { kind: 'atk', max: 6, learn: 3, req: [6, 13, 21, 29, 40], s3: 3, aw: 5, dmg: [0, 1.00, 1.22, 1.43, 1.65, 1.86, 2.08] },
+  // 後期高傷攻擊招：Lv14 學會、最高 Lv4（可升 3 次，滿級 ×2.25，比初期招強約 8%）
+  crush: { kind: 'atk', late: true, max: 4, learn: 14, req: [18, 27, 36], s3: 2, aw: 4, dmg: [0, 1.60, 1.82, 2.04, 2.25] },
+  chain: { kind: 'atk', late: true, max: 4, learn: 14, req: [18, 27, 36], s3: 2, aw: 4, dmg: [0, 1.60, 1.82, 2.04, 2.25] },
+  // 後期傷害＋輔助攻擊招：Lv20 學會、最高 Lv3（可升 2 次，滿級 ×2.28，比初期招強約 10%）
+  flame: { kind: 'atk', late: true, max: 3, learn: 20, req: [26, 37], s3: 2, aw: 3, dmg: [0, 1.78, 2.02, 2.28] },
+  vortex:{ kind: 'atk', late: true, max: 3, learn: 20, req: [26, 37], s3: 2, aw: 3, dmg: [0, 1.78, 2.02, 2.28] },
   // 固定：輔助、位移
-  roar:  { kind: 'fix', max: 5, learn: 1, req: [5, 12, 22, 32] },
-  leap:  { kind: 'fix', max: 5, learn: 1, req: [5, 12, 22, 32] },
-  heal:  { kind: 'fix', max: 5, learn: 1, req: [5, 12, 22, 32] },
-  blink: { kind: 'fix', max: 5, learn: 1, req: [5, 12, 22, 32] },
+  roar:  { kind: 'fix', max: 5, learn: 1, req: [4, 12, 22, 32], s3: 3, aw: 5 },
+  leap:  { kind: 'fix', max: 5, learn: 1, req: [4, 12, 22, 32], s3: 3, aw: 5 },
+  heal:  { kind: 'fix', max: 5, learn: 1, req: [4, 12, 22, 32], s3: 3, aw: 5 },
+  blink: { kind: 'fix', max: 5, learn: 1, req: [4, 12, 22, 32], s3: 3, aw: 5 },
   // 大招：角色 Lv7 學會
-  judge: { kind: 'ult', max: 5, learn: 7, req: [11, 18, 28, 38] },
-  storm: { kind: 'ult', max: 5, learn: 7, req: [11, 18, 28, 38] },
+  judge: { kind: 'ult', max: 5, learn: 7, req: [11, 18, 28, 38], s3: 3, aw: 5 },
+  storm: { kind: 'ult', max: 5, learn: 7, req: [11, 18, 28, 38], s3: 3, aw: 5 },
 };
 export const skMax = (id) => (SKILL_DEF[id] || {}).max || SKILL_MAX;
 export const skLearnLv = (id) => (SKILL_DEF[id] || {}).learn || 1;
@@ -65,41 +67,47 @@ export const skCanUp = (sv, id) => { const lv = skLv(sv, id); return lv >= 1 && 
 export const SKILL_TEXT = {
   spin:  ['連轉 2 圈（可邊轉邊走）', 'Lv3：連轉 3 圈', 'Lv5 覺醒：轉 4 圈＋把怪物吸過來，金色旋風'],
   bash:  ['往前衝鋒沿路掃飛敵人＋暈眩', 'Lv3：衝更遠、暈更久', 'Lv5 覺醒：終點炸出大範圍衝擊波'],
-  roar:  ['回血 30%＋攻擊 +30% 8 秒', 'Lv3：回血 35%、攻擊 +40% 12 秒', 'Lv5 覺醒：再加受傷 -30%，金色光環'],
+  roar:  ['回血 15%＋攻擊 +28% 8 秒', 'Lv3：回血 20%、攻擊 +35% 10 秒', 'Lv5 覺醒：再加受傷 -10%，金色光環'],
   leap:  ['跳躍大範圍砸地', 'Lv3：冷卻 -2 秒', 'Lv5 覺醒：落地兩圈大震波'],
   judge: ['聖劍從天而降', 'Lv3：範圍更大', 'Lv5 覺醒：三把聖劍'],
   fire:  ['一顆隕石', 'Lv3：兩顆隕石', 'Lv5 覺醒：三顆藍焰隕石'],
   nova:  ['冰刺冰凍＋緩速', 'Lv3：冰凍更久', 'Lv5 覺醒：第二波冰暴'],
-  heal:  ['回復 35% 生命', 'Lv3：回復 45%', 'Lv5 覺醒：之後 5 秒持續回血，金色光'],
+  heal:  ['回復 28% 生命', 'Lv3：回復 34%', 'Lv5 覺醒：5 秒持續回血 15%＋期間受傷 -12%，金色光'],
   blink: ['瞬間移動', 'Lv3：冷卻 -2 秒', 'Lv5 覺醒：路徑留下星爆'],
   storm: ['5 顆大星隕', 'Lv3：7 顆', 'Lv5 覺醒：9 顆金色星隕'],
-  crush: ['蓄力重劈前方，必定爆擊（打 Boss 用）', 'Lv2：傷害更高、範圍更大', 'Lv3 覺醒：赤紅雷電重斬，再多一圈衝擊波'],
-  flame: ['往前劈出燃燒裂痕，地面持續燒 4 秒', 'Lv2：燒更久、裂痕更寬', 'Lv3 覺醒：藍焰火牆，緩速敵人'],
-  chain: ['閃電在 4 隻怪之間跳，爆擊率加倍，小機率暈眩', 'Lv2：跳 5 隻', 'Lv3 覺醒：金色雷電跳 6 隻，暈眩機率更高'],
-  vortex:['放出星塵漩渦把怪吸在一起，持續傷害 3 秒', 'Lv2：吸力更強、範圍更大', 'Lv3 覺醒：金色漩渦，結束時爆炸'],
+  crush: ['蓄力重劈前方，必定爆擊（打 Boss 利器）', 'Lv2：傷害更高、範圍更大', 'Lv4 覺醒：赤紅雷電重斬，再多一圈衝擊波'],
+  flame: ['重斬並劈出燃燒裂痕，持續燒傷＋緩速敵人', 'Lv2：燒更久、裂痕更寬、緩速更強', 'Lv3 覺醒：藍焰火牆，更痛且強力緩速'],
+  chain: ['高爆擊閃電連跳 4 隻怪並機率暈眩（單打 Boss 會連續落雷）', 'Lv2：連跳 5 隻、傷害更高', 'Lv4 覺醒：金色雷電跳 6 隻、單體三連落雷'],
+  vortex:['放出星塵漩渦把怪吸在一起，持續傷害＋緩速 3 秒', 'Lv2：吸力更強、範圍更大', 'Lv3 覺醒：金色漩渦，結束時強力爆炸'],
 };
 export const skillDmg = (lv) => 1 + 0.18 * (lv - 1);
 export const skillRad = (lv) => 1 + 0.1 * (lv - 1);
-const LATE_DMG = [1, 1.75, 2.0, 2.3];   // 後期招 Lv1～3（初期招 Lv7＝2.08）
-export const skDmg = (id, lv) => (SKILL_DEF[id] && SKILL_DEF[id].late ? LATE_DMG[Math.max(1, Math.min(3, lv))] : skillDmg(lv));
-export const skS3 = (id, lv) => (SKILL_DEF[id] && SKILL_DEF[id].late ? lv >= 2 : lv >= 3);   // 強化
-export const skAw = (id, lv) => (SKILL_DEF[id] && SKILL_DEF[id].late ? lv >= 3 : lv >= 5);   // 覺醒
+export const skDmg = (id, lv) => {
+  const d = SKILL_DEF[id];
+  if (d && Array.isArray(d.dmg)) return d.dmg[Math.max(1, Math.min(d.dmg.length - 1, lv))] ?? 1;
+  return skillDmg(lv);
+};
+export const skS3 = (id, lv) => { const d = SKILL_DEF[id]; return lv >= (d && d.s3 ? d.s3 : (d && d.late ? 2 : 3)); };
+export const skAw = (id, lv) => { const d = SKILL_DEF[id]; return lv >= (d && d.aw ? d.aw : (d && d.late ? (d.max || 3) : 5)); };
 export const SKILL_POOL = { knight: ['spin', 'bash', 'crush', 'flame'], mage: ['fire', 'nova', 'chain', 'vortex'] };   // 攻擊招（自選 2 招）
 export const SKILL_FIXED = { knight: ['roar', 'leap', 'judge'], mage: ['heal', 'blink', 'storm'] };                    // 固定：輔助、位移、大招
 export const SKILL_IDS = { knight: [...SKILL_POOL.knight, ...SKILL_FIXED.knight], mage: [...SKILL_POOL.mage, ...SKILL_FIXED.mage] };   // 最後一個是大招
-// 戰鬥欄的 2 招攻擊招：只能放已學會、這個職業的攻擊招，不可重複；不合法就補預設
+// 戰鬥欄的 2 招攻擊招：優先放已學會的攻擊招，不足 2 格時補上預設第 2 招（未學會時按鈕顯示 🔒，維持 5 格索引不錯位）
 export function skSlotsOf(cls, level, sl, slots) {
   const pool = SKILL_POOL[cls] || SKILL_POOL.knight, ok = (id) => pool.includes(id) && skLvOf(level, sl, id) > 0;
   const out = [];
   for (const id of (Array.isArray(slots) ? slots : [])) if (ok(id) && !out.includes(id) && out.length < 2) out.push(id);
   for (const id of pool) if (out.length < 2 && ok(id) && !out.includes(id)) out.push(id);
+  for (const id of pool) if (out.length < 2 && !out.includes(id)) out.push(id);
   return out;
 }
-// 自動配技能點：每次升「目前最低」的技能（大招優先），受角色等級限制。一鍵整理、保底玩家都用這個
+// 自動配技能點：優先升「出戰的 5 招」（大招優先），都滿或被等級卡住時才補未出戰招。一鍵整理、參考角色都用這個
 export function autoSkills(sv) {
-  const ids = SKILL_IDS[sv.cls], ult = ids[ids.length - 1]; let n = 0;
+  const active = [...skSlotsOf(sv.cls, sv.level, sv.sl, sv.skSlots), ...SKILL_FIXED[sv.cls]];
+  const all = SKILL_IDS[sv.cls], ult = all[all.length - 1]; let n = 0;
   while (sv.skillPts > 0) {
-    const can = ids.filter(k => skCanUp(sv, k));
+    let can = active.filter(k => skCanUp(sv, k));
+    if (!can.length) can = all.filter(k => skCanUp(sv, k));
     if (!can.length) break;
     can.sort((a, b) => skLv(sv, a) / skMax(a) - skLv(sv, b) / skMax(b) || (b === ult) - (a === ult));
     sv.sl[can[0]] = skLv(sv, can[0]) + 1; sv.skillPts--; n++;
@@ -605,20 +613,20 @@ export function shopItems(stage) {
 export const ADV_LV = [20, 35];
 export const ADV = {
   knight: {
-    paladin: { name: ['聖騎士', '光輝聖騎士'], icon: '🛡️', color: '#ffe066', tag: '守護型：血厚、格擋回血、盾擊聖劍更強',
-      t: ['生命 +10%、防禦 +10%、攻擊 +4%｜完美格擋回 5% 生命｜盾擊衝鋒、聖劍審判傷害 +30%', '生命 +18%、防禦 +18%、攻擊 +8%｜受傷 -10%｜第 3 刀放出大聖光波'],
-      mul: [{ hp: 1.10, def: 1.10, atk: 1.04 }, { hp: 1.18, def: 1.18, atk: 1.08 }] },
+    paladin: { name: ['聖騎士', '光輝聖騎士'], icon: '🛡️', color: '#ffe066', tag: '守護型：血厚、格擋回血、盾擊烈焰聖劍更強',
+      t: ['生命 +8%、防禦 +10%、攻擊 +8%｜完美格擋回 5% 生命｜盾擊衝鋒、烈焰劍痕、聖劍審判傷害 +25%', '生命 +15%、防禦 +18%、攻擊 +12%｜受傷 -8%｜第 3 刀放出大聖光波'],
+      mul: [{ hp: 1.08, def: 1.10, atk: 1.08 }, { hp: 1.15, def: 1.18, atk: 1.12 }] },
     berserker: { name: ['狂戰士', '怒焰狂戰士'], icon: '🔥', color: '#ff5a3c', tag: '猛攻型：越受傷越猛、打怪吸血',
-      t: ['攻擊 +10%、爆擊 +8%｜生命越低攻擊越高（最多 +30%）｜旋風斬傷害 +30%', '攻擊 +14%、爆擊 +10%｜打倒怪物回 4% 生命｜旋風斬變火焰龍捲（再 +15%）'],
+      t: ['攻擊 +10%、爆擊 +8%｜生命越低攻擊越高（最多 +30%）｜旋風斬、破甲重斬傷害 +25%', '攻擊 +14%、爆擊 +10%｜打倒怪物回 4% 生命｜旋風斬變火焰龍捲（再 +15%）'],
       mul: [{ atk: 1.10, crit: 8 }, { atk: 1.14, crit: 10 }] },
   },
   mage: {
-    elem: { name: ['元素大法師', '元素賢者'], icon: '☄️', color: '#ff8a3d', tag: '爆發型：火焰冰霜更強、普攻會爆炸',
-      t: ['攻擊 +6%、技能傷害 +10%｜火焰爆裂、冰霜新星傷害 +30%｜普攻命中小爆炸', '攻擊 +12%、技能傷害 +15%｜火焰爆裂多一顆隕石｜冰霜新星冰凍更久'],
+    elem: { name: ['元素大法師', '元素賢者'], icon: '☄️', color: '#ff8a3d', tag: '爆發型：元素攻擊招更強、普攻會爆炸',
+      t: ['攻擊 +6%、技能傷害 +10%｜4 招攻擊招傷害 +16%｜普攻命中小爆炸', '攻擊 +12%、技能傷害 +15%｜火焰爆裂多一顆隕石｜冰霜新星冰凍更久'],
       mul: [{ atk: 1.06, skill: 10 }, { atk: 1.12, skill: 15 }] },
     star: { name: ['星辰祭司', '星辰大祭司'], icon: '🌟', color: '#c58cff', tag: '守護型：血厚、冷卻快、自動星盾',
-      t: ['生命 +15%、冷卻 -8%｜治癒之光多回 10%｜普攻穿透 2 隻', '生命 +25%、冷卻 -12%｜每 13 秒自動星盾擋下一次沒格擋到的攻擊｜星隕風暴多 4 顆'],
-      mul: [{ hp: 1.15, cdr: 8 }, { hp: 1.25, cdr: 12 }] },
+      t: ['生命 +12%、攻擊 +5%、技能傷害 +6%、冷卻 -8%｜治癒之光多回 8%｜普攻穿透 2 隻', '生命 +18%、攻擊 +8%、技能傷害 +10%、冷卻 -12%｜每 16 秒自動星盾擋下一次沒格擋到的攻擊｜星隕風暴多 2 顆'],
+      mul: [{ hp: 1.12, atk: 1.05, skill: 6, cdr: 8 }, { hp: 1.18, atk: 1.08, skill: 10, cdr: 12 }] },
   },
 };
 export const advTier = (sv) => (sv.adv && ADV[sv.cls] && ADV[sv.cls][sv.adv] ? Math.max(1, Math.min(2, sv.advT || 1)) : 0);
@@ -632,7 +640,7 @@ export function doAdvance(sv, path) {        // 一轉（選路線）或二轉�
 }
 
 // ---- 角色數值 ----
-const BASE = { knight: { hp: 560, atk: 24, def: 14 }, mage: { hp: 420, atk: 27, def: 9 } };
+const BASE = { knight: { hp: 540, atk: 27, def: 13 }, mage: { hp: 470, atk: 27, def: 11 } };
 // 怪物強度計算用的固定基準常數（沿用原始 1 級與一轉基準，確保調整職業／轉職數值不連動大幅改動 enemyScale）
 const REF1 = { knight: { hp: 560, atk: 24, def: 14 }, mage: { hp: 360, atk: 27, def: 6 } };
 const REF_ADV = {
@@ -747,8 +755,9 @@ export function summonStats(sv, stage) {
   return { cls, level, equip, ...st };
 }
 
-// ---- 怪物強度（固定難度）：依「基準角色（base）」來算，確保基準剛好能過、認真玩穩過、滿裝輕鬆過 ----
-const REF_END_PLUS = { base: [7, 8, 9, 10, 10], mid: [9, 10, 11, 11, 12] };
+// ---- 怪物強度（固定難度）：依固定基準表 REF_SCALE_PLUS 算 enemyScale，確保調整參考檔位不連動改動怪物基準 ----
+const REF_SCALE_PLUS = [7, 8, 9, 10, 10];
+const REF_END_PLUS = { base: [6, 7, 7, 8, 8], mid: [9, 10, 10, 10, 10] };
 function refLevel(stage) {
   let lv = 1, exp = 0;
   for (let s = 1; s < stage; s++) { exp += Math.round(stageReward(s, true).exp * 1.15); while (lv < MAX_LV && exp >= expNeed(lv)) { exp -= expNeed(lv); lv++; } }
@@ -760,7 +769,7 @@ function refSkills(stage, cls, lv) {
   const sv = { cls, level: lv, skillPts: sp, sl: {} }; autoSkills(sv); return sv.sl;
 }
 export const refSkillMul = (stage, cls) => { const level = refLevel(stage); return skillMul({ cls, level, sl: refSkills(stage, cls, level) }); };
-// 參考角色存檔：tier = 'base'（基準：剛好能過）／'mid'（認真玩）／'max'（滿裝）
+// 參考角色存檔：tier = 'base'（運氣差：1 傳說 +8～+9）／'mid'（認真玩：2～3 傳說 +10）／'max'（滿裝：全傳說 +12）
 export function refProfile(stage, cls, tier = 'base') {
   const tName = tier === 'mid' || tier === 'max' ? tier : 'base';
   const lv = refLevel(stage);
@@ -778,9 +787,10 @@ export function refProfile(stage, cls, tier = 'base') {
     const start = prevEnd - 3;
     const plus = Math.round(start + (ends[c - 1] - start) * t);
     const legs = tName === 'mid'
-      ? (c <= 3 ? ['weapon', 'acc'] : ['weapon', 'acc', 'off'])
-      : (rel >= 12 ? ['weapon'] : []);
-    for (const slot of SLOTS) sv.equip[slot] = makeItem(slot, c, legs.includes(slot) ? 3 : 2, plus);
+      ? (c <= 2 ? ['weapon', 'acc'] : ['weapon', 'acc', 'off'])
+      : (rel >= 12 ? ['acc'] : []);
+    const baseRar = tName === 'mid' ? 2 : 1;
+    for (const slot of SLOTS) sv.equip[slot] = makeItem(slot, c, legs.includes(slot) ? 3 : baseRar, plus);
   }
   if (stage > PET_STAGE) { sv.petPicked = true; sv.pets = ['starling']; sv.activePet = 'starling'; }
   if (stage > WING_AWAKEN_STAGE) { sv.equip.wing = makeAvgWing(true); sv.wingGot = true; sv.wingAwakened = true; }
@@ -790,14 +800,16 @@ export function refProfile(stage, cls, tier = 'base') {
 }
 function refPlayer(stage, cls) {
   const sv = refProfile(stage, cls, 'base');
-  // 基準怪物強度只用精良（rarity=1）計算，避免被高稀有度放大，拉開滿裝與基準的差距
+  const set = chapterOf(stage), rel = relOf(stage), t = (rel - 1) / (CH_LEN - 1);
+  const prevEnd = set === 1 ? 3 : REF_SCALE_PLUS[set - 2];
+  const scPlus = Math.round((prevEnd - 3) + (REF_SCALE_PLUS[set - 1] - (prevEnd - 3)) * t);
+  // 基準怪物強度只用固定精良（rarity=1）與固定 REF_SCALE_PLUS 計算，避免被裝備檔位微調連動放大
   const eq = { wing: sv.equip.wing };
-  for (const slot of SLOTS) eq[slot] = { ...sv.equip[slot], rarity: 1 };
+  for (const slot of SLOTS) eq[slot] = { slot, set, rarity: 1, plus: scPlus };
   const now = calcStats({ ...sv, equip: eq }, REF1, REF_ADV);
-  const set = chapterOf(stage), rel = relOf(stage);
   if (set === 1 || rel > 6) return now;
   // 換章前 6 關：還穿著上一章終點的裝備，慢慢換新 → 怪物強度平滑上升，不會一進新章就暴增
-  const pPlus = REF_END_PLUS.base[set - 2];
+  const pPlus = REF_SCALE_PLUS[set - 2];
   const eq0 = { wing: sv.equip.wing };
   for (const slot of SLOTS) eq0[slot] = { slot, set: set - 1, rarity: 1, plus: pPlus };
   const old = calcStats({ ...sv, equip: eq0 }, REF1, REF_ADV), k = (rel - 1) / 6, out = {};
@@ -1062,12 +1074,12 @@ export function changeClass(sv, cls) {
 export const SLOT = {
   pass: 90,
   kinds: {
-    coin:   { w: 24, icon: '🪙', name: '金幣' },
+    coin:   { w: 28, icon: '🪙', name: '金幣' },
     coin3:  { w: 5,  icon: '💰', name: '大把金幣' },
-    stone:  { w: 23, icon: '💎', name: '強化石' },
-    stone2: { w: 7,  icon: '💎💎', name: '強化石 ×2' },
+    stone:  { w: 19, icon: '💎', name: '強化石' },
+    stone2: { w: 5,  icon: '💎💎', name: '強化石 ×2' },
     potion: { w: 23, icon: '🧪', name: '回復血罐' },
-    gear1:  { w: 8,  icon: '🗡️', name: '精良裝備' },
+    gear1:  { w: 10, icon: '🗡️', name: '精良裝備' },
     gear2:  { w: 8,  icon: '🛡️', name: '稀有裝備' },
     gear3:  { w: 1.2,icon: '👑', name: '傳說裝備' },
     jackpot:{ w: 0.8,icon: '🌟', name: '超級大獎' },

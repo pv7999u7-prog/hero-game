@@ -16,37 +16,37 @@ import * as BOSS3D from './boss3d.js?v=20261219k';
 // ================= 平衡數值（之後 100 關都從這裡調） =================
 const CLASSES = {
   knight: {
-    name: '劍士', model: 'Knight', hp: 560, atk: 24, def: 14, speed: 6.2,
+    name: '劍士', model: 'Knight', hp: 540, atk: 27, def: 13, speed: 6.2,
     show: ['1H_Sword', 'Round_Shield', 'Knight_Helmet', 'Knight_Cape'],
     anim: { idle: 'Idle', run: 'Running_A', block: 'Blocking', blockHit: 'Block_Hit', dodge: 'Dodge_Forward', hit: 'Hit_A', death: 'Death_A', win: 'Cheer',
       combo: ['1H_Melee_Attack_Chop', '1H_Melee_Attack_Slice_Diagonal', '1H_Melee_Attack_Slice_Horizontal'] },
     skills: [
-      { id: 'spin', name: '旋風斬', cd: 6 },
-      { id: 'bash', name: '盾擊<br>衝鋒', cd: 8 },
-      { id: 'roar', name: '勇氣<br>戰吼', cd: 20 },
+      { id: 'spin', name: '旋風斬', cd: 6.5 },
+      { id: 'bash', name: '盾擊<br>衝鋒', cd: 7.5 },
+      { id: 'roar', name: '勇氣<br>戰吼', cd: 25 },
       { id: 'leap', name: '躍擊', cd: 7 },
       { id: 'judge', name: '聖劍<br>審判', cd: 45, ult: true },
     ],
     extra: [   // 後期攻擊招（自選欄）
-      { id: 'crush', name: '破甲<br>重斬', cd: 9 },
-      { id: 'flame', name: '烈焰<br>劍痕', cd: 10 },
+      { id: 'crush', name: '破甲<br>重斬', cd: 8.5 },
+      { id: 'flame', name: '烈焰<br>劍痕', cd: 9 },
     ],
   },
   mage: {
-    name: '法師', model: 'Mage', hp: 420, atk: 27, def: 9, speed: 6.0,
+    name: '法師', model: 'Mage', hp: 470, atk: 27, def: 11, speed: 6.0,
     show: ['2H_Staff', 'Mage_Hat', 'Mage_Cape'],
     anim: { idle: 'Idle', run: 'Running_A', block: 'Blocking', blockHit: 'Block_Hit', dodge: 'Dodge_Forward', hit: 'Hit_A', death: 'Death_A', win: 'Cheer',
       combo: ['Spellcast_Shoot'] },
     skills: [
-      { id: 'fire', name: '火焰<br>爆裂', cd: 5 },
-      { id: 'nova', name: '冰霜<br>新星', cd: 9 },
-      { id: 'heal', name: '治癒<br>之光', cd: 15 },
+      { id: 'fire', name: '火焰<br>爆裂', cd: 6.5 },
+      { id: 'nova', name: '冰霜<br>新星', cd: 8.5 },
+      { id: 'heal', name: '治癒<br>之光', cd: 16 },
       { id: 'blink', name: '閃現', cd: 6 },
       { id: 'storm', name: '星隕<br>風暴', cd: 45, ult: true },
     ],
     extra: [
-      { id: 'chain', name: '雷光<br>鎖鏈', cd: 8 },
-      { id: 'vortex', name: '星塵<br>漩渦', cd: 12 },
+      { id: 'chain', name: '雷光<br>鎖鏈', cd: 7 },
+      { id: 'vortex', name: '星塵<br>漩渦', cd: 10.5 },
     ],
   },
 };
@@ -179,17 +179,18 @@ function stageWaves(stage) {
   const last = {}; (Array.isArray(b) ? b : [b]).forEach(k => (last[k] = 1)); last.boss = true;
   return [{ [A]: 6, [B]: 2 }, { [A]: 5, [D]: 3 }, { [A]: 4, [C]: 3 }, { [B]: 3, [C]: 4 }, { elite: 1, [C]: 2 }, last];
 }
-const BOSS_HP = 1.8;
+const BOSS_HP = 1.38;
+const BOSS_ATK_MUL = 1.32;                            // Boss 威脅強化（搭配 Boss 暈眩抗性、聖騎與補血收斂）
 const DIFF_BUMP = 1.03;                               // 整體難度微調 +3%（全怪含精英與 Boss 攻擊 ×1.03；一般怪與精英血量 ×1.03；Boss 血量不變，適用主線／無盡／挑戰）
-const CH_DIFF = [1.08, 1.36, 1.48, 1.57, 1.66];       // 第 1～5 章怪物血量整體加成（第 1、2 章不動；第 3～5 章補償後期翅膀／二轉／召喚與裝備成長）
-const CH_DIFF_ATK = [1.08, 1.36, 1.44, 1.47, 1.50];   // 第 1～5 章怪物攻擊整體加成（第 1、2 章不動；第 3～5 章平滑上升避免後段法師被秒）
+const CH_DIFF = [1.16, 1.48, 1.66, 1.84, 2.04];       // 第 1～5 章小怪血量整體加成（改善後期小怪太軟、1 秒秒殺問題）
+const CH_DIFF_ATK = [1.08, 1.36, 1.44, 1.47, 1.50];   // 第 1～5 章怪物攻擊整體加成
 // 新手適應期：第 1～12 關從 +0% 慢慢升到 CH_DIFF[0]；第 1 章精英攻擊打 85 折（1 級法師血少，精英波最容易倒）
 const chDiff = (st) => st <= 12 ? 1 + (CH_DIFF[0] - 1) * (st - 1) / 11 : CH_DIFF[P.chapterOf(st) - 1];
 const chDiffAtk = (st) => st <= 12 ? 1 + (CH_DIFF_ATK[0] - 1) * (st - 1) / 11 : CH_DIFF_ATK[P.chapterOf(st) - 1];
 const ROOKIE_ELITE_ATK = 0.85;
-// 一般關稍微難一點：血量後面章節多一點（後期孩子技能多、清怪快），攻擊前幾關不加（新手）
-const stageHard = (st) => ({ hp: 1.05 + 0.05 * (P.chapterOf(st) - 1), atk: 1 + 0.05 * Math.min(1, (st - 1) / 12) });
-const BOSS_HP_CH = [1.00, 1.05, 1.13, 1.19, 1.25];    // 各章 Boss 血量倍率（乘上 BOSS_HP；兩職業相同）
+// 一般關稍微難一點：血量後面章節多一點（讓一般關回到約 3～4 分鐘、小怪有打擊感），攻擊前幾關平緩
+const stageHard = (st) => ({ hp: 1.12 + 0.08 * (P.chapterOf(st) - 1), atk: 1.05 + 0.07 * Math.min(1, (st - 1) / 12) });
+const BOSS_HP_CH = [0.96, 0.98, 1.00, 1.02, 1.04];    // 各章 Boss 血量倍率（搭配 BOSS_HP=1.38，Boss 淨血量比改前降約 21～23%）
 const bossHp = (st) => BOSS_HP * (BOSS_HP_CH[P.chapterOf(st) - 1] ?? 1);
 const COOP = { mobHp: 1.45, hp: 1.8, atk: 1.0, cdMul: 0.9, summon: 3 };   // 合作模式難度係數（小怪/精英 1.45×、Boss 本體 1.8×；只在 coopMode 套用）
 const REVIVE = { dist: 1.5, time: 3.0, hpPct: 0.30, iframe: 3.0 };   // 合作倒地救援參數
@@ -459,12 +460,13 @@ function telegraph(pos, radius, dur, opts = {}) {
     const m = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ color: '#ff3355', transparent: true, opacity: op, depthWrite: false }));
     m.rotation.x = -Math.PI / 2; return m;
   };
-  const base = mk(radius, 0.22), fill = mk(radius, 0.35);
+  const baseOp = opts.op ?? 0.22, fillOp = opts.fillOp ?? Math.min(0.35, baseOp * 1.6);
+  const base = mk(radius, baseOp), fill = mk(radius, fillOp);
   base.position.y = 0.04; fill.position.y = 0.05;
   g.add(base, fill); g.position.set(pos.x, 0, pos.z);
   if (opts.angle !== undefined) g.rotation.y = opts.angle - Math.PI / 2;
   scene.add(g);
-  const t = { g, fill, t: 0, dur, dead: false, x: pos.x, z: pos.z, radius, arc };
+  const t = { g, fill, fillOp, t: 0, dur, dead: false, x: pos.x, z: pos.z, radius, arc, subtle: !!opts.subtle };
   if (opts.rect) { const h = opts.rect[0] / 2; t.x += Math.sin(opts.angle) * h; t.z += Math.cos(opts.angle) * h; t.radius = h; }
   fill.scale.setScalar(0.01);
   teles.push(t);
@@ -484,6 +486,10 @@ function updateTeles(dt) {
   for (let i = teles.length - 1; i >= 0; i--) {
     const t = teles[i]; t.t += dt;
     t.fill.scale.setScalar(Math.max(0.01, Math.min(1, t.t / t.dur)));
+    // 重招出手前最後 0.25 秒：預警圈微脈衝鎖定提示（不新增物件、無額外特效）
+    if (!t.friendly && !t.subtle && t.dur >= 0.75 && t.dur - t.t <= 0.25) {
+      t.fill.material.opacity = t.fillOp + 0.22 * (0.5 + 0.5 * Math.sin(t.t * 36));
+    }
     if (t.dead || t.t > t.dur + 0.05) {
       scene.remove(t.g); t.g.traverse(o => { if (o.isMesh) { o.geometry.dispose(); o.material.dispose(); } });
       teles.splice(i, 1);
@@ -3054,9 +3060,9 @@ function recolorDragon(model, star) {
   });
 }
 const FLAME = { fire: ['#ff3a0a', '#ffa030', ['#fff0a0', '#ffb04d', '#ff6a2a', '#ff3a1a']], blue: ['#1a5aff', '#8fe0ff', ['#e8fbff', '#9fe8ff', '#4fa8ff', '#2a6aff']], dark: ['#7a1aff', '#ff4ad0', ['#ffd0ff', '#ff6ae0', '#b04aff', '#6a1aff']] };
-const DRAGON_HP_CUT = 0.95;   // ★1／★2 星級龍血量再降 5%（實測：滿裝高手常差一點點時間到）
-const DRAGON_HP3 = 0.94;      // 最終龍 ★3 專用血量係數（取代 DRAGON_HP_CUT；不影響其他 Boss 與 ★1／★2）
-const DRAGON_ATK3 = 1.15;     // 最終龍 ★3 攻擊倍率由 ×1.5 調降至 ×1.15（實測法師常被打死；不影響其他 Boss 與 ★1／★2）
+const DRAGON_HP_CUT = 1.00;   // Boss 血量已整體下調，★1／★2 星級龍不再額外折減
+const DRAGON_HP3 = 0.96;      // 最終龍 ★3 專用血量係數
+const DRAGON_ATK3 = 1.10;     // 最終龍 ★3 攻擊倍率（搭配 BOSS_ATK_MUL=1.24 維持高張力但不秒殺法師）
 const BOSS_SIZE = 2.4, BOSS_RAD = 1.25;   // 碰撞半徑 1.6→1.25（2026-12-19 Boss 外觀縮小後配合）
 const BOSS_H = 5.4;   // 2026-12-19 使用者：Boss 約主角（高 2.7）的 2 倍；最終星龍（dragon，第 120 關與星級挑戰）不縮   // Boss 外觀放大 2.4 倍才有魄力；碰撞半徑只放大 1.6 倍，攻擊範圍不會跟著暴增
 function kayRef() { const g = new THREE.Group(), m = new THREE.Mesh(new THREE.BoxGeometry(0.8, 1.75, 0.8)); m.position.y = 0.875; g.add(m); return g; }   // 骨架角色的身高參考（Q 版 3D 模型較壯，取原身高 7 成）
@@ -3120,7 +3126,8 @@ function spawnEnemy(type, pos, elite = false, bossBig = false) {
 function makeBoss(e) {
   const k = stageScale.boss || { hp: 1, atk: 1 };   // 固定難度下皆為 1
   const coopBossMul = coopMode ? COOP.hp / COOP.mobHp : 1;   // 合作模式：小怪用 COOP.mobHp，Boss 本體維持 COOP.hp (1.8×)
-  e.hp = e.maxHp = Math.max(10, Math.round(e.maxHp * k.hp * bossHp(mode === 'challenge' ? P.STAGES : curStage) * coopBossMul * COOP_BOSS_HP_MUL)); e.atk = Math.round(e.atk * k.atk);
+  const bossAtk = mode === 'challenge' ? 1.00 : (e.type === 'dragon' ? 1.09 : BOSS_ATK_MUL);   // 挑戰模式已套 CHALLENGE.atk 不重複疊乘；主線星龍多段招頻高，取 1.09 平衡雙職生存
+  e.hp = e.maxHp = Math.max(10, Math.round(e.maxHp * k.hp * bossHp(mode === 'challenge' ? P.STAGES : curStage) * coopBossMul * COOP_BOSS_HP_MUL)); e.atk = Math.round(e.atk * k.atk * bossAtk);
   e.boss = true; e.big = true; e.phase = 0;
   e.bar.className = 'ebar elite'; e.bar.innerHTML = `<b>★ ${e.dispName || e.d.name}</b><div><i></i></div>`;
 }
@@ -3202,7 +3209,8 @@ function calcDmg(atk, mult, def, critRate = 10) {
   let d = atk * mult * rand(0.9, 1.1) * (crit ? 1.6 : 1) - def * 0.5;
   return { d: Math.max(1, Math.round(d)), crit };
 }
-const ADV_SK = { paladin: ['bash', 'judge'], berserker: ['spin'], elem: ['fire', 'nova'] };   // 轉職強化的技能 +30%
+const ADV_SK = { paladin: ['bash', 'flame', 'judge'], berserker: ['spin', 'crush'], elem: ['fire', 'nova', 'chain', 'vortex'] };   // 轉職強化的技能（含後期招，換招不吃虧）
+const ADV_SK_MUL = { paladin: 1.25, berserker: 1.25, elem: 1.16 };
 const SKILL_BOOST = 1.4, BASIC_MUL = 0.9;   // 技能傷害 ×1.4、普攻 ×0.9：放技能明顯比普攻痛
 function damageEnemy(e, mult, opts = {}, pl = null) {
   if (isNetGuest()) return;
@@ -3221,8 +3229,9 @@ function damageEnemy(e, mult, opts = {}, pl = null) {
   let am = 1;
   if (att.adv === 'berserker') am *= 1 + 0.3 * clamp(1 - att.hp / att.maxHp, 0, 1);   // 越受傷越猛
   if (att.dmgPct) am *= 1 + att.dmgPct / 100;
-  if (sid && (ADV_SK[att.adv] || []).includes(sid)) am *= 1.3;
-  const atk = am * att.atk * (att.buff > 0 ? att.buffMul || 1.3 : 1) * (opts.skill ? 1 + att.skillBonus / 100 : 1);
+  if (att.dodgeBuff > 0) am *= 1.2;   // 完美閃避反擊增傷 +20%
+  if (sid && (ADV_SK[att.adv] || []).includes(sid)) am *= ADV_SK_MUL[att.adv] || 1.25;
+  const atk = am * att.atk * (att.buff > 0 ? att.buffMul || 1.28 : 1) * (opts.skill ? 1 + att.skillBonus / 100 : 1);
   const { d, crit } = calcDmg(atk, mult, e.def, att.crit + (opts.critAdd || 0));
   e.hp -= d;
   if (att && att.cStat) { att.cStat.totalDmg += d; if (e.boss) att.cStat.bossDmg += d; }
@@ -3231,15 +3240,26 @@ function damageEnemy(e, mult, opts = {}, pl = null) {
   if (guarded && (e.guardTxt || 0) < e.age) { e.guardTxt = e.age + 1.2; floatText('🛡️ 擋！繞到背後打', e.pos, 'info'); }
   burst(new THREE.Vector3(e.pos.x, 1, e.pos.z), opts.color || '#fff6b0', crit ? 12 : 7, 5);
   if (e.actor) e.actor.flash(); else { e.flashT = 0.1; e.mats.forEach(m => m.emissive && m.emissive.set('#ffffff')); }
-  if (opts.stun) e.stun = Math.max(e.stun, opts.stun);
+  if (opts.stun) {
+    if (e.boss) {
+      if (!(e.bossStunImm > 0)) { e.stun = Math.max(e.stun, opts.stun * 0.45); e.bossStunImm = 5.0; }
+    } else {
+      e.stun = Math.max(e.stun, opts.stun);
+    }
+  }
   if (opts.slow) e.slow = Math.max(e.slow, opts.slow);
   if (opts.burn) { e.burnT = 3; e.burnMul = opts.burn; e.burnAcc = e.burnAcc || 0; e.burnPl = att; }   // 尾火小狐：燒傷 3 秒、每秒扣血
   if (opts.freeze) e.frozen = true;
-  // 擊退（Boss 不吃）
-  // 出招中（蓄力／攻擊）普攻打不退、打不斷；技能才擊退。精英只退一點
-  if (!e.boss && opts.kb !== 0 && (e.state === 'chase' || e.state === 'stunned' || opts.skill)) {
-    const dx = e.pos.x - att.pos.x, dz = e.pos.z - att.pos.z, L = Math.hypot(dx, dz) || 1;
-    const kb = (opts.kb ?? 0.6) * (e.elite ? 0.3 : 1); e.pos.x += dx / L * kb; e.pos.z += dz / L * kb;
+  // 受擊後仰與平滑擊退（Boss 不吃擊退；一般小怪受技能或重擊命中時有短暫微硬直）
+  if (!e.boss) {
+    e.hitRecoil = Math.max(e.hitRecoil || 0, opts.skill ? 0.16 : 0.11);
+    if (!e.elite && e.state === 'chase' && (opts.skill || opts.heavy)) e.flinchT = Math.max(e.flinchT || 0, 0.16);
+    if (opts.kb !== 0 && (e.state === 'chase' || e.state === 'stunned' || opts.skill)) {
+      const dx = e.pos.x - att.pos.x, dz = e.pos.z - att.pos.z, L = Math.hypot(dx, dz) || 1;
+      const kb = (opts.kb ?? 0.6) * (e.elite ? 0.3 : 1);
+      e.kbVx = (e.kbVx || 0) + (dx / L) * kb * 8.5;
+      e.kbVz = (e.kbVz || 0) + (dz / L) * kb * 8.5;
+    }
   }
   if (crit && isLocal(att)) { shake = Math.max(shake, 0.15); stopFrame(0.04); }
   else if (crit && isNetHost() && att === net.peerPlayer) { netSend('fx', { k: 'crit' }, { reliable: false }); }
@@ -3308,6 +3328,8 @@ function hurtPlayer(src, mult, target = player) {
     if (p.st < PERFECT_BLOCK) {
       floatText('完美格擋！', p.pos, 'info'); AU.sfx('perfect');
       perfectBlockFx(p);
+      if (p.cds) { p.cds[0] = Math.max(0, p.cds[0] - 1.0); p.cds[1] = Math.max(0, p.cds[1] - 1.0); }
+      if (isLocal(p)) { stopFrame(0.06); shake = Math.max(shake, 0.14); }
       if (src) src.stun = Math.max(src.stun, src.boss ? 1.6 : 2);
       if (p.adv === 'paladin') heal(Math.round(p.maxHp * 0.05), p);
       p.a.play(p.c.anim.blockHit, { loop: false, speed: 1.4 });
@@ -3317,21 +3339,22 @@ function hurtPlayer(src, mult, target = player) {
       if (isNetHost() && p === net.peerPlayer) netEmit('fx', { k: 'perfectBlock', who: 1 });
       return;
     }
-    let { d } = calcDmg(src ? src.atk : 30, mult * 0.25 * (p.adv === 'paladin' && p.advT >= 2 ? 0.9 : 1), p.def);
+    let { d } = calcDmg(src ? src.atk : 30, mult * 0.25 * (p.adv === 'paladin' && p.advT >= 2 ? 0.92 : 1), p.def);
     if (p.dr > 0) d = Math.max(1, Math.round(d * (1 - Math.min(40, p.dr) / 100)));
     p.hp -= d; floatText(d, p.pos, 'hurt'); AU.sfx('block');
     { const frac = Math.max(0, p.hp) / Math.max(1, p.maxHp); if (p.cStat && frac < p.cStat.minHpFrac) p.cStat.minHpFrac = frac; if (isLocal(p)) { stats.tookDmg = true; if (frac < (stats.minHpFrac ?? 1)) stats.minHpFrac = frac; } }
     p.a.play(p.c.anim.blockHit, { loop: false, speed: 1.4 });
     later(0.3, () => p && !p.disposed && p.state === 'block' && p.a.play(p.c.anim.block));
   } else {
-    if (p.adv === 'star' && p.advT >= 2 && p.starCd <= 0) {   // 星盾：每 13 秒自動擋一次
-      p.starCd = 13; p.iframe = 0.4; floatText('星盾！', p.pos, 'info'); AU.sfx('block');
+    if (p.adv === 'star' && p.advT >= 2 && p.starCd <= 0) {   // 星盾：每 16 秒自動擋一次
+      p.starCd = 16; p.iframe = 0.4; floatText('星盾！', p.pos, 'info'); AU.sfx('block');
       ring(p.pos, '#d9b8ff', 2.6, 0.35); flash(new THREE.Vector3(p.pos.x, 1, p.pos.z), '#e3c2ff', 1.6, 0.3); burst(new THREE.Vector3(p.pos.x, 1.2, p.pos.z), '#e3c2ff', 14, 5);
       return;
     }
     let { d } = calcDmg(src ? src.atk : 30, mult, p.def, 5);
     if (p.dr > 0) d = Math.max(1, Math.round(d * (1 - Math.min(40, p.dr) / 100)));
-    if (p.guard > 0) d = Math.max(1, Math.round(d * 0.7));
+    if (p.guard > 0) d = Math.max(1, Math.round(d * 0.90));
+    if (p.regen > 0) d = Math.max(1, Math.round(d * 0.88));
     if (p.petGuard > 0) d = Math.max(1, Math.round(d * 0.85));
     if (p.petShield) {
       p.petShield = false;
@@ -3342,7 +3365,7 @@ function hurtPlayer(src, mult, target = player) {
       burst(new THREE.Vector3(p.pos.x, 1.1, p.pos.z), '#84fff2', 12, 4.5);
       if (isNetHost()) netEmit('fx', { k: 'petShield', who: p === player ? 0 : 1, on: false, proc: true });
     }
-    if (p.adv === 'paladin' && p.advT >= 2) d = Math.max(1, Math.round(d * 0.9));
+    if (p.adv === 'paladin' && p.advT >= 2) d = Math.max(1, Math.round(d * 0.92));
     p.hp -= d; floatText(d, p.pos, 'hurt'); AU.sfx('hurt');
     { const frac = Math.max(0, p.hp) / Math.max(1, p.maxHp); if (p.cStat && frac < p.cStat.minHpFrac) p.cStat.minHpFrac = frac; if (isLocal(p)) { stats.tookDmg = true; if (frac < (stats.minHpFrac ?? 1)) stats.minHpFrac = frac; } }
     if (isLocal(p) && window.__dmgLog) { const k = (src ? src.type : '?') + (mult > 1.5 ? '-slam' : ''); window.__dmgLog[k] = (window.__dmgLog[k] || 0) + d; }
@@ -3539,11 +3562,16 @@ function perfectDodgeFx(p, fromPos = null) {
 function triggerPerfectDodge(p = player) {
   if (!p) return;
   if (p.cStat) p.cStat.perfectDodge++;
+  // 完美閃避實質戰術回饋：攻擊招冷卻 -1.5s、2.5s 反擊增傷 +20%、短暫無敵補強與俐落頓點
+  if (p.cds) { p.cds[0] = Math.max(0, p.cds[0] - 1.5); p.cds[1] = Math.max(0, p.cds[1] - 1.5); }
+  p.dodgeBuff = Math.max(p.dodgeBuff || 0, 2.5);
+  p.iframe = Math.max(p.iframe || 0, 0.35);
   const from = p.dodgeStart ? p.dodgeStart.clone() : null;
   perfectDodgeFx(p, from);
-  floatText('完美閃避！', p.pos, 'dodge-perfect');
+  floatText('完美閃避！反擊 +20%', p.pos, 'dodge-perfect');
   if (isLocal(p)) {
     AU.sfx('perfectDodge');
+    stopFrame(0.05);
     stats.perfectDodge = (stats.perfectDodge || 0) + 1;
   }
   if (isNetHost() && !net.inRemoteFx) {
@@ -3637,7 +3665,7 @@ function meteor(target, dur, blue = false, size = 1) {
   });
 }
 // 火焰爆裂落地：同一次施法多顆隕石重複命中同一目標時遞減，避免後期 3～4 顆全疊在大型 Boss 上爆發過高（Lv1～2 單顆與散怪清場不受影響）
-const FIRE_MULTI = [1, 0.42, 0.16, 0.18];
+const FIRE_MULTI = [1, 0.36, 0.14, 0.14];
 function fireBoom(t, m, r, aw, hitCnt = null, pl = player) {
   const c1 = aw ? '#5fb8ff' : '#ff9a3d', c2 = aw ? '#dff8ff' : '#ffe066', c3 = aw ? '#2f7fff' : '#ff7a2e';
   flash(t.clone().setY(0.8), '#fff1a8', 1.2, 0.2);
@@ -3648,7 +3676,7 @@ function fireBoom(t, m, r, aw, hitCnt = null, pl = player) {
     const c = hitCnt ? (hitCnt.get(e) || 0) : 0;
     if (hitCnt) hitCnt.set(e, c + 1);
     const k = FIRE_MULTI[c] ?? FIRE_MULTI[FIRE_MULTI.length - 1];
-    damageEnemy(e, 2.2 * m * k, { color: aw ? '#9fd8ff' : '#ffb066', kb: 1, skill: true, sid: 'fire', pl });
+    damageEnemy(e, 1.95 * m * k, { color: aw ? '#9fd8ff' : '#ffb066', kb: 1, skill: true, sid: 'fire', pl });
   }
 }
 // 冰刺
@@ -3864,7 +3892,7 @@ function holySword(target, dur) {
   return addFx(g, dur, (o, k) => { o.position.set(target.x, 3.75 + (1 - k * k) * 18, target.z); o.rotation.y += 0.05; if (Math.random() < 0.8) burst(new THREE.Vector3(target.x + rand(-0.5, 0.5), o.position.y + rand(-3, 3), target.z), '#ffe066', 1, 1, 1.5, 0); });
 }
 // 星隕風暴各技能等級單顆倍率（Lv1～2 不動；Lv3/Lv5 顆數增至 14/18 顆時收斂單顆倍率並固定直擊半徑 2.0，避免對大型 Boss 疊加過高）
-const STORM_LV_MUL = [1, 1, 1, 0.78, 0.78, 0.55];
+const STORM_LV_MUL = [1, 0.90, 0.90, 0.68, 0.68, 0.48];
 // ---------- 新攻擊招（2026-12-19）：特效影片還沒做好前先用程式特效頂著 ----------
 const fxSheetReady = (name) => !!FX_N[name];
 function nearestFoe(pt, r, skip = null) {
@@ -3872,9 +3900,16 @@ function nearestFoe(pt, r, skip = null) {
   for (const e of enemies) { if (!e.alive || e.hidden || e.state === 'spawn' || (skip && skip.has(e))) continue; const d = Math.hypot(e.pos.x - pt.x, e.pos.z - pt.z) - e.radius; if (d < bd) { bd = d; best = e; } }
   return best;
 }
-function startFlameScar(pl, f, m, s3, aw) {   // 烈焰劍痕：長條燃燒區，每 0.5 秒燒一次
-  const from = pl.pos.clone(), len = FLAME_LEN, w = FLAME_W * (s3 ? 1.3 : 1), dur = s3 ? 5 : 4, col = aw ? '#7fd4ff' : '#ff7a2e', mid = from.clone().addScaledVector(f, len / 2);
-  AU.sfx('boom'); if (isLocal(pl)) shake = Math.max(shake, 0.25);
+function startFlameScar(pl, f, m, s3, aw) {   // 烈焰劍痕：先瞬斬重擊＋長條燃燒區（每 0.5 秒燒傷＋緩速）
+  const from = pl.pos.clone(), len = FLAME_LEN, w = FLAME_W * (s3 ? 1.3 : 1), dur = s3 ? 5 : 4, col = aw ? '#7fd4ff' : '#ff7a2e';
+  const slowDur = aw ? 2.0 : s3 ? 1.5 : 1.0, tickMul = aw ? 0.36 : 0.30;
+  AU.sfx('boom'); if (isLocal(pl)) { shake = Math.max(shake, 0.28); stopFrame(0.04); }
+  // 瞬斬首段傷害（即使 Boss 移動也能穩定打中並上緩速）
+  for (const e of enemies) {
+    if (!e.alive || e.hidden) continue;
+    const dx = e.pos.x - from.x, dz = e.pos.z - from.z, along = dx * f.x + dz * f.z, side = Math.abs(dx * f.z - dz * f.x);
+    if (along > -0.5 && along < len + e.radius && side < w + e.radius) damageEnemy(e, 1.25 * m, { kb: 0.5, slow: slowDur, skill: true, sid: 'flame', color: aw ? '#bfe6ff' : '#ffb066', pl });
+  }
   if (fxSheetReady(aw ? 'knight_flame_aw' : 'knight_flame')) (aw ? [0.3, 0.78] : [0.17, 0.5, 0.83]).forEach((u, k) => later(k * 0.08, () => sheetFx(aw ? 'knight_flame_aw' : 'knight_flame', from.clone().addScaledVector(f, len * u), dur - k * 0.08, aw ? 4.2 : 4.2, 10, aw ? 0.24 : 0.27)));   // Gemini 烈焰：沿裂痕放 3 團火
   if (!fxSheetReady(aw ? 'knight_flame_aw' : 'knight_flame')) for (let k = 0; k <= 6; k++) { const pt = from.clone().addScaledVector(f, len * k / 6); scorch(pt, w * 1.1, '#3a1408', dur); later(k * 0.04, () => burst(pt.clone().setY(0.3), col, 10, 4, 1.4)); }
   const ticks = Math.round(dur / 0.5);
@@ -3884,30 +3919,46 @@ function startFlameScar(pl, f, m, s3, aw) {   // 烈焰劍痕：長條燃燒區�
     for (const e of enemies) {
       if (!e.alive || e.hidden) continue;
       const dx = e.pos.x - from.x, dz = e.pos.z - from.z, along = dx * f.x + dz * f.z, side = Math.abs(dx * f.z - dz * f.x);
-      if (along > -0.5 && along < len + e.radius && side < w + e.radius) damageEnemy(e, 0.32 * m, { kb: 0, slow: aw ? 1.2 : 0, skill: true, sid: 'flame', color: aw ? '#bfe6ff' : '#ffb066', pl });
+      if (along > -0.5 && along < len + e.radius && side < w + e.radius) damageEnemy(e, tickMul * m, { kb: 0, slow: slowDur, skill: true, sid: 'flame', color: aw ? '#bfe6ff' : '#ffb066', pl });
     }
   });
 }
-function startChain(pl, m, s3, aw) {   // 雷光鎖鏈：跳 4／5／6 隻，爆擊率加倍，小機率暈眩
+function startChain(pl, m, s3, aw) {   // 雷光鎖鏈：跳 4／5／6 隻，爆擊率加倍，小機率暈眩；單體（打 Boss 無其他怪可跳）觸發連續聚雷落雷
   const n = aw ? 6 : s3 ? 5 : 4, hit = new Set(), col = aw ? '#ffe066' : '#c9a8ff';
   let from = pl.pos.clone().setY(1.2), cur = nearestFoe(pl.pos, 11);
   if (!cur) { flash(from, col, 1.6, 0.3); return; }
+  const first = cur;
   AU.sfx('thunder');
+  let jumps = 0;
   for (let k = 0; k < n && cur; k++) {
     const e = cur, a = from.clone(), b = new THREE.Vector3(e.pos.x, 1, e.pos.z);
-    hit.add(e);
+    hit.add(e); jumps++;
     later(k * 0.08, () => {
       if (!plAlive(pl)) return;
       afterimage(a, b, col, 4, 0.3);
       if (!fxSheetReady(aw ? 'mage_chain_aw' : 'mage_chain')) { flash(b, col, 1.3, 0.22); rays(e.pos, '#ffffff', 6, 1.8, 0.25, 1); }
       else sheetOnce(aw ? 'mage_chain_aw' : 'mage_chain', e.pos, 0.9, k === 0 ? 4.5 : 3.6, aw ? 0.38 : 0.43);   // Gemini 雷光鎖鏈
-      if (e.alive) damageEnemy(e, 1.25 * m * (k === 0 ? 1 : 0.85), { critAdd: pl.crit, stun: Math.random() < (aw ? 0.35 : 0.2) ? 0.8 : 0, kb: 0.2, skill: true, sid: 'chain', color: col, pl });
+      if (e.alive) {
+        if (k === 0 && isLocal(pl)) stopFrame(0.035);
+        damageEnemy(e, (k === 0 ? 1.85 : 1.25) * m, { critAdd: pl.crit, stun: Math.random() < (aw ? 0.35 : 0.2) ? 0.8 : 0, kb: 0.25, skill: true, sid: 'chain', color: col, pl });
+      }
     });
     from = b; cur = nearestFoe(e.pos, 6.5, hit);
   }
-  if (isLocal(pl)) shake = Math.max(shake, 0.2);
+  // 單體聚雷：場上無其他可跳敵人時（特別是單挑 Boss），追加第 2 道落雷（覺醒再追加第 3 道）
+  if (jumps === 1 && first) {
+    const extras = aw ? [0.70, 0.60] : [0.70];
+    extras.forEach((em, idx) => later(0.18 + idx * 0.16, () => {
+      if (!plAlive(pl) || !first.alive) return;
+      const b = new THREE.Vector3(first.pos.x, 1, first.pos.z);
+      flash(b, col, 1.5, 0.24); rays(first.pos, '#ffffff', 6, 2.2, 0.26, 1);
+      AU.sfx('thunder');
+      damageEnemy(first, em * m, { critAdd: pl.crit, stun: Math.random() < (aw ? 0.3 : 0.15) ? 0.6 : 0, kb: 0.2, skill: true, sid: 'chain', color: col, pl });
+    }));
+  }
+  if (isLocal(pl)) shake = Math.max(shake, 0.22);
 }
-function startVortex(pl, at, m, r, s3, aw) {   // 星塵漩渦：3 秒吸怪＋每 0.5 秒傷害；覺醒結束時爆炸
+function startVortex(pl, at, m, r, s3, aw) {   // 星塵漩渦：3 秒吸怪＋每 0.5 秒傷害與緩速；覺醒結束時強力爆炸
   const R0 = AOE_R.vortex * r * (s3 ? 1.15 : 1), pull = s3 ? 2.6 : 1.8, col = aw ? '#ffd04d' : '#9a7cff', dur = 3;
   if (fxSheetReady(aw ? 'mage_vortex_aw' : 'mage_vortex')) sheetFx(aw ? 'mage_vortex_aw' : 'mage_vortex', at, dur, R0 * 2.3, 12, aw ? 0.43 : 0.47);   // Gemini 星塵漩渦
   else magicCircle(at, col, R0, dur);
@@ -3919,10 +3970,10 @@ function startVortex(pl, at, m, r, s3, aw) {   // 星塵漩渦：3 秒吸怪＋�
   });
   for (let t = 1; t <= 6; t++) later(t * 0.5, () => {
     if (!plAlive(pl)) return;
-    for (const e of near(at, R0)) damageEnemy(e, 0.36 * m, { kb: 0, slow: 0.6, skill: true, sid: 'vortex', color: aw ? '#ffe066' : '#d9c8ff', pl });
+    for (const e of near(at, R0)) damageEnemy(e, 0.42 * m, { kb: 0, slow: 1.0, skill: true, sid: 'vortex', color: aw ? '#ffe066' : '#d9c8ff', pl });
   });
-  if (aw) later(dur, () => { if (!plAlive(pl)) return; lightFlash(at, '#ffd04d', 40, 0.4); shockwave(at, '#ffd04d', R0 * 1.3, 1.4, 0.45); AU.sfx('boom'); if (isLocal(pl)) shake = Math.max(shake, 0.3);
-    for (const e of near(at, R0 * 1.2)) damageEnemy(e, 1.0 * m, { kb: 1.2, skill: true, sid: 'vortex', color: '#ffe066', pl }); });
+  if (aw) later(dur, () => { if (!plAlive(pl)) return; lightFlash(at, '#ffd04d', 40, 0.4); shockwave(at, '#ffd04d', R0 * 1.3, 1.4, 0.45); AU.sfx('boom'); if (isLocal(pl)) { shake = Math.max(shake, 0.3); stopFrame(0.04); }
+    for (const e of near(at, R0 * 1.2)) damageEnemy(e, 1.40 * m, { kb: 1.2, skill: true, sid: 'vortex', color: '#ffe066', pl }); });
 }
 function startUltStorm(center, lv = 1, extra = 0, pl = player) {
   const n = (lv >= 5 ? 9 : lv >= 3 ? 7 : 5) + extra, m = P.skillDmg(lv) * (STORM_LV_MUL[lv] ?? 0.65), aw = lv >= 5, sc = aw ? '#ffd04d' : '#c58cff', ms = aw ? 2.4 : lv >= 3 ? 1.8 : 1.3;
@@ -3990,7 +4041,7 @@ function attackHit(pl = player) {
       const dx = e.pos.x - p.pos.x, dz = e.pos.z - p.pos.z, d = Math.hypot(dx, dz);
       // 普攻範圍：正前方左右各約 68 度（貼身 1.1m 內一定打得到）
       const front = (dx * f.x + dz * f.z) / (d || 1) > Math.cos(Math.PI * 0.38);
-      if (d < (third ? 4.0 : 3.5) + e.radius && (front || d < e.radius + 1.1)) { damageEnemy(e, p.mult, { basic: true, pl: p }); hitSet.add(e); }
+      if (d < (third ? 4.0 : 3.5) + e.radius && (front || d < e.radius + 1.1)) { damageEnemy(e, p.mult, { basic: true, heavy: third, pl: p }); hitSet.add(e); }
     }
     if (third) {
       const c = p.pos.clone().addScaledVector(f, 1.5);
@@ -4106,7 +4157,7 @@ function castSkill(i, aim, pl = player, inp = pl?.input) {
       break;
     case 'fire':
       p.facing = Math.atan2(dir.x, dir.z); p.fireAt = target;
-      p.dur = p.a.play('Spellcast_Long', { loop: false, speed: 2.4 });
+      p.dur = p.a.play('Spellcast_Long', { loop: false, speed: 3.3 });
       { const n = (aw ? 3 : s3 ? 2 : 1) + (p.adv === 'elem' && p.advT >= 2 ? 1 : 0), side = new THREE.Vector3(-dir.z, 0, dir.x), fc = aw ? '#5fb8ff' : '#ff7a2e';
         p.fireTargets = [target, target.clone().addScaledVector(side, 2.2), target.clone().addScaledVector(side, -2.2), target.clone().addScaledVector(dir, 2.4)].slice(0, n);
         magicCircle(p.pos, aw ? '#5fb8ff' : '#ff9a3d', 1.6, p.dur, p.pos);
@@ -4117,7 +4168,7 @@ function castSkill(i, aim, pl = player, inp = pl?.input) {
       magicCircle(p.pos, '#9fe8ff', 2.4 * sr, p.dur, p.pos); spiral(p.pos, '#bff4ff', p.dur, 1.2, 2.5);
       break;
     case 'heal':
-      p.a.play('Spellcasting', { loop: true, speed: 1.4 }); p.dur = 0.8;
+      p.a.play('Spellcasting', { loop: true, speed: 1.8 }); p.dur = 0.45;
       magicCircle(p.pos, aw ? '#ffe066' : '#8dff9c', 2.0, 0.9, p.pos); spiral(p.pos, aw ? '#ffe066' : '#8dff9c', 1.3, 1.6, 4);
       break;
     case 'leap':
@@ -4144,7 +4195,7 @@ function castSkill(i, aim, pl = player, inp = pl?.input) {
       break;
     case 'crush':   // 破甲重斬：蓄力後重劈前方，必定爆擊
       p.facing = Math.atan2(dir.x, dir.z); p.a.root.rotation.y = p.facing; p.crushDir = dir.clone();
-      p.dur = 0.75; p.iframe = 0.3; p.a.play('1H_Melee_Attack_Chop', { loop: false, speed: 1.1 });
+      p.dur = 0.72; p.iframe = 0.35; p.a.play('1H_Melee_Attack_Chop', { loop: false, speed: 1.15 });
       flare(p.pos.clone().setY(1.4), aw ? '#ff5a4a' : '#ffe9a8', 2.2, 0.5); rise(p.pos, aw ? '#ff8a6a' : '#fff1a8', 10, 1.2);
       break;
     case 'flame':   // 烈焰劍痕：往前劈出一條持續燃燒的裂痕
@@ -4158,7 +4209,7 @@ function castSkill(i, aim, pl = player, inp = pl?.input) {
       break;
     case 'vortex':   // 星塵漩渦：指定點放漩渦，吸怪＋持續傷害
       p.facing = Math.atan2(dir.x, dir.z); p.vortexAt = target;
-      p.dur = p.a.play('Spellcast_Long', { loop: false, speed: 2.4 });
+      p.dur = p.a.play('Spellcast_Long', { loop: false, speed: 3.3 });
       magicCircle(p.pos, aw ? '#ffd04d' : '#9a7cff', 1.6, p.dur, p.pos);
       break;
     case 'storm':
@@ -4184,7 +4235,7 @@ function skillTick(pl = player, inp = pl?.input) {
       p.hitDone = true; p.a.root.position.y = 0;
       if (p.skill === 'leap') {
         scorch(p.pos, 2.6 * sr);
-        burst(new THREE.Vector3(p.pos.x, 0.3, p.pos.z), '#e8dcc8', 28, 6.5, 1.4); lightFlash(p.pos, '#fff1a8', 28, 0.28); if (loc) shake = 0.32;
+        burst(new THREE.Vector3(p.pos.x, 0.3, p.pos.z), '#e8dcc8', 28, 6.5, 1.4); lightFlash(p.pos, '#fff1a8', 28, 0.28); if (loc) { shake = 0.32; stopFrame(0.035); }
         AU.sfx('boom'); for (const e of near(p.pos, 3.8 * sr)) damageEnemy(e, 1.2 * sd, { stun: 0.8, kb: 1.0, skill: true, sid: 'leap', pl: p });
         if (aw) { const c = p.pos.clone(), m = sd, r = sr; later(0.35, () => { if (!plAlive(p)) return; shockwave(c, '#ffd04d', 5.5 * r, 1.7, 0.45); ring(c, '#ffe066', 5.5 * r, 0.45); rays(c, '#ffe066', 12, 6 * r, 0.45); if (loc) shake = Math.max(shake, 0.25);
           for (const e of near(c, 4.8 * r)) damageEnemy(e, 0.7 * m, { stun: 0.8, kb: 1.4, skill: true, sid: 'leap', color: '#ffe066', pl: p }); }); }
@@ -4227,8 +4278,9 @@ function skillTick(pl = player, inp = pl?.input) {
       const t = clamp(((e.pos.x - x0) * segDx + (e.pos.z - z0) * segDz) / segL2, 0, 1);
       const cx = x0 + segDx * t, cz = z0 + segDz * t;
       if (Math.hypot(e.pos.x - cx, e.pos.z - cz) < pathR + e.radius) {
-        p.hitSet.add(e); damageEnemy(e, 1.15 * sd, { stun: s3 ? 2 : 1.2, kb: 1.6, skill: true, sid: 'bash', pl: p });
-        flash(new THREE.Vector3(e.pos.x, 1, e.pos.z), '#bfe6ff', 1.6, 0.25); rays(e.pos, '#ffffff', 6, 2.4, 0.25, 0.9); if (loc) shake = Math.max(shake, 0.22);
+        const firstHit = p.hitSet.size === 0;
+        p.hitSet.add(e); damageEnemy(e, 1.45 * sd, { stun: s3 ? 2.2 : 1.4, kb: 1.6, skill: true, sid: 'bash', pl: p });
+        flash(new THREE.Vector3(e.pos.x, 1, e.pos.z), '#bfe6ff', 1.6, 0.25); rays(e.pos, '#ffffff', 6, 2.4, 0.25, 0.9); if (loc) { shake = Math.max(shake, 0.22); if (firstHit) stopFrame(0.035); }
       }
     }
     burst(new THREE.Vector3(p.pos.x, 0.3, p.pos.z), '#e8dcc8', 2, 2.5, 1);
@@ -4236,10 +4288,10 @@ function skillTick(pl = player, inp = pl?.input) {
       p.hitDone = true; afterimage(p.bashFrom, p.pos, '#9fd8ff', 5, 0.35);
       if (aw) {
         ring(p.pos, '#bfe6ff', 4.0 * sr, 0.38); shockwave(p.pos, '#ffffff', 4.4 * sr, 1.8, 0.45); rays(p.pos, '#bfe6ff', 12, 4.6 * sr, 0.4); flare(p.pos.clone().setY(1), '#bfe6ff', 6, 0.35); if (loc) shake = 0.3;
-        for (const e of near(p.pos, 3.8 * sr)) damageEnemy(e, (p.hitSet.has(e) ? 0.9 : 1.3) * sd, { stun: 1.5, kb: 1.8, skill: true, sid: 'bash', pl: p });
+        for (const e of near(p.pos, 3.8 * sr)) damageEnemy(e, (p.hitSet.has(e) ? 1.15 : 1.65) * sd, { stun: 1.6, kb: 1.8, skill: true, sid: 'bash', pl: p });
       } else {
         ring(p.pos, '#bfe6ff', 3.0 * sr, 0.32); shockwave(p.pos, '#bfe6ff', 3.2 * sr, 1.2, 0.35); rays(p.pos, '#dff4ff', 8, 3.2 * sr, 0.32); flare(p.pos.clone().setY(1), '#bfe6ff', 4.2, 0.28); if (loc) shake = Math.max(shake, 0.24);
-        for (const e of near(p.pos, 2.8 * sr)) damageEnemy(e, (p.hitSet.has(e) ? 0.35 : 0.95) * sd, { stun: 1.0, kb: 1.4, skill: true, sid: 'bash', pl: p });
+        for (const e of near(p.pos, 2.8 * sr)) damageEnemy(e, (p.hitSet.has(e) ? 0.75 : 1.35) * sd, { stun: 1.2, kb: 1.4, skill: true, sid: 'bash', pl: p });
       }
     }
     return;
@@ -4260,7 +4312,7 @@ function skillTick(pl = player, inp = pl?.input) {
       AU.sfx('swing3');   // 各等級旋風都有序列圖自帶刀光，不再畫整圈光盤
       burst(new THREE.Vector3(p.pos.x, 1, p.pos.z), '#ffffff', 18, 7, 1.3); if (loc) shake = 0.18;
       if (p.fireSpin) { scorch(p.pos, 2.8, '#3a1408', 1.2); burst(new THREE.Vector3(p.pos.x, 0.8, p.pos.z), '#ff7a2e', 14, 6, 1.4); }
-      for (const e of near(p.pos, 3.7 * sr)) damageEnemy(e, 0.95 * sd * (p.fireSpin ? 1.15 : 1), { kb: 0.25, skill: true, sid: 'spin', color: p.fireSpin ? '#ffb066' : aw ? '#ffe066' : undefined, pl: p });
+      for (const e of near(p.pos, 3.7 * sr)) damageEnemy(e, 0.82 * sd * (p.fireSpin ? 1.15 : 1), { kb: 0.25, skill: true, sid: 'spin', color: p.fireSpin ? '#ffb066' : aw ? '#ffe066' : undefined, pl: p });
     }
     return;
   }
@@ -4275,10 +4327,10 @@ function skillTick(pl = player, inp = pl?.input) {
       for (const e of enemies) {
         if (!e.alive || e.hidden) continue;
         const dx = e.pos.x - p.pos.x, dz = e.pos.z - p.pos.z, along = dx * f.x + dz * f.z, side = Math.abs(dx * f.z - dz * f.x);
-        if (along > -0.5 && along < len + e.radius && side < w + e.radius) damageEnemy(e, 2.6 * sd, { critAdd: 100, kb: 1.2, stun: 0.4, skill: true, sid: 'crush', color: aw ? '#ff8a6a' : '#ffe066', pl: p });
+        if (along > -0.5 && along < len + e.radius && side < w + e.radius) damageEnemy(e, 2.45 * sd, { critAdd: 100, kb: 1.2, stun: 0.5, skill: true, sid: 'crush', color: aw ? '#ff8a6a' : '#ffe066', pl: p });
       }
       if (aw) { const m = sd, r = sr; later(0.25, () => { if (!plAlive(p)) return; shockwave(c, '#ff5a4a', 4.5 * r, 1.6, 0.45); ring(c, '#ff8a6a', 4.5 * r, 0.4);
-        for (const e of near(c, 4 * r)) damageEnemy(e, 0.9 * m, { critAdd: 50, kb: 1.4, skill: true, sid: 'crush', color: '#ff8a6a', pl: p }); }); }
+        for (const e of near(c, 4 * r)) damageEnemy(e, 0.85 * m, { critAdd: 50, kb: 1.4, skill: true, sid: 'crush', color: '#ff8a6a', pl: p }); }); }
       break;
     }
     case 'flame':
@@ -4291,7 +4343,7 @@ function skillTick(pl = player, inp = pl?.input) {
       startVortex(p, p.vortexAt || p.pos.clone(), sd, sr, s3, aw);
       break;
     case 'roar':
-      heal(Math.round(p.maxHp * (s3 ? 0.35 : 0.30)), p); p.buff = s3 ? 12 : 8; p.buffMul = s3 ? 1.4 : 1.3; if (loc) banner(aw ? '攻擊提升＋受傷減少！' : '攻擊力提升！', 1);
+      heal(Math.round(p.maxHp * (s3 ? 0.20 : 0.15)), p); p.buff = s3 ? 10 : 8; p.buffMul = s3 ? 1.35 : 1.28; if (loc) banner(aw ? '攻擊提升＋受傷減少！' : '攻擊力提升！', 1);
       if (aw) { p.guard = p.buff; const au = magicCircle(p.pos, '#ffd04d', 1.4, p.buff, p.pos); }
       sheetOnce('roar', p.pos, 2.0, 6.5 * sr, 0.52);   // Gemini 勇氣戰吼序列圖（光柱→獅頭紋章）
       rise(p.pos, '#ffe066', 26, 2); lightFlash(p.pos, '#ffd04d', 40, 0.5); if (loc) shake = 0.2;
@@ -4302,14 +4354,14 @@ function skillTick(pl = player, inp = pl?.input) {
       break;
     case 'nova':
       sheetOnce('mage_nova', p.pos, 1.8, 10.5 * sr, 0.353); flash(new THREE.Vector3(p.pos.x, 0.6, p.pos.z), '#bff4ff', 2.0, 0.3);   // Gemini 冰霜新星序列圖
-      burst(new THREE.Vector3(p.pos.x, 0.5, p.pos.z), '#ffffff', 36, 8, 1.5); if (loc) shake = 0.28;
+      burst(new THREE.Vector3(p.pos.x, 0.5, p.pos.z), '#ffffff', 36, 8, 1.5); if (loc) { shake = 0.28; stopFrame(0.035); }
       rise(p.pos, '#dff8ff', 20, 4); lightFlash(p.pos, '#7fd4ff', 45, 0.5);
-      AU.sfx('ice'); for (const e of near(p.pos, 4.2 * sr)) damageEnemy(e, 1.2 * sd, { stun: (s3 ? 2.5 : 1.5) + (p.adv === 'elem' && p.advT >= 2 ? 1 : 0), slow: 3, color: '#bff4ff', kb: 0.8, freeze: true, skill: true, sid: 'nova', pl: p });
+      AU.sfx('ice'); for (const e of near(p.pos, 4.2 * sr)) damageEnemy(e, 1.55 * sd, { stun: (s3 ? 2.5 : 1.5) + (p.adv === 'elem' && p.advT >= 2 ? 1 : 0), slow: 3, color: '#bff4ff', kb: 0.8, freeze: true, skill: true, sid: 'nova', pl: p });
       if (aw) { const c = p.pos.clone(), m = sd, r = sr; later(0.5, () => { if (!plAlive(p)) return; sheetOnce('mage_nova', c, 1.8, 14 * r, 0.353); lightFlash(c, '#7fd4ff', 45, 0.5); if (loc) shake = Math.max(shake, 0.3);
-        for (const e of near(c, 6 * r)) damageEnemy(e, 0.8 * m, { stun: 1.5, slow: 3, color: '#bff4ff', freeze: true, skill: true, sid: 'nova', pl: p }); }); }
+        for (const e of near(c, 6 * r)) damageEnemy(e, 1.05 * m, { stun: 1.5, slow: 3, color: '#bff4ff', freeze: true, skill: true, sid: 'nova', pl: p }); }); }
       break;
     case 'heal':
-      heal(Math.round(p.maxHp * ((s3 ? 0.45 : 0.35) + (p.adv === 'star' ? 0.1 : 0))), p); if (aw) p.regen = 5;
+      heal(Math.round(p.maxHp * ((s3 ? 0.34 : 0.28) + (p.adv === 'star' ? 0.08 : 0))), p); if (aw) p.regen = 5;
       sheetOnce(aw ? 'mage_heal_gold' : 'mage_heal', p.pos, 2.0, aw ? 7.5 : 6.5, aw ? 0.318 : 0.274);   // Gemini 治癒之光序列圖
       rise(p.pos, aw ? '#ffe066' : '#ffd8e8', 18, 1.6, 'plus'); lightFlash(p.pos, aw ? '#ffe066' : '#ffe8f0', 30, 0.6);
       break;
@@ -4348,8 +4400,8 @@ function updatePlayer(pl, inp, dt) {
   if (!Number.isFinite(p.facing)) p.facing = 0;
   p.iframe = Math.max(0, p.iframe - dt); p.stunImm = Math.max(0, (p.stunImm || 0) - dt); p.dodgeCd = Math.max(0, p.dodgeCd - dt);
   p.slowT = Math.max(0, (p.slowT || 0) - dt); p.rootT = Math.max(0, (p.rootT || 0) - dt);
-  p.buff = Math.max(0, p.buff - dt); p.guard = Math.max(0, p.guard - dt); p.petGuard = Math.max(0, (p.petGuard || 0) - dt);
-  if (p.regen > 0 && isAlivePlayer(p)) { p.regen -= dt; p.regenAcc = (p.regenAcc || 0) + dt; if (p.regenAcc >= 1) { p.regenAcc = 0; heal(Math.round(p.maxHp * 0.04), p); } }
+  p.buff = Math.max(0, p.buff - dt); p.guard = Math.max(0, p.guard - dt); p.petGuard = Math.max(0, (p.petGuard || 0) - dt); p.dodgeBuff = Math.max(0, (p.dodgeBuff || 0) - dt);
+  if (p.regen > 0 && isAlivePlayer(p)) { p.regen -= dt; p.regenAcc = (p.regenAcc || 0) + dt; if (p.regenAcc >= 1) { p.regenAcc = 0; heal(Math.round(p.maxHp * 0.03), p); } }
   if (state === 'play' && isAlivePlayer(p) && p.wingRegen > 0 && p.hp > 0 && p.hp < p.maxHp && !isNetGuest()) {
     p.wingRegenAcc = (p.wingRegenAcc || 0) + dt;
     if (p.wingRegenAcc >= 1) {
@@ -4385,8 +4437,8 @@ function updatePlayer(pl, inp, dt) {
 
   const moving = Math.hypot(inp.mx, inp.mz) > 0.15;
   const inLoot = state === 'loot';
-  // 閃避可以取消大部分動作（戰利品停留期間只移動撿裝備，不誤觸技能）
-  if (!inLoot && inp.dodge && p.dodgeCd <= 0 && p.state !== 'skill') {
+  // 閃避可以取消大部分動作（包含技能出手後搖 hitDone，戰利品停留期間只移動撿裝備，不誤觸技能）
+  if (!inLoot && inp.dodge && p.dodgeCd <= 0 && (p.state !== 'skill' || p.hitDone)) {
     inp.dodge = false;
     if (moving) p.facing = Math.atan2(inp.mx, inp.mz);
     AU.sfx('dodge'); setState(p, 'dodge'); p.dur = 0.42; p.iframe = 0.38; p.dodgeCd = 0.9;
@@ -4536,6 +4588,18 @@ function updateEnemy(e, dt) {
   }
   e.cd -= dt;
   e.sq = 0; e.lean = 0; e.lift = 0;
+  // 平滑擊退與受擊微硬直（純位移與姿態回饋，零額外粒子）
+  if (e.kbVx || e.kbVz) {
+    e.pos.x += e.kbVx * dt; e.pos.z += e.kbVz * dt;
+    const damp = Math.exp(-11 * dt);
+    e.kbVx *= damp; e.kbVz *= damp;
+    if (Math.hypot(e.kbVx, e.kbVz) < 0.08) { e.kbVx = 0; e.kbVz = 0; }
+  }
+  if (e.hitRecoil > 0) {
+    e.hitRecoil = Math.max(0, e.hitRecoil - dt);
+    const rk = e.hitRecoil / 0.16;
+    e.sq += 0.22 * rk; e.lean -= 0.26 * rk;
+  }
   if (e.shieldT > 0) { e.shieldT -= dt; if (e.shieldT <= 0 && e.bubble) { e.root.remove(e.bubble); e.bubble.geometry.dispose(); e.bubble.material.dispose(); e.bubble = null; } }
 
   if (e.state === 'spawn') {
@@ -4543,6 +4607,7 @@ function updateEnemy(e, dt) {
     if (e.st > (e.boss ? 1.8 : e.actor ? 1.0 : 0.4)) { e.state = 'chase'; e.st = 0; }
     return;
   }
+  if (e.bossStunImm > 0) e.bossStunImm = Math.max(0, e.bossStunImm - dt);
   if (e.stun > 0) {
     e.stun -= dt;
     e.warnMove = null; e.warnFlashed = false;
@@ -4570,6 +4635,7 @@ function updateEnemy(e, dt) {
   }
   switch (e.state) {
     case 'chase': {
+      if (e.flinchT > 0) { e.flinchT = Math.max(0, e.flinchT - dt); eAnim(e, 'idle'); break; }
       if (e.disguise) {   // 杯子蛋糕怪：假裝是甜點，靠近、被打或偽裝滿 2 秒自動現形追擊
         if (e.age > 2.0 || alivePlayers().some(pl => Math.hypot(pl.pos.x - e.pos.x, pl.pos.z - e.pos.z) < 3.6) || e.hp < e.maxHp) { e.disguise = false; e.cd = 0; floatText('是怪物！', e.pos, 'info'); }
         else { eAnim(e, 'idle'); e.sq = 0.04 * Math.sin(e.age * 2); break; }
@@ -4597,7 +4663,7 @@ function updateEnemy(e, dt) {
         if (big) { burst(new THREE.Vector3(e.pos.x + f.x * R * 0.6, 0.6, e.pos.z + f.z * R * 0.6), d.burst || '#ffd0a0', 10, 5); shake = Math.max(shake, 0.2); }
         for (const pl of alivePlayers()) {
           const dx = pl.pos.x - e.pos.x, dz = pl.pos.z - e.pos.z, dd = Math.hypot(dx, dz);
-          if (dd < R && (dx * f.x + dz * f.z) / (dd || 1) > Math.cos(Math.PI * 0.375)) hurtPlayer(e, 1, pl);
+          if (dd < R && (dx * f.x + dz * f.z) / (dd || 1) > Math.cos(Math.PI * 0.375)) hurtPlayer(e, e.boss ? 1.05 : 1, pl);
         }
         if (d.hitRun) e.fleeT = 1.5;   // 沙漠耳廓狐：打完就跑
       }
@@ -4621,7 +4687,7 @@ function updateEnemy(e, dt) {
       break;
     }
     case 'charge': {   // 蓄力（直線預警）→ 衝刺
-      const W = big ? 0.9 : 0.75, V = big ? 17 : 14, Wd = big ? 2.6 : 1.4;
+      const W = big ? 0.95 : 0.75, V = big ? 17 : 14, Wd = big ? 2.6 : 1.4;
       if (e.sub === 0) {
         e.lean = -0.35 * Math.min(1, e.st / W); e.sq = 0.3 * Math.min(1, e.st / W);
         e.root.rotation.y = e.ang;
@@ -4631,43 +4697,43 @@ function updateEnemy(e, dt) {
         e.pos.x += Math.sin(e.ang) * step; e.pos.z += Math.cos(e.ang) * step; e.lean = 0.35;
         if (Math.random() < 0.5) burst(new THREE.Vector3(e.pos.x, 0.3, e.pos.z), d.burst || '#e8d8c0', 1, 2, 1);
         for (const pl of alivePlayers()) {
-          if (!e.hitPlayers.has(pl) && Math.hypot(pl.pos.x - e.pos.x, pl.pos.z - e.pos.z) < Wd * 0.5 + 0.45) { e.hitPlayers.add(pl); hurtPlayer(e, 1.2, pl); }   // 命中寬度對齊紅色預警條：走出紅條就安全
+          if (!e.hitPlayers.has(pl) && Math.hypot(pl.pos.x - e.pos.x, pl.pos.z - e.pos.z) < Wd * 0.5 + 0.45) { e.hitPlayers.add(pl); hurtPlayer(e, e.boss ? 1.3 : 1.2, pl); }   // 命中寬度對齊紅色預警條：走出紅條就安全
         }
         if (e.trav >= e.len - 0.01) { clearTele(e); e.sub = 2; e.st = 0; eAnim(e, 'idle'); }
       } else { e.sq = 0.2; if (e.st > 0.6) done(e, e.boss ? rand(1.6, 2.4) * enr : rand(2.2, 3.2)); }
       break;
     }
     case 'shot': case 'volley': case 'nova': {
-      const W = e.state === 'nova' ? 1.0 : big ? 0.8 : 0.6;
-      if (!e.hitDone) { e.sq = 0.3 * Math.min(1, e.st / W); if (e.state !== 'nova') enemyFace(e, p.x, p.z); }
+      const W = e.state === 'nova' ? 1.05 : big ? 0.85 : 0.6;
+      if (!e.hitDone) { e.sq = 0.3 * Math.min(1, e.st / W); if (e.state !== 'nova') e.root.rotation.y = e.ang; }
       if (e.st > W && !e.hitDone) {
-        e.hitDone = true;
-        if (e.state === 'nova') { const n = (big ? 12 : 8) + (e.enraged ? 4 : 0); for (let i = 0; i < n; i++) eShoot(e, i / n * Math.PI * 2 + e.age, 6, 0.7); ring(e.pos, SHOT[d.shot || 'spore'][0], 4, 0.4); if (isNetHost()) netEmit('fx', { k: 'ring', x: +e.pos.x.toFixed(2), z: +e.pos.z.toFixed(2), col: SHOT[d.shot || 'spore'][0], r: 4, life: 0.4 }); }
+        e.hitDone = true; clearTele(e);
+        if (e.state === 'nova') { const n = (big ? 12 : 8) + (e.enraged ? 4 : 0); for (let i = 0; i < n; i++) eShoot(e, i / n * Math.PI * 2 + e.age, 6, e.boss ? 0.75 : 0.7); ring(e.pos, SHOT[d.shot || 'spore'][0], 4, 0.4); if (isNetHost()) netEmit('fx', { k: 'ring', x: +e.pos.x.toFixed(2), z: +e.pos.z.toFixed(2), col: SHOT[d.shot || 'spore'][0], r: 4, life: 0.4 }); }
         else {
           const n = e.state === 'shot' ? (d.n || 1) : (big ? 5 : 3) + (e.enraged ? 2 : 0), sp_ = e.state === 'shot' ? 0.28 : 0.2;
-          const a0 = Math.atan2(p.x - e.pos.x, p.z - e.pos.z);
-          for (let i = 0; i < n; i++) eShoot(e, a0 + (i - (n - 1) / 2) * sp_, big ? 8.5 : 7.5, 0.75);
+          const a0 = e.ang;   // 鎖定預警方向，讓玩家看清瞄準線後走位就能確實躲開
+          for (let i = 0; i < n; i++) eShoot(e, a0 + (i - (n - 1) / 2) * sp_, big ? 8.5 : 7.5, e.boss ? 0.8 : 0.75);
         }
       }
       if (e.st > W + 0.45) done(e, (e.state === 'shot' ? rand(2.8, 3.6) : rand(2.6, 3.6) * enr) * (d.castCdMul || 1));
       break;
     }
     case 'slam': {
-      const R = big ? 3.2 : 2.2, H = big ? 2 : 1.4;
-      const k = clamp((e.st - 0.35) / 0.8, 0, 1);
+      const R = big ? 3.2 : 2.2, H = big ? 2 : 1.4, wind = big ? 1.18 : 1.15;
+      const k = clamp((e.st - 0.35) / (wind - 0.35), 0, 1);
       if (e.st < 0.35) e.sq = e.st / 0.35 * 0.5;
       e.pos.lerpVectors(e.from, e.landPos, k); enemyFace(e, e.landPos.x, e.landPos.z);
       e.root.position.y = Math.sin(k * Math.PI) * H;
-      if (e.st > 1.15 && !e.hitDone) {
+      if (e.st > wind && !e.hitDone) {
         e.hitDone = true; e.root.position.y = 0; clearTele(e);
         ring(e.landPos, '#ffd0a0', R + 0.8); burst(new THREE.Vector3(e.landPos.x, 0.3, e.landPos.z), d.burst || '#e8d8c0', big ? 22 : 12, 7, 1.4); shake = Math.max(shake, big ? 0.4 : 0.2);
         if (isNetHost()) netEmit('fx', { k: 'slam', x: +e.landPos.x.toFixed(2), z: +e.landPos.z.toFixed(2), r: R, big: !!big, col: d.burst || '#e8d8c0' });
         for (const pl of alivePlayers()) {
-          if (Math.hypot(pl.pos.x - e.landPos.x, pl.pos.z - e.landPos.z) < R) hurtPlayer(e, d.slamMul ?? (big ? 1.8 : 1.3), pl);
+          if (Math.hypot(pl.pos.x - e.landPos.x, pl.pos.z - e.landPos.z) < R) hurtPlayer(e, d.slamMul ?? (big ? 1.75 : 1.3), pl);
         }
       }
-      if (e.st > 1.15) e.sq = 0.4 * Math.max(0, 1 - (e.st - 1.15) / 0.4);
-      if (e.st > 1.9) done(e, rand(1.5, 2.4) * enr);
+      if (e.st > wind) e.sq = 0.4 * Math.max(0, 1 - (e.st - wind) / 0.4);
+      if (e.st > wind + 0.75) done(e, rand(1.5, 2.4) * enr);
       break;
     }
     case 'summon': {
@@ -4688,7 +4754,7 @@ function pose(e) {      // 程式生成怪的動作：壓扁／伸長、前傾�
   if (e.m3d) BOSS3D.animBoss3d(e.m3d, e.age || 0, e.state === 'chase' || e.state === 'move', !['chase', 'move', 'idle', 'spawn'].includes(e.state));
 }
 function clearTele(e) { if (e.tele) { e.tele.dead = true; e.tele = null; } }
-function done(e, cd) { if (e.elite) cd *= 0.75; if (coopMode) cd *= COOP.cdMul; e.state = 'chase'; e.st = 0; e.sub = 0; e.hitDone = false; e.hitPlayers = null; e.warnMove = null; e.warnFlashed = false; e.root.position.y = 0; e.cd = cd; }
+function done(e, cd) { if (e.boss) cd *= 0.9; if (e.elite) cd *= 0.75; if (coopMode) cd *= COOP.cdMul; e.state = 'chase'; e.st = 0; e.sub = 0; e.hitDone = false; e.hitPlayers = null; e.warnMove = null; e.warnFlashed = false; e.root.position.y = 0; e.cd = cd; }
 function pickMove(e, dist, reach) {
   const d = e.d, big = e.big, moves = e.moves || d.moves;
   const noClose = !moves.some(m => m === 'swing' || m === 'grab' || m === 'hop' || m === 'pulse' || m === 'boom' || m === 'shot' || m === 'volley' || m === 'nova' || m === 'lob');
@@ -4706,8 +4772,8 @@ function pickMove(e, dist, reach) {
   if (!c.length) return;
   startMove(e, c[Math.floor(Math.random() * c.length)]);
 }
-// Boss 重招預警（只在 e.boss 且具完美格擋／閃避機會的高傷害招式觸發；數值為出手前搖秒數）
-const BOSS_WARN_MOVES = { slam: 1.15, charge: 0.9, nova: 1.0, breath: 1.0, sweep: 1.1, quake: 0.9, tail: 1.1, meteorRain: 1.2 };
+// Boss 重招預警（只在 e.boss 且具完美格擋／閃避機會的招式觸發；數值為出手前搖秒數，與傷害對齊）
+const BOSS_WARN_MOVES = { swing: 0.9, volley: 0.85, charge: 0.95, nova: 1.05, slam: 1.18, breath: 1.0, sweep: 1.1, quake: 0.9, tail: 1.1, meteorRain: 1.2 };
 function startMove(e, m) {
   const p = (e.target || player).pos, big = e.big;
   e.st = 0; e.sub = 0; e.hitDone = false; e.hitPlayers = new Set();
@@ -4730,13 +4796,18 @@ function startMove(e, m) {
   } else if (m === 'charge') {
     const dist = Math.hypot(p.x - e.pos.x, p.z - e.pos.z);
     e.len = Math.min(dist + 3, big ? 15 : 12); e.from = e.pos.clone();
-    e.tele = telegraph(e.pos, 0, big ? 0.9 : 0.75, { rect: [e.len, big ? 2.6 : 1.4], angle: e.ang });
+    e.tele = telegraph(e.pos, 0, big ? 0.95 : 0.75, { rect: [e.len, big ? 2.6 : 1.4], angle: e.ang });
     eAnim(e, 'idle');
-  } else if (m === 'shot' || m === 'volley') eAnim(e, 'shot', { loop: false });
-  else if (m === 'nova') { eAnim(e, 'cast', { loop: false }); e.tele = telegraph(e.pos, big ? 3 : 2, 1.0); }
+  } else if (m === 'shot') {
+    e.tele = telegraph(e.pos, 0, 0.6, { rect: [9.5, (e.d.n || 1) > 1 ? 1.5 : 0.55], angle: e.ang, op: 0.12, fillOp: 0.22, subtle: true });
+    eAnim(e, 'shot', { loop: false });
+  } else if (m === 'volley') {
+    e.tele = telegraph(e.pos, big ? 10 : 8, big ? 0.85 : 0.6, { arc: big ? 0.95 : 0.65, angle: e.ang, op: 0.14, fillOp: 0.24, subtle: !big });
+    eAnim(e, 'shot', { loop: false });
+  } else if (m === 'nova') { eAnim(e, 'cast', { loop: false }); e.tele = telegraph(e.pos, big ? 3 : 2, 1.05); }
   else if (m === 'slam') {
     e.landPos = p.clone(); e.from = e.pos.clone();
-    e.tele = telegraph(e.landPos, big ? 3.2 : 2.2, 1.15); eAnim(e, 'slam', { loop: false, speed: 0.9 });
+    e.tele = telegraph(e.landPos, big ? 3.2 : 2.2, big ? 1.18 : 1.15); eAnim(e, 'slam', { loop: false, speed: 0.9 });
   }
 }
 // ================= 擴充招式（新小怪＋三頭炎龍） =================
@@ -6210,8 +6281,13 @@ function endGame(win, timeout = false) {
     }
     rw.stones = 0;
     rw.sp = 0;
-  } else if (practice) { const k = P.CHALLENGE[chalStar - 1], r = P.stageReward(P.STAGES, win); const m = win ? k.rw : 1; rw.exp = Math.round(r.exp * m); rw.coins = Math.round(r.coins * m);   // 輸了只給 ★1 的安慰獎（防故意輸高星刷獎勵） rw.stones = win ? r.stones + chalStar - 1 : 0; rw.sp = 0;
-    if (win) { sv.bossStar = sv.bossStar || {}; sv.bossStar[curStage] = Math.max(sv.bossStar[curStage] || 0, chalStar); } }
+  } else if (practice) {
+    const k = P.CHALLENGE[chalStar - 1], r = P.stageReward(P.STAGES, win);
+    const m = win ? k.rw : 1;   // 輸了只給 ★1 的安慰獎（防故意輸高星刷獎勵）
+    rw.exp = Math.round(r.exp * m); rw.coins = Math.round(r.coins * m);
+    rw.stones = win ? r.stones + chalStar - 1 : 0; rw.sp = 0;
+    if (win) { sv.bossStar = sv.bossStar || {}; sv.bossStar[curStage] = Math.max(sv.bossStar[curStage] || 0, chalStar); }
+  }
   let noFailPay = false;
   if (!win && !helperRun) { if (sv.failPaid && !TEST) { rw.exp = rw.coins = rw.stones = 0; noFailPay = true; } sv.failPaid = true; }
   const ups = P.addExp(sv, rw.exp); if (ups) AU.sfx('levelUp', win ? 2.2 : 0.8);
@@ -6631,7 +6707,8 @@ function skillTabHtml(rc) {
 
   let h = `<div class="sk-hero-bar ${sv.skillPts > 0 ? 'has-pts' : ''}">
     <div class="sk-pts-pill">✨ 技能點 <b>${sv.skillPts}</b></div>
-    <div class="sk-pts-tip">${sv.skillPts > 0 ? '點擊亮起的「⬆️ 升級」按鈕強化招式！' : '升級角色會自動獲得技能點'}</div>
+    <div class="sk-pts-tip">${sv.skillPts > 0 ? '點擊亮起的「⬆️ 升級」按鈕強化招式！' : '通關 Boss 與特定主線關卡可獲得技能點'}</div>
+    <button class="mini gray" data-act="resetskill">🔄 重置技能點</button>
   </div>`;
   h += `<div class="sk-loadout">
     <div class="sk-ld-hd">⚔️ 戰鬥欄裝備中（4 招選 2 招出戰）</div>
@@ -7025,7 +7102,7 @@ function renderCamp2() {
   const achvDone = achvAll.filter(a => a.unlocked).length;
   const panelTitles = {
     gear:  `<span class="c2-p-title">✦ 裝備與背包</span><button class="c2-p-pill act" data-act="auto" title="自動配點並換上最強裝備">⚡ 一鍵整理</button>`,
-    skill: `<span class="c2-p-title">✦ 技能</span><span class="c2-p-pill ${sv.skillPts > 0 ? 'glow' : ''}">技能點 <b>${sv.skillPts}</b></span>`,
+    skill: `<span class="c2-p-title">✦ 技能</span><span class="c2-p-pill ${sv.skillPts > 0 ? 'glow' : ''}">技能點 <b>${sv.skillPts}</b></span><button class="c2-p-pill act" data-act="resetskill" title="免費退回所有已花技能點，方便換招重配">🔄 重置技能點</button>`,
     stat:  `<span class="c2-p-title">✦ 數值</span><span class="c2-p-pill ${sv.statPts > 0 ? 'glow' : ''}">能力點 <b>${sv.statPts}</b></span><button class="c2-p-pill act" data-act="auto" title="自動配點並換上最強裝備">⚡ 一鍵整理</button>`,
     achv:  `<span class="c2-p-title">✦ 成就</span><span class="c2-p-pill">已完成 <b>${achvDone}/${achvAll.length}</b></span>`,
   };
@@ -7934,6 +8011,21 @@ function campAction(act, k, n) {
   const finish = () => { if (!TEST) P.save(sv); renderCamp(); };
   if (act === 'stat') { const m = Math.min(+n, sv.statPts); sv.stats[k] += m; sv.statPts -= m; }
   else if (act === 'resetstat') { sv.statPts += Object.values(sv.stats).reduce((a, b) => a + b, 0); sv.stats = { str: 0, int: 0, vit: 0, agi: 0 }; }
+  else if (act === 'resetskill') {
+    const spent = Object.values(sv.sl || {}).reduce((a, b) => a + Math.max(0, (b || 1) - 1), 0);
+    if (spent <= 0) { toast('還沒有點過技能喔'); return; }
+    openConfirmModal({
+      badge: '免費重置', iconHtml: '🔄', title: '要重置技能點嗎？',
+      itemHtml: `<b>退回 ${spent} 點技能點</b>`, msg: '所有技能回到 Lv1，點數全部退回，可以重新分配（免費）。',
+      okText: '確認重置',
+    }, () => {
+      const sp2 = Object.values(sv.sl || {}).reduce((a, b) => a + Math.max(0, (b || 1) - 1), 0);
+      if (sp2 <= 0) return;
+      sv.skillPts += sp2; sv.sl = {}; toast(`已免費退回 ${sp2} 點技能點！`);
+      finish();
+    });
+    return;
+  }
   else if (act === 'adv' || act === 'adv2') {
     const t = P.advTier(sv), a = act === 'adv' ? P.ADV[sv.cls][k] : P.ADV[sv.cls][sv.adv];
     const nm = act === 'adv2' ? a.name[1] : a.name[Math.max(1, t) - 1];
