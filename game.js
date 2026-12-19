@@ -1,16 +1,17 @@
 // 星光勇者 · 試玩版（第 1 章第 1 關）
 // 角色／骷髏模型：KayKit (Kay Lousberg) CC0；史萊姆、菇菇、場景為程式生成原創造型
 import * as THREE from 'three';
-import { GLTFLoader } from './lib/GLTFLoader.js?v=20261218b';
+import { GLTFLoader } from './lib/GLTFLoader.js?v=20261219a';
 import * as SkeletonUtils from './lib/SkeletonUtils.js';
-import * as P from './progress.js?v=20261218b';
-import { buildWorld as buildStageWorld, STAR_TEX } from './world.js?v=20261218b';
-import { BUILD } from './monsters.js?v=20261218b';
-import * as AU from './audio.js?v=20261218b';
-import * as Study from './study/study.js?v=20261218b';
-import * as NewHero from './newhero.js?v=20261218b';
-import * as WING3D from './wings3d.js?v=20261218b';
-import * as PETS3D from './pets3d.js?v=20261218b';
+import * as P from './progress.js?v=20261219a';
+import { buildWorld as buildStageWorld, STAR_TEX } from './world.js?v=20261219a';
+import { BUILD } from './monsters.js?v=20261219a';
+import * as AU from './audio.js?v=20261219a';
+import * as Study from './study/study.js?v=20261219a';
+import * as NewHero from './newhero.js?v=20261219a';
+import * as WING3D from './wings3d.js?v=20261219a';
+import * as PETS3D from './pets3d.js?v=20261219a';
+import * as BOSS3D from './boss3d.js?v=20261219a';
 
 // ================= 平衡數值（之後 100 關都從這裡調） =================
 const CLASSES = {
@@ -3049,7 +3050,8 @@ function spawnEnemy(type, pos, elite = false, bossBig = false) {
   const size = (d.scale || 1) * (elite ? 1.35 : 1) * (bossBig ? BOSS_SIZE : 1);
   if (d.build) {
     const dStar = bossBig && type === 'dragon' && mode === 'challenge' ? DRAGON_STAR[chalStar] : null;
-    const model = BUILD[d.build](); model.scale.multiplyScalar(size * (dStar ? dStar.size : 1));
+    let model = BUILD[d.build](); model.scale.multiplyScalar(size * (dStar ? dStar.size : 1));
+    if (!dStar) { const m3 = BOSS3D.buildBoss3d(d.build, model); if (m3) { model = m3; e.m3d = m3; } }   // 有上色好的 3D Boss 就換外觀
     if (dStar) { recolorDragon(model, chalStar); e.star = chalStar; e.flame = dStar.flame; e.dispName = dStar.name; e.moves = [...d.moves, ...dStar.extra]; e.radius *= dStar.size; }
     e.body = new THREE.Group(); e.body.add(model);
     e.root = new THREE.Group(); e.root.add(e.body);
@@ -3695,6 +3697,56 @@ function tornado(follow, dur, rad = 1, gold = false) {
     if (k >= 1) shells.forEach(m => m.userData.tex.dispose());
   });
 }
+// 序列圖特效（Gemini 影片去綠幕後拆格）：面向鏡頭的貼片，循環播放
+const FX_SHEETS = {};
+const FX_N = { tornado_blue: 23, spin_gold: 24, spin_fire: 24, judge: 24, bash: 24, roar: 24, leap: 24, spin_lv1: 24 };   // 每張序列圖的格數（6×4）
+function fxSheet(name, cols, rows, n) {
+  if (!FX_SHEETS[name]) { const t = new THREE.TextureLoader().load(`assets/fx/${name}.webp?v=20261219a`); t.colorSpace = THREE.SRGBColorSpace; FX_SHEETS[name] = { t, cols, rows, n }; }
+  return FX_SHEETS[name];
+}
+function sheetFx(name, follow, dur, size, fps = 12, back = 1.2, cy = 0.1) {
+  const S = fxSheet(name, 6, 4, FX_N[name] || 23), tex = S.t.clone(); tex.needsUpdate = true; tex.repeat.set(1 / S.cols, 1 / S.rows);
+  const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, transparent: true, depthWrite: false }));
+  sp.center.set(0.5, cy); sp.scale.set(size, size, 1);
+  return addFx(sp, dur, (o, k) => {
+    const f = Math.floor(k * dur * fps) % S.n;
+    tex.offset.set((f % S.cols) / S.cols, 1 - (Math.floor(f / S.cols) + 1) / S.rows);
+    const dx = camera.position.x - follow.x, dz = camera.position.z - follow.z, L = Math.hypot(dx, dz) || 1;
+    o.position.set(follow.x - dx / L * back, 0, follow.z - dz / L * back);   // 稍微放在主角後面，讓主角站在龍捲風前
+    const grow = Math.min(1, k / 0.12), fade = k < 0.85 ? 1 : (1 - k) / 0.15;
+    o.scale.set(size * (0.7 + 0.3 * grow), size * grow, 1); o.material.opacity = fade;
+    if (k >= 1) tex.dispose();
+  });
+}
+// 序列圖特效（只播一次）：cy = 地面點在貼圖由下往上的比例
+function sheetOnce(name, at, dur, size, cy = 0.1) {
+  const S = fxSheet(name, 6, 4, FX_N[name] || 24), tex = S.t.clone(); tex.needsUpdate = true; tex.repeat.set(1 / S.cols, 1 / S.rows);
+  const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, transparent: true, depthWrite: false }));
+  sp.center.set(0.5, cy); sp.scale.set(size, size, 1); sp.position.set(at.x, 0, at.z);
+  return addFx(sp, dur, (o, k) => {
+    const f = Math.min(S.n - 1, Math.floor(k * S.n));
+    tex.offset.set((f % S.cols) / S.cols, 1 - (Math.floor(f / S.cols) + 1) / S.rows);
+    o.material.opacity = k < 0.9 ? 1 : (1 - k) / 0.1;
+    if (k >= 1) tex.dispose();
+  });
+}
+// 盾擊衝鋒序列圖：跟著主角，依衝刺方向在螢幕上旋轉（圖中盾牌朝右、在 x=0.8 處）
+function bashFx(p, dur, size) {
+  const S = fxSheet('bash', 6, 4, FX_N.bash), tex = S.t.clone(); tex.needsUpdate = true; tex.repeat.set(1 / S.cols, 1 / S.rows);
+  const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, transparent: true, depthWrite: false }));
+  sp.center.set(0.8, 0.5); sp.scale.set(size, size, 1);
+  const a = new THREE.Vector3(), b = new THREE.Vector3();
+  return addFx(sp, dur, (o, k) => {
+    const f = Math.min(S.n - 1, Math.floor(k * S.n));
+    tex.offset.set((f % S.cols) / S.cols, 1 - (Math.floor(f / S.cols) + 1) / S.rows);
+    const fw = forward(p);
+    o.position.set(p.pos.x, 0.9, p.pos.z);
+    a.set(p.pos.x, 0.9, p.pos.z).project(camera); b.set(p.pos.x + fw.x, 0.9, p.pos.z + fw.z).project(camera);
+    o.material.rotation = Math.atan2((b.y - a.y) * innerHeight, (b.x - a.x) * innerWidth);
+    o.material.opacity = k < 0.85 ? 1 : (1 - k) / 0.15;
+    if (k >= 1) tex.dispose();
+  });
+}
 // 旋風（跟著玩家轉）
 function whirl(follow, dur) {
   const g = new THREE.Group();
@@ -3889,13 +3941,13 @@ function castSkill(i, aim, pl = player, inp = pl?.input) {
     case 'spin':
       p.dur = p.a.play('2H_Melee_Attack_Spin', { loop: false, speed: 1.6 });
       p.spinTick = 0; p.fireSpin = p.adv === 'berserker' && p.advT >= 2;
-      magicCircle(p.pos, p.fireSpin ? '#ff5a3c' : aw ? '#ffd04d' : '#9fd8ff', 3.0 * sr, p.dur, p.pos);
-      if (p.fireSpin) tornado(p.pos, p.dur + 0.25, sr, 'fire'); else if (s3) tornado(p.pos, p.dur + 0.25, sr, aw); else whirl(p.pos, p.dur);
+      // 各等級旋風斬都用 Gemini 序列圖（自帶塵土與刀光），不另畫地面光圈
+      if (p.fireSpin) sheetFx('spin_fire', p.pos, p.dur + 0.25, 8.2 * sr, 12, 0.5); else if (s3 && !aw) sheetFx('tornado_blue', p.pos, p.dur + 0.25, 7.5 * sr, 12, 0.5); else if (s3) sheetFx('spin_gold', p.pos, p.dur + 0.25, 8.2 * sr, 12, 0.5); else sheetFx('spin_lv1', p.pos, p.dur + 0.25, 7 * sr, 12, 0, 0.5);
       break;
     case 'bash': {
       p.facing = Math.atan2(dir.x, dir.z); p.a.root.rotation.y = p.facing;
       p.dur = 0.45; p.a.play('Block_Attack', { loop: false, speed: 2 }); p.iframe = 0.5; p.hitSet = new Set(); p.bashWaveT = 0;
-      slashArc(p.pos, p.facing, { r0: 0.6, r1: BASH_PATH_R * sr, arc: 2.2, color: '#9fd8ff', life: 0.28, y: 0.9 }); p.bashFrom = p.pos.clone(); flare(new THREE.Vector3(p.pos.x, 1, p.pos.z), '#bfe6ff', 3.5, 0.3);
+      p.bashFrom = p.pos.clone(); bashFx(p, p.dur + 0.15, 6.5 * sr);   // Gemini 盾擊序列圖
       break;
     }
     case 'roar':
@@ -3922,7 +3974,7 @@ function castSkill(i, aim, pl = player, inp = pl?.input) {
       p.facing = Math.atan2(dir.x, dir.z); p.a.root.rotation.y = p.facing;
       p.from = p.pos.clone(); p.to = target; p.dur = 0.55; p.iframe = 0.6;
       p.a.play('Jump_Full_Short', { loop: false, speed: 1.8 });
-      burst(new THREE.Vector3(p.pos.x, 0.2, p.pos.z), '#e8dcc8', 14, 4); ring(p.pos, '#ffffff', 1.8, 0.3);
+      burst(new THREE.Vector3(p.pos.x, 0.2, p.pos.z), '#e8dcc8', 14, 4); sheetOnce('leap', target, 1.5, 8.5 * sr, 0.65);   // Gemini 躍擊序列圖：第 0.55 秒落地
       break;
     case 'blink':
       p.facing = Math.atan2(dir.x, dir.z); p.a.root.rotation.y = p.facing;
@@ -3936,10 +3988,9 @@ function castSkill(i, aim, pl = player, inp = pl?.input) {
       p.a.play('Jump_Full_Long', { loop: false, speed: 1.1 });
       if (isLocal(p)) { banner('聖劍審判！', 1.2); edgeFlash('#ffe066'); }
       const jtl = telegraph(target, 4.5 * sr, 1.0); jtl.friendly = true; jtl.g.children.forEach(c => c.material.color.set('#ffd04d'));
-      magicCircle(target, '#ffd04d', 4.6 * sr, 1.5); magicCircle(target, '#ffffff', 2.6, 1.5);
-      holySword(target, 1.0); beams(target, '#fff1a8', 8, 4, 1.0);
+      sheetOnce('judge', target, 3.0, 10 * sr, 0.444);   // Gemini 聖劍序列圖：第 1.0 秒落地，對齊落地傷害
       if (aw) { const side = new THREE.Vector3(-dir.z, 0, dir.x); p.extraSwords = [target.clone().addScaledVector(side, 3.2), target.clone().addScaledVector(side, -3.2)];
-        p.extraSwords.forEach(t => { holySword(t, 1.0); const tl = telegraph(t, 3, 1.0); tl.friendly = true; tl.g.children.forEach(c => c.material.color.set('#ffd04d')); }); } else p.extraSwords = null;
+        p.extraSwords.forEach(t => { sheetOnce('judge', t, 3.0, 6.5, 0.444); const tl = telegraph(t, 3, 1.0); tl.friendly = true; tl.g.children.forEach(c => c.material.color.set('#ffd04d')); }); } else p.extraSwords = null;
       break;
     case 'storm':
       p.facing = Math.atan2(dir.x, dir.z); p.dur = 1.0; p.iframe = 1.0;
@@ -3963,19 +4014,17 @@ function skillTick(pl = player, inp = pl?.input) {
     if (!p.hitDone && kk >= 1) {
       p.hitDone = true; p.a.root.position.y = 0;
       if (p.skill === 'leap') {
-        ring(p.pos, '#ffffff', 4.2 * sr, 0.45); shockwave(p.pos, '#ffe8a0', 4.5 * sr, 1.5, 0.5); rays(p.pos, '#ffd04d', 12, 4.8 * sr, 0.5); flare(new THREE.Vector3(p.pos.x, 0.8, p.pos.z), '#ffd04d', 7.5, 0.4); scorch(p.pos, 2.6 * sr);
+        scorch(p.pos, 2.6 * sr);
         burst(new THREE.Vector3(p.pos.x, 0.3, p.pos.z), '#e8dcc8', 28, 6.5, 1.4); lightFlash(p.pos, '#fff1a8', 28, 0.28); if (loc) shake = 0.32;
         AU.sfx('boom'); for (const e of near(p.pos, 3.8 * sr)) damageEnemy(e, 1.2 * sd, { stun: 0.8, kb: 1.0, skill: true, sid: 'leap', pl: p });
         if (aw) { const c = p.pos.clone(), m = sd, r = sr; later(0.35, () => { if (!plAlive(p)) return; shockwave(c, '#ffd04d', 5.5 * r, 1.7, 0.45); ring(c, '#ffe066', 5.5 * r, 0.45); rays(c, '#ffe066', 12, 6 * r, 0.45); if (loc) shake = Math.max(shake, 0.25);
           for (const e of near(c, 4.8 * r)) damageEnemy(e, 0.7 * m, { stun: 0.8, kb: 1.4, skill: true, sid: 'leap', color: '#ffe066', pl: p }); }); }
       } else {
-        flash(new THREE.Vector3(p.pos.x, 1, p.pos.z), '#fff1a8', 5, 0.45); pillar(p.pos, '#ffd04d', { r: 2.2, h: 12, life: 1.0 });
-        ring(p.pos, '#ffd04d', 6, 0.5); ring(p.pos, '#ffffff', 4.5, 0.4); scorch(p.pos, 4, '#5a4010', 2.5);
+        scorch(p.pos, 4, '#5a4010', 2.5);
         burst(new THREE.Vector3(p.pos.x, 0.5, p.pos.z), '#ffe066', 60, 11, 2); rise(p.pos, '#fff1a8', 30, 4.5); if (loc) { shake = 0.8; stopFrame(0.1); edgeFlash('#ffe066'); }
-        shockwave(p.pos, '#ffd04d', 7, 2.2, 0.6); shockwave(p.pos, '#ffffff', 5, 1.2, 0.45); rays(p.pos, '#fff1a8', 16, 8, 0.6); beams(p.pos, '#ffe066', 10, 5, 0.9, 14);
-        flare(new THREE.Vector3(p.pos.x, 2, p.pos.z), '#ffd04d', 16, 0.7); lightFlash(p.pos, '#ffd04d', 90, 0.8);
+        shockwave(p.pos, '#ffd04d', 7, 2.2, 0.6); lightFlash(p.pos, '#ffd04d', 90, 0.8);
         AU.sfx('bigBoom'); for (const e of near(p.pos, 4.5 * sr)) damageEnemy(e, 3.5 * sd, { stun: 2, kb: 2, color: '#ffe066', skill: true, sid: 'judge', pl: p });
-        if (p.extraSwords) p.extraSwords.forEach(t => { flash(t.clone().setY(1), '#fff1a8', 3, 0.4); pillar(t, '#ffd04d', { r: 1.4, h: 12, life: 0.9 }); shockwave(t, '#ffd04d', 4, 1.6, 0.5); rays(t, '#fff1a8', 10, 5, 0.5);
+        if (p.extraSwords) p.extraSwords.forEach(t => { shockwave(t, '#ffd04d', 4, 1.6, 0.5);
           for (const e of near(t, 3 * sr)) damageEnemy(e, 2.0 * sd, { stun: 1.5, kb: 1.5, color: '#ffe066', skill: true, sid: 'judge', pl: p }); });
       }
     }
@@ -4004,7 +4053,6 @@ function skillTick(pl = player, inp = pl?.input) {
     const pathR = BASH_PATH_R * sr;
     if (p.st >= (p.bashWaveT || 0)) {
       p.bashWaveT = p.st + 0.12;
-      slashArc(p.pos, p.facing, { r0: 0.7, r1: pathR, arc: 2.2, color: '#9fd8ff', life: 0.22, y: 0.9 });
     }
     for (const e of enemies) {
       if (!e.alive || e.state === 'spawn' || p.hitSet.has(e)) continue;
@@ -4041,7 +4089,7 @@ function skillTick(pl = player, inp = pl?.input) {
       p.spinTick++;
       const sc = p.fireSpin ? '#ff7a2e' : aw ? '#ffd04d' : '#9fd8ff';
       if (aw) for (const e of near(p.pos, 6)) if (!e.boss) { const dx = p.pos.x - e.pos.x, dz = p.pos.z - e.pos.z, L = Math.hypot(dx, dz) || 1; e.pos.x += dx / L * Math.min(0.9, L - 1.2); e.pos.z += dz / L * Math.min(0.9, L - 1.2); }
-      AU.sfx('swing3'); ring(p.pos, '#ffffff', 4.2 * sr, 0.3); shockwave(p.pos, aw ? '#ffe066' : '#bfe9ff', 4.0 * sr, 1.6, 0.3); slashArc(p.pos, p.facing + p.spinTick * 3, { r0: 1.2, r1: 3.9 * sr, arc: 6.2, color: sc, life: 0.22 });
+      AU.sfx('swing3');   // 各等級旋風都有序列圖自帶刀光，不再畫整圈光盤
       burst(new THREE.Vector3(p.pos.x, 1, p.pos.z), '#ffffff', 18, 7, 1.3); if (loc) shake = 0.18;
       if (p.fireSpin) { scorch(p.pos, 2.8, '#3a1408', 1.2); burst(new THREE.Vector3(p.pos.x, 0.8, p.pos.z), '#ff7a2e', 14, 6, 1.4); }
       for (const e of near(p.pos, 3.7 * sr)) damageEnemy(e, 0.95 * sd * (p.fireSpin ? 1.15 : 1), { kb: 0.25, skill: true, sid: 'spin', color: p.fireSpin ? '#ffb066' : aw ? '#ffe066' : undefined, pl: p });
@@ -4054,8 +4102,7 @@ function skillTick(pl = player, inp = pl?.input) {
     case 'roar':
       heal(Math.round(p.maxHp * (s3 ? 0.35 : 0.30)), p); p.buff = s3 ? 12 : 8; p.buffMul = s3 ? 1.4 : 1.3; if (loc) banner(aw ? '攻擊提升＋受傷減少！' : '攻擊力提升！', 1);
       if (aw) { p.guard = p.buff; const au = magicCircle(p.pos, '#ffd04d', 1.4, p.buff, p.pos); }
-      pillar(p.pos, '#ffd04d', { r: 1.4, h: 10, life: 1.0 }); ring(p.pos, '#ffd04d', 6); ring(p.pos, '#fff1a8', 4, 0.6);
-      shockwave(p.pos, '#ffd04d', 5, 1.8, 0.5); rays(p.pos, '#ffe066', 12, 5, 0.5); flare(new THREE.Vector3(p.pos.x, 1.5, p.pos.z), '#ffd04d', 7, 0.5);
+      sheetOnce('roar', p.pos, 2.0, 6.5 * sr, 0.52);   // Gemini 勇氣戰吼序列圖（光柱→獅頭紋章）
       rise(p.pos, '#ffe066', 26, 2); lightFlash(p.pos, '#ffd04d', 40, 0.5); if (loc) shake = 0.2;
       break;
     case 'fire':
@@ -4446,6 +4493,7 @@ function pose(e) {      // 程式生成怪的動作：壓扁／伸長、前傾�
   const f = e.fly ? Math.sin(e.age * 3) * 0.18 : 0, s = e.sq;
   e.body.scale.set(1 + s * 0.3, 1 - s * 0.3, 1 + s * 0.3);
   e.body.position.y = e.lift + f; e.body.rotation.x = e.lean; e.body.rotation.z = 0;
+  if (e.m3d) BOSS3D.animBoss3d(e.m3d, e.age || 0, e.state === 'chase' || e.state === 'move', !['chase', 'move', 'idle', 'spawn'].includes(e.state));
 }
 function clearTele(e) { if (e.tele) { e.tele.dead = true; e.tele = null; } }
 function done(e, cd) { if (e.elite) cd *= 0.75; if (coopMode) cd *= COOP.cdMul; e.state = 'chase'; e.st = 0; e.sub = 0; e.hitDone = false; e.hitPlayers = null; e.warnMove = null; e.warnFlashed = false; e.root.position.y = 0; e.cd = cd; }
@@ -8319,6 +8367,7 @@ setWorld(sv ? sv.stage : 1, false);
 loop();
 loadAll().then(() => {
   clearTimeout(window.__bootT); window.__bootDone = true;
+  BOSS3D.preloadBoss3d(); setTimeout(() => Object.keys(FX_N).forEach(n => fxSheet(n, 6, 4, FX_N[n])), 4000);   // 3D Boss、招式序列圖先在背景下載
   $('loading').classList.add('hidden'); showTitle();
   if (!STUDY_BYPASS && (Study.needsGrade() || Study.isLocked())) {
     Study.openStudy();
@@ -9394,7 +9443,7 @@ function handleCoopMessage(type, data) {
 async function loadCoopMod() {
   if (coopMod) return coopMod;
   if (!coopModPromise) {
-    coopModPromise = import('./coop.js?v=20261218b').then((m) => {
+    coopModPromise = import('./coop.js?v=20261219a').then((m) => {
       coopMod = m;
       if (!coopMsgWired) {
         coopMsgWired = true;
