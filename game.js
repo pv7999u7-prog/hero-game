@@ -1,17 +1,17 @@
 // 星光勇者 · 試玩版（第 1 章第 1 關）
 // 角色／骷髏模型：KayKit (Kay Lousberg) CC0；史萊姆、菇菇、場景為程式生成原創造型
 import * as THREE from 'three';
-import { GLTFLoader } from './lib/GLTFLoader.js?v=20261219e';
+import { GLTFLoader } from './lib/GLTFLoader.js?v=20261219f';
 import * as SkeletonUtils from './lib/SkeletonUtils.js';
-import * as P from './progress.js?v=20261219e';
-import { buildWorld as buildStageWorld, STAR_TEX } from './world.js?v=20261219e';
-import { BUILD } from './monsters.js?v=20261219e';
-import * as AU from './audio.js?v=20261219e';
-import * as Study from './study/study.js?v=20261219e';
-import * as NewHero from './newhero.js?v=20261219e';
-import * as WING3D from './wings3d.js?v=20261219e';
-import * as PETS3D from './pets3d.js?v=20261219e';
-import * as BOSS3D from './boss3d.js?v=20261219e';
+import * as P from './progress.js?v=20261219f';
+import { buildWorld as buildStageWorld, STAR_TEX } from './world.js?v=20261219f';
+import { BUILD } from './monsters.js?v=20261219f';
+import * as AU from './audio.js?v=20261219f';
+import * as Study from './study/study.js?v=20261219f';
+import * as NewHero from './newhero.js?v=20261219f';
+import * as WING3D from './wings3d.js?v=20261219f';
+import * as PETS3D from './pets3d.js?v=20261219f';
+import * as BOSS3D from './boss3d.js?v=20261219f';
 
 // ================= 平衡數值（之後 100 關都從這裡調） =================
 const CLASSES = {
@@ -3699,7 +3699,7 @@ function tornado(follow, dur, rad = 1, gold = false) {
 const FX_SHEETS = {};
 const FX_N = { tornado_blue: 23, spin_gold: 24, spin_fire: 24, judge: 24, bash: 24, roar: 24, leap: 24, spin_lv1: 24, mage_fire: 24, mage_fire_blue: 24, mage_nova: 24, mage_heal: 24, mage_heal_gold: 24, mage_blink: 24, mage_storm: 24, dodge: 24, perfect_dodge: 24, perfect_block: 24, block_shield: 24 };   // 每張序列圖的格數（6×4）
 function fxSheet(name, cols, rows, n) {
-  if (!FX_SHEETS[name]) { const t = new THREE.TextureLoader().load(`assets/fx/${name}.webp?v=20261219e`); t.colorSpace = THREE.SRGBColorSpace; FX_SHEETS[name] = { t, cols, rows, n }; }
+  if (!FX_SHEETS[name]) { const t = new THREE.TextureLoader().load(`assets/fx/${name}.webp?v=20261219f`); t.colorSpace = THREE.SRGBColorSpace; FX_SHEETS[name] = { t, cols, rows, n }; }
   return FX_SHEETS[name];
 }
 // 序列圖拆上下兩層：同一位置、同一大小。上層（split 以上）正常深度 → 在主角後面；
@@ -3717,6 +3717,7 @@ function splitSheet(name, size, cy, split) {
     frame(f) { const ox = (f % S.cols) / S.cols, oy = 1 - (Math.floor(f / S.cols) + 1) / S.rows; tb.offset.set(ox, oy + split / S.rows); tf.offset.set(ox, oy); },
     size(w, h) { back.scale.set(w, h * (1 - split), 1); front.scale.set(w, h * split, 1); },
     opacity(a) { back.material.opacity = a; front.material.opacity = a; },
+    noDepth() { back.material.depthTest = false; back.renderOrder = 5; },   // 很大的特效：上層也不做深度測試，避免被地面切出一條接縫
     dispose() { tb.dispose(); tf.dispose(); },
   };
 }
@@ -3731,14 +3732,15 @@ function sheetFx(name, follow, dur, size, fps = 12, cy = 0.3) {   // 循環播�
   });
 }
 // 序列圖特效（只播一次）：cy = 地面點在貼圖由下往上的比例
-function sheetOnce(name, at, dur, size, cy = 0.1, f0 = 0, slowIn = null) {   // slowIn=[秒, 格]：前段放慢（例如隕石落下）
+function sheetOnce(name, at, dur, size, cy = 0.1, f0 = 0, slowIn = null, opt = {}) {   // slowIn=[秒, 格]：前段放慢（例如隕石落下）；opt.size2＝慢段之後改用的大小，opt.noDepth＝整張不被地面切
   const L = splitSheet(name, size, cy, Math.min(0.9, cy + 0.08));
-  L.g.position.set(at.x, 0, at.z); L.size(size, size);
+  L.g.position.set(at.x, 0, at.z); L.size(size, size); if (opt.noDepth) L.noDepth();
   return addFx(L.g, dur, (o, k) => {
     let fr;
     if (slowIn) { const t = k * dur, [ts, fs] = slowIn; fr = t < ts ? Math.floor(t / ts * fs) : Math.floor(fs + (t - ts) / (dur - ts) * (L.S.n - fs)); }
     else fr = f0 + Math.floor(k * (L.S.n - f0));
     L.frame(Math.min(L.S.n - 1, fr));
+    if (opt.size2 && slowIn) { const z = fr >= slowIn[1] ? opt.size2 : size; L.size(z, z); }
     L.opacity(k < 0.9 ? 1 : (1 - k) / 0.1);
     if (k >= 1) L.dispose();
   });
@@ -3843,23 +3845,23 @@ function holySword(target, dur) {
 // 星隕風暴各技能等級單顆倍率（Lv1～2 不動；Lv3/Lv5 顆數增至 14/18 顆時收斂單顆倍率並固定直擊半徑 2.0，避免對大型 Boss 疊加過高）
 const STORM_LV_MUL = [1, 1, 1, 0.78, 0.78, 0.55];
 function startUltStorm(center, lv = 1, extra = 0, pl = player) {
-  const n = (lv >= 5 ? 18 : lv >= 3 ? 14 : 10) + extra, m = P.skillDmg(lv) * (STORM_LV_MUL[lv] ?? 0.65), aw = lv >= 5, sc = aw ? '#ffd04d' : '#c58cff', ms = aw ? 2.4 : lv >= 3 ? 1.8 : 1.3;
+  const n = (lv >= 5 ? 9 : lv >= 3 ? 7 : 5) + extra, m = P.skillDmg(lv) * (STORM_LV_MUL[lv] ?? 0.65), aw = lv >= 5, sc = aw ? '#ffd04d' : '#c58cff', ms = aw ? 2.4 : lv >= 3 ? 1.8 : 1.3;
   const R = 5 * P.skillRad(lv);   // 法陣範圍＝傷害範圍：圈內每顆星隕落地都會被波及，正中星隕再多一段傷害
   magicCircle(center, '#c58cff', R, 3.2); magicCircle(center, '#ffffff', R * 0.52, 3.2);
   for (let k = 0; k < n; k++) {
-    later(0.25 + k * 2.2 / n, () => {
+    later(0.25 + k * 2.4 / n, () => {
       if (!plAlive(pl)) return;
       const a = rand(0, 7), d = Math.sqrt(Math.random()) * 4.5 * P.skillRad(lv);
       const pt = new THREE.Vector3(center.x + Math.cos(a) * d, 0, center.z + Math.sin(a) * d);
-      const tl = telegraph(pt, 2.0, 0.5); tl.friendly = true; tl.g.children.forEach(c => c.material.color.set(sc));
-      sheetOnce('mage_storm', pt, 1.75, 5.6 * Math.min(ms, 1.5), 0.34, 0, [0.5, 3]);   // Gemini 星隕：隕石放慢落下 0.5 秒（對準落地傷害）→爆炸
-      later(0.5, () => {
+      const tl = telegraph(pt, 2.5, 1.3); tl.friendly = true; tl.g.children.forEach(c => c.material.color.set(sc));
+      sheetOnce('mage_storm', pt, 2.5, 12.5 * Math.min(ms, 1.5), 0.34, 0, [1.3, 12], { size2: 9.5 * Math.min(ms, 1.5), noDepth: true });   // Gemini 星隕：大顆隕石慢慢落下 1.3 秒，爆炸用較小尺寸（對準落地傷害）→爆炸；數量減半、每顆傷害加倍，總傷害不變
+      later(1.3, () => {
         if (!plAlive(pl)) return;
         
         AU.sfx('thunder'); lightFlash(pt, '#c58cff', 35, 0.3);
-        burst(pt.clone().setY(0.5), '#e3c2ff', 18, 7, 1.6); if (isLocal(pl)) shake = Math.max(shake, 0.22);
-        const hit = new Set(near(pt, 2.0));
-        for (const e of near(center, R)) damageEnemy(e, (hit.has(e) ? 0.85 : 0.25) * m, { color: aw ? '#ffe066' : '#e3c2ff', kb: hit.has(e) ? 0.6 : 0, slow: 1, skill: true, sid: 'storm', pl });
+        burst(pt.clone().setY(0.5), '#e3c2ff', 18, 7, 1.6); if (isLocal(pl)) shake = Math.max(shake, 0.35);
+        const hit = new Set(near(pt, 2.5));
+        for (const e of near(center, R)) damageEnemy(e, (hit.has(e) ? 1.27 : 0.5) * m, { color: aw ? '#ffe066' : '#e3c2ff', kb: hit.has(e) ? 0.9 : 0, slow: 1, skill: true, sid: 'storm', pl });
       });
     });
   }
@@ -4063,7 +4065,7 @@ function castSkill(i, aim, pl = player, inp = pl?.input) {
       p.a.play('Spellcasting', { loop: true, speed: 1.4 });
       if (isLocal(p)) { banner('星隕風暴！', 1.2); edgeFlash('#c58cff'); }
       magicCircle(p.pos, '#c58cff', 2.4, 1.0, p.pos); pillar(p.pos, '#c58cff', { r: 0.9, h: 12, life: 1.0 }); spiral(p.pos, '#e3c2ff', 1.0, 1.5, 4); lightFlash(p.pos, '#c58cff', 30, 1.0);
-      startUltStorm(target, p.slv, p.adv === 'star' && p.advT >= 2 ? 4 : 0, p);
+      startUltStorm(target, p.slv, p.adv === 'star' && p.advT >= 2 ? 2 : 0, p);
       break;
   }
   return true;
@@ -9531,7 +9533,7 @@ function handleCoopMessage(type, data) {
 async function loadCoopMod() {
   if (coopMod) return coopMod;
   if (!coopModPromise) {
-    coopModPromise = import('./coop.js?v=20261219e').then((m) => {
+    coopModPromise = import('./coop.js?v=20261219f').then((m) => {
       coopMod = m;
       if (!coopMsgWired) {
         coopMsgWired = true;
