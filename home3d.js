@@ -1,11 +1,11 @@
 // 星光勇者 · BETA 空中浮島 3D 營地家園場景（對齊概念圖 home_overview / home_edit / home_styles_* / home_night_day）
 import * as THREE from 'three';
-import { GLTFLoader } from './lib/GLTFLoader.js?v=20261220g';
-import * as P from './progress.js?v=20261220g';
-import { BUILD } from './monsters.js?v=20261220g';
-import * as BOSS3D from './boss3d.js?v=20261220g';
-import { STAR_TEX } from './world.js?v=20261220g';
-import { getSpriteTex, makeHomeSprite, onSpriteReady } from './sprites3d.js?v=20261220g';
+import { GLTFLoader } from './lib/GLTFLoader.js?v=20261220h';
+import * as P from './progress.js?v=20261220h';
+import { BUILD } from './monsters.js?v=20261220h';
+import * as BOSS3D from './boss3d.js?v=20261220h';
+import { STAR_TEX } from './world.js?v=20261220h';
+import { getSpriteTex, makeHomeSprite, onSpriteReady } from './sprites3d.js?v=20261220h';
 
 // 營地家園 3D 模型快取（GLB 載入前或載入失敗一律自動退回程式生成造型，不可黑畫面）
 const HOME_GLB_KEYS = [
@@ -39,7 +39,7 @@ function notifyHomeGlbReady() {
 function requestHomeGlb(key) {
   if (!HOME_GLB_KEY_SET.has(key) || homeGlbCache.has(key)) return;
   homeGlbCache.set(key, null);
-  homeGlbLoader.loadAsync(`assets/home/${key}.glb?v=20261220g`).then(g => {
+  homeGlbLoader.loadAsync(`assets/home/${key}.glb?v=20261220h`).then(g => {
     g.scene.traverse(o => {
       if (o.isMesh) {
         o.castShadow = false;
@@ -802,14 +802,19 @@ function buildSlotMesh(slotId, styleId, anims, bossIds = [], isDay = false) {
 
 function buildMiniBossStatue(bossId) {
   const g = new THREE.Group();
+  // 按需載入目前擺上雕像台的 3D Boss（不論程式造型或骨架型 Boss 如暗影騎士長／雙子護法，載好後自動切換為 3D GLB）
+  if (BOSS3D.hasBoss3dAsset(bossId)) BOSS3D.preloadBoss3d(bossId);
   const buildKey = bossId === 'dragon' ? 'tripleDragon' : bossId;
   let m = null;
-  if (BUILD[buildKey]) {
-    try { m = BUILD[buildKey](); } catch (_) { m = null; }
+  if (BOSS3D.boss3dReady(bossId)) {
+    let ref = null;
+    if (BUILD[buildKey]) {
+      try { ref = BUILD[buildKey](); } catch (_) { ref = null; }
+    }
+    m = BOSS3D.buildBoss3d(bossId, ref);
   }
-  if (m && BOSS3D.boss3dReady(bossId)) {
-    const m3 = BOSS3D.buildBoss3d(bossId, m);
-    if (m3) m = m3;
+  if (!m && BUILD[buildKey]) {
+    try { m = BUILD[buildKey](); } catch (_) { m = null; }
   }
   if (!m) {
     // 備用可愛程式雕像（例如暗影騎士長尚未載入 GLB 時）
@@ -1146,7 +1151,11 @@ export function buildHomeWorld(scene, homeData, bossIds = []) {
   }
 
   function slotGlbTag(slotId, stId) {
-    if (slotId === 'tent' || slotId === 'rack' || slotId === 'statue' || slotId === 'crystal') {
+    if (slotId === 'statue') {
+      const bReady = (lastBossIds || []).map(id => BOSS3D.boss3dReady(id) ? '1' : '0').join('');
+      return (homeGlbCache.get(`statue_${stId}`) ? 'g1' : 'g0') + '|b' + bReady;
+    }
+    if (slotId === 'tent' || slotId === 'rack' || slotId === 'crystal') {
       return homeGlbCache.get(`${slotId}_${stId}`) ? 'g1' : 'g0';
     }
     if (slotId === 'rug') {
@@ -1204,6 +1213,7 @@ export function buildHomeWorld(scene, homeData, bossIds = []) {
   };
   homeGlbListeners.add(onHomeGlbReady);
   const unsubHomeSprite = onSpriteReady(() => syncSlots(lastHomeData, lastBossIds));
+  const unsubBoss3d = BOSS3D.onBoss3dReady(() => syncSlots(lastHomeData, lastBossIds));
 
   function setSelectedSlot(slotId) {
     selectedSlotId = slotId || null;
@@ -1249,6 +1259,7 @@ export function buildHomeWorld(scene, homeData, bossIds = []) {
     dispose() {
       homeGlbListeners.delete(onHomeGlbReady);
       unsubHomeSprite();
+      unsubBoss3d();
       scene.remove(root);
       disposeObj(root);
     },

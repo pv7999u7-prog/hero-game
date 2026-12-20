@@ -1,23 +1,23 @@
 // 星光勇者 · 試玩版（第 1 章第 1 關）
 // 角色／骷髏模型：KayKit (Kay Lousberg) CC0；史萊姆、菇菇、場景為程式生成原創造型
 import * as THREE from 'three';
-import { GLTFLoader } from './lib/GLTFLoader.js?v=20261220g';
+import { GLTFLoader } from './lib/GLTFLoader.js?v=20261220h';
 import * as SkeletonUtils from './lib/SkeletonUtils.js';
-import * as P from './progress.js?v=20261220g';
+import * as P from './progress.js?v=20261220h';
 // 試玩新功能開關（家長專區開啟，只存在這台裝置；孩子的裝置預設關閉）：特殊關卡、星光通行證、營地家園
 const BETA = (() => { try { return localStorage.getItem('heroBeta') === '1' || /[?&]beta=1/.test(location.search); } catch (_) { return false; } })();
 P.setBeta(BETA);
-import { buildWorld as buildStageWorld, STAR_TEX } from './world.js?v=20261220g';
-import { BUILD } from './monsters.js?v=20261220g';
-import * as AU from './audio.js?v=20261220g';
-import * as Study from './study/study.js?v=20261220g';
-import * as NewHero from './newhero.js?v=20261220g';
-import * as WING3D from './wings3d.js?v=20261220g';
-import * as PETS3D from './pets3d.js?v=20261220g';
-import * as BOSS3D from './boss3d.js?v=20261220g';
-import { createSpecialManager, buildMimic } from './special.js?v=20261220g';
+import { buildWorld as buildStageWorld, STAR_TEX } from './world.js?v=20261220h';
+import { BUILD } from './monsters.js?v=20261220h';
+import * as AU from './audio.js?v=20261220h';
+import * as Study from './study/study.js?v=20261220h';
+import * as NewHero from './newhero.js?v=20261220h';
+import * as WING3D from './wings3d.js?v=20261220h';
+import * as PETS3D from './pets3d.js?v=20261220h';
+import * as BOSS3D from './boss3d.js?v=20261220h';
+import { createSpecialManager, buildMimic } from './special.js?v=20261220h';
 BUILD.mimic = buildMimic;
-import * as HOME3D from './home3d.js?v=20261220g';
+import * as HOME3D from './home3d.js?v=20261220h';
 
 // ================= 平衡數值（之後 100 關都從這裡調） =================
 const CLASSES = {
@@ -762,13 +762,7 @@ const WING3D_TINT = {
   gold:     { hueShift:  0.558, satMul: 1.08, valMul: 1.04, valLift: 0.02,  glint: 0.24, emBoost: 1.08, fresnel: 0.34, rim: '#fff8d6', opacity: 0.91 },
   night:    { hueShift:  0.167, satMul: 1.00, valMul: 1.00, valLift: 0.00,  glint: 0.16, emBoost: 1.55, fresnel: 0.58, rim: '#b48cff', opacity: 0.93, night: true },
 };
-WING3D.preloadWing3d('wing_ice');
-WING3D.preloadWing3d('wing_ice_awakened');
-WING3D.preloadWing3d('wing_tech');
-WING3D.preloadWing3d('wing_dragon');
-WING3D.preloadWing3d('wing_bat');
-WING3D.preloadWing3d('wing_angel');
-WING3D.preloadWing3d('wing_star');
+// 按需載入 3D 翅膀（裝備中／試穿預覽／進關卡時才抓，不拖慢首次開機）
 function makeWingsAuto(colorId = 'ice', boost = false, awakened = false, kind = 'ice') {
   const k = P.WING_KINDS[kind] ? kind : 'ice';
   const info = P.WING_KINDS[k];
@@ -3101,7 +3095,7 @@ function spawnEnemy(type, pos, elite = false, bossBig = false) {
   if (d.build || kay3d) {
     const dStar = bossBig && type === 'dragon' && mode === 'challenge' ? DRAGON_STAR[chalStar] : null;
     let model = d.build ? BUILD[d.build]() : kayRef(); model.scale.multiplyScalar(size * (dStar ? dStar.size : 1));
-    if (!dStar) { const m3 = BOSS3D.buildBoss3d(d.build || type, model); if (m3) { model = m3; e.m3d = m3; } }   // 有上色好的 3D Boss 就換外觀
+    if (!dStar) { const m3 = BOSS3D.buildBoss3d(type, model) || (d.build ? BOSS3D.buildBoss3d(d.build, model) : null); if (m3) { model = m3; e.m3d = m3; } }   // 有上色好的 3D Boss 就換外觀
     if (dStar) { recolorDragon(model, chalStar); e.star = chalStar; e.flame = dStar.flame; e.dispName = dStar.name; e.moves = [...d.moves, ...dStar.extra]; e.radius *= dStar.size; }
     e.body = new THREE.Group(); e.body.add(model);
     e.root = new THREE.Group(); e.root.add(e.body);
@@ -3791,7 +3785,7 @@ function tornado(follow, dur, rad = 1, gold = false) {
 const FX_SHEETS = {};
 const FX_N = { tornado_blue: 23, spin_gold: 24, spin_fire: 24, judge: 24, bash: 24, roar: 24, leap: 24, spin_lv1: 24, mage_fire: 24, mage_fire_blue: 24, mage_nova: 24, mage_heal: 24, mage_heal_gold: 24, mage_blink: 24, mage_storm: 24, knight_crush: 24, knight_crush_aw: 24, knight_flame: 24, knight_flame_aw: 24, mage_chain: 24, mage_chain_aw: 24, mage_vortex: 24, mage_vortex_aw: 24, dodge: 24, perfect_dodge: 24, perfect_block: 24, block_shield: 24 };   // 每張序列圖的格數（6×4）
 function fxSheet(name, cols, rows, n) {
-  if (!FX_SHEETS[name]) { const t = new THREE.TextureLoader().load(`assets/fx/${name}.webp?v=20261220g`); t.colorSpace = THREE.SRGBColorSpace; FX_SHEETS[name] = { t, cols, rows, n }; }
+  if (!FX_SHEETS[name]) { const t = new THREE.TextureLoader().load(`assets/fx/${name}.webp?v=20261220h`); t.colorSpace = THREE.SRGBColorSpace; FX_SHEETS[name] = { t, cols, rows, n }; }
   return FX_SHEETS[name];
 }
 // 序列圖拆上下兩層：同一位置、同一大小。上層（split 以上）正常深度 → 在主角後面；
@@ -6028,6 +6022,20 @@ let mode = 'main', graceLeft = -1, saveT = 0, bossMain = false, bossLong = false
 async function startStage(opts = {}) {
   const st = opts.endless ? P.endlessStage(sv) : opts.stage || sv.stage;
   const need = [CLASSES[sv.cls].model, ...chapterModels(P.chapterOf(st))];
+  // 按需預載本關卡會出現的 3D Boss 與目前裝備的 3D 翅膀（不阻擋開場）
+  if (sv.equip && sv.equip.wing) {
+    WING3D.preloadWing3d(WING3D_KEY(P.wingKindOf(sv.equip.wing), !!sv.equip.wing.awakened));
+  }
+  const bossPreloadIds = [];
+  if (!opts.endless && (P.isBossStage(st) || opts.challenge)) {
+    const ws = stageWaves(st, { normal: true });
+    for (const w of ws) {
+      for (const k of Object.keys(w)) {
+        if (BOSS3D.hasBoss3dAsset(k)) bossPreloadIds.push(k);
+      }
+    }
+  }
+  const bossP = bossPreloadIds.length ? BOSS3D.preloadBoss3d(bossPreloadIds) : null;
   const wantCoop = Boolean(COOP_BOT || opts.coop || opts.peer);
   const altCls = sv.cls === 'knight' ? 'mage' : 'knight';
   if (P.canSummon(sv)) need.push(CLASSES[altCls].model);
@@ -6038,6 +6046,9 @@ async function startStage(opts = {}) {
   if (!(await ensureModels(need, '下載這一章的怪物中…'))) {
     if (opts.coop) coopStarting = false;
     return false;
+  }
+  if (bossP && opts.challenge) {
+    await Promise.race([bossP, new Promise(r => setTimeout(r, 1200))]);
   }
   if (opts.coop && (opts.role === 'host' || opts.role === 'guest')) {
     if (coopStartAbortMsg) {
@@ -9649,7 +9660,7 @@ setWorld(sv ? sv.stage : 1, false);
 loop();
 
 // ================= Service Worker 離線快取與背景預先下載 =================
-const SW_APP_VER = '20261220g';
+const SW_APP_VER = '20261220h';
 const SW_CORE_CACHE = `hero-core-${SW_APP_VER}`;
 const SW_ASSET_CACHE = `hero-assets-${SW_APP_VER}`;
 const SW_META_CACHE = 'hero-meta-v1';
@@ -9814,13 +9825,14 @@ window.__swCache = { getState: () => ({ ...swState }), refreshStatus: swRefreshS
 
 loadAll().then(() => {
   clearTimeout(window.__bootT); window.__bootDone = true;
-  BOSS3D.preloadBoss3d(); setTimeout(() => Object.keys(FX_N).forEach(n => fxSheet(n, 6, 4, FX_N[n])), 4000);   // 3D Boss、招式序列圖先在背景下載
+  // 按需載入：開機不預抓全部 10 隻 Boss 與 7 款翅膀；等畫面穩定後再背景補快取
+  setTimeout(() => Object.keys(FX_N).forEach(n => fxSheet(n, 6, 4, FX_N[n])), 4000);
   if (!TEST && swState.supported) setTimeout(() => swDownloadAll({ silent: true, concurrency: 2 }), 6500);
   $('loading').classList.add('hidden'); showTitle();
   if (!STUDY_BYPASS && (Study.needsGrade() || Study.isLocked())) {
     Study.openStudy();
   }
-  setTimeout(prefetchModels, 300);
+  setTimeout(prefetchModels, 4500);
 }).catch(err => { clearTimeout(window.__bootT); console.error(err); (window.__bootFail || ((m) => { $('loadtxt').textContent = m; }))('讀取失敗：' + err.message); });
 
 // ================= 音樂／音效開關（存在這台裝置） =================
@@ -10896,7 +10908,7 @@ function handleCoopMessage(type, data) {
 async function loadCoopMod() {
   if (coopMod) return coopMod;
   if (!coopModPromise) {
-    coopModPromise = import('./coop.js?v=20261220g').then((m) => {
+    coopModPromise = import('./coop.js?v=20261220h').then((m) => {
       coopMod = m;
       if (!coopMsgWired) {
         coopMsgWired = true;

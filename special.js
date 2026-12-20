@@ -1,8 +1,10 @@
 // 星光勇者 · 特殊關卡（6 種）— 僅在試玩開關 BETA 開啟時運作
 import * as THREE from 'three';
-import { GLTFLoader } from './lib/GLTFLoader.js?v=20261220g';
+import { GLTFLoader } from './lib/GLTFLoader.js?v=20261220h';
 
 // 特殊關卡 3D 模型快取（GLB 載入前或載入失敗一律自動退回程式生成造型）
+// Day 3 烘焙完畢的有機生物 GLB（sp_mimic / sp_rabbit / sp_deer / sp_squirrel / sp_fox / sp_bird / sp_princess）加入下方陣列即可無縫啟用
+const SP_CREATURE_GLB_KEYS = [];
 const SP_GLB_KEYS = [
   'sp_arch', 'sp_pillar', 'sp_fence',
   'sp_tree_purple', 'sp_tree_green',
@@ -10,7 +12,9 @@ const SP_GLB_KEYS = [
   'sp_cage_body', 'sp_cage_door',
   'sp_door_frame', 'sp_door_leaf_l', 'sp_door_leaf_r',
   'sp_block', 'sp_torch', 'sp_turret',
+  ...SP_CREATURE_GLB_KEYS,
 ];
+const ANIMAL_GLB_KEYS = ['sp_rabbit', 'sp_deer', 'sp_squirrel', 'sp_fox', 'sp_bird'];
 const SP_GLB_KEY_SET = new Set(SP_GLB_KEYS);
 const spGlbCache = new Map();
 const spGlbListeners = new Set();
@@ -33,7 +37,7 @@ function notifySpGlbReady() {
 function requestSpecialGlb(key) {
   if (!SP_GLB_KEY_SET.has(key) || spGlbCache.has(key)) return;
   spGlbCache.set(key, null);
-  spGlbLoader.loadAsync(`assets/special/${key}.glb?v=20261220g`).then(g => {
+  spGlbLoader.loadAsync(`assets/special/${key}.glb?v=20261220h`).then(g => {
     g.scene.traverse(o => {
       if (o.isMesh) {
         o.castShadow = false;
@@ -88,7 +92,8 @@ export function onSpecialGlbReady(fn) {
 }
 
 // 掛載單一 GLB 到 host；未載入時先顯示 fallbackBuilder()，載入後若 host 仍在場景中就自動無縫替換
-function mountSpecialGlb(host, key, fallbackBuilder, tintHex = null) {
+// onMounted(glbScene) 可選：讓生物 GLB 載入後重新綁定動態部位（例如寶箱怪蓋子與腳、小精靈翅膀與雙腿）
+function mountSpecialGlb(host, key, fallbackBuilder, tintHex = null, onMounted = null) {
   const applyTint = (obj) => {
     if (!tintHex) return obj;
     obj.traverse(o => {
@@ -101,9 +106,17 @@ function mountSpecialGlb(host, key, fallbackBuilder, tintHex = null) {
     });
     return obj;
   };
+  if (!SP_GLB_KEY_SET.has(key)) {
+    const fb = new THREE.Group();
+    fallbackBuilder(fb);
+    host.add(fb);
+    return;
+  }
   const ready = cloneSpecialModel(key);
   if (ready) {
-    host.add(applyTint(ready));
+    const mounted = applyTint(ready);
+    host.add(mounted);
+    if (onMounted) onMounted(mounted);
     return;
   }
   const fb = new THREE.Group();
@@ -116,7 +129,9 @@ function mountSpecialGlb(host, key, fallbackBuilder, tintHex = null) {
     unsub();
     host.remove(fb);
     disposeObj(fb);
-    host.add(applyTint(m));
+    const mounted = applyTint(m);
+    host.add(mounted);
+    if (onMounted) onMounted(mounted);
   });
 }
 
@@ -460,111 +475,123 @@ function getWoodPlankTex() {
 
 // ================= 程式產生 3D 造型（對照概念圖：可愛、乾淨、高辨識度） =================
 
-// 1) 寶箱怪（stage_mimic.jpg：木頭金邊寶箱、大眼睛、上下尖牙、粉紅吐舌頭、小短腿）
+// 1) 寶箱怪（stage_mimic.jpg：木頭金邊寶箱、大眼睛、上下尖牙、粉紅吐舌頭、小短腿；有 GLB 時自動啟用並保留奔跑＋張嘴動畫）
 export function buildMimic() {
   const g = new THREE.Group();
-  const woodMat = new THREE.MeshLambertMaterial({ map: getWoodPlankTex(), emissive: '#281004', emissiveIntensity: 0.14 });
-  const goldMat = lam('#f5c642', '#a86c0c', 0.32);
-  const darkInMat = lam('#3c1122', '#1a060e', 0.2);
+  const bodyHost = new THREE.Group();
+  g.add(bodyHost);
 
-  // 四隻短小奔跑腿＋可愛棕色小腳
-  const legMat = lam('#7c4620');
-  const legs = [];
-  [[-0.44, -0.22], [0.44, -0.22], [-0.44, 0.26], [0.44, 0.26]].forEach(([x, z]) => {
-    const legG = new THREE.Group();
-    legG.position.set(x, 0.42, z);
-    const shin = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.13, 0.38, 8), legMat);
-    shin.position.y = -0.18; legG.add(shin);
-    const foot = new THREE.Mesh(new THREE.SphereGeometry(0.15, 8, 6), lam('#5e3214'));
-    foot.scale.set(1.0, 0.65, 1.35);
-    foot.position.set(0, -0.35, 0.06); legG.add(foot);
-    g.add(legG);
-    legs.push(legG);
+  const buildFallback = (fb) => {
+    const woodMat = new THREE.MeshLambertMaterial({ map: getWoodPlankTex(), emissive: '#281004', emissiveIntensity: 0.14 });
+    const goldMat = lam('#f5c642', '#a86c0c', 0.32);
+    const darkInMat = lam('#3c1122', '#1a060e', 0.2);
+
+    // 四隻短小奔跑腿＋可愛棕色小腳
+    const legMat = lam('#7c4620');
+    const legs = [];
+    [[-0.44, -0.22], [0.44, -0.22], [-0.44, 0.26], [0.44, 0.26]].forEach(([x, z]) => {
+      const legG = new THREE.Group();
+      legG.position.set(x, 0.42, z);
+      const shin = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.13, 0.38, 8), legMat);
+      shin.position.y = -0.18; legG.add(shin);
+      const foot = new THREE.Mesh(new THREE.SphereGeometry(0.15, 8, 6), lam('#5e3214'));
+      foot.scale.set(1.0, 0.65, 1.35);
+      foot.position.set(0, -0.35, 0.06); legG.add(foot);
+      fb.add(legG);
+      legs.push(legG);
+    });
+
+    // 箱體下半部（木頭＋金邊框架＋鎖頭）
+    const base = new THREE.Mesh(new THREE.BoxGeometry(1.26, 0.64, 0.92), woodMat);
+    base.position.y = 0.68; fb.add(base);
+    const mouthIn = new THREE.Mesh(new THREE.BoxGeometry(1.14, 0.18, 0.80), darkInMat);
+    mouthIn.position.set(0, 0.96, 0.02); fb.add(mouthIn);
+    [-0.56, 0.56].forEach(x => {
+      const b = new THREE.Mesh(new THREE.BoxGeometry(0.15, 0.68, 0.98), goldMat);
+      b.position.set(x, 0.68, 0); fb.add(b);
+    });
+    const botRim = new THREE.Mesh(new THREE.BoxGeometry(1.32, 0.12, 0.98), goldMat);
+    botRim.position.y = 0.39; fb.add(botRim);
+    const topRim = new THREE.Mesh(new THREE.BoxGeometry(1.32, 0.11, 0.98), goldMat);
+    topRim.position.y = 0.98; fb.add(topRim);
+    const lockPlate = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.30, 0.12), goldMat);
+    lockPlate.position.set(0, 0.86, 0.47); fb.add(lockPlate);
+    const keyhole = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.12, 0.04), lam('#281612'));
+    keyhole.position.set(0, 0.86, 0.53); fb.add(keyhole);
+
+    // 可愛粉紅大舌頭（微彎伸出嘴外）
+    const tongueG = new THREE.Group();
+    tongueG.position.set(-0.08, 0.98, 0.36);
+    const tMat = lam('#ff6e8c', '#c8244d', 0.25);
+    const t1 = new THREE.Mesh(new THREE.BoxGeometry(0.38, 0.11, 0.42), tMat);
+    t1.position.set(0, 0, 0.14); t1.rotation.x = 0.24; tongueG.add(t1);
+    const tTip = new THREE.Mesh(new THREE.SphereGeometry(0.19, 10, 8), tMat);
+    tTip.scale.set(1.0, 0.35, 1.15); tTip.position.set(0, -0.07, 0.38); tongueG.add(tTip);
+    fb.add(tongueG);
+
+    const toothGeo = new THREE.ConeGeometry(0.08, 0.20, 4);
+    const toothMat = lam('#fffaf0', '#fff2d0', 0.18);
+    for (let i = -2; i <= 2; i++) {
+      const t = new THREE.Mesh(toothGeo, toothMat);
+      t.position.set(i * 0.22, 1.07, 0.41);
+      fb.add(t);
+    }
+
+    const lidPivot = new THREE.Group();
+    lidPivot.position.set(0, 1.01, -0.46);
+    const lid = new THREE.Mesh(new THREE.CylinderGeometry(0.46, 0.46, 1.26, 14, 1, false, 0, Math.PI), woodMat);
+    lid.rotation.z = Math.PI / 2; lid.position.set(0, 0, 0.46); lidPivot.add(lid);
+    [-0.56, 0, 0.56].forEach((x, idx) => {
+      const lb = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.49, 0.49, idx === 1 ? 0.10 : 0.15, 14, 1, false, 0, Math.PI),
+        goldMat
+      );
+      lb.rotation.z = Math.PI / 2; lb.position.set(x, 0, 0.46); lidPivot.add(lb);
+    });
+    for (let i = -2; i <= 2; i++) {
+      const ut = new THREE.Mesh(toothGeo, toothMat);
+      ut.rotation.x = Math.PI;
+      ut.position.set(i * 0.22, -0.04, 0.87);
+      lidPivot.add(ut);
+    }
+    const eyeW = lam('#ffffff', '#fffbe6', 0.55);
+    const pupilM = lam('#221318');
+    const specM = new THREE.MeshBasicMaterial({ color: '#ffffff' });
+    [-0.27, 0.27].forEach((x, idx) => {
+      const e = new THREE.Mesh(new THREE.SphereGeometry(0.185, 12, 10), eyeW);
+      e.scale.set(0.95, 1.1, 0.72);
+      e.position.set(x, 0.24, 0.83);
+      lidPivot.add(e);
+      const p = new THREE.Mesh(new THREE.SphereGeometry(0.088, 10, 8), pupilM);
+      p.position.set(x, 0.23, 0.94);
+      lidPivot.add(p);
+      const sp = new THREE.Mesh(new THREE.SphereGeometry(0.035, 6, 6), specM);
+      sp.position.set(x + 0.04, 0.29, 0.99);
+      lidPivot.add(sp);
+      const brow = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.06, 0.08), lam('#633412'));
+      brow.position.set(x, 0.42, 0.84);
+      brow.rotation.z = idx === 0 ? -0.18 : 0.18;
+      lidPivot.add(brow);
+    });
+    lidPivot.rotation.x = -0.45;
+    fb.add(lidPivot);
+    g.userData.mimicParts = { legs, lidPivot, tongue: tongueG };
+  };
+
+  mountSpecialGlb(bodyHost, 'sp_mimic', buildFallback, null, (glb) => {
+    const legs = [];
+    let lidPivot = null;
+    let tongue = null;
+    glb.traverse(o => {
+      const nm = (o.name || '').toLowerCase();
+      if (nm.startsWith('leg')) legs.push(o);
+      else if (nm === 'lid' || nm === 'lid_pivot') lidPivot = o;
+      else if (nm === 'tongue') tongue = o;
+    });
+    g.userData.mimicParts = { legs, lidPivot, tongue, isGlb: true };
   });
 
-  // 箱體下半部（木頭＋金邊框架＋鎖頭）
-  const base = new THREE.Mesh(new THREE.BoxGeometry(1.26, 0.64, 0.92), woodMat);
-  base.position.y = 0.68; g.add(base);
-  // 口腔內部暗色
-  const mouthIn = new THREE.Mesh(new THREE.BoxGeometry(1.14, 0.18, 0.80), darkInMat);
-  mouthIn.position.set(0, 0.96, 0.02); g.add(mouthIn);
-  // 金色邊條與四角包邊
-  [-0.56, 0.56].forEach(x => {
-    const b = new THREE.Mesh(new THREE.BoxGeometry(0.15, 0.68, 0.98), goldMat);
-    b.position.set(x, 0.68, 0); g.add(b);
-  });
-  const botRim = new THREE.Mesh(new THREE.BoxGeometry(1.32, 0.12, 0.98), goldMat);
-  botRim.position.y = 0.39; g.add(botRim);
-  const topRim = new THREE.Mesh(new THREE.BoxGeometry(1.32, 0.11, 0.98), goldMat);
-  topRim.position.y = 0.98; g.add(topRim);
-  // 金色鎖片＋鎖孔
-  const lockPlate = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.30, 0.12), goldMat);
-  lockPlate.position.set(0, 0.86, 0.47); g.add(lockPlate);
-  const keyhole = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.12, 0.04), lam('#281612'));
-  keyhole.position.set(0, 0.86, 0.53); g.add(keyhole);
-
-  // 可愛粉紅大舌頭（微彎伸出嘴外）
-  const tongueG = new THREE.Group();
-  tongueG.position.set(-0.08, 0.98, 0.36);
-  const tMat = lam('#ff6e8c', '#c8244d', 0.25);
-  const t1 = new THREE.Mesh(new THREE.BoxGeometry(0.38, 0.11, 0.42), tMat);
-  t1.position.set(0, 0, 0.14); t1.rotation.x = 0.24; tongueG.add(t1);
-  const tTip = new THREE.Mesh(new THREE.SphereGeometry(0.19, 10, 8), tMat);
-  tTip.scale.set(1.0, 0.35, 1.15); tTip.position.set(0, -0.07, 0.38); tongueG.add(tTip);
-  g.add(tongueG);
-
-  // 下排白尖牙
-  const toothGeo = new THREE.ConeGeometry(0.08, 0.20, 4);
-  const toothMat = lam('#fffaf0', '#fff2d0', 0.18);
-  for (let i = -2; i <= 2; i++) {
-    const t = new THREE.Mesh(toothGeo, toothMat);
-    t.position.set(i * 0.22, 1.07, 0.41);
-    g.add(t);
-  }
-
-  // 掀蓋樞紐（弧形木蓋＋金邊＋上排尖牙＋大眼）
-  const lidPivot = new THREE.Group();
-  lidPivot.position.set(0, 1.01, -0.46);
-  const lid = new THREE.Mesh(new THREE.CylinderGeometry(0.46, 0.46, 1.26, 14, 1, false, 0, Math.PI), woodMat);
-  lid.rotation.z = Math.PI / 2; lid.position.set(0, 0, 0.46); lidPivot.add(lid);
-  [-0.56, 0, 0.56].forEach((x, idx) => {
-    const lb = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.49, 0.49, idx === 1 ? 0.10 : 0.15, 14, 1, false, 0, Math.PI),
-      goldMat
-    );
-    lb.rotation.z = Math.PI / 2; lb.position.set(x, 0, 0.46); lidPivot.add(lb);
-  });
-  // 上排倒立白尖牙
-  for (let i = -2; i <= 2; i++) {
-    const ut = new THREE.Mesh(toothGeo, toothMat);
-    ut.rotation.x = Math.PI;
-    ut.position.set(i * 0.22, -0.04, 0.87);
-    lidPivot.add(ut);
-  }
-  // 一雙大顆亮晶晶卡通眼＋調皮眼皮
-  const eyeW = lam('#ffffff', '#fffbe6', 0.55);
-  const pupilM = lam('#221318');
-  const specM = new THREE.MeshBasicMaterial({ color: '#ffffff' });
-  [-0.27, 0.27].forEach((x, idx) => {
-    const e = new THREE.Mesh(new THREE.SphereGeometry(0.185, 12, 10), eyeW);
-    e.scale.set(0.95, 1.1, 0.72);
-    e.position.set(x, 0.24, 0.83);
-    lidPivot.add(e);
-    const p = new THREE.Mesh(new THREE.SphereGeometry(0.088, 10, 8), pupilM);
-    p.position.set(x, 0.23, 0.94);
-    lidPivot.add(p);
-    const sp = new THREE.Mesh(new THREE.SphereGeometry(0.035, 6, 6), specM);
-    sp.position.set(x + 0.04, 0.29, 0.99);
-    lidPivot.add(sp);
-    const brow = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.06, 0.08), lam('#633412'));
-    brow.position.set(x, 0.42, 0.84);
-    brow.rotation.z = idx === 0 ? -0.18 : 0.18;
-    lidPivot.add(brow);
-  });
-  lidPivot.rotation.x = -0.45;
-  g.add(lidPivot);
   g.scale.setScalar(1.32);
-  g.userData.mimicParts = { legs, lidPivot, tongue: tongueG };
   return g;
 }
 
@@ -875,107 +902,130 @@ function buildCrystalMesh(scale = 1) {
 function buildFairyMesh() {
   const g = new THREE.Group();
   const bodyG = new THREE.Group();
-  bodyG.position.y = 0.35;
+  bodyG.position.y = 0.08;
   g.add(bodyG);
 
-  // 可愛小腳與腿
-  const skinMat = lam('#ffe2c8', '#ffd2b2', 0.12);
-  [-0.10, 0.10].forEach(x => {
-    const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.048, 0.36, 7), skinMat);
-    leg.position.set(x, 0.24, 0); bodyG.add(leg);
-    const shoe = new THREE.Mesh(new THREE.SphereGeometry(0.075, 7, 6), lam('#ffa8d2', '#ff6ea8', 0.2));
-    shoe.position.set(x, 0.06, 0.04); bodyG.add(shoe);
-  });
+  const ud = { body: bodyG, bodice: null, wL: null, wR: null, legL: null, legR: null, halo: null, aura: null, exclaim: null };
 
-  // 粉藍漸層花瓣裙（上身天藍＋中段柔粉＋下擺漸層花瓣）
-  const bodice = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.22, 0.36, 10), lam('#a6e4ff', '#62baff', 0.28));
-  bodice.position.y = 0.78; bodyG.add(bodice);
-  const skirtUpper = new THREE.Mesh(new THREE.ConeGeometry(0.42, 0.44, 12), lam('#ffc4e6', '#ff82c4', 0.26));
-  skirtUpper.position.y = 0.52; bodyG.add(skirtUpper);
-  const petalCols = ['#a8ecff', '#ffb8e0', '#d8c4ff', '#bff6dc'];
-  for (let i = 0; i < 8; i++) {
-    const a = (i / 8) * Math.PI * 2;
-    const pet = new THREE.Mesh(new THREE.ConeGeometry(0.15, 0.30, 6), lam(petalCols[i % 4], petalCols[i % 4], 0.24));
-    pet.position.set(Math.cos(a) * 0.27, 0.38, Math.sin(a) * 0.27);
-    pet.rotation.set(Math.sin(a) * 0.35, 0, -Math.cos(a) * 0.35);
-    bodyG.add(pet);
-  }
-  // 小手臂
-  [-0.28, 0.28].forEach((x, idx) => {
-    const arm = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.045, 0.32, 7), skinMat);
-    arm.position.set(x, 0.76, 0.04);
-    arm.rotation.z = idx === 0 ? 0.55 : -0.55;
-    bodyG.add(arm);
-  });
+  const buildFallback = (fb) => {
+    // 可愛小腳與腿（會隨前進走路擺動）
+    const skinMat = lam('#ffe2c8', '#ffd2b2', 0.12);
+    const legs = [];
+    [-0.10, 0.10].forEach(x => {
+      const legPiv = new THREE.Group();
+      legPiv.position.set(x, 0.42, 0);
+      const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.048, 0.36, 7), skinMat);
+      leg.position.set(0, -0.18, 0); legPiv.add(leg);
+      const shoe = new THREE.Mesh(new THREE.SphereGeometry(0.075, 7, 6), lam('#ffa8d2', '#ff6ea8', 0.2));
+      shoe.position.set(0, -0.36, 0.04); legPiv.add(shoe);
+      fb.add(legPiv);
+      legs.push(legPiv);
+    });
+    ud.legL = legs[0]; ud.legR = legs[1];
 
-  // 可愛頭＋水藍大眼＋腮紅
-  const head = new THREE.Mesh(new THREE.SphereGeometry(0.32, 14, 12), skinMat);
-  head.position.y = 1.24; bodyG.add(head);
-  [-0.11, 0.11].forEach(x => {
-    const eye = new THREE.Mesh(new THREE.SphereGeometry(0.065, 8, 6), lam('#3ca2ff', '#1c72e8', 0.35));
-    eye.position.set(x, 1.22, 0.27); bodyG.add(eye);
-    const hl = new THREE.Mesh(new THREE.SphereGeometry(0.025, 6, 5), new THREE.MeshBasicMaterial({ color: '#ffffff' }));
-    hl.position.set(x + 0.02, 1.25, 0.32); bodyG.add(hl);
-    const blush = new THREE.Mesh(new THREE.SphereGeometry(0.045, 6, 5), lam('#ff9cb4'));
-    blush.scale.set(1.2, 0.65, 0.4);
-    blush.position.set(x * 1.45, 1.14, 0.26); bodyG.add(blush);
-  });
-  // 精靈尖耳
-  [-0.32, 0.32].forEach((x, idx) => {
-    const ear = new THREE.Mesh(new THREE.ConeGeometry(0.055, 0.18, 5), skinMat);
-    ear.position.set(x, 1.22, 0.02);
-    ear.rotation.z = idx === 0 ? 1.25 : -1.25;
-    bodyG.add(ear);
-  });
+    // 粉藍漸層花瓣裙（上身天藍＋中段柔粉＋下擺漸層花瓣）
+    const bodice = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.22, 0.36, 10), lam('#a6e4ff', '#62baff', 0.28));
+    bodice.position.y = 0.78; fb.add(bodice);
+    ud.bodice = bodice;
+    const skirtUpper = new THREE.Mesh(new THREE.ConeGeometry(0.42, 0.44, 12), lam('#ffc4e6', '#ff82c4', 0.26));
+    skirtUpper.position.y = 0.52; fb.add(skirtUpper);
+    const petalCols = ['#a8ecff', '#ffb8e0', '#d8c4ff', '#bff6dc'];
+    for (let i = 0; i < 8; i++) {
+      const a = (i / 8) * Math.PI * 2;
+      const pet = new THREE.Mesh(new THREE.ConeGeometry(0.15, 0.30, 6), lam(petalCols[i % 4], petalCols[i % 4], 0.24));
+      pet.position.set(Math.cos(a) * 0.27, 0.38, Math.sin(a) * 0.27);
+      pet.rotation.set(Math.sin(a) * 0.35, 0, -Math.cos(a) * 0.35);
+      fb.add(pet);
+    }
+    [-0.28, 0.28].forEach((x, idx) => {
+      const arm = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.045, 0.32, 7), skinMat);
+      arm.position.set(x, 0.76, 0.04);
+      arm.rotation.z = idx === 0 ? 0.55 : -0.55;
+      fb.add(arm);
+    });
 
-  // 飄逸金色長髮＋瀏海
-  const hairMat = lam('#ffe068', '#d49a18', 0.22);
-  const hairTop = new THREE.Mesh(new THREE.SphereGeometry(0.34, 14, 10, 0, Math.PI * 2, 0, Math.PI * 0.62), hairMat);
-  hairTop.position.set(0, 1.28, -0.02); bodyG.add(hairTop);
-  const hairBack = new THREE.Mesh(new THREE.ConeGeometry(0.34, 0.72, 10), hairMat);
-  hairBack.position.set(0, 0.92, -0.18); hairBack.rotation.x = -0.22; bodyG.add(hairBack);
-  [-0.24, 0.24].forEach(x => {
-    const lock = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.05, 0.46, 7), hairMat);
-    lock.position.set(x, 1.06, 0.10); bodyG.add(lock);
-  });
+    const head = new THREE.Mesh(new THREE.SphereGeometry(0.32, 14, 12), skinMat);
+    head.position.y = 1.24; fb.add(head);
+    [-0.11, 0.11].forEach(x => {
+      const eye = new THREE.Mesh(new THREE.SphereGeometry(0.065, 8, 6), lam('#3ca2ff', '#1c72e8', 0.35));
+      eye.position.set(x, 1.22, 0.27); fb.add(eye);
+      const hl = new THREE.Mesh(new THREE.SphereGeometry(0.025, 6, 5), new THREE.MeshBasicMaterial({ color: '#ffffff' }));
+      hl.position.set(x + 0.02, 1.25, 0.32); fb.add(hl);
+      const blush = new THREE.Mesh(new THREE.SphereGeometry(0.045, 6, 5), lam('#ff9cb4'));
+      blush.scale.set(1.2, 0.65, 0.4);
+      blush.position.set(x * 1.45, 1.14, 0.26); fb.add(blush);
+    });
+    [-0.32, 0.32].forEach((x, idx) => {
+      const ear = new THREE.Mesh(new THREE.ConeGeometry(0.055, 0.18, 5), skinMat);
+      ear.position.set(x, 1.22, 0.02);
+      ear.rotation.z = idx === 0 ? 1.25 : -1.25;
+      fb.add(ear);
+    });
 
-  // 小皇冠（金環＋三尖冠）
-  const crownMat = lam('#ffd84a', '#e89a14', 0.55);
-  const crownG = new THREE.Group();
-  crownG.position.set(0, 1.60, 0.02);
-  const cBand = new THREE.Mesh(new THREE.TorusGeometry(0.14, 0.026, 6, 16), crownMat);
-  cBand.rotation.x = Math.PI / 2; crownG.add(cBand);
-  [-0.08, 0, 0.08].forEach((cx, i) => {
-    const tip = new THREE.Mesh(new THREE.ConeGeometry(0.038, i === 1 ? 0.15 : 0.11, 5), crownMat);
-    tip.position.set(cx, i === 1 ? 0.08 : 0.055, 0.11); crownG.add(tip);
-  });
-  bodyG.add(crownG);
+    const hairMat = lam('#ffe068', '#d49a18', 0.22);
+    const hairTop = new THREE.Mesh(new THREE.SphereGeometry(0.34, 14, 10, 0, Math.PI * 2, 0, Math.PI * 0.62), hairMat);
+    hairTop.position.set(0, 1.28, -0.02); fb.add(hairTop);
+    const hairBack = new THREE.Mesh(new THREE.ConeGeometry(0.34, 0.72, 10), hairMat);
+    hairBack.position.set(0, 0.92, -0.18); hairBack.rotation.x = -0.22; fb.add(hairBack);
+    [-0.24, 0.24].forEach(x => {
+      const lock = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.05, 0.46, 7), hairMat);
+      lock.position.set(x, 1.06, 0.10); fb.add(lock);
+    });
 
-  // 透明發光蝴蝶翅膀（上下兩對，正常透明混色避免日光下泛白）
-  const wMat = new THREE.MeshBasicMaterial({
-    map: getButterflyWingTex(), color: '#ccf6ff', transparent: true, opacity: 0.78,
-    side: THREE.DoubleSide, depthWrite: false,
-  });
-  const makeWingPair = (sign) => {
-    const piv = new THREE.Group();
-    piv.position.set(sign * 0.12, 0.88, -0.20);
-    const up = new THREE.Mesh(new THREE.PlaneGeometry(0.95, 0.68), wMat);
-    up.position.set(sign * 0.46, 0.26, -0.05);
-    up.rotation.z = sign * 0.32;
-    if (sign < 0) up.scale.x = -1;
-    const lo = new THREE.Mesh(new THREE.PlaneGeometry(0.68, 0.48), wMat);
-    lo.position.set(sign * 0.34, -0.18, -0.04);
-    lo.rotation.z = -sign * 0.25;
-    if (sign < 0) lo.scale.x = -1;
-    piv.add(up, lo);
-    return piv;
+    const crownMat = lam('#ffd84a', '#e89a14', 0.55);
+    const crownG = new THREE.Group();
+    crownG.position.set(0, 1.60, 0.02);
+    const cBand = new THREE.Mesh(new THREE.TorusGeometry(0.14, 0.026, 6, 16), crownMat);
+    cBand.rotation.x = Math.PI / 2; crownG.add(cBand);
+    [-0.08, 0, 0.08].forEach((cx, i) => {
+      const tip = new THREE.Mesh(new THREE.ConeGeometry(0.038, i === 1 ? 0.15 : 0.11, 5), crownMat);
+      tip.position.set(cx, i === 1 ? 0.08 : 0.055, 0.11); crownG.add(tip);
+    });
+    fb.add(crownG);
+    ud.halo = crownG;
+
+    const wMat = new THREE.MeshBasicMaterial({
+      map: getButterflyWingTex(), color: '#ccf6ff', transparent: true, opacity: 0.78,
+      side: THREE.DoubleSide, depthWrite: false,
+    });
+    const makeWingPair = (sign) => {
+      const piv = new THREE.Group();
+      piv.position.set(sign * 0.12, 0.88, -0.20);
+      const up = new THREE.Mesh(new THREE.PlaneGeometry(0.95, 0.68), wMat);
+      up.position.set(sign * 0.46, 0.26, -0.05);
+      up.rotation.z = sign * 0.32;
+      if (sign < 0) up.scale.x = -1;
+      const lo = new THREE.Mesh(new THREE.PlaneGeometry(0.68, 0.48), wMat);
+      lo.position.set(sign * 0.34, -0.18, -0.04);
+      lo.rotation.z = -sign * 0.25;
+      if (sign < 0) lo.scale.x = -1;
+      piv.add(up, lo);
+      return piv;
+    };
+    ud.wL = makeWingPair(-1); ud.wR = makeWingPair(1);
+    fb.add(ud.wL, ud.wR);
   };
-  const wL = makeWingPair(-1), wR = makeWingPair(1);
-  bodyG.add(wL, wR);
+
+  mountSpecialGlb(bodyG, 'sp_princess', buildFallback, null, (glb) => {
+    ud.bodice = null; ud.wL = null; ud.wR = null; ud.legL = null; ud.legR = null; ud.halo = null;
+    glb.traverse(o => {
+      const nm = (o.name || '').toLowerCase();
+      if (nm === 'wing_l') ud.wL = o;
+      else if (nm === 'wing_r') ud.wR = o;
+      else if (nm === 'leg_l') ud.legL = o;
+      else if (nm === 'leg_r') ud.legR = o;
+      else if (o.isMesh && !ud.bodice) {
+        o.material = o.material.clone();
+        o.material.userData = { sharedMap: true };
+        ud.bodice = o;
+      }
+    });
+  });
 
   // 腳底暖金微光環
   const aura = new THREE.Mesh(new THREE.RingGeometry(0.68, 0.94, 24), glowMat('#ffd966', 0.48, false));
   aura.rotation.x = -Math.PI / 2; aura.position.y = 0.05; g.add(aura);
+  ud.aura = aura;
 
   // 受擊／警戒頭上冒驚嘆號（!）
   const exclaim = new THREE.Sprite(new THREE.SpriteMaterial({
@@ -985,9 +1035,10 @@ function buildFairyMesh() {
   exclaim.position.set(0.28, 2.55, 0);
   exclaim.visible = false;
   g.add(exclaim);
+  ud.exclaim = exclaim;
 
   g.scale.setScalar(1.22);
-  g.userData = { body: bodyG, bodice, wL, wR, halo: crownG, aura, exclaim };
+  g.userData = ud;
   return g;
 }
 
@@ -1048,126 +1099,124 @@ function buildPortalMesh(color = '#a878ff', isSwirl = true) {
   return g;
 }
 
-// 5) 5 種可愛小動物（stage_rescue.jpg：小兔子、小鹿、小松鼠、小狐狸、小鳥）
+// 5) 5 種可愛小動物（stage_rescue.jpg：小兔子、小鹿、小松鼠、小狐狸、小鳥；有 GLB 時自動啟用，否則退回程式造型）
 function buildAnimalMesh(kindIdx = 0) {
   const kind = kindIdx % 5; // 0:小兔子, 1:小鹿, 2:小松鼠, 3:小狐狸, 4:小鳥
   const g = new THREE.Group();
-  const eyeM = lam('#1c1424');
-  const hlM = new THREE.MeshBasicMaterial({ color: '#ffffff' });
-  const addEyes = (parent, y, z, sep = 0.105, r = 0.048) => {
-    [-sep, sep].forEach(x => {
-      const e = new THREE.Mesh(new THREE.SphereGeometry(r, 7, 6), eyeM);
-      e.position.set(x, y, z); parent.add(e);
-      const h = new THREE.Mesh(new THREE.SphereGeometry(r * 0.38, 5, 5), hlM);
-      h.position.set(x + r * 0.3, y + r * 0.3, z + r * 0.8); parent.add(h);
-    });
-  };
+  const host = new THREE.Group();
+  g.add(host);
+  mountSpecialGlb(host, ANIMAL_GLB_KEYS[kind], (fb) => {
+    const eyeM = lam('#1c1424');
+    const hlM = new THREE.MeshBasicMaterial({ color: '#ffffff' });
+    const addEyes = (parent, y, z, sep = 0.105, r = 0.048) => {
+      [-sep, sep].forEach(x => {
+        const e = new THREE.Mesh(new THREE.SphereGeometry(r, 7, 6), eyeM);
+        e.position.set(x, y, z); parent.add(e);
+        const h = new THREE.Mesh(new THREE.SphereGeometry(r * 0.38, 5, 5), hlM);
+        h.position.set(x + r * 0.3, y + r * 0.3, z + r * 0.8); parent.add(h);
+      });
+    };
 
-  if (kind === 0) {
-    // 小兔子（奶油白圓身、長立耳帶粉紅耳心、圓棉尾）
-    const fur = lam('#fff5e4', '#fff0d8', 0.12);
-    const pink = lam('#ffa8c2');
-    const body = new THREE.Mesh(new THREE.SphereGeometry(0.35, 12, 10), fur);
-    body.scale.set(0.95, 0.92, 1.18); body.position.y = 0.35; g.add(body);
-    const head = new THREE.Mesh(new THREE.SphereGeometry(0.28, 12, 10), fur);
-    head.position.set(0, 0.64, 0.22); g.add(head);
-    [-0.12, 0.12].forEach((x, idx) => {
-      const ear = new THREE.Mesh(new THREE.CapsuleGeometry(0.068, 0.32, 4, 7), fur);
-      ear.position.set(x, 1.02, 0.18); ear.rotation.z = idx ? -0.18 : 0.18; g.add(ear);
-      const earIn = new THREE.Mesh(new THREE.CapsuleGeometry(0.036, 0.22, 4, 6), pink);
-      earIn.position.set(x, 1.01, 0.22); earIn.rotation.z = idx ? -0.18 : 0.18; g.add(earIn);
-    });
-    const nose = new THREE.Mesh(new THREE.SphereGeometry(0.042, 6, 5), pink);
-    nose.position.set(0, 0.61, 0.49); g.add(nose);
-    const tail = new THREE.Mesh(new THREE.SphereGeometry(0.14, 8, 6), lam('#ffffff'));
-    tail.position.set(0, 0.34, -0.38); g.add(tail);
-    addEyes(g, 0.68, 0.46, 0.11, 0.048);
-  } else if (kind === 1) {
-    // 小鹿（焦糖棕身體＋白點＋奶油胸＋可愛小鹿角）
-    const brown = lam('#c98548', '#522c0c', 0.08);
-    const cream = lam('#fae8cc');
-    const body = new THREE.Mesh(new THREE.SphereGeometry(0.34, 12, 10), brown);
-    body.scale.set(0.85, 0.95, 1.25); body.position.y = 0.42; g.add(body);
-    const chest = new THREE.Mesh(new THREE.SphereGeometry(0.22, 8, 6), cream);
-    chest.position.set(0, 0.44, 0.30); g.add(chest);
-    [[-0.14, 0.56, -0.08], [0.15, 0.54, -0.14], [0.02, 0.58, -0.22]].forEach(([x, y, z]) => {
-      const dot = new THREE.Mesh(new THREE.SphereGeometry(0.055, 6, 5), cream);
-      dot.position.set(x, y, z); g.add(dot);
-    });
-    const head = new THREE.Mesh(new THREE.SphereGeometry(0.26, 12, 10), brown);
-    head.position.set(0, 0.78, 0.25); g.add(head);
-    const snout = new THREE.Mesh(new THREE.SphereGeometry(0.13, 8, 6), cream);
-    snout.position.set(0, 0.72, 0.46); g.add(snout);
-    const nose = new THREE.Mesh(new THREE.SphereGeometry(0.048, 6, 5), lam('#442616'));
-    nose.position.set(0, 0.75, 0.57); g.add(nose);
-    [-0.18, 0.18].forEach((x, idx) => {
-      const ear = new THREE.Mesh(new THREE.ConeGeometry(0.08, 0.22, 6), brown);
-      ear.position.set(x, 0.94, 0.16); ear.rotation.z = idx ? -0.65 : 0.65; g.add(ear);
-      const ant = new THREE.Mesh(new THREE.CylinderGeometry(0.022, 0.032, 0.22, 5), lam('#7c5230'));
-      ant.position.set(x * 0.55, 1.06, 0.22); ant.rotation.z = idx ? -0.22 : 0.22; g.add(ant);
-    });
-    addEyes(g, 0.82, 0.47, 0.11, 0.046);
-  } else if (kind === 2) {
-    // 小松鼠（栗橘色身＋奶油肚＋超大捲翹蓬鬆尾巴）
-    const fur = lam('#d67836', '#4a1e04', 0.08);
-    const belly = lam('#fff0d6');
-    const body = new THREE.Mesh(new THREE.SphereGeometry(0.32, 12, 10), fur);
-    body.scale.set(0.92, 1.05, 0.98); body.position.y = 0.38; g.add(body);
-    const bel = new THREE.Mesh(new THREE.SphereGeometry(0.22, 8, 6), belly);
-    bel.position.set(0, 0.36, 0.18); g.add(bel);
-    const head = new THREE.Mesh(new THREE.SphereGeometry(0.26, 12, 10), fur);
-    head.position.set(0, 0.72, 0.14); g.add(head);
-    [-0.14, 0.14].forEach(x => {
-      const ear = new THREE.Mesh(new THREE.SphereGeometry(0.085, 7, 6), fur);
-      ear.position.set(x, 0.96, 0.12); g.add(ear);
-    });
-    // 大蓬鬆捲尾
-    const t1 = new THREE.Mesh(new THREE.SphereGeometry(0.22, 9, 8), fur);
-    t1.position.set(0, 0.42, -0.34); g.add(t1);
-    const t2 = new THREE.Mesh(new THREE.SphereGeometry(0.26, 9, 8), lam('#e48844'));
-    t2.position.set(0, 0.74, -0.44); g.add(t2);
-    const t3 = new THREE.Mesh(new THREE.SphereGeometry(0.20, 9, 8), lam('#f09d58'));
-    t3.position.set(0, 0.98, -0.30); g.add(t3);
-    addEyes(g, 0.75, 0.37, 0.105, 0.046);
-  } else if (kind === 3) {
-    // 小狐狸（亮橘毛＋白臉頰白胸＋尖耳＋白尖蓬尾）
-    const orange = lam('#ea6e28', '#5c2004', 0.08);
-    const white = lam('#fff8ee');
-    const body = new THREE.Mesh(new THREE.SphereGeometry(0.34, 12, 10), orange);
-    body.scale.set(0.92, 0.92, 1.22); body.position.y = 0.36; g.add(body);
-    const chest = new THREE.Mesh(new THREE.SphereGeometry(0.22, 8, 6), white);
-    chest.position.set(0, 0.38, 0.28); g.add(chest);
-    const head = new THREE.Mesh(new THREE.SphereGeometry(0.28, 12, 10), orange);
-    head.position.set(0, 0.68, 0.22); g.add(head);
-    const snout = new THREE.Mesh(new THREE.ConeGeometry(0.14, 0.24, 7), white);
-    snout.rotation.x = Math.PI / 2; snout.position.set(0, 0.62, 0.48); g.add(snout);
-    const nose = new THREE.Mesh(new THREE.SphereGeometry(0.045, 6, 5), lam('#281814'));
-    nose.position.set(0, 0.63, 0.59); g.add(nose);
-    [-0.16, 0.16].forEach((x, idx) => {
-      const ear = new THREE.Mesh(new THREE.ConeGeometry(0.10, 0.28, 6), orange);
-      ear.position.set(x, 0.96, 0.18); ear.rotation.z = idx ? -0.22 : 0.22; g.add(ear);
-    });
-    const tail = new THREE.Mesh(new THREE.SphereGeometry(0.22, 8, 6), orange);
-    tail.scale.set(0.85, 0.85, 1.65); tail.position.set(0, 0.38, -0.46); g.add(tail);
-    const tip = new THREE.Mesh(new THREE.SphereGeometry(0.14, 8, 6), white);
-    tip.position.set(0, 0.42, -0.70); g.add(tip);
-    addEyes(g, 0.72, 0.46, 0.11, 0.046);
-  } else {
-    // 小鳥／小貓頭鷹（圓滾滾奶油身＋棕翅膀＋橘小嘴）
-    const cream = lam('#f4e6cc', '#524024', 0.06);
-    const wingM = lam('#9c6b42');
-    const body = new THREE.Mesh(new THREE.SphereGeometry(0.35, 12, 10), cream);
-    body.scale.set(1.0, 1.15, 0.95); body.position.y = 0.44; g.add(body);
-    const cap = new THREE.Mesh(new THREE.SphereGeometry(0.34, 12, 8, 0, Math.PI * 2, 0, Math.PI * 0.48), wingM);
-    cap.position.set(0, 0.56, -0.03); g.add(cap);
-    [-0.31, 0.31].forEach((x, idx) => {
-      const w = new THREE.Mesh(new THREE.SphereGeometry(0.18, 8, 6), wingM);
-      w.scale.set(0.45, 1.35, 0.9); w.position.set(x, 0.44, 0); w.rotation.z = idx ? -0.18 : 0.18; g.add(w);
-    });
-    const beak = new THREE.Mesh(new THREE.ConeGeometry(0.075, 0.16, 5), lam('#ff9e32'));
-    beak.rotation.x = Math.PI / 2; beak.position.set(0, 0.56, 0.36); g.add(beak);
-    addEyes(g, 0.62, 0.31, 0.125, 0.056);
-  }
+    if (kind === 0) {
+      const fur = lam('#fff5e4', '#fff0d8', 0.12);
+      const pink = lam('#ffa8c2');
+      const body = new THREE.Mesh(new THREE.SphereGeometry(0.35, 12, 10), fur);
+      body.scale.set(0.95, 0.92, 1.18); body.position.y = 0.35; fb.add(body);
+      const head = new THREE.Mesh(new THREE.SphereGeometry(0.28, 12, 10), fur);
+      head.position.set(0, 0.64, 0.22); fb.add(head);
+      [-0.12, 0.12].forEach((x, idx) => {
+        const ear = new THREE.Mesh(new THREE.CapsuleGeometry(0.068, 0.32, 4, 7), fur);
+        ear.position.set(x, 1.02, 0.18); ear.rotation.z = idx ? -0.18 : 0.18; fb.add(ear);
+        const earIn = new THREE.Mesh(new THREE.CapsuleGeometry(0.036, 0.22, 4, 6), pink);
+        earIn.position.set(x, 1.01, 0.22); earIn.rotation.z = idx ? -0.18 : 0.18; fb.add(earIn);
+      });
+      const nose = new THREE.Mesh(new THREE.SphereGeometry(0.042, 6, 5), pink);
+      nose.position.set(0, 0.61, 0.49); fb.add(nose);
+      const tail = new THREE.Mesh(new THREE.SphereGeometry(0.14, 8, 6), lam('#ffffff'));
+      tail.position.set(0, 0.34, -0.38); fb.add(tail);
+      addEyes(fb, 0.68, 0.46, 0.11, 0.048);
+    } else if (kind === 1) {
+      const brown = lam('#c98548', '#522c0c', 0.08);
+      const cream = lam('#fae8cc');
+      const body = new THREE.Mesh(new THREE.SphereGeometry(0.34, 12, 10), brown);
+      body.scale.set(0.85, 0.95, 1.25); body.position.y = 0.42; fb.add(body);
+      const chest = new THREE.Mesh(new THREE.SphereGeometry(0.22, 8, 6), cream);
+      chest.position.set(0, 0.44, 0.30); fb.add(chest);
+      [[-0.14, 0.56, -0.08], [0.15, 0.54, -0.14], [0.02, 0.58, -0.22]].forEach(([x, y, z]) => {
+        const dot = new THREE.Mesh(new THREE.SphereGeometry(0.055, 6, 5), cream);
+        dot.position.set(x, y, z); fb.add(dot);
+      });
+      const head = new THREE.Mesh(new THREE.SphereGeometry(0.26, 12, 10), brown);
+      head.position.set(0, 0.78, 0.25); fb.add(head);
+      const snout = new THREE.Mesh(new THREE.SphereGeometry(0.13, 8, 6), cream);
+      snout.position.set(0, 0.72, 0.46); fb.add(snout);
+      const nose = new THREE.Mesh(new THREE.SphereGeometry(0.048, 6, 5), lam('#442616'));
+      nose.position.set(0, 0.75, 0.57); fb.add(nose);
+      [-0.18, 0.18].forEach((x, idx) => {
+        const ear = new THREE.Mesh(new THREE.ConeGeometry(0.08, 0.22, 6), brown);
+        ear.position.set(x, 0.94, 0.16); ear.rotation.z = idx ? -0.65 : 0.65; fb.add(ear);
+        const ant = new THREE.Mesh(new THREE.CylinderGeometry(0.022, 0.032, 0.22, 5), lam('#7c5230'));
+        ant.position.set(x * 0.55, 1.06, 0.22); ant.rotation.z = idx ? -0.22 : 0.22; fb.add(ant);
+      });
+      addEyes(fb, 0.82, 0.47, 0.11, 0.046);
+    } else if (kind === 2) {
+      const fur = lam('#d67836', '#4a1e04', 0.08);
+      const belly = lam('#fff0d6');
+      const body = new THREE.Mesh(new THREE.SphereGeometry(0.32, 12, 10), fur);
+      body.scale.set(0.92, 1.05, 0.98); body.position.y = 0.38; fb.add(body);
+      const bel = new THREE.Mesh(new THREE.SphereGeometry(0.22, 8, 6), belly);
+      bel.position.set(0, 0.36, 0.18); fb.add(bel);
+      const head = new THREE.Mesh(new THREE.SphereGeometry(0.26, 12, 10), fur);
+      head.position.set(0, 0.72, 0.14); fb.add(head);
+      [-0.14, 0.14].forEach(x => {
+        const ear = new THREE.Mesh(new THREE.SphereGeometry(0.085, 7, 6), fur);
+        ear.position.set(x, 0.96, 0.12); fb.add(ear);
+      });
+      const t1 = new THREE.Mesh(new THREE.SphereGeometry(0.22, 9, 8), fur);
+      t1.position.set(0, 0.42, -0.34); fb.add(t1);
+      const t2 = new THREE.Mesh(new THREE.SphereGeometry(0.26, 9, 8), lam('#e48844'));
+      t2.position.set(0, 0.74, -0.44); fb.add(t2);
+      const t3 = new THREE.Mesh(new THREE.SphereGeometry(0.20, 9, 8), lam('#f09d58'));
+      t3.position.set(0, 0.98, -0.30); fb.add(t3);
+      addEyes(fb, 0.75, 0.37, 0.105, 0.046);
+    } else if (kind === 3) {
+      const orange = lam('#ea6e28', '#5c2004', 0.08);
+      const white = lam('#fff8ee');
+      const body = new THREE.Mesh(new THREE.SphereGeometry(0.34, 12, 10), orange);
+      body.scale.set(0.92, 0.92, 1.22); body.position.y = 0.36; fb.add(body);
+      const chest = new THREE.Mesh(new THREE.SphereGeometry(0.22, 8, 6), white);
+      chest.position.set(0, 0.38, 0.28); fb.add(chest);
+      const head = new THREE.Mesh(new THREE.SphereGeometry(0.28, 12, 10), orange);
+      head.position.set(0, 0.68, 0.22); fb.add(head);
+      const snout = new THREE.Mesh(new THREE.ConeGeometry(0.14, 0.24, 7), white);
+      snout.rotation.x = Math.PI / 2; snout.position.set(0, 0.62, 0.48); fb.add(snout);
+      const nose = new THREE.Mesh(new THREE.SphereGeometry(0.045, 6, 5), lam('#281814'));
+      nose.position.set(0, 0.63, 0.59); fb.add(nose);
+      [-0.16, 0.16].forEach((x, idx) => {
+        const ear = new THREE.Mesh(new THREE.ConeGeometry(0.10, 0.28, 6), orange);
+        ear.position.set(x, 0.96, 0.18); ear.rotation.z = idx ? -0.22 : 0.22; fb.add(ear);
+      });
+      const tail = new THREE.Mesh(new THREE.SphereGeometry(0.22, 8, 6), orange);
+      tail.scale.set(0.85, 0.85, 1.65); tail.position.set(0, 0.38, -0.46); fb.add(tail);
+      const tip = new THREE.Mesh(new THREE.SphereGeometry(0.14, 8, 6), white);
+      tip.position.set(0, 0.42, -0.70); fb.add(tip);
+      addEyes(fb, 0.72, 0.46, 0.11, 0.046);
+    } else {
+      const cream = lam('#f4e6cc', '#524024', 0.06);
+      const wingM = lam('#9c6b42');
+      const body = new THREE.Mesh(new THREE.SphereGeometry(0.35, 12, 10), cream);
+      body.scale.set(1.0, 1.15, 0.95); body.position.y = 0.44; fb.add(body);
+      const cap = new THREE.Mesh(new THREE.SphereGeometry(0.34, 12, 8, 0, Math.PI * 2, 0, Math.PI * 0.48), wingM);
+      cap.position.set(0, 0.56, -0.03); fb.add(cap);
+      [-0.31, 0.31].forEach((x, idx) => {
+        const w = new THREE.Mesh(new THREE.SphereGeometry(0.18, 8, 6), wingM);
+        w.scale.set(0.45, 1.35, 0.9); w.position.set(x, 0.44, 0); w.rotation.z = idx ? -0.18 : 0.18; fb.add(w);
+      });
+      const beak = new THREE.Mesh(new THREE.ConeGeometry(0.075, 0.16, 5), lam('#ff9e32'));
+      beak.rotation.x = Math.PI / 2; beak.position.set(0, 0.56, 0.36); fb.add(beak);
+      addEyes(fb, 0.62, 0.31, 0.125, 0.056);
+    }
+  });
   g.scale.setScalar(1.18);
   return g;
 }
@@ -2186,14 +2235,20 @@ export function createSpecialManager(ctx) {
       f.pos.copy(nextPos);
     }
     f.mesh.position.copy(f.pos);
-    // 蝴蝶翅膀拍動＋懸浮＋驚嘆號動畫
+    // 蝴蝶翅膀拍動＋走路步伐＋驚嘆號動畫
     const u = f.mesh.userData;
     const flap = Math.sin(active.elapsed * 15) * 0.52;
-    u.wL.rotation.y = flap; u.wR.rotation.y = -flap;
-    u.body.position.y = 0.38 + Math.sin(active.elapsed * 3.8) * 0.12;
+    if (u.wL) u.wL.rotation.y = flap;
+    if (u.wR) u.wR.rotation.y = -flap;
+    const walkSw = f.stopped ? 0 : Math.sin(active.elapsed * 9.5) * 0.45;
+    if (u.legL) u.legL.rotation.x = walkSw;
+    if (u.legR) u.legR.rotation.x = -walkSw;
+    u.body.position.y = (f.stopped ? 0.10 : 0.08 + Math.abs(Math.sin(active.elapsed * 9.5)) * 0.10) + Math.sin(active.elapsed * 3.8) * 0.04;
     if (f.hitFlash > 0) {
       f.hitFlash -= dt;
-      u.bodice.material.emissive.set(f.hitFlash > 0 ? '#ff3355' : '#62baff');
+      if (u.bodice && u.bodice.material && u.bodice.material.emissive) {
+        u.bodice.material.emissive.set(f.hitFlash > 0 ? '#ff3355' : '#62baff');
+      }
     }
     if (f.exclaimT > 0) f.exclaimT -= dt;
     const showExc = f.exclaimT > 0 || nearMob;
@@ -3135,8 +3190,8 @@ export function createSpecialManager(ctx) {
       const parts = e.body && e.body.children[0] && e.body.children[0].userData.mimicParts;
       if (parts) {
         const s = Math.sin(e.age * 16);
-        parts.legs.forEach((l, i) => { l.rotation.x = (i % 2 ? s : -s) * 0.65; });
-        parts.lidPivot.rotation.x = -0.35 - Math.abs(Math.sin(e.age * 7.5)) * 0.36;
+        if (parts.legs) parts.legs.forEach((l, i) => { l.rotation.x = (i % 2 ? s : -s) * 0.65; });
+        if (parts.lidPivot) parts.lidPivot.rotation.x = -0.35 - Math.abs(Math.sin(e.age * 7.5)) * 0.36;
         if (parts.tongue) parts.tongue.rotation.z = Math.sin(e.age * 12) * 0.18;
       }
       // 奔跑身後揚起煙塵與偶爾灑落亮晶晶金幣寶石（對照 stage_mimic.jpg）
