@@ -1490,6 +1490,37 @@ function buildPushBlockMesh() {
   return g;
 }
 
+// 9b) 推石塊障礙：石柱與矮石柵欄
+function buildStonePillarMesh() {
+  const g = new THREE.Group();
+  const stoneM = lam('#8a8880');
+  const stoneD = lam('#62605a');
+  const base = new THREE.Mesh(new THREE.BoxGeometry(1.75, 0.36, 1.75), stoneD);
+  base.position.y = 0.18; g.add(base);
+  const col = new THREE.Mesh(new THREE.CylinderGeometry(0.62, 0.72, 2.05, 8), stoneM);
+  col.position.y = 1.36; g.add(col);
+  const cap = new THREE.Mesh(new THREE.BoxGeometry(1.52, 0.30, 1.52), stoneD);
+  cap.position.y = 2.48; g.add(cap);
+  const band = new THREE.Mesh(new THREE.CylinderGeometry(0.68, 0.68, 0.14, 8), lam('#6bc4e8', '#3c88cc', 0.45));
+  band.position.y = 1.65; g.add(band);
+  return g;
+}
+
+function buildStoneFenceMesh(len = 6.0) {
+  const g = new THREE.Group();
+  const stoneM = lam('#84827a');
+  const stoneD = lam('#5e5c56');
+  const rail = new THREE.Mesh(new THREE.BoxGeometry(len, 1.15, 0.78), stoneM);
+  rail.position.y = 0.62; g.add(rail);
+  const top = new THREE.Mesh(new THREE.BoxGeometry(len + 0.2, 0.22, 0.94), stoneD);
+  top.position.y = 1.24; g.add(top);
+  [-len * 0.48, 0, len * 0.48].forEach(px => {
+    const post = new THREE.Mesh(new THREE.BoxGeometry(0.95, 1.72, 0.98), stoneD);
+    post.position.set(px, 0.86, 0); g.add(post);
+  });
+  return g;
+}
+
 // 10) 石座火炬（stage_puzzle.jpg；優先用 GLB）
 function buildTorchMesh() {
   const g = new THREE.Group();
@@ -2719,7 +2750,10 @@ export function createSpecialManager(ctx) {
 
   // ---------- 3. 救援籠子 rescue ----------
   function initRescue(stage, ch, sc) {
-    ctx.setTimeLeft(180); ctx.setStageTime(180);
+    const count = ch === 1 ? 6 : ch <= 3 ? 7 : 8;
+    const timeLim = count === 6 ? 200 : count === 7 ? 215 : 235;
+    const timedDur = 135;
+    ctx.setTimeLeft(timeLim); ctx.setStageTime(timeLim);
     const maxR = arenaR() - 3;
     const portalPos = new THREE.Vector3(0, 0, 14);
     const portal = buildPortalMesh('#8a9cff', true);
@@ -2732,20 +2766,20 @@ export function createSpecialManager(ctx) {
     active.bars.push(pBar);
     active.portalBar = pBar;
 
-    const count = ch === 1 ? 4 : ch <= 3 ? 5 : 6;
     const timedCnt = ch >= 4 ? 2 : ch === 3 ? 1 : 0;
     active.cages = [];
     active.followers = [];
     active.pendingHits = [];
     active.rescued = 0;
     active.totalCages = count;
-    // 大地圖（半徑 42）遠距離分散籠子，靠邊緣箭頭指引
-    const presetSpots = count === 4
-      ? [[-26, -15], [26, -14], [-22, 19], [24, 17]]
-      : count === 5
-        ? [[-28, -11], [-14, -29], [16, -28], [28, -10], [23, 19]]
-        : [[-30, -9], [-16, -29], [0, -33], [16, -29], [30, -9], [-23, 21]];
-    const animalOrder = [0, 1, 2, 3, 4, 0];
+    active.timedDur = timedDur;
+    // 大地圖（半徑 42）遠距離分散籠子（每關 +2 座：6 / 7 / 8 座），靠邊緣箭頭指引
+    const presetSpots = count === 6
+      ? [[-30, -10], [-18, -29], [18, -29], [30, -10], [-26, 20], [26, 20]]
+      : count === 7
+        ? [[-31, -8], [-21, -28], [0, -34], [21, -28], [31, -8], [-26, 20], [26, 20]]
+        : [[-33, -4], [-25, -24], [-9, -34], [9, -34], [25, -24], [33, -4], [-26, 21], [26, 21]];
+    const animalOrder = [0, 1, 2, 3, 4, 0, 1, 2];
     const guardRoles = ['slow', 'stun', 'push'];
     const guardsPerCage = ch >= 4 ? 4 : 3;
     for (let i = 0; i < count; i++) {
@@ -2761,7 +2795,7 @@ export function createSpecialManager(ctx) {
       const cage = {
         id: i, animalKind: aKind, x, z, r: 1.55,
         openProg: 0, openNeed: 2.0,
-        opened: false, openAnim: 0, expired: false, timed, timer: timed ? 115 : 0,
+        opened: false, openAnim: 0, expired: false, timed, timer: timed ? timedDur : 0,
         mesh, bar,
       };
       active.cages.push(cage);
@@ -2790,7 +2824,7 @@ export function createSpecialManager(ctx) {
     });
     const pl = ctx.getPlayer();
     if (pl) pl.pos.set(0, 0, 8.5);
-    setHud(`救援 0/${count}｜剩 ${fmtMMSS(180)}`, 0, '走到籠子旁停留 2 秒開啟（被打會中斷）');
+    setHud(`救援 0/${count}｜剩 ${fmtMMSS(timeLim)}`, 0, '走到籠子旁停留 2 秒開啟（被打會中斷）');
   }
 
   function openRescueCage(cage) {
@@ -2890,7 +2924,7 @@ export function createSpecialManager(ctx) {
         if (frac > 0.02) bEl.textContent = `🔓 開籠中 ${Math.round(frac * 100)}%`;
         else bEl.textContent = c.timed ? `⏳ 定時籠 ${Math.max(0, Math.ceil(c.timer))}s` : '🐾 站旁 2 秒開籠';
       }
-      updateBarPos(c.bar, c.x, 2.55, c.z, frac > 0.01 ? frac : (c.timed ? c.timer / 115 : 0.06));
+      updateBarPos(c.bar, c.x, 2.55, c.z, frac > 0.01 ? frac : (c.timed ? c.timer / (active.timedDur || 135) : 0.06));
       arrows.push({ x: c.x, z: c.z, color: c.timed ? '#ff8833' : '#ff5548', label: c.timed ? '定時籠' : '籠子', force: true });
     }
 
@@ -3026,6 +3060,12 @@ export function createSpecialManager(ctx) {
   function setupPuzzlePhase(idx, silent = false) {
     clearCurPuzzleMeshes();
     active.stuckT = 0;
+    // 清除前一道機關留下的特殊怪物標記，讓殘存小怪轉回一般騷擾
+    for (const e of ctx.getEnemies()) {
+      if (e.alive && (e.spMode === 'torchBlower' || e.spMode === 'switchGuard')) {
+        e.spMode = null;
+      }
+    }
     if (idx >= active.puzzleList.length) {
       active.doorOpen = true;
       ctx.AU.sfx('levelUp');
@@ -3064,32 +3104,70 @@ export function createSpecialManager(ctx) {
       pz.replayCount = 0;
       pz.label = '記住順序後，照順序踩完 8 個符文';
     } else if (kind === 'push') {
-      const blk = buildPushBlockMesh();
-      blk.position.set(-4.2, 0, 0.5);
-      ctx.scene.add(blk); pz.meshes.push(blk);
-      const padPos = new THREE.Vector3(3.6, 0, -3.2);
-      // 方形金色發光目標格（對照 stage_puzzle.jpg）
-      const targetTile = new THREE.Mesh(
-        new THREE.PlaneGeometry(2.3, 2.3),
-        new THREE.MeshBasicMaterial({ map: getTargetTileTex(), transparent: true, opacity: 0.95, blending: THREE.AdditiveBlending, depthWrite: false })
-      );
-      targetTile.rotation.x = -Math.PI / 2;
-      targetTile.position.set(padPos.x, 0.06, padPos.z);
-      ctx.scene.add(targetTile); pz.meshes.push(targetTile);
-      for (let k = 1; k <= 4; k++) {
-        const p = blk.position.clone().lerp(padPos, k / 5);
-        const dot = new THREE.Mesh(new THREE.CircleGeometry(0.22, 10), glowMat('#ffe882', 0.55, true));
-        dot.rotation.x = -Math.PI / 2; dot.position.set(p.x, 0.045, p.z);
-        ctx.scene.add(dot); pz.meshes.push(dot);
+      // 2 塊石塊 + 2 個遠距離目標格 + 左右矮石柵欄與中央石柱，需繞過障礙推入定位
+      const blockStarts = [[-10.2, 7.2], [10.2, 7.2]];
+      const padCoords = [[-7.5, -7.0], [7.5, -7.0]];
+      pz.obstacles = [
+        { x: -11.2, z: 0.2, r: 1.15 },
+        { x: -8.4,  z: 0.2, r: 1.15 },
+        { x: -5.6,  z: 0.2, r: 1.15 },
+        { x: 5.6,   z: 0.2, r: 1.15 },
+        { x: 8.4,   z: 0.2, r: 1.15 },
+        { x: 11.2,  z: 0.2, r: 1.15 },
+        { x: 0,     z: -4.8, r: 1.05 },
+      ];
+      [-8.4, 8.4].forEach(fx => {
+        const fence = buildStoneFenceMesh(6.2);
+        fence.position.set(fx, 0, 0.2);
+        ctx.scene.add(fence); pz.meshes.push(fence);
+      });
+      const pillar = buildStonePillarMesh();
+      pillar.position.set(0, 0, -4.8);
+      ctx.scene.add(pillar); pz.meshes.push(pillar);
+
+      pz.pads = padCoords.map(([px, pzCoord], i) => {
+        const padPos = new THREE.Vector3(px, 0, pzCoord);
+        const tile = new THREE.Mesh(
+          new THREE.PlaneGeometry(2.3, 2.3),
+          new THREE.MeshBasicMaterial({ map: getTargetTileTex(), transparent: true, opacity: 0.95, blending: THREE.AdditiveBlending, depthWrite: false })
+        );
+        tile.rotation.x = -Math.PI / 2;
+        tile.position.set(px, 0.06, pzCoord);
+        ctx.scene.add(tile); pz.meshes.push(tile);
+        return { i, pos: padPos, tile, done: false };
+      });
+
+      // 地面繞行提示點（經中央通道繞過石柵欄前往目標格）
+      const guideRoutes = [
+        [[-7.2, 5.2], [-3.2, 2.4], [-1.8, -0.5], [-4.5, -4.2]],
+        [[7.2, 5.2],  [3.2, 2.4],  [1.8, -0.5],  [4.5, -4.2]],
+      ];
+      for (const route of guideRoutes) {
+        for (const [gx, gz] of route) {
+          const dot = new THREE.Mesh(new THREE.CircleGeometry(0.22, 10), glowMat('#ffe882', 0.48, true));
+          dot.rotation.x = -Math.PI / 2; dot.position.set(gx, 0.045, gz);
+          ctx.scene.add(dot); pz.meshes.push(dot);
+        }
       }
-      const bar = makeBar('🪨 推石塊到發光格', 'rune-bar');
-      pz.bars.push(bar);
-      pz.block = { mesh: blk, pos: blk.position, bar, hitCd: 0 };
-      pz.padPos = padPos;
-      pz.targetTile = targetTile;
-      pz.label = '用攻擊或技能把石塊推到發光格';
+
+      pz.blocks = blockStarts.map(([bx, bz], i) => {
+        const blk = buildPushBlockMesh();
+        blk.position.set(bx, 0, bz);
+        ctx.scene.add(blk); pz.meshes.push(blk);
+        const bar = makeBar(`🪨 石塊 ${i + 1}（繞過石柱）`, 'rune-bar');
+        pz.bars.push(bar);
+        return { i, mesh: blk, pos: blk.position, bar, hitCd: 0, done: false, startDist: 22 };
+      });
+      pz.block = pz.blocks[0];
+      pz.padPos = pz.pads[0].pos;
+      pz.targetTile = pz.pads[0].tile;
+      pz.label = '繞過石柱障礙，把 2 塊石塊推到發光格';
     } else if (kind === 'torches') {
-      const pts = [[-5.6, 1.6], [5.6, 1.6], [-3.4, -4.6], [3.4, -4.6]];
+      // 4 座火炬拉開距離＋維持 7.8 秒＋吹火小怪會主動吹熄火炬（點亮 2 座後再增援一波）
+      const pts = [[-9.6, 6.0], [9.6, 6.0], [-8.8, -5.6], [8.8, -5.6]];
+      pz.litDur = 7.8;
+      pz.blowerRespawnCd = 14.0;
+      pz.reinforceDone = false;
       pz.torches = pts.map(([x, z], i) => {
         const m = buildTorchMesh();
         m.position.set(x, 0, z);
@@ -3098,18 +3176,43 @@ export function createSpecialManager(ctx) {
         pz.bars.push(bar);
         return { i, x, z, mesh: m, bar, litT: 0 };
       });
-      pz.label = '10 秒內點亮全部 4 座石座火炬';
+      [[-5.2, -1.2], [5.2, -1.2], [0, 3.2]].forEach(([bx, bz], idx) => {
+        const e = ctx.spawnEnemy(pickFastOrFlyMob(active.stage), new THREE.Vector3(bx, 0, bz), false, false);
+        e.hp = e.maxHp = Math.round(e.maxHp * 2.25);
+        e.spMode = 'torchBlower';
+        e.spBlowCd = 0.6;
+        e.speed = Math.max(e.speed || 3.0, 3.8);
+        attachRangedMark(e, '#7ae8ff');
+        if (idx < 2) attachSpShield(e, 2.4);
+      });
+      pz.label = '8 秒內點亮全部 4 座火炬（小心怪物吹熄！）';
     } else if (kind === 'switch') {
-      const pts = [[-6.5, -2.5], [6.5, -2.5], [-6.5, 2.5], [6.5, 2.5]];
+      // 4 個水晶開關需在約 6.5 秒內全打亮，超時依序熄滅；每個開關旁有小怪守衛
+      const pts = [[-6.5, -3.7], [6.5, -3.7], [-6.5, 3.7], [6.5, 3.7]];
+      pz.litDur = 6.5;
       pz.switches = pts.map(([x, z], i) => {
         const m = buildSwitchMesh();
         m.position.set(x, 0, z);
         ctx.scene.add(m); pz.meshes.push(m);
         const bar = makeBar(`🔮 水晶開關 ${i + 1}`, 'rune-bar');
         pz.bars.push(bar);
-        return { i, x, z, mesh: m, bar, hits: 0, need: 3, hitCd: 0, done: false };
+        return { i, x, z, mesh: m, bar, hits: 0, need: 2, hitCd: 0, done: false, litT: 0 };
       });
-      pz.label = '攻擊四個藍紫水晶開關啟動大門';
+      pts.forEach(([sx, sz], i) => {
+        const guardCnt = 2;
+        for (let g = 0; g < guardCnt; g++) {
+          const ang = Math.atan2(-sx, -sz) + (g === 0 ? -0.5 : 0.5);
+          const gx = clamp(sx + Math.sin(ang) * 2.2, -15, 15);
+          const gz = clamp(sz + Math.cos(ang) * 2.2, -9, 13);
+          const e = ctx.spawnEnemy(pickStageMob(active.stage, i + g), new THREE.Vector3(gx, 0, gz), false, false);
+          e.hp = e.maxHp = Math.round(e.maxHp * 2.15);
+          e.spMode = 'switchGuard';
+          e.spHome = new THREE.Vector3(sx, 0, sz);
+          e.spAwake = false;
+          if (g === 0) attachSpShield(e, 2.4);
+        }
+      });
+      pz.label = '約 6 秒內近身全部打亮 4 個水晶開關（超時會依序熄滅）';
     }
     if (!silent) ctx.banner(`🗝️ 機關 ${idx + 1}/${active.puzzleList.length}：${pz.label}`, 1.3);
   }
@@ -3131,9 +3234,9 @@ export function createSpecialManager(ctx) {
     const inRuneMemorize = Boolean(active.curPuzzle && active.curPuzzle.kind === 'runes' && active.curPuzzle.phase !== 'play');
     if (!inRuneMemorize) active.harassCd -= dt;
     const aliveMobs = ctx.getEnemies().filter(e => e.alive).length;
-    const maxMobs = active.overtime ? 6 : 3;
+    const maxMobs = active.overtime ? 6 : 4;
     if (!inRuneMemorize && active.harassCd <= 0 && aliveMobs < maxMobs && !active.doorOpen) {
-      active.harassCd = active.overtime ? 11 : 22;
+      active.harassCd = active.overtime ? 10 : 15;
       const n = active.overtime ? 3 : 2;
       for (let k = 0; k < n; k++) {
         const a = rand(0, Math.PI * 2);
@@ -3284,55 +3387,140 @@ export function createSpecialManager(ctx) {
         if (nxt) hintTarget = { x: nxt.x, z: nxt.z, label: `踩第 ${pz.nextStep + 1} 個符文` };
       }
     } else if (pz.kind === 'push') {
-      const b = pz.block;
-      if (b.hitCd > 0) b.hitCd -= dt;
-      b.mesh.userData.gem.rotation.y += dt * 2.5;
-      if (pz.targetTile) pz.targetTile.material.opacity = 0.72 + Math.sin(active.elapsed * 4.5) * 0.22;
-      if (pl) {
-        const dx = b.pos.x - pl.pos.x, dz = b.pos.z - pl.pos.z, d = Math.hypot(dx, dz);
-        if (d < 1.7 && d > 0.01) {
-          nudgePushBlock(dx / d, dz / d, 4.2 * dt);
-        }
+      // 主角碰石柱／柵欄時繞行推出
+      if (pl && pz.obstacles) resolvePushPos(pl.pos, 0.62, pz.obstacles, null, false);
+      for (const pad of pz.pads) {
+        if (pad.tile) pad.tile.material.opacity = pad.done ? 0.35 : (0.72 + Math.sin(active.elapsed * 4.5 + pad.i) * 0.22);
       }
-      const distToPad = Math.hypot(b.pos.x - pz.padPos.x, b.pos.z - pz.padPos.z);
-      subDone = clamp(1 - distToPad / 9.5, 0, 1);
-      updateBarPos(b.bar, b.pos.x, 2.35, b.pos.z, clamp(1 - distToPad / 9.5, 0.05, 1));
-      hintTarget = { x: b.pos.x, z: b.pos.z, label: '推石塊' };
-      if (distToPad < 1.55) {
-        b.pos.copy(pz.padPos);
-        ctx.burst(pz.padPos.clone().setY(0.8), '#ffe066', 22, 6);
+      subTotal = pz.blocks.length;
+      let doneCnt = 0;
+      let firstOpenBlk = null;
+      for (const b of pz.blocks) {
+        if (b.hitCd > 0) b.hitCd -= dt;
+        b.mesh.userData.gem.rotation.y += dt * (b.done ? 4.2 : 2.5);
+        if (b.done) {
+          doneCnt++;
+          if (b.bar) b.bar.style.display = 'none';
+          continue;
+        }
+        if (!firstOpenBlk) firstOpenBlk = b;
+        if (pl) {
+          const dx = b.pos.x - pl.pos.x, dz = b.pos.z - pl.pos.z, d = Math.hypot(dx, dz);
+          if (d < 1.65 && d > 0.01) {
+            nudgePushBlock(b, dx / d, dz / d, 4.8 * dt);
+          }
+        }
+        // 尋找最近的未佔用目標格
+        let bestPad = null, bestDist = Infinity;
+        for (const pad of pz.pads) {
+          if (pad.done) continue;
+          const d = Math.hypot(b.pos.x - pad.pos.x, b.pos.z - pad.pos.z);
+          if (d < bestDist) { bestDist = d; bestPad = pad; }
+        }
+        if (bestPad && bestDist < 1.55) {
+          b.done = true;
+          bestPad.done = true;
+          b.pos.copy(bestPad.pos);
+          if (b.bar) b.bar.style.display = 'none';
+          ctx.burst(bestPad.pos.clone().setY(0.8), '#ffe066', 22, 6);
+          ctx.ring(bestPad.pos, '#ffe066', 3.0, 0.45);
+          ctx.AU.sfx('perfect');
+          ctx.floatText('✨ 石塊歸位！', bestPad.pos.clone().setY(1.8), 'heal');
+          active.stuckT = 0;
+          doneCnt++;
+          continue;
+        }
+        const frac = clamp(1 - bestDist / (b.startDist || 22), 0.05, 1);
+        updateBarPos(b.bar, b.pos.x, 2.35, b.pos.z, frac);
+      }
+      if (firstOpenBlk) {
+        pz.block = firstOpenBlk;
+        const openPad = pz.pads.find(p => !p.done) || pz.pads[0];
+        pz.padPos = openPad.pos;
+        pz.targetTile = openPad.tile;
+        hintTarget = { x: firstOpenBlk.pos.x, z: firstOpenBlk.pos.z, label: '推石塊' };
+      }
+      subDone = doneCnt;
+      if (doneCnt >= pz.blocks.length) {
         solveCurrentPuzzle();
         return;
       }
     } else if (pz.kind === 'torches') {
       subTotal = pz.torches.length;
+      const litDur = pz.litDur || 7.8;
+      const aliveBlowers = ctx.getEnemies().filter(e => e.alive && e.spMode === 'torchBlower').length;
+      if (aliveBlowers < 2) {
+        pz.blowerRespawnCd = (pz.blowerRespawnCd ?? 14.0) - dt;
+        if (pz.blowerRespawnCd <= 0) {
+          pz.blowerRespawnCd = 14.0;
+          const a = rand(0, Math.PI * 2);
+          const e = ctx.spawnEnemy(pickFastOrFlyMob(active.stage), new THREE.Vector3(Math.cos(a) * 12, 0, Math.sin(a) * 8), false, false);
+          e.hp = e.maxHp = Math.round(e.maxHp * 1.8);
+          e.spMode = 'torchBlower';
+          e.spBlowCd = 0.6;
+          e.speed = Math.max(e.speed || 3.0, 3.8);
+          attachRangedMark(e, '#7ae8ff');
+          attachSpShield(e, 2.0);
+          ctx.floatText('💨 吹火小怪來了！', e.pos.clone().setY(1.8), 'info');
+        }
+      }
       let litCount = 0;
       for (const t of pz.torches) {
         if (t.litT > 0) {
           t.litT = Math.max(0, t.litT - dt);
           if (t.litT > 0) litCount++;
         }
-        if (pl && Math.hypot(pl.pos.x - t.x, pl.pos.z - t.z) < 2.15 && t.litT < 8.5) {
+        if (pl && Math.hypot(pl.pos.x - t.x, pl.pos.z - t.z) < 2.25 && t.litT < litDur - 0.8) {
           lightTorch(t);
         }
         const on = t.litT > 0;
         t.mesh.userData.flame.visible = on;
         if (on) t.mesh.userData.flame.scale.setScalar(0.88 + Math.sin(active.elapsed * 16 + t.i) * 0.14);
         t.mesh.userData.ringM.material.opacity = on ? 0.78 : 0.25;
-        updateBarPos(t.bar, t.x, 2.75, t.z, t.litT / 10);
+        const bEl = t.bar && t.bar.querySelector('b');
+        if (bEl) bEl.textContent = on ? `🔥 火炬 ${t.i + 1} (${Math.ceil(t.litT)}s)` : `🔥 火炬 ${t.i + 1}`;
+        updateBarPos(t.bar, t.x, 2.75, t.z, t.litT / litDur);
         if (!on && !hintTarget) hintTarget = { x: t.x, z: t.z, label: '點火炬' };
+      }
+      // 點亮 2 座以上時增援 2 隻吹火小怪，增加回頭補火的張力
+      if (!pz.reinforceDone && litCount >= 2) {
+        pz.reinforceDone = true;
+        [[-5.5, 0.5], [5.5, 0.5]].forEach(([bx, bz]) => {
+          const e = ctx.spawnEnemy(pickFastOrFlyMob(active.stage), new THREE.Vector3(bx, 0, bz), false, false);
+          e.hp = e.maxHp = Math.round(e.maxHp * 2.2);
+          e.spMode = 'torchBlower';
+          e.spBlowCd = 0.5;
+          e.speed = Math.max(e.speed || 3.0, 3.9);
+          attachRangedMark(e, '#7ae8ff');
+          attachSpShield(e, 2.4);
+        });
+        ctx.banner('💨 吹火小怪增援！小心火炬被吹熄！', 1.2);
       }
       subDone = litCount;
       if (litCount >= pz.torches.length) { solveCurrentPuzzle(); return; }
     } else if (pz.kind === 'switch') {
       subTotal = pz.switches.length;
+      const litDur = pz.litDur || 6.5;
       let doneCnt = 0;
       for (const sw of pz.switches) {
         if (sw.hitCd > 0) sw.hitCd -= dt;
+        if (sw.done) {
+          sw.litT = Math.max(0, (sw.litT || 0) - dt);
+          if (sw.litT <= 0) {
+            sw.done = false;
+            sw.hits = 0;
+            ctx.burst(new THREE.Vector3(sw.x, 1.5, sw.z), '#6878cc', 10, 3.6);
+            ctx.floatText('💨 水晶熄滅了！', new THREE.Vector3(sw.x, 2.2, sw.z), 'hurt');
+            ctx.AU.sfx('cancel');
+          }
+        }
+        const flicker = sw.done && sw.litT < 2.0 && Math.sin(active.elapsed * 22) > 0;
         sw.mesh.userData.crys.rotation.y += dt * (sw.done ? 3.5 : 1.2);
-        sw.mesh.userData.crys.material.color.set(sw.done ? '#ffe066' : '#8aa4ff');
-        sw.mesh.userData.crys.material.emissive.set(sw.done ? '#ffaa00' : '#5844e8');
-        updateBarPos(sw.bar, sw.x, 2.6, sw.z, sw.hits / sw.need);
+        sw.mesh.userData.crys.material.color.set(sw.done ? (flicker ? '#ff9944' : '#ffe066') : '#8aa4ff');
+        sw.mesh.userData.crys.material.emissive.set(sw.done ? (flicker ? '#ff4400' : '#ffaa00') : '#5844e8');
+        const bEl = sw.bar && sw.bar.querySelector('b');
+        if (bEl) bEl.textContent = sw.done ? `⚡ 水晶 ${sw.i + 1} (${sw.litT.toFixed(1)}s)` : `🔮 水晶開關 ${sw.i + 1}`;
+        updateBarPos(sw.bar, sw.x, 2.6, sw.z, sw.done ? (sw.litT / litDur) : (sw.hits / sw.need));
         if (sw.done) doneCnt++;
         else if (!hintTarget) hintTarget = { x: sw.x, z: sw.z, label: '打水晶' };
       }
@@ -3357,21 +3545,53 @@ export function createSpecialManager(ctx) {
     setHud(`解開機關 <b>${curDisp}/${totalDisp}</b>`, progFrac, subTxt);
   }
 
-  function nudgePushBlock(dx, dz, dist) {
-    if (!active || !active.curPuzzle || active.curPuzzle.kind !== 'push') return;
-    const b = active.curPuzzle.block, pad = active.curPuzzle.padPos;
-    const tx = pad.x - b.pos.x, tz = pad.z - b.pos.z, tL = Math.hypot(tx, tz) || 1;
-    const vx = dx * 0.65 + (tx / tL) * 0.35;
-    const vz = dz * 0.65 + (tz / tL) * 0.35;
-    const vL = Math.hypot(vx, vz) || 1;
-    b.pos.x = clamp(b.pos.x + (vx / vL) * dist, -13, 13);
-    b.pos.z = clamp(b.pos.z + (vz / vL) * dist, -9, 13);
+  function resolvePushPos(pos, rad, obstacles, selfBlock = null, clampBounds = true) {
+    if (obstacles) {
+      for (const ob of obstacles) {
+        const dx = pos.x - ob.x, dz = pos.z - ob.z;
+        const d = Math.hypot(dx, dz);
+        const minD = rad + ob.r;
+        if (d < minD) {
+          const nx = d > 0.001 ? dx / d : 0;
+          const nz = d > 0.001 ? dz / d : 1;
+          pos.x = ob.x + nx * minD;
+          pos.z = ob.z + nz * minD;
+        }
+      }
+    }
+    if (selfBlock && active && active.curPuzzle && active.curPuzzle.blocks) {
+      for (const other of active.curPuzzle.blocks) {
+        if (other === selfBlock) continue;
+        const dx = pos.x - other.pos.x, dz = pos.z - other.pos.z;
+        const d = Math.hypot(dx, dz);
+        const minD = 2.05;
+        if (d < minD && d > 0.001) {
+          pos.x = other.pos.x + (dx / d) * minD;
+          pos.z = other.pos.z + (dz / d) * minD;
+        }
+      }
+    }
+    if (clampBounds) {
+      pos.x = clamp(pos.x, -13.5, 13.5);
+      pos.z = clamp(pos.z, -8.2, 11.5);
+      const r = Math.hypot(pos.x, pos.z);
+      if (r > 14.5) { pos.x *= 14.5 / r; pos.z *= 14.5 / r; }
+    }
+  }
+
+  function nudgePushBlock(b, dx, dz, dist) {
+    if (!active || !active.curPuzzle || active.curPuzzle.kind !== 'push' || !b || b.done) return;
+    const vL = Math.hypot(dx, dz) || 1;
+    b.pos.x += (dx / vL) * dist;
+    b.pos.z += (dz / vL) * dist;
+    resolvePushPos(b.pos, 0.95, active.curPuzzle.obstacles, b, true);
     active.stuckT = Math.max(0, active.stuckT - 2);
   }
 
   function lightTorch(t) {
+    const dur = (active && active.curPuzzle && active.curPuzzle.litDur) || 8.0;
     const wasOff = t.litT <= 0;
-    t.litT = 10.0;
+    t.litT = dur;
     if (wasOff) {
       ctx.AU.sfx('perfect');
       ctx.burst(new THREE.Vector3(t.x, 1.8, t.z), '#ff9933', 12, 4);
@@ -3381,7 +3601,17 @@ export function createSpecialManager(ctx) {
   }
 
   function hitSwitch(sw, dmg = 1) {
-    if (sw.done || sw.hitCd > 0) return;
+    if (sw.hitCd > 0) return;
+    const dur = (active && active.curPuzzle && active.curPuzzle.litDur) || 6.5;
+    if (sw.done) {
+      if (sw.litT < dur - 1.2) {
+        sw.hitCd = 0.2;
+        sw.litT = dur;
+        ctx.burst(new THREE.Vector3(sw.x, 1.5, sw.z), '#ffe066', 6, 3);
+        ctx.AU.sfx('hit');
+      }
+      return;
+    }
     sw.hitCd = 0.16;
     sw.hits = Math.min(sw.need, sw.hits + dmg);
     ctx.burst(new THREE.Vector3(sw.x, 1.5, sw.z), '#9ae8ff', 10, 4);
@@ -3389,8 +3619,9 @@ export function createSpecialManager(ctx) {
     active.stuckT = 0;
     if (sw.hits >= sw.need) {
       sw.done = true;
+      sw.litT = dur;
       ctx.ring(new THREE.Vector3(sw.x, 0, sw.z), '#ffe066', 3.0, 0.45);
-      ctx.floatText('⚡ 開關啟動！', new THREE.Vector3(sw.x, 2.2, sw.z), 'heal');
+      ctx.floatText('⚡ 開關亮起！', new THREE.Vector3(sw.x, 2.2, sw.z), 'heal');
     }
   }
 
@@ -3405,7 +3636,7 @@ export function createSpecialManager(ctx) {
     ctx.burst(active.chestPos.clone().setY(1.0), '#ffe066', 36, 8, 1.6);
     ctx.ring(active.chestPos, '#ffe066', 5, 0.7);
     ctx.AU.sfx('levelUp');
-    active.resultStars = active.elapsed <= 90 ? 3 : active.elapsed <= 140 ? 2 : 1;
+    active.resultStars = active.elapsed <= 135 ? 3 : active.elapsed <= 180 ? 2 : 1;
     active.resultNote = `門後寶箱必得稀有以上裝備（用時 ${Math.round(active.elapsed)} 秒）`;
     ctx.endGame(true, false);
   }
@@ -3811,23 +4042,23 @@ export function createSpecialManager(ctx) {
   function initMimicStage(stage, ch, sc) {
     ctx.setTimeLeft(110); ctx.setStageTime(110);
     const e = ctx.spawnEnemy('mimic', new THREE.Vector3(0, 0, -5.5), false, false);
-    e.hp = e.maxHp = Math.round(e.maxHp * 1.72);
-    e.speed = 5.55;
+    e.hp = e.maxHp = Math.round(e.maxHp * 1.58);
+    e.speed = 4.92;
     e.radius = 1.28;
     e.isMimic = true;
     e.stageMimic = true;
     e.invuln = false;
     e.mimicPauseT = 0;
     e.mimicShellT = 0;
-    e.mimicShellCd = rand(10.5, 13.5);
-    e.mimicBlinkCd = rand(9.0, 12.0);
+    e.mimicShellCd = rand(15.0, 18.5);
+    e.mimicBlinkCd = rand(11.5, 15.0);
     e.mimicStealth = null;
-    e.mimicStealthCd = rand(12.0, 15.0);
-    e.mimicStealthMaxT = e.mimicStealthCd + rand(2.5, 3.5);
+    e.mimicStealthCd = rand(17.5, 21.0);
+    e.mimicStealthMaxT = e.mimicStealthCd + rand(0.8, 1.2);
     e.mimicStealthCheckT = 0;
     e.mimicStealthCount = 0;
     e.mimicFadeInT = 0;
-    e.mimicJukeCd = rand(3.0, 4.5);
+    e.mimicJukeCd = rand(4.0, 5.5);
     e.mimicNextDrop = 0.85;
     e.mimicStoneDone = false;
     e.mimicTrickCd = 4.2;
@@ -3991,8 +4222,8 @@ export function createSpecialManager(ctx) {
             e.mimicFadeInT = 0.25;
             e.mimicPauseT = 0.45;
             e.mimicStealth = null;
-            e.mimicStealthCd = rand(12.0, 15.0);
-            e.mimicStealthMaxT = e.mimicStealthCd + rand(2.5, 3.5);
+            e.mimicStealthCd = rand(17.5, 21.0);
+            e.mimicStealthMaxT = e.mimicStealthCd + rand(0.8, 1.2);
             e.mimicStealthCheckT = 0;
             e.mimicShellCd = Math.max(e.mimicShellCd || 0, 4.5);
             e.mimicBlinkCd = Math.max(e.mimicBlinkCd || 0, 4.5);
@@ -4097,9 +4328,9 @@ export function createSpecialManager(ctx) {
 
         // 專關寶箱怪：急轉彎、短距離瞬移／跳開、隱身瞬移（每 12～18 秒、被追近機率較高）、蓋子關起來無敵 1.5 秒、金幣誘餌
         if (e.stageMimic) {
-          e.mimicJukeCd = (e.mimicJukeCd ?? 3.5) - dt;
+          e.mimicJukeCd = (e.mimicJukeCd ?? 4.2) - dt;
           if (e.mimicJukeCd <= 0) {
-            e.mimicJukeCd = rand(3.2, 4.8);
+            e.mimicJukeCd = rand(4.2, 5.8);
             const sign = Math.random() < 0.5 ? 1 : -1;
             e.mimicTurnAng = e.root.rotation.y + sign * rand(1.45, 2.2);
             e.mimicTurnT = 0.78;
@@ -4143,9 +4374,9 @@ export function createSpecialManager(ctx) {
               }
             }
           }
-          e.mimicBlinkCd = (e.mimicBlinkCd ?? 10) - dt;
+          e.mimicBlinkCd = (e.mimicBlinkCd ?? 12) - dt;
           if (e.mimicBlinkCd <= 0 && d < 6.2) {
-            e.mimicBlinkCd = rand(9.5, 12.5);
+            e.mimicBlinkCd = rand(11.5, 15.0);
             ctx.burst(e.pos.clone().setY(0.8), '#d4a6ff', 18, 5);
             ctx.ring(e.pos, '#c894ff', 2.4, 0.35);
             const awayA = Math.atan2(e.pos.x - pl.pos.x, e.pos.z - pl.pos.z) + rand(-0.85, 0.85);
@@ -4161,9 +4392,9 @@ export function createSpecialManager(ctx) {
             ctx.floatText('💨 跳開了！', e.pos, 'info');
             ctx.AU.sfx('cast_blink');
           }
-          e.mimicShellCd = (e.mimicShellCd ?? 12) - dt;
+          e.mimicShellCd = (e.mimicShellCd ?? 16) - dt;
           if (e.mimicShellCd <= 0 && !e.mimicStealth && d < 8.0) {
-            e.mimicShellCd = rand(13.0, 16.5);
+            e.mimicShellCd = rand(17.5, 22.0);
             e.mimicShellT = 1.5;
             e.invuln = true;
             e.mimicStealthCd = Math.max(e.mimicStealthCd || 0, 4.5);
@@ -4427,6 +4658,71 @@ export function createSpecialManager(ctx) {
       return false;
     }
 
+    // 5. 機關開門：吹火小怪（會主動跑到已點亮的火炬旁把它吹熄）
+    if (active && active.type === 'puzzle' && e.spMode === 'torchBlower') {
+      const pz = active.curPuzzle;
+      if (!pz || pz.kind !== 'torches' || pz.solved) {
+        e.spMode = null;
+        return false;
+      }
+      e.spBlowCd = Math.max(0, (e.spBlowCd || 0) - dt);
+      let best = null, bd = Infinity;
+      for (const t of pz.torches) {
+        if (t.litT > 0.25) {
+          const d = Math.hypot(t.x - e.pos.x, t.z - e.pos.z);
+          if (d < bd) { bd = d; best = t; }
+        }
+      }
+      if (best) {
+        const dx = best.x - e.pos.x, dz = best.z - e.pos.z;
+        const sp = e.speed * (e.slow > 0 ? 0.5 : 1) * 1.12;
+        e.slow = Math.max(0, (e.slow || 0) - dt);
+        e.root.rotation.y = Math.atan2(dx, dz);
+        if (bd > 1.85) {
+          e.pos.x += (dx / (bd || 1)) * sp * dt;
+          e.pos.z += (dz / (bd || 1)) * sp * dt;
+          e.lift = Math.abs(Math.sin(e.age * 9)) * 0.16;
+        } else if (e.spBlowCd <= 0) {
+          best.litT = 0;
+          e.spBlowCd = 2.6;
+          ctx.burst(new THREE.Vector3(best.x, 1.8, best.z), '#9ae8ff', 14, 5);
+          ctx.ring(new THREE.Vector3(best.x, 0, best.z), '#7ad8ff', 2.4, 0.35);
+          ctx.floatText('💨 火炬被吹熄了！', new THREE.Vector3(best.x, 2.3, best.z), 'hurt');
+          ctx.AU.sfx('cancel');
+        }
+        return true;
+      }
+      return false;
+    }
+
+    // 6. 機關開門：水晶開關守衛小怪（守在開關旁，主角靠近即迎戰）
+    if (active && active.type === 'puzzle' && e.spMode === 'switchGuard') {
+      const pz = active.curPuzzle;
+      if (!pz || pz.kind !== 'switch' || pz.solved) {
+        e.spMode = null;
+        return false;
+      }
+      const pl = ctx.getPlayer();
+      const distP = pl ? Math.hypot(pl.pos.x - e.pos.x, pl.pos.z - e.pos.z) : 99;
+      if (!e.spAwake) {
+        if (distP < 8.5) {
+          e.spAwake = true;
+        } else {
+          const a = e.age * 0.8 + (e.spHome ? e.spHome.x : 0);
+          const tx = (e.spHome ? e.spHome.x : 0) + Math.cos(a) * 1.9;
+          const tz = (e.spHome ? e.spHome.z : 0) + Math.sin(a) * 1.9;
+          const dx = tx - e.pos.x, dz = tz - e.pos.z, d = Math.hypot(dx, dz);
+          if (d > 0.2) {
+            e.pos.x += (dx / d) * e.speed * 0.5 * dt;
+            e.pos.z += (dz / d) * e.speed * 0.5 * dt;
+            e.root.rotation.y = Math.atan2(dx, dz);
+          }
+          return true;
+        }
+      }
+      return false;
+    }
+
     return false;
   }
 
@@ -4435,7 +4731,7 @@ export function createSpecialManager(ctx) {
   function onEnemyDamaged(e, dmg, opts, pl) {
     if (!e) return;
     if (active) active.lastActiveFightT = active.elapsed;
-    if (e.spMode === 'guard') e.spAwake = true;
+    if (e.spMode === 'guard' || e.spMode === 'switchGuard') e.spAwake = true;
     // 抗遠護盾怪（水晶／護送）：近距離（<=4.2m）受擊可快速破盾，遠距離轟炸僅削少量且有冷卻，避免遠程範圍技一次清光
     if (e.spShieldHits > 0) {
       const now = active ? active.elapsed : 0;
@@ -4533,29 +4829,36 @@ export function createSpecialManager(ctx) {
       }
       const pz = active.curPuzzle;
       if (!pz || pz.solved) return interacted;
-      if (pz.kind === 'push' && pz.block.hitCd <= 0) {
-        const b = pz.block;
-        if (Math.hypot(b.pos.x - pos.x, b.pos.z - pos.z) < radius + 1.35) {
-          b.hitCd = 0.22;
-          const pl = ctx.getPlayer();
-          let dx = dir ? dir.x : (pl ? b.pos.x - pl.pos.x : 1);
-          let dz = dir ? dir.z : (pl ? b.pos.z - pl.pos.z : 0);
-          const L = Math.hypot(dx, dz) || 1;
-          nudgePushBlock(dx / L, dz / L, isSkill ? 3.2 : 2.1);
-          ctx.burst(b.pos.clone().setY(0.8), '#9ae8ff', 8, 4);
-          ctx.AU.sfx('hit');
-          interacted = true;
+      if (pz.kind === 'push') {
+        const list = pz.blocks || (pz.block ? [pz.block] : []);
+        for (const b of list) {
+          if (b.done || b.hitCd > 0) continue;
+          if (Math.hypot(b.pos.x - pos.x, b.pos.z - pos.z) < radius + 1.35) {
+            b.hitCd = 0.26;
+            const pl = ctx.getPlayer();
+            let dx = dir ? dir.x : (pl ? b.pos.x - pl.pos.x : 1);
+            let dz = dir ? dir.z : (pl ? b.pos.z - pl.pos.z : 0);
+            const L = Math.hypot(dx, dz) || 1;
+            nudgePushBlock(b, dx / L, dz / L, isSkill ? 2.2 : 1.85);
+            ctx.burst(b.pos.clone().setY(0.8), '#9ae8ff', 8, 4);
+            ctx.AU.sfx('hit');
+            interacted = true;
+          }
         }
       } else if (pz.kind === 'torches') {
+        const pl = ctx.getPlayer();
         for (const t of pz.torches) {
+          if (pl && Math.hypot(t.x - pl.pos.x, t.z - pl.pos.z) > 3.6) continue;
           if (Math.hypot(t.x - pos.x, t.z - pos.z) < radius + 1.2) {
             lightTorch(t);
             interacted = true;
           }
         }
       } else if (pz.kind === 'switch') {
+        const pl = ctx.getPlayer();
         for (const sw of pz.switches) {
-          if (!sw.done && Math.hypot(sw.x - pos.x, sw.z - pos.z) < radius + 1.25) {
+          if (pl && Math.hypot(sw.x - pl.pos.x, sw.z - pl.pos.z) > 5.5) continue;
+          if (Math.hypot(sw.x - pos.x, sw.z - pos.z) < radius + 1.25) {
             hitSwitch(sw, isSkill ? 2 : 1);
             interacted = true;
           }
@@ -4668,7 +4971,10 @@ export function createSpecialManager(ctx) {
       if (active.doorOpen && !active.chestOpened) consider(active.chestPos.x, active.chestPos.z, 1.2);
       const pz = active.curPuzzle;
       if (pz && !pz.solved) {
-        if (pz.kind === 'push' && pz.block) consider(pz.block.pos.x, pz.block.pos.z, 1.1);
+        if (pz.kind === 'push') {
+          const list = pz.blocks || (pz.block ? [pz.block] : []);
+          for (const b of list) if (!b.done) consider(b.pos.x, b.pos.z, 1.1);
+        }
         else if (pz.kind === 'torches') { for (const t of pz.torches) if (t.litT <= 0) consider(t.x, t.z, 0.9); }
         else if (pz.kind === 'switch') { for (const sw of pz.switches) if (!sw.done) consider(sw.x, sw.z, 1.0); }
       }
