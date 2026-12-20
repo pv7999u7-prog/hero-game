@@ -1,5 +1,122 @@
 // 星光勇者 · 特殊關卡（6 種）— 僅在試玩開關 BETA 開啟時運作
 import * as THREE from 'three';
+import { GLTFLoader } from './lib/GLTFLoader.js?v=20261220d';
+
+// 特殊關卡 3D 模型快取（GLB 載入前或載入失敗一律自動退回程式生成造型）
+const SP_GLB_KEYS = [
+  'sp_arch', 'sp_pillar', 'sp_fence',
+  'sp_cage_body', 'sp_cage_door',
+  'sp_door_frame', 'sp_door_leaf_l', 'sp_door_leaf_r',
+  'sp_block', 'sp_torch', 'sp_turret',
+];
+const SP_GLB_KEY_SET = new Set(SP_GLB_KEYS);
+const spGlbCache = new Map();
+const spGlbListeners = new Set();
+const spGlbLoader = new GLTFLoader();
+let spGlbNotifyScheduled = false;
+
+function notifySpGlbReady() {
+  if (spGlbNotifyScheduled) return;
+  spGlbNotifyScheduled = true;
+  const run = () => {
+    spGlbNotifyScheduled = false;
+    for (const fn of [...spGlbListeners]) {
+      try { fn(); } catch (_) {}
+    }
+  };
+  if (typeof requestAnimationFrame === 'function') requestAnimationFrame(run);
+  else setTimeout(run, 0);
+}
+
+function requestSpecialGlb(key) {
+  if (!SP_GLB_KEY_SET.has(key) || spGlbCache.has(key)) return;
+  spGlbCache.set(key, null);
+  spGlbLoader.loadAsync(`assets/special/${key}.glb?v=20261220d`).then(g => {
+    g.scene.traverse(o => {
+      if (o.isMesh) {
+        o.castShadow = false;
+        o.receiveShadow = false;
+        o.userData.sharedGeo = true;
+        const conv = (m) => {
+          if (!m) return m;
+          const lm = new THREE.MeshLambertMaterial({
+            color: m.color ? m.color.clone() : new THREE.Color('#ffffff'),
+            map: m.map || null,
+            emissive: m.emissiveMap ? new THREE.Color('#ffffff') : new THREE.Color('#000000'),
+            emissiveMap: m.emissiveMap || null,
+            emissiveIntensity: m.emissiveMap ? 1.05 : 0,
+          });
+          lm.userData = { sharedMat: true, sharedMap: true };
+          m.dispose();
+          return lm;
+        };
+        o.material = Array.isArray(o.material) ? o.material.map(conv) : conv(o.material);
+      }
+    });
+    spGlbCache.set(key, g.scene);
+    notifySpGlbReady();
+  }).catch(() => { spGlbCache.delete(key); });
+}
+
+export function preloadSpecial3d(keys) {
+  (Array.isArray(keys) && keys.length ? keys : SP_GLB_KEYS).forEach(requestSpecialGlb);
+}
+
+export function cloneSpecialModel(key) {
+  requestSpecialGlb(key);
+  const src = spGlbCache.get(key);
+  if (!src) return null;
+  const c = src.clone(true);
+  c.traverse(o => { if (o.isMesh) o.userData.sharedGeo = true; });
+  return c;
+}
+
+export function getSpecialMesh(key) {
+  requestSpecialGlb(key);
+  const src = spGlbCache.get(key);
+  if (!src) return null;
+  let found = null;
+  src.traverse(o => { if (!found && o.isMesh) found = o; });
+  return found;
+}
+
+export function onSpecialGlbReady(fn) {
+  spGlbListeners.add(fn);
+  return () => spGlbListeners.delete(fn);
+}
+
+// 掛載單一 GLB 到 host；未載入時先顯示 fallbackBuilder()，載入後若 host 仍在場景中就自動無縫替換
+function mountSpecialGlb(host, key, fallbackBuilder, tintHex = null) {
+  const applyTint = (obj) => {
+    if (!tintHex) return obj;
+    obj.traverse(o => {
+      if (o.isMesh && o.material && !Array.isArray(o.material)) {
+        const cm = o.material.clone();
+        cm.color.multiply(new THREE.Color(tintHex));
+        cm.userData = { sharedMap: true };
+        o.material = cm;
+      }
+    });
+    return obj;
+  };
+  const ready = cloneSpecialModel(key);
+  if (ready) {
+    host.add(applyTint(ready));
+    return;
+  }
+  const fb = new THREE.Group();
+  fallbackBuilder(fb);
+  host.add(fb);
+  const unsub = onSpecialGlbReady(() => {
+    if (!host.parent) { unsub(); return; }
+    const m = cloneSpecialModel(key);
+    if (!m) return;
+    unsub();
+    host.remove(fb);
+    disposeObj(fb);
+    host.add(applyTint(m));
+  });
+}
 
 const rand = (a, b) => a + Math.random() * (b - a);
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
@@ -38,10 +155,14 @@ function disposeObj(obj) {
   if (!obj) return;
   obj.traverse(o => {
     if (o.isMesh || o.isPoints || o.isLine) {
-      if (o.geometry) o.geometry.dispose();
-      if (o.material) (Array.isArray(o.material) ? o.material : [o.material]).forEach(m => m && m.dispose());
+      if (o.geometry && !o.userData?.sharedGeo) o.geometry.dispose();
+      if (o.material) {
+        (Array.isArray(o.material) ? o.material : [o.material]).forEach(m => {
+          if (m && !m.userData?.sharedMat) m.dispose();
+        });
+      }
     } else if (o.isSprite) {
-      if (o.material) o.material.dispose();
+      if (o.material && !o.material.userData?.sharedMat) o.material.dispose();
     }
   });
 }
@@ -1044,52 +1165,55 @@ function buildAnimalMesh(kindIdx = 0) {
   return g;
 }
 
-// 6) 木頭方籠（stage_rescue.jpg：木頂＋木框＋鐵欄杆＋可打開的前門）
+// 6) 木頭方籠（stage_rescue.jpg：木頂＋木框＋鐵欄杆＋可打開的前門；優先用 GLB，失敗退回程式造型）
 function buildCageMesh(timed = false, animalIdx = 0) {
   const g = new THREE.Group();
   const woodMat = lam(timed ? '#c96f32' : '#ab6f3b', timed ? '#7a2c08' : '#261408', timed ? 0.25 : 0.08);
   const woodDark = lam(timed ? '#9c4e1c' : '#855226');
   const ironMat = lam('#5d687a', '#161c2a', 0.12);
+  const tint = timed ? '#ffb480' : null;
 
-  // 木頭底框與頂棚（厚實木板＋邊框）
-  const base = new THREE.Mesh(new THREE.BoxGeometry(1.88, 0.18, 1.88), woodDark);
-  base.position.y = 0.09; g.add(base);
-  const top = new THREE.Mesh(new THREE.BoxGeometry(1.98, 0.20, 1.98), woodMat);
-  top.position.y = 1.78; g.add(top);
-  const topTrim = new THREE.Mesh(new THREE.BoxGeometry(1.72, 0.08, 1.72), woodDark);
-  topTrim.position.y = 1.90; g.add(topTrim);
-
-  // 四根木頭角柱
-  const cornerGeo = new THREE.BoxGeometry(0.18, 1.74, 0.18);
-  [[-0.84, -0.84], [0.84, -0.84], [-0.84, 0.84], [0.84, 0.84]].forEach(([x, z]) => {
-    const p = new THREE.Mesh(cornerGeo, woodMat);
-    p.position.set(x, 0.94, z); g.add(p);
-  });
-
-  // 左、右、後三面鐵欄杆
-  const barGeo = new THREE.CylinderGeometry(0.042, 0.042, 1.62, 6);
-  for (let i = -2; i <= 2; i++) {
-    const off = i * 0.28;
-    [[-0.84, off], [0.84, off], [off, -0.84]].forEach(([x, z]) => {
-      const b = new THREE.Mesh(barGeo, ironMat);
-      b.position.set(x, 0.94, z); g.add(b);
+  const bodyHost = new THREE.Group();
+  g.add(bodyHost);
+  mountSpecialGlb(bodyHost, 'sp_cage_body', (fb) => {
+    const base = new THREE.Mesh(new THREE.BoxGeometry(1.88, 0.18, 1.88), woodDark);
+    base.position.y = 0.09; fb.add(base);
+    const top = new THREE.Mesh(new THREE.BoxGeometry(1.98, 0.20, 1.98), woodMat);
+    top.position.y = 1.78; fb.add(top);
+    const topTrim = new THREE.Mesh(new THREE.BoxGeometry(1.72, 0.08, 1.72), woodDark);
+    topTrim.position.y = 1.90; fb.add(topTrim);
+    const cornerGeo = new THREE.BoxGeometry(0.18, 1.74, 0.18);
+    [[-0.84, -0.84], [0.84, -0.84], [-0.84, 0.84], [0.84, 0.84]].forEach(([x, z]) => {
+      const p = new THREE.Mesh(cornerGeo, woodMat);
+      p.position.set(x, 0.94, z); fb.add(p);
     });
-  }
+    const barGeo = new THREE.CylinderGeometry(0.042, 0.042, 1.62, 6);
+    for (let i = -2; i <= 2; i++) {
+      const off = i * 0.28;
+      [[-0.84, off], [0.84, off], [off, -0.84]].forEach(([x, z]) => {
+        const b = new THREE.Mesh(barGeo, ironMat);
+        b.position.set(x, 0.94, z); fb.add(b);
+      });
+    }
+  }, tint);
 
   // 前方鉸鏈門（樞紐在右前角柱，打破後向外敞開！）
   const doorPivot = new THREE.Group();
   doorPivot.position.set(0.84, 0, 0.84);
-  const dTop = new THREE.Mesh(new THREE.BoxGeometry(1.52, 0.11, 0.10), woodMat);
-  dTop.position.set(-0.84, 1.66, 0); doorPivot.add(dTop);
-  const dBot = new THREE.Mesh(new THREE.BoxGeometry(1.52, 0.11, 0.10), woodMat);
-  dBot.position.set(-0.84, 0.22, 0); doorPivot.add(dBot);
-  const dSide = new THREE.Mesh(new THREE.BoxGeometry(0.10, 1.54, 0.10), woodMat);
-  dSide.position.set(-1.56, 0.94, 0); doorPivot.add(dSide);
-  for (let k = 1; k <= 4; k++) {
-    const b = new THREE.Mesh(barGeo, ironMat);
-    b.position.set(-k * 0.30, 0.94, 0); doorPivot.add(b);
-  }
   g.add(doorPivot);
+  mountSpecialGlb(doorPivot, 'sp_cage_door', (fb) => {
+    const barGeo = new THREE.CylinderGeometry(0.042, 0.042, 1.62, 6);
+    const dTop = new THREE.Mesh(new THREE.BoxGeometry(1.52, 0.11, 0.10), woodMat);
+    dTop.position.set(-0.84, 1.66, 0); fb.add(dTop);
+    const dBot = new THREE.Mesh(new THREE.BoxGeometry(1.52, 0.11, 0.10), woodMat);
+    dBot.position.set(-0.84, 0.22, 0); fb.add(dBot);
+    const dSide = new THREE.Mesh(new THREE.BoxGeometry(0.10, 1.54, 0.10), woodMat);
+    dSide.position.set(-1.56, 0.94, 0); fb.add(dSide);
+    for (let k = 1; k <= 4; k++) {
+      const b = new THREE.Mesh(barGeo, ironMat);
+      b.position.set(-k * 0.30, 0.94, 0); fb.add(b);
+    }
+  }, tint);
 
   // 裡面關著的小動物
   const animal = buildAnimalMesh(animalIdx);
@@ -1109,66 +1233,82 @@ function buildCageMesh(timed = false, animalIdx = 0) {
   return g;
 }
 
-// 7) 機關開門：刻符文大石門（stage_puzzle.jpg：石拱門框、金色發光縫、兩側矮石牆與火盆）
+// 7) 機關開門：刻符文大石門（stage_puzzle.jpg：石拱門框、金色發光縫、兩側矮石牆與火盆；優先用 GLB）
 function buildDoorMesh() {
   const g = new THREE.Group();
   const stoneM = lam('#a6a8b2', '#28243a', 0.12);
   const stoneDark = lam('#828490', '#201c30', 0.12);
   const mossM = lam('#62a84a');
 
-  // 左右石門柱＋半圓石拱門頂
-  [-2.65, 2.65].forEach(x => {
-    const base = new THREE.Mesh(new THREE.BoxGeometry(1.35, 0.65, 1.45), stoneDark);
-    base.position.set(x, 0.325, 0); g.add(base);
-    const pil = new THREE.Mesh(new THREE.BoxGeometry(1.08, 3.6, 1.25), stoneM);
-    pil.position.set(x, 2.35, 0); g.add(pil);
-    const cap = new THREE.Mesh(new THREE.BoxGeometry(1.32, 0.42, 1.38), stoneDark);
-    cap.position.set(x, 4.25, 0); g.add(cap);
-  });
-  const arch = new THREE.Mesh(new THREE.TorusGeometry(2.65, 0.62, 8, 18, Math.PI), stoneM);
-  arch.position.set(0, 4.15, 0); g.add(arch);
-  const keyS = new THREE.Mesh(new THREE.BoxGeometry(1.15, 1.3, 1.35), stoneDark);
-  keyS.position.set(0, 6.85, 0); g.add(keyS);
-
-  // 兩側階梯古石矮牆
-  [-4.3, 4.3].forEach((wx, idx) => {
-    const w1 = new THREE.Mesh(new THREE.BoxGeometry(2.2, 2.4, 1.05), stoneM);
-    w1.position.set(wx, 1.2, -0.1); g.add(w1);
-    const w2 = new THREE.Mesh(new THREE.BoxGeometry(1.8, 1.4, 1.0), stoneDark);
-    w2.position.set(wx + (idx ? 1.8 : -1.8), 0.7, 0.05); g.add(w2);
-    const moss = new THREE.Mesh(new THREE.DodecahedronGeometry(0.45, 0), mossM);
-    moss.scale.set(1.4, 0.55, 0.9); moss.position.set(wx, 2.45, 0.15); g.add(moss);
+  const frameHost = new THREE.Group();
+  g.add(frameHost);
+  mountSpecialGlb(frameHost, 'sp_door_frame', (fb) => {
+    [-2.65, 2.65].forEach(x => {
+      const base = new THREE.Mesh(new THREE.BoxGeometry(1.35, 0.65, 1.45), stoneDark);
+      base.position.set(x, 0.325, 0); fb.add(base);
+      const pil = new THREE.Mesh(new THREE.BoxGeometry(1.08, 3.6, 1.25), stoneM);
+      pil.position.set(x, 2.35, 0); fb.add(pil);
+      const cap = new THREE.Mesh(new THREE.BoxGeometry(1.32, 0.42, 1.38), stoneDark);
+      cap.position.set(x, 4.25, 0); fb.add(cap);
+    });
+    const arch = new THREE.Mesh(new THREE.TorusGeometry(2.65, 0.62, 8, 18, Math.PI), stoneM);
+    arch.position.set(0, 4.15, 0); fb.add(arch);
+    const keyS = new THREE.Mesh(new THREE.BoxGeometry(1.15, 1.3, 1.35), stoneDark);
+    keyS.position.set(0, 6.85, 0); fb.add(keyS);
+    [-4.3, 4.3].forEach((wx, idx) => {
+      const w1 = new THREE.Mesh(new THREE.BoxGeometry(2.2, 2.4, 1.05), stoneM);
+      w1.position.set(wx, 1.2, -0.1); fb.add(w1);
+      const w2 = new THREE.Mesh(new THREE.BoxGeometry(1.8, 1.4, 1.0), stoneDark);
+      w2.position.set(wx + (idx ? 1.8 : -1.8), 0.7, 0.05); fb.add(w2);
+      const moss = new THREE.Mesh(new THREE.DodecahedronGeometry(0.45, 0), mossM);
+      moss.scale.set(1.4, 0.55, 0.9); moss.position.set(wx, 2.45, 0.15); fb.add(moss);
+    });
   });
 
   // 左右石門扇（刻符文＋金色發光縫）
-  const leafLMat = new THREE.MeshLambertMaterial({ map: getStoneDoorTex('L'), emissive: '#644610', emissiveIntensity: 0.28 });
-  const leafRMat = new THREE.MeshLambertMaterial({ map: getStoneDoorTex('R'), emissive: '#644610', emissiveIntensity: 0.28 });
-  const leftLeaf = new THREE.Mesh(new THREE.BoxGeometry(2.25, 4.4, 0.52), leafLMat);
+  const leftLeaf = new THREE.Group();
   leftLeaf.position.set(-1.14, 2.2, 0);
-  const rightLeaf = new THREE.Mesh(new THREE.BoxGeometry(2.25, 4.4, 0.52), leafRMat);
+  g.add(leftLeaf);
+  mountSpecialGlb(leftLeaf, 'sp_door_leaf_l', (fb) => {
+    const leafLMat = new THREE.MeshLambertMaterial({ map: getStoneDoorTex('L'), emissive: '#644610', emissiveIntensity: 0.28 });
+    fb.add(new THREE.Mesh(new THREE.BoxGeometry(2.25, 4.4, 0.52), leafLMat));
+  });
+
+  const rightLeaf = new THREE.Group();
   rightLeaf.position.set(1.14, 2.2, 0);
+  g.add(rightLeaf);
+  mountSpecialGlb(rightLeaf, 'sp_door_leaf_r', (fb) => {
+    const leafRMat = new THREE.MeshLambertMaterial({ map: getStoneDoorTex('R'), emissive: '#644610', emissiveIntensity: 0.28 });
+    fb.add(new THREE.Mesh(new THREE.BoxGeometry(2.25, 4.4, 0.52), leafRMat));
+  });
+
   // 中央金色發光門縫與菱形核心
   const seamGlow = new THREE.Mesh(new THREE.PlaneGeometry(0.28, 4.3), glowMat('#ffe882', 0.92, true));
-  seamGlow.position.set(0, 2.2, 0.29);
+  seamGlow.position.set(0, 2.2, 0.30);
   const lockOrb = new THREE.Mesh(new THREE.OctahedronGeometry(0.42, 0), lam('#ffe878', '#ffae22', 0.95));
   lockOrb.scale.set(0.75, 1.25, 0.45);
-  lockOrb.position.set(0, 2.35, 0.34);
+  lockOrb.position.set(0, 2.35, 0.35);
 
   // 門前兩側裝飾石座火炬
   [-3.85, 3.85].forEach((tx, idx) => {
-    const tBase = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.54, 1.15, 8), stoneDark);
-    tBase.position.set(tx, 0.58, 1.35); g.add(tBase);
-    const tBowl = new THREE.Mesh(new THREE.CylinderGeometry(0.64, 0.36, 0.38, 8), stoneM);
-    tBowl.position.set(tx, 1.32, 1.35); g.add(tBowl);
+    const tHost = new THREE.Group();
+    tHost.position.set(tx, 0, 1.35);
+    g.add(tHost);
+    mountSpecialGlb(tHost, 'sp_torch', (fb) => {
+      const tBase = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.54, 1.15, 8), stoneDark);
+      tBase.position.y = 0.58; fb.add(tBase);
+      const tBowl = new THREE.Mesh(new THREE.CylinderGeometry(0.64, 0.36, 0.38, 8), stoneM);
+      tBowl.position.y = 1.32; fb.add(tBowl);
+    });
     if (idx === 1) {
       const fl = new THREE.Mesh(new THREE.ConeGeometry(0.38, 0.92, 8), lam('#ff9933', '#ff5a10', 0.95));
-      fl.position.set(tx, 1.92, 1.35); g.add(fl);
+      fl.position.set(tx, 1.98, 1.35); g.add(fl);
       const flIn = new THREE.Mesh(new THREE.ConeGeometry(0.22, 0.58, 7), new THREE.MeshBasicMaterial({ color: '#fff2a6' }));
-      flIn.position.set(tx, 1.82, 1.35); g.add(flIn);
+      flIn.position.set(tx, 1.88, 1.35); g.add(flIn);
     }
   });
 
-  g.add(leftLeaf, rightLeaf, seamGlow, lockOrb);
+  g.add(seamGlow, lockOrb);
   g.userData = { leftLeaf, rightLeaf, lockOrb, seamGlow };
   return g;
 }
@@ -1215,12 +1355,16 @@ function buildRunePadMesh(color) {
   return g;
 }
 
-// 9) 有花紋的石塊（stage_puzzle.jpg）
+// 9) 有花紋的石塊（stage_puzzle.jpg；優先用 GLB）
 function buildPushBlockMesh() {
   const g = new THREE.Group();
-  const blkMat = new THREE.MeshLambertMaterial({ map: getPushBlockTex(), emissive: '#3a3420', emissiveIntensity: 0.14 });
-  const cube = new THREE.Mesh(new THREE.BoxGeometry(1.72, 1.62, 1.72), blkMat);
-  cube.position.y = 0.81; g.add(cube);
+  const cube = new THREE.Group();
+  g.add(cube);
+  mountSpecialGlb(cube, 'sp_block', (fb) => {
+    const blkMat = new THREE.MeshLambertMaterial({ map: getPushBlockTex(), emissive: '#3a3420', emissiveIntensity: 0.14 });
+    const c = new THREE.Mesh(new THREE.BoxGeometry(1.72, 1.62, 1.72), blkMat);
+    c.position.y = 0.81; fb.add(c);
+  });
   const rim = new THREE.Mesh(new THREE.RingGeometry(1.08, 1.32, 4), glowMat('#ffe882', 0.45, true));
   rim.rotation.x = -Math.PI / 2; rim.rotation.z = Math.PI / 4; rim.position.y = 0.04; g.add(rim);
   const gem = new THREE.Mesh(new THREE.OctahedronGeometry(0.28, 0), lam('#9aeaff', '#48b8ff', 0.85));
@@ -1229,17 +1373,21 @@ function buildPushBlockMesh() {
   return g;
 }
 
-// 10) 石座火炬（stage_puzzle.jpg）
+// 10) 石座火炬（stage_puzzle.jpg；優先用 GLB）
 function buildTorchMesh() {
   const g = new THREE.Group();
   const stoneM = lam('#949088');
   const stoneD = lam('#726e68');
-  const base = new THREE.Mesh(new THREE.CylinderGeometry(0.46, 0.58, 0.34, 8), stoneD);
-  base.position.y = 0.17; g.add(base);
-  const post = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.38, 0.92, 8), stoneM);
-  post.position.y = 0.78; g.add(post);
-  const bowl = new THREE.Mesh(new THREE.CylinderGeometry(0.62, 0.32, 0.36, 8), stoneD);
-  bowl.position.y = 1.40; g.add(bowl);
+  const baseHost = new THREE.Group();
+  g.add(baseHost);
+  mountSpecialGlb(baseHost, 'sp_torch', (fb) => {
+    const base = new THREE.Mesh(new THREE.CylinderGeometry(0.46, 0.58, 0.34, 8), stoneD);
+    base.position.y = 0.17; fb.add(base);
+    const post = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.38, 0.92, 8), stoneM);
+    post.position.y = 0.78; fb.add(post);
+    const bowl = new THREE.Mesh(new THREE.CylinderGeometry(0.62, 0.32, 0.36, 8), stoneD);
+    bowl.position.y = 1.40; fb.add(bowl);
+  });
   const flameG = new THREE.Group();
   flameG.position.y = 1.62;
   const fOut = new THREE.Mesh(new THREE.ConeGeometry(0.42, 1.05, 8), lam('#ff922b', '#ff5210', 0.95));
@@ -1275,64 +1423,59 @@ function buildSwitchMesh() {
   return g;
 }
 
-// 12) 可愛魔法砲台（stage_survive.jpg：石灰色圓筒、紫水晶頂、金色環、紫色發光眼）
+// 12) 可愛魔法砲台（stage_survive.jpg：石灰色圓筒、紫水晶頂、金色環、紫色發光眼；優先用 GLB）
 function buildTurretMesh() {
   const g = new THREE.Group();
-  const stoneM = lam('#989eb2', '#26223a', 0.14);
-  const stoneDark = lam('#787e92', '#1c1830', 0.12);
-  const goldM = lam('#f2c244', '#a46a0c', 0.34);
-  const eyeM = lam('#d694ff', '#a84cff', 0.92);
-
-  // 石座＋四個穩重底座腳
-  const base = new THREE.Mesh(new THREE.CylinderGeometry(0.82, 1.02, 0.45, 10), stoneDark);
-  base.position.y = 0.225; g.add(base);
-  for (let i = 0; i < 4; i++) {
-    const a = i * Math.PI / 2 + Math.PI / 4;
-    const foot = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.48, 0.46), stoneM);
-    foot.position.set(Math.cos(a) * 0.82, 0.26, Math.sin(a) * 0.82);
-    foot.rotation.y = -a + Math.PI / 2;
-    g.add(foot);
-  }
-
-  // 石灰色圓筒主體＋上下金色環
-  const body = new THREE.Mesh(new THREE.CylinderGeometry(0.68, 0.78, 1.05, 12), stoneM);
-  body.position.y = 0.96; g.add(body);
-  const ringBot = new THREE.Mesh(new THREE.TorusGeometry(0.76, 0.075, 8, 20), goldM);
-  ringBot.rotation.x = Math.PI / 2; ringBot.position.y = 0.54; g.add(ringBot);
-  const ringTop = new THREE.Mesh(new THREE.TorusGeometry(0.69, 0.08, 8, 20), goldM);
-  ringTop.rotation.x = Math.PI / 2; ringTop.position.y = 1.48; g.add(ringTop);
-
-  // 可愛的兩側紫色發光眼（鑲金邊）
-  [-0.58, 0.58].forEach(x => {
-    const bezel = new THREE.Mesh(new THREE.TorusGeometry(0.17, 0.04, 7, 14), goldM);
-    bezel.rotation.y = Math.PI / 2; bezel.position.set(x * 1.12, 1.08, 0.18); g.add(bezel);
-    const eye = new THREE.Mesh(new THREE.SphereGeometry(0.15, 10, 8), eyeM);
-    eye.position.set(x * 1.10, 1.08, 0.18); g.add(eye);
+  const host = new THREE.Group();
+  g.add(host);
+  mountSpecialGlb(host, 'sp_turret', (fb) => {
+    const stoneM = lam('#989eb2', '#26223a', 0.14);
+    const stoneDark = lam('#787e92', '#1c1830', 0.12);
+    const goldM = lam('#f2c244', '#a46a0c', 0.34);
+    const eyeM = lam('#d694ff', '#a84cff', 0.92);
+    const base = new THREE.Mesh(new THREE.CylinderGeometry(0.82, 1.02, 0.45, 10), stoneDark);
+    base.position.y = 0.225; fb.add(base);
+    for (let i = 0; i < 4; i++) {
+      const a = i * Math.PI / 2 + Math.PI / 4;
+      const foot = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.48, 0.46), stoneM);
+      foot.position.set(Math.cos(a) * 0.82, 0.26, Math.sin(a) * 0.82);
+      foot.rotation.y = -a + Math.PI / 2;
+      fb.add(foot);
+    }
+    const body = new THREE.Mesh(new THREE.CylinderGeometry(0.68, 0.78, 1.05, 12), stoneM);
+    body.position.y = 0.96; fb.add(body);
+    const ringBot = new THREE.Mesh(new THREE.TorusGeometry(0.76, 0.075, 8, 20), goldM);
+    ringBot.rotation.x = Math.PI / 2; ringBot.position.y = 0.54; fb.add(ringBot);
+    const ringTop = new THREE.Mesh(new THREE.TorusGeometry(0.69, 0.08, 8, 20), goldM);
+    ringTop.rotation.x = Math.PI / 2; ringTop.position.y = 1.48; fb.add(ringTop);
+    [-0.58, 0.58].forEach(x => {
+      const bezel = new THREE.Mesh(new THREE.TorusGeometry(0.17, 0.04, 7, 14), goldM);
+      bezel.rotation.y = Math.PI / 2; bezel.position.set(x * 1.12, 1.08, 0.18); fb.add(bezel);
+      const eye = new THREE.Mesh(new THREE.SphereGeometry(0.15, 10, 8), eyeM);
+      eye.position.set(x * 1.10, 1.08, 0.18); fb.add(eye);
+    });
+    const crown = new THREE.Mesh(new THREE.CylinderGeometry(0.46, 0.56, 0.22, 8), goldM);
+    crown.position.y = 1.60; fb.add(crown);
+    const crystal = new THREE.Mesh(
+      new THREE.OctahedronGeometry(0.42, 0),
+      new THREE.MeshPhongMaterial({
+        color: '#cf8aff', emissive: '#943eff', emissiveIntensity: 0.78,
+        transparent: true, opacity: 0.92, flatShading: true, shininess: 110,
+      })
+    );
+    crystal.scale.set(0.95, 1.42, 0.95);
+    crystal.position.y = 2.08; fb.add(crystal);
+    const barrel = new THREE.Mesh(new THREE.CylinderGeometry(0.26, 0.32, 0.72, 10), stoneDark);
+    barrel.rotation.x = Math.PI / 2; barrel.position.set(0, 1.06, 0.68); fb.add(barrel);
+    const muzzleRim = new THREE.Mesh(new THREE.TorusGeometry(0.27, 0.06, 7, 16), goldM);
+    muzzleRim.position.set(0, 1.06, 1.04); fb.add(muzzleRim);
   });
 
-  // 頂部紫水晶（多面結晶＋金冠座）
-  const crown = new THREE.Mesh(new THREE.CylinderGeometry(0.46, 0.56, 0.22, 8), goldM);
-  crown.position.y = 1.60; g.add(crown);
-  const crystal = new THREE.Mesh(
-    new THREE.OctahedronGeometry(0.42, 0),
-    new THREE.MeshPhongMaterial({
-      color: '#cf8aff', emissive: '#943eff', emissiveIntensity: 0.78,
-      transparent: true, opacity: 0.92, flatShading: true, shininess: 110,
-    })
-  );
-  crystal.scale.set(0.95, 1.42, 0.95);
-  crystal.position.y = 2.08; g.add(crystal);
-
-  // 短萌魔法砲口（灰筒＋金口環＋暖金發光口）
-  const barrel = new THREE.Mesh(new THREE.CylinderGeometry(0.26, 0.32, 0.72, 10), stoneDark);
-  barrel.rotation.x = Math.PI / 2; barrel.position.set(0, 1.06, 0.68); g.add(barrel);
-  const muzzleRim = new THREE.Mesh(new THREE.TorusGeometry(0.27, 0.06, 7, 16), goldM);
-  muzzleRim.position.set(0, 1.06, 1.04); g.add(muzzleRim);
   const muzzleCore = new THREE.Mesh(new THREE.CircleGeometry(0.22, 12), glowMat('#ffd978', 0.85, true));
-  muzzleCore.position.set(0, 1.06, 1.06); g.add(muzzleCore);
+  muzzleCore.position.set(0, 1.06, 1.11); g.add(muzzleCore);
 
   g.scale.setScalar(1.06);
-  g.userData = { orb: crystal, barrel, muzzleCore };
+  g.userData = { orb: host, barrel: host, muzzleCore };
   return g;
 }
 

@@ -1,5 +1,6 @@
 // 星光勇者 · 場景：5 章各自的地面、天空、裝飾、環境粒子；同一章每關換時段與擺設，Boss 關與星龍挑戰有專屬競技場
 import * as THREE from 'three';
+import { preloadSpecial3d, cloneSpecialModel, getSpecialMesh, onSpecialGlbReady } from './special.js?v=20261220d';
 
 // 章節主題
 export const THEMES = [
@@ -1471,12 +1472,46 @@ export function buildWorld(scene, stage, ARENA, isBoss, opts = {}) {
   // ---------------------------------------------------------
   // 3. 各章節與星龍挑戰場地裝飾（全在 ARENA 外，不擋戰鬥）
   // ---------------------------------------------------------
+  const unsubs = [];
   if (isSpecialForest) {
     // ---- 特殊關卡共用：紫色與綠色樹林圍成的森林空地（stage_bg_forest.jpg） ----
+    preloadSpecial3d();
     const spLam = (c, o = {}) => new THREE.MeshLambertMaterial({ color: c, flatShading: true, ...o });
 
-    // 1) 石拱門（北側中央；機關關卡改放西北側避免擋住大石門與門後寶箱；護送關卡微偏左上不擋傳送門）
-    const buildStoneArch = (ax, az, rotY, sc = 1) => {
+    const disposeSub = (grp) => {
+      grp.traverse(o => {
+        if (o.isInstancedMesh) o.dispose();
+        if (o.geometry && !o.userData?.sharedGeo) o.geometry.dispose();
+        if (o.material) {
+          (Array.isArray(o.material) ? o.material : [o.material]).forEach(m => {
+            if (!m || m.userData?.sharedMat) return;
+            if (m.map && m.map !== STAR_TEX && m.map !== SOFT_DOT_TEX && !m.userData?.sharedMap) m.map.dispose();
+            m.dispose();
+          });
+        }
+      });
+    };
+
+    // 1) 石拱門（優先用 sp_arch.glb，未載入或失敗退回程式造型）
+    const archHost = new THREE.Group();
+    const archCfg = specialType === 'puzzle' ? [-11.2, -10.8, 0.55, 0.92]
+      : specialType === 'escort' ? [-9.5, -13.5, 0.38, 0.95]
+      : specialType === 'crystal' ? [0, -15.4, 0, 1.08]
+      : [0, -16.8, 0, 1.05];
+    archHost.position.set(archCfg[0], 0, archCfg[1]);
+    archHost.rotation.y = archCfg[2];
+    archHost.scale.setScalar(archCfg[3]);
+    add(archHost);
+    let archGlbDone = false;
+    const mountArch = () => {
+      const m = cloneSpecialModel('sp_arch');
+      if (m) {
+        while (archHost.children.length) { const ch = archHost.children[0]; archHost.remove(ch); disposeSub(ch); }
+        archHost.add(m);
+        archGlbDone = true;
+        return;
+      }
+      if (archHost.children.length) return;
       const ag = new THREE.Group();
       const stoneM = spLam('#b8bac0');
       const stoneDarkM = spLam('#969aa3');
@@ -1503,48 +1538,13 @@ export function buildWorld(scene, stage, ARENA, isBoss, opts = {}) {
         const leaf = new THREE.Mesh(new THREE.DodecahedronGeometry(0.32, 0), vineM);
         leaf.position.set(vx, vy, vz); leaf.scale.set(1.2, 0.75, 0.7); ag.add(leaf);
       });
-      ag.position.set(ax, 0, az);
-      ag.rotation.y = rotY;
-      ag.scale.setScalar(sc);
-      add(ag);
+      archHost.add(ag);
     };
-    if (specialType === 'puzzle') {
-      buildStoneArch(-11.2, -10.8, 0.55, 0.92);
-    } else if (specialType === 'escort') {
-      buildStoneArch(-9.5, -13.5, 0.38, 0.95);
-    } else if (specialType === 'crystal') {
-      buildStoneArch(0, -15.4, 0, 1.08);
-    } else {
-      buildStoneArch(0, -16.8, 0, 1.05);
-    }
+    mountArch();
 
-    // 2) 刻紋石柱（古石柱，表面刻有符文框與菱紋，微傾並繞綠藤，圍在空地邊緣不擋路）
-    const pillarRuneTex = makeCanvasTex(256, (g, S) => {
-      g.fillStyle = '#c0c3c9'; g.fillRect(0, 0, S, S);
-      // 柔和石質紋理
-      for (let i = 0; i < 60; i++) {
-        g.fillStyle = i % 2 ? 'rgba(255,255,255,0.10)' : 'rgba(95,98,108,0.10)';
-        g.fillRect(((i * 53) % S), ((i * 89) % S), 18 + (i % 24), 10 + (i % 16));
-      }
-      // 凹刻外框與古符文菱形
-      g.strokeStyle = '#7e838e'; g.lineWidth = 8;
-      g.strokeRect(22, 18, S - 44, S - 36);
-      g.strokeStyle = '#9aa0ab'; g.lineWidth = 3;
-      g.strokeRect(36, 32, S - 72, S - 64);
-      g.strokeStyle = '#757a85'; g.lineWidth = 7;
-      for (const cy of [S * 0.28, S * 0.52, S * 0.74]) {
-        g.beginPath();
-        g.moveTo(S / 2, cy - 26); g.lineTo(S / 2 + 26, cy); g.lineTo(S / 2, cy + 26); g.lineTo(S / 2 - 26, cy); g.closePath();
-        g.stroke();
-        g.beginPath(); g.arc(S / 2, cy, 6, 0, Math.PI * 2); g.stroke();
-      }
-      // 底部淺青苔
-      const mg = g.createLinearGradient(0, S * 0.78, 0, S);
-      mg.addColorStop(0, 'rgba(92,158,72,0)');
-      mg.addColorStop(1, 'rgba(84,148,66,0.42)');
-      g.fillStyle = mg; g.fillRect(0, S * 0.78, S, S * 0.22);
-    });
+    // 2) 刻紋石柱（優先用 sp_pillar.glb＋InstancedMesh，未載入或失敗退回程式造型）
     const pillarAngles = [-2.52, -2.02, -1.12, -0.62, 0.52, 2.62, 1.05, 2.10];
+    const pilItems = [];
     const pilBases = [], pilShafts = [], pilCaps = [], pilVines = [];
     pillarAngles.forEach((a, i) => {
       if (specialType === 'puzzle' && (a > -2.3 && a < -0.85)) return;
@@ -1554,40 +1554,105 @@ export function buildWorld(scene, stage, ARENA, isBoss, opts = {}) {
       const h = isSouth ? 2.0 : rr(2.5, 3.3);
       const tilt = (i % 3 === 0 ? 0.08 : i % 3 === 1 ? -0.07 : 0);
       const ry = -a + Math.PI / 2;
+      pilItems.push({ x, y: 0, z, ry, rz: tilt, sx: 1.0, sy: h / 2.95, sz: 1.0 });
       pilBases.push({ x, y: 0.25, z, ry, sx: 1.15, sy: 0.5, sz: 1.15 });
       pilShafts.push({ x, y: h * 0.5 + 0.3, z, ry, rz: tilt, sx: 0.78, sy: h, sz: 0.78 });
       pilCaps.push({ x: x - Math.sin(tilt) * h * 0.45, y: h + 0.35, z, ry, rz: tilt, sx: 0.88, sy: 0.32, sz: 0.88 });
       pilVines.push({ x: x + Math.cos(a + 1.2) * 0.4, y: h * 0.55, z: z + Math.sin(a + 1.2) * 0.4, s: 0.38 });
     });
-    add(inst(new THREE.BoxGeometry(1, 1, 1), spLam('#969aa4'), pilBases));
-    add(inst(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshLambertMaterial({ map: pillarRuneTex, flatShading: true }), pilShafts));
-    add(inst(new THREE.BoxGeometry(1, 1, 1), spLam('#a4a8b0'), pilCaps));
-    add(inst(new THREE.DodecahedronGeometry(1, 0), spLam('#58a846'), pilVines));
+    const pilHost = new THREE.Group();
+    add(pilHost);
+    let pilGlbDone = false;
+    const mountPillars = () => {
+      const pm = getSpecialMesh('sp_pillar');
+      if (pm) {
+        while (pilHost.children.length) { const ch = pilHost.children[0]; pilHost.remove(ch); disposeSub(ch); }
+        const im = inst(pm.geometry, pm.material, pilItems);
+        im.userData.sharedGeo = true;
+        pilHost.add(im);
+        pilGlbDone = true;
+        return;
+      }
+      if (pilHost.children.length) return;
+      const pillarRuneTex = makeCanvasTex(256, (g, S) => {
+        g.fillStyle = '#c0c3c9'; g.fillRect(0, 0, S, S);
+        for (let i = 0; i < 60; i++) {
+          g.fillStyle = i % 2 ? 'rgba(255,255,255,0.10)' : 'rgba(95,98,108,0.10)';
+          g.fillRect(((i * 53) % S), ((i * 89) % S), 18 + (i % 24), 10 + (i % 16));
+        }
+        g.strokeStyle = '#7e838e'; g.lineWidth = 8;
+        g.strokeRect(22, 18, S - 44, S - 36);
+        g.strokeStyle = '#9aa0ab'; g.lineWidth = 3;
+        g.strokeRect(36, 32, S - 72, S - 64);
+        g.strokeStyle = '#757a85'; g.lineWidth = 7;
+        for (const cy of [S * 0.28, S * 0.52, S * 0.74]) {
+          g.beginPath();
+          g.moveTo(S / 2, cy - 26); g.lineTo(S / 2 + 26, cy); g.lineTo(S / 2, cy + 26); g.lineTo(S / 2 - 26, cy); g.closePath();
+          g.stroke();
+          g.beginPath(); g.arc(S / 2, cy, 6, 0, Math.PI * 2); g.stroke();
+        }
+        const mg = g.createLinearGradient(0, S * 0.78, 0, S);
+        mg.addColorStop(0, 'rgba(92,158,72,0)');
+        mg.addColorStop(1, 'rgba(84,148,66,0.42)');
+        g.fillStyle = mg; g.fillRect(0, S * 0.78, S, S * 0.22);
+      });
+      pilHost.add(inst(new THREE.BoxGeometry(1, 1, 1), spLam('#969aa4'), pilBases));
+      pilHost.add(inst(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshLambertMaterial({ map: pillarRuneTex, flatShading: true }), pilShafts));
+      pilHost.add(inst(new THREE.BoxGeometry(1, 1, 1), spLam('#a4a8b0'), pilCaps));
+      pilHost.add(inst(new THREE.DodecahedronGeometry(1, 0), spLam('#58a846'), pilVines));
+    };
+    mountPillars();
 
-    // 3) 短段木柵欄（鄉村雙橫木柵欄，錯落點綴在石柱旁與林緣）
+    // 3) 短段木柵欄（優先用 sp_fence.glb＋InstancedMesh，未載入或失敗退回程式造型）
     const fenceSegs = [
       { a: -2.26, n: 3 }, { a: -0.88, n: 3 }, { a: 2.38, n: 3 }, { a: 0.76, n: 3 },
       { a: 1.92, n: 2 }, { a: 1.22, n: 2 },
     ];
-    const fPosts = [], fRails = [];
-    fenceSegs.forEach(seg => {
+    const fenceItems = fenceSegs.map(seg => {
       const r = 15.8;
-      for (let k = 0; k < seg.n; k++) {
-        const a = seg.a + (k - (seg.n - 1) / 2) * 0.085;
-        const x = Math.cos(a) * r, z = Math.sin(a) * r;
-        fPosts.push({ x, y: 0.58, z, ry: -a, s: 1 });
-        if (k < seg.n - 1) {
-          const a2 = seg.a + (k + 1 - (seg.n - 1) / 2) * 0.085;
-          const ma = (a + a2) * 0.5;
-          const mx = Math.cos(ma) * r, mz = Math.sin(ma) * r;
-          const span = Math.hypot(Math.cos(a2) * r - x, Math.sin(a2) * r - z);
-          fRails.push({ x: mx, y: 0.85, z: mz, ry: -ma, sx: 0.12, sy: 0.14, sz: span });
-          fRails.push({ x: mx, y: 0.44, z: mz, ry: -ma, sx: 0.12, sy: 0.14, sz: span });
-        }
-      }
+      return { x: Math.cos(seg.a) * r, y: 0, z: Math.sin(seg.a) * r, ry: -seg.a + Math.PI / 2, sx: seg.n === 2 ? 0.68 : 1.0, sy: 1.0, sz: 1.0 };
     });
-    add(inst(new THREE.BoxGeometry(0.20, 1.18, 0.20), spLam('#966338'), fPosts));
-    add(inst(new THREE.BoxGeometry(1, 1, 1), spLam('#a87242'), fRails));
+    const fenceHost = new THREE.Group();
+    add(fenceHost);
+    let fenceGlbDone = false;
+    const mountFences = () => {
+      const fm = getSpecialMesh('sp_fence');
+      if (fm) {
+        while (fenceHost.children.length) { const ch = fenceHost.children[0]; fenceHost.remove(ch); disposeSub(ch); }
+        const im = inst(fm.geometry, fm.material, fenceItems);
+        im.userData.sharedGeo = true;
+        fenceHost.add(im);
+        fenceGlbDone = true;
+        return;
+      }
+      if (fenceHost.children.length) return;
+      const fPosts = [], fRails = [];
+      fenceSegs.forEach(seg => {
+        const r = 15.8;
+        for (let k = 0; k < seg.n; k++) {
+          const a = seg.a + (k - (seg.n - 1) / 2) * 0.085;
+          const x = Math.cos(a) * r, z = Math.sin(a) * r;
+          fPosts.push({ x, y: 0.58, z, ry: -a, s: 1 });
+          if (k < seg.n - 1) {
+            const a2 = seg.a + (k + 1 - (seg.n - 1) / 2) * 0.085;
+            const ma = (a + a2) * 0.5;
+            const mx = Math.cos(ma) * r, mz = Math.sin(ma) * r;
+            const span = Math.hypot(Math.cos(a2) * r - x, Math.sin(a2) * r - z);
+            fRails.push({ x: mx, y: 0.85, z: mz, ry: -ma, sx: 0.12, sy: 0.14, sz: span });
+            fRails.push({ x: mx, y: 0.44, z: mz, ry: -ma, sx: 0.12, sy: 0.14, sz: span });
+          }
+        }
+      });
+      fenceHost.add(inst(new THREE.BoxGeometry(0.20, 1.18, 0.20), spLam('#966338'), fPosts));
+      fenceHost.add(inst(new THREE.BoxGeometry(1, 1, 1), spLam('#a87242'), fRails));
+    };
+    mountFences();
+
+    unsubs.push(onSpecialGlbReady(() => {
+      if (!archGlbDone) mountArch();
+      if (!pilGlbDone) mountPillars();
+      if (!fenceGlbDone) mountFences();
+    }));
 
     // 4) 紫色與綠色奇幻森林樹群（圍繞空地，北側留出拱門通道，前景南側拉遠不遮視角）
     const trunks = [], purp1 = [], purp2 = [], grn1 = [], grn2 = [];
@@ -2336,17 +2401,21 @@ export function buildWorld(scene, stage, ARENA, isBoss, opts = {}) {
       for (let i = 0; i < anim.length; i++) anim[i](t, dt, cx, cz);
     },
     dispose() {
+      unsubs.forEach(fn => { try { fn(); } catch (_) {} });
       scene.remove(root);
       const geos = new Set(), mats = new Set(), texs = new Set();
       root.traverse(o => {
         if (o.isInstancedMesh) o.dispose();
-        if (o.geometry) geos.add(o.geometry);
+        if (o.geometry && !o.userData?.sharedGeo) geos.add(o.geometry);
         if (o.material) {
           (Array.isArray(o.material) ? o.material : [o.material]).forEach(m => {
+            if (!m || m.userData?.sharedMat) return;
             mats.add(m);
-            if (m.map && m.map !== STAR_TEX && m.map !== SOFT_DOT_TEX) texs.add(m.map);
-            if (m.emissiveMap && m.emissiveMap !== STAR_TEX && m.emissiveMap !== SOFT_DOT_TEX) texs.add(m.emissiveMap);
-            if (m.alphaMap && m.alphaMap !== STAR_TEX && m.alphaMap !== SOFT_DOT_TEX) texs.add(m.alphaMap);
+            if (!m.userData?.sharedMap) {
+              if (m.map && m.map !== STAR_TEX && m.map !== SOFT_DOT_TEX) texs.add(m.map);
+              if (m.emissiveMap && m.emissiveMap !== STAR_TEX && m.emissiveMap !== SOFT_DOT_TEX) texs.add(m.emissiveMap);
+              if (m.alphaMap && m.alphaMap !== STAR_TEX && m.alphaMap !== SOFT_DOT_TEX) texs.add(m.alphaMap);
+            }
           });
         }
       });

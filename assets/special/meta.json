@@ -1,0 +1,215 @@
+{
+  "batch": "C-Base",
+  "models": {
+    "sp_arch": {
+      "name": "sp_arch",
+      "file": "sp_arch.glb",
+      "faces": 1308,
+      "sizeKB": 167.7,
+      "bounds": {
+        "min": [
+          -5.428,
+          -0.012,
+          -0.646
+        ],
+        "max": [
+          5.428,
+          6.739,
+          0.769
+        ]
+      },
+      "hasGlow": false
+    },
+    "sp_pillar": {
+      "name": "sp_pillar",
+      "file": "sp_pillar.glb",
+      "faces": 172,
+      "sizeKB": 47.7,
+      "bounds": {
+        "min": [
+          -0.761,
+          -0.013,
+          -0.6
+        ],
+        "max": [
+          0.67,
+          3.011,
+          0.673
+        ]
+      },
+      "hasGlow": false
+    },
+    "sp_fence": {
+      "name": "sp_fence",
+      "file": "sp_fence.glb",
+      "faces": 260,
+      "sizeKB": 62.0,
+      "bounds": {
+        "min": [
+          -1.502,
+          -0.011,
+          -0.269
+        ],
+        "max": [
+          1.485,
+          1.309,
+          0.322
+        ]
+      },
+      "hasGlow": false
+    },
+    "sp_cage_body": {
+      "name": "sp_cage_body",
+      "file": "sp_cage_body.glb",
+      "faces": 1196,
+      "sizeKB": 152.4,
+      "bounds": {
+        "min": [
+          -1.02,
+          -0.0,
+          -1.02
+        ],
+        "max": [
+          1.02,
+          1.965,
+          1.02
+        ]
+      },
+      "hasGlow": false
+    },
+    "sp_cage_door": {
+      "name": "sp_cage_door",
+      "file": "sp_cage_door.glb",
+      "faces": 272,
+      "sizeKB": 54.9,
+      "bounds": {
+        "min": [
+          -1.64,
+          0.13,
+          -0.055
+        ],
+        "max": [
+          -0.06,
+          1.75,
+          0.12
+        ]
+      },
+      "hasGlow": false
+    },
+    "sp_door_frame": {
+      "name": "sp_door_frame",
+      "file": "sp_door_frame.glb",
+      "faces": 1140,
+      "sizeKB": 149.7,
+      "bounds": {
+        "min": [
+          -7.04,
+          -0.025,
+          -0.77
+        ],
+        "max": [
+          7.042,
+          7.628,
+          0.769
+        ]
+      },
+      "hasGlow": false
+    },
+    "sp_door_leaf_l": {
+      "name": "sp_door_leaf_l",
+      "file": "sp_door_leaf_l.glb",
+      "faces": 44,
+      "sizeKB": 32.5,
+      "bounds": {
+        "min": [
+          -1.13,
+          -2.21,
+          -0.27
+        ],
+        "max": [
+          1.13,
+          2.21,
+          0.27
+        ]
+      },
+      "hasGlow": true
+    },
+    "sp_door_leaf_r": {
+      "name": "sp_door_leaf_r",
+      "file": "sp_door_leaf_r.glb",
+      "faces": 44,
+      "sizeKB": 32.4,
+      "bounds": {
+        "min": [
+          -1.13,
+          -2.21,
+          -0.27
+        ],
+        "max": [
+          1.13,
+          2.21,
+          0.27
+        ]
+      },
+      "hasGlow": true
+    },
+    "sp_block": {
+      "name": "sp_block",
+      "file": "sp_block.glb",
+      "faces": 44,
+      "sizeKB": 21.9,
+      "bounds": {
+        "min": [
+          -0.877,
+          -0.007,
+          -0.877
+        ],
+        "max": [
+          0.877,
+          1.646,
+          0.872
+        ]
+      },
+      "hasGlow": false
+    },
+    "sp_torch": {
+      "name": "sp_torch",
+      "file": "sp_torch.glb",
+      "faces": 188,
+      "sizeKB": 49.0,
+      "bounds": {
+        "min": [
+          -0.62,
+          -0.0,
+          -0.62
+        ],
+        "max": [
+          0.62,
+          1.679,
+          0.62
+        ]
+      },
+      "hasGlow": false
+    },
+    "sp_turret": {
+      "name": "sp_turret",
+      "file": "sp_turret.glb",
+      "faces": 728,
+      "sizeKB": 110.9,
+      "bounds": {
+        "min": [
+          -0.96,
+          -0.0,
+          -0.96
+        ],
+        "max": [
+          0.96,
+          2.52,
+          1.1
+        ]
+      },
+      "hasGlow": true
+    }
+  },
+  "totalKB": 881.1
+}
