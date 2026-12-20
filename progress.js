@@ -1,5 +1,8 @@
 // 星光勇者 · 成長系統（等級、能力、技能等級、裝備、商店、存檔）— 純資料與公式，不碰畫面
 export const MAX_LV = 50;
+// 試玩新功能開關（game.js 啟動時設定）
+export let BETA = false;
+export const setBeta = (v) => { BETA = !!v; };
 export const STAT_PER_LV = 3;
 export const STAGES = 120;          // 一學期（含週末 140 天）一天一關 → 5 章 × 24 關
 export const CH_LEN = 24;
