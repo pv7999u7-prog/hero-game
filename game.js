@@ -1,24 +1,24 @@
 // 星光勇者 · 試玩版（第 1 章第 1 關）
 // 角色／骷髏模型：KayKit (Kay Lousberg) CC0；史萊姆、菇菇、場景為程式生成原創造型
 import * as THREE from 'three';
-import { GLTFLoader } from './lib/GLTFLoader.js?v=20261220k';
+import { GLTFLoader } from './lib/GLTFLoader.js?v=20261220l';
 import * as SkeletonUtils from './lib/SkeletonUtils.js';
-import * as P from './progress.js?v=20261220k';
+import * as P from './progress.js?v=20261220l';
 // 試玩新功能開關（家長專區開啟，只存在這台裝置；孩子的裝置預設關閉）：特殊關卡、星光通行證、營地家園
 const BETA = (() => { try { return localStorage.getItem('heroBeta') === '1' || /[?&]beta=1/.test(location.search); } catch (_) { return false; } })();
 P.setBeta(BETA);
-import { buildWorld as buildStageWorld, STAR_TEX } from './world.js?v=20261220k';
-import { BUILD } from './monsters.js?v=20261220k';
-import * as AU from './audio.js?v=20261220k';
-import * as Study from './study/study.js?v=20261220k';
-import * as NewHero from './newhero.js?v=20261220k';
-import * as WING3D from './wings3d.js?v=20261220k';
-import * as PETS3D from './pets3d.js?v=20261220k';
-import * as BOSS3D from './boss3d.js?v=20261220k';
-import { createSpecialManager, buildMimic } from './special.js?v=20261220k';
+import { buildWorld as buildStageWorld, STAR_TEX } from './world.js?v=20261220l';
+import { BUILD } from './monsters.js?v=20261220l';
+import * as AU from './audio.js?v=20261220l';
+import * as Study from './study/study.js?v=20261220l';
+import * as NewHero from './newhero.js?v=20261220l';
+import * as WING3D from './wings3d.js?v=20261220l';
+import * as PETS3D from './pets3d.js?v=20261220l';
+import * as BOSS3D from './boss3d.js?v=20261220l';
+import { createSpecialManager, buildMimic } from './special.js?v=20261220l';
 BUILD.mimic = buildMimic;
-import * as HOME3D from './home3d.js?v=20261220k';
-import { createHomeWalkManager } from './homewalk.js?v=20261220k';
+import * as HOME3D from './home3d.js?v=20261220l';
+import { createHomeWalkManager } from './homewalk.js?v=20261220l';
 
 // ================= 平衡數值（之後 100 關都從這裡調） =================
 const CLASSES = {
@@ -3072,6 +3072,21 @@ const DRAGON_STAR = [null,
   { name: '暗黑三頭龍', size: 1.4, flame: 'dark', extra: ['quake', 'tail', 'meteorRain'], moves: '震波、甩尾、隕石雨' },
 ];
 function recolorDragon(model, star) {
+  if (model.userData && model.userData.boss3d) {
+    const tint = star === 1 ? '#ffe0a8' : star === 2 ? '#7ad4ff' : '#8d64c8';
+    const emTint = star === 1 ? '#ffb03a' : star === 2 ? '#4ad4ff' : '#a84aff';
+    model.traverse(o => {
+      if (!o.isMesh || !o.material || !o.material.color) return;
+      if (o.material.blending === THREE.AdditiveBlending) {
+        o.material = o.material.clone();
+        o.material.color.set(emTint);
+        return;
+      }
+      o.material.color.set(tint);
+      if (o.material.emissive) { o.material.emissive.set(emTint); o.material.emissiveIntensity = star === 3 ? 0.95 : 1.0; }
+    });
+    return;
+  }
   const hsl = {};
   model.traverse(o => {
     if (!o.isMesh || !o.material || !o.material.color) return;
@@ -3100,7 +3115,8 @@ function spawnEnemy(type, pos, elite = false, bossBig = false) {
   if (d.build || kay3d) {
     const dStar = bossBig && type === 'dragon' && mode === 'challenge' ? DRAGON_STAR[chalStar] : null;
     let model = d.build ? BUILD[d.build]() : kayRef(); model.scale.multiplyScalar(size * (dStar ? dStar.size : 1));
-    if (!dStar) { const m3 = BOSS3D.buildBoss3d(type, model) || (d.build ? BOSS3D.buildBoss3d(d.build, model) : null); if (m3) { model = m3; e.m3d = m3; } }   // 有上色好的 3D Boss 就換外觀
+    const m3 = BOSS3D.buildBoss3d(type, model) || (d.build ? BOSS3D.buildBoss3d(d.build, model) : null);
+    if (m3) { model = m3; e.m3d = m3; }   // 有上色好的 3D Boss 就換外觀（含三頭炎龍與星級挑戰龍）
     if (dStar) { recolorDragon(model, chalStar); e.star = chalStar; e.flame = dStar.flame; e.dispName = dStar.name; e.moves = [...d.moves, ...dStar.extra]; e.radius *= dStar.size; }
     e.body = new THREE.Group(); e.body.add(model);
     e.root = new THREE.Group(); e.root.add(e.body);
@@ -3125,7 +3141,13 @@ function spawnEnemy(type, pos, elite = false, bossBig = false) {
   }
   keepEm(e.mats);
   if (d.ambush) e.disguise = true;
-  if (d.build) { const md = e.body.children[0]; ['headL', 'headR', 'headM', 'mouthL', 'mouthR', 'mouthM'].forEach(n => { const o = md.getObjectByName(n); if (o) e[n] = o; }); }
+  if (d.build) {
+    const md = e.body.children[0];
+    ['headL', 'headR', 'headM', 'mouthL', 'mouthR', 'mouthM'].forEach(n => { const o = md.getObjectByName(n); if (o) e[n] = o; });
+    if (!e.headL) e.headL = md.getObjectByName('head_l') || null;
+    if (!e.headR) e.headR = md.getObjectByName('head_r') || null;
+    if (!e.headM) e.headM = md.getObjectByName('head_c') || null;
+  }
   if (bossBig) e.mats.forEach(m => { if (m.transparent && m.opacity >= 0.7) { m.stencilWrite = true; m.stencilRef = 0; m.stencilFunc = THREE.AlwaysStencilFunc; m.stencilFail = THREE.KeepStencilOp; m.stencilZFail = THREE.KeepStencilOp; m.stencilZPass = THREE.ReplaceStencilOp; } });
   e.pos = e.root.position; e.pos.copy(pos);
   scene.add(e.root);
@@ -3794,7 +3816,7 @@ function tornado(follow, dur, rad = 1, gold = false) {
 const FX_SHEETS = {};
 const FX_N = { tornado_blue: 23, spin_gold: 24, spin_fire: 24, judge: 24, bash: 24, roar: 24, leap: 24, spin_lv1: 24, mage_fire: 24, mage_fire_blue: 24, mage_nova: 24, mage_heal: 24, mage_heal_gold: 24, mage_blink: 24, mage_storm: 24, knight_crush: 24, knight_crush_aw: 24, knight_flame: 24, knight_flame_aw: 24, mage_chain: 24, mage_chain_aw: 24, mage_vortex: 24, mage_vortex_aw: 24, dodge: 24, perfect_dodge: 24, perfect_block: 24, block_shield: 24 };   // 每張序列圖的格數（6×4）
 function fxSheet(name, cols, rows, n) {
-  if (!FX_SHEETS[name]) { const t = new THREE.TextureLoader().load(`assets/fx/${name}.webp?v=20261220k`); t.colorSpace = THREE.SRGBColorSpace; FX_SHEETS[name] = { t, cols, rows, n }; }
+  if (!FX_SHEETS[name]) { const t = new THREE.TextureLoader().load(`assets/fx/${name}.webp?v=20261220l`); t.colorSpace = THREE.SRGBColorSpace; FX_SHEETS[name] = { t, cols, rows, n }; }
   return FX_SHEETS[name];
 }
 // 序列圖拆上下兩層：同一位置、同一大小。上層（split 以上）正常深度 → 在主角後面；
@@ -4815,7 +4837,7 @@ function pose(e) {      // 程式生成怪的動作：壓扁／伸長、前傾�
   const f = e.fly ? Math.sin(e.age * 3) * 0.18 : 0, s = e.sq;
   e.body.scale.set(1 + s * 0.3, 1 - s * 0.3, 1 + s * 0.3);
   e.body.position.y = e.lift + f; e.body.rotation.x = e.lean; e.body.rotation.z = 0;
-  if (e.m3d) BOSS3D.animBoss3d(e.m3d, e.age || 0, e.state === 'chase' || e.state === 'move', !['chase', 'move', 'idle', 'spawn'].includes(e.state));
+  if (e.m3d) BOSS3D.animBoss3d(e.m3d, e.age || 0, e.state === 'chase' || e.state === 'move', !['chase', 'move', 'idle', 'spawn'].includes(e.state), e.state === 'sweep');
 }
 function clearTele(e) { if (e.tele) { e.tele.dead = true; e.tele = null; } }
 function done(e, cd) { if (e.boss) cd *= 0.9; if (e.elite) cd *= 0.75; if (coopMode) cd *= COOP.cdMul; e.state = 'chase'; e.st = 0; e.sub = 0; e.hitDone = false; e.hitPlayers = null; e.warnMove = null; e.warnFlashed = false; e.root.position.y = 0; e.cd = cd; }
@@ -6114,8 +6136,8 @@ async function startStage(opts = {}) {
     if (opts.coop) coopStarting = false;
     return false;
   }
-  if (bossP && opts.challenge) {
-    await Promise.race([bossP, new Promise(r => setTimeout(r, 1200))]);
+  if (bossP && (opts.challenge || opts.demo)) {
+    await Promise.race([bossP, new Promise(r => setTimeout(r, 2500))]);
   }
   if (opts.coop && (opts.role === 'host' || opts.role === 'guest')) {
     if (coopStartAbortMsg) {
@@ -9937,7 +9959,7 @@ setWorld(sv ? sv.stage : 1, false);
 loop();
 
 // ================= Service Worker 離線快取與背景預先下載 =================
-const SW_APP_VER = '20261220k';
+const SW_APP_VER = '20261220l';
 const SW_CORE_CACHE = `hero-core-${SW_APP_VER}`;
 const SW_ASSET_CACHE = `hero-assets-${SW_APP_VER}`;
 const SW_META_CACHE = 'hero-meta-v1';
@@ -11185,7 +11207,7 @@ function handleCoopMessage(type, data) {
 async function loadCoopMod() {
   if (coopMod) return coopMod;
   if (!coopModPromise) {
-    coopModPromise = import('./coop.js?v=20261220k').then((m) => {
+    coopModPromise = import('./coop.js?v=20261220l').then((m) => {
       coopMod = m;
       if (!coopMsgWired) {
         coopMsgWired = true;

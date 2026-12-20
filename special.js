@@ -1,10 +1,10 @@
 // 星光勇者 · 特殊關卡（6 種）— 僅在試玩開關 BETA 開啟時運作
 import * as THREE from 'three';
-import { GLTFLoader } from './lib/GLTFLoader.js?v=20261220k';
+import { GLTFLoader } from './lib/GLTFLoader.js?v=20261220l';
 
 // 特殊關卡 3D 模型快取（GLB 載入前或載入失敗一律自動退回程式生成造型）
 // Day 3 烘焙完畢的有機生物 GLB（sp_mimic / sp_rabbit / sp_deer / sp_squirrel / sp_fox / sp_bird / sp_princess）加入下方陣列即可無縫啟用
-const SP_CREATURE_GLB_KEYS = [];
+const SP_CREATURE_GLB_KEYS = ['sp_mimic', 'sp_princess'];
 const SP_GLB_KEYS = [
   'sp_arch', 'sp_pillar', 'sp_fence',
   'sp_tree_purple', 'sp_tree_green',
@@ -37,9 +37,10 @@ function notifySpGlbReady() {
 function requestSpecialGlb(key) {
   if (!SP_GLB_KEY_SET.has(key) || spGlbCache.has(key)) return;
   spGlbCache.set(key, null);
-  spGlbLoader.loadAsync(`assets/special/${key}.glb?v=20261220k`).then(g => {
+  spGlbLoader.loadAsync(`assets/special/${key}.glb?v=20261220l`).then(g => {
     g.scene.traverse(o => {
       if (o.isMesh) {
+        if (o.geometry && !o.geometry.attributes.normal) o.geometry.computeVertexNormals();
         o.castShadow = false;
         o.receiveShadow = false;
         o.userData.sharedGeo = true;
@@ -4328,7 +4329,7 @@ export function createSpecialManager(ctx) {
         e.mimicShellT -= dt;
         e.invuln = true;
         if (parts) {
-          if (parts.lidPivot) parts.lidPivot.rotation.x = 0.02;
+          if (parts.lidPivot) parts.lidPivot.rotation.x = parts.isGlb ? 0.24 : 0.02;
           if (parts.legs) parts.legs.forEach(l => { l.rotation.x = 0; });
           if (parts.tongue) parts.tongue.rotation.z = 0;
         }
@@ -4355,8 +4356,10 @@ export function createSpecialManager(ctx) {
 
       if (parts) {
         const s = Math.sin(e.age * 18);
-        if (parts.legs) parts.legs.forEach((l, i) => { l.rotation.x = (i % 2 ? s : -s) * 0.72; });
-        if (parts.lidPivot) parts.lidPivot.rotation.x = -0.35 - Math.abs(Math.sin(e.age * 7.5)) * 0.36;
+        if (parts.legs) parts.legs.forEach((l, i) => { l.rotation.x = (i % 2 ? s : -s) * (parts.isGlb ? 0.52 : 0.72); });
+        if (parts.lidPivot) parts.lidPivot.rotation.x = parts.isGlb
+          ? Math.sin(e.age * 7.5) * 0.16
+          : (-0.35 - Math.abs(Math.sin(e.age * 7.5)) * 0.36);
         if (parts.tongue) parts.tongue.rotation.z = Math.sin(e.age * 12) * 0.18;
       }
       // 奔跑身後揚起煙塵與偶爾灑落亮晶晶金幣寶石（對照 stage_mimic.jpg）
