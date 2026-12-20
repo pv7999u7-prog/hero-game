@@ -167,6 +167,7 @@ function cleanProfile(profile) {
   const out = {
     cls,
     clsName: String(profile?.clsName || (cls === 'mage' ? '法師' : '劍士')),
+    gender: profile?.gender === 'female' ? 'female' : 'male',
     lv: num(profile?.lv, 1),
     adv: String(profile?.adv || ''),
     advT: num(profile?.advT, 0),

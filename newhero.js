@@ -2,31 +2,60 @@
 // 沿用 KayKit 41 骨骨架與既有 AnimationClip，支援 weapons.js 武器掛點、progress.js 髮色切換、
 // 以及依章節（set 1～5）與稀有度（rarity 0～3）即時換色與周圍發光特效（applyArmorLook / updateArmorFx）
 import * as THREE from 'three';
-import { GLTFLoader } from './lib/GLTFLoader.js?v=20261220m';
+import { GLTFLoader } from './lib/GLTFLoader.js?v=20261220n';
 import * as SkeletonUtils from './lib/SkeletonUtils.js';
-import * as P from './progress.js?v=20261220m';
-import { buildSword, buildShield, buildStaff, buildBook, WEAPON_FIT, BOOK_FLOAT_CH, isFloatingBook, animateWeapon, tickGlint } from './weapons.js?v=20261220m';
-import * as W3D from './weapons3d.js?v=20261220m';
+import * as P from './progress.js?v=20261220n';
+import { buildSword, buildShield, buildStaff, buildBook, WEAPON_FIT, BOOK_FLOAT_CH, isFloatingBook, animateWeapon, tickGlint } from './weapons.js?v=20261220n';
+import * as W3D from './weapons3d.js?v=20261220n';
 
-const DEFAULT_MODEL_URL          = new URL('./assets/hero/knight_rigged.glb', import.meta.url).href;
-const DEFAULT_MASK_URL           = new URL('./assets/hero/knight_hairmask.png?v=20261220m', import.meta.url).href;
-const DEFAULT_MAGE_MODEL_URL     = new URL('./assets/hero/mage_rigged.glb', import.meta.url).href;
-const DEFAULT_MAGE_MASK_URL      = new URL('./assets/hero/mage_hairmask.png?v=20261220m', import.meta.url).href;
-const DEFAULT_MAGE_BROW_MASK_URL = new URL('./assets/hero/mage_browmask.png?v=20261220m', import.meta.url).href;
+// 女生角色（女劍士／女法師）3D 模型就緒開關：待 knightgirl_rigged.glb 與 magegirl_rigged.glb 轉檔烘焙驗證完成後設為 true 即可全面啟用
+export const FEMALE_HERO_READY = false;
+
+export function resolveHeroKey(cls = 'knight', gender = 'male', allowUnready = false) {
+  const c = cls === 'mage' || cls === 'magegirl' ? 'mage' : 'knight';
+  if ((cls === 'knightgirl' || cls === 'magegirl' || gender === 'female') && (FEMALE_HERO_READY || allowUnready)) {
+    return c === 'mage' ? 'magegirl' : 'knightgirl';
+  }
+  return c;
+}
+
+const DEFAULT_MODEL_URL              = new URL('./assets/hero/knight_rigged.glb', import.meta.url).href;
+const DEFAULT_MASK_URL               = new URL('./assets/hero/knight_hairmask.png?v=20261220n', import.meta.url).href;
+const DEFAULT_MAGE_MODEL_URL         = new URL('./assets/hero/mage_rigged.glb', import.meta.url).href;
+const DEFAULT_MAGE_MASK_URL          = new URL('./assets/hero/mage_hairmask.png?v=20261220n', import.meta.url).href;
+const DEFAULT_MAGE_BROW_MASK_URL     = new URL('./assets/hero/mage_browmask.png?v=20261220n', import.meta.url).href;
+const DEFAULT_KNIGHTGIRL_MODEL_URL   = new URL('./assets/hero/knightgirl_rigged.glb?v=20261220n', import.meta.url).href;
+const DEFAULT_KNIGHTGIRL_MASK_URL    = new URL('./assets/hero/knightgirl_hairmask.png?v=20261220n', import.meta.url).href;
+const DEFAULT_KNIGHTGIRL_BROW_URL    = new URL('./assets/hero/knightgirl_browmask.png?v=20261220n', import.meta.url).href;
+const DEFAULT_MAGEGIRL_MODEL_URL     = new URL('./assets/hero/magegirl_rigged.glb?v=20261220n', import.meta.url).href;
+const DEFAULT_MAGEGIRL_MASK_URL      = new URL('./assets/hero/magegirl_hairmask.png?v=20261220n', import.meta.url).href;
+const DEFAULT_MAGEGIRL_BROW_URL      = new URL('./assets/hero/magegirl_browmask.png?v=20261220n', import.meta.url).href;
 
 // 盔甲／法袍分區遮罩路徑（載入後於前端合併為單張 RGBA Texture，Shader 只採樣一次，對 iPad 最友善）
 export const ARMOR_MASK_URLS = {
   knight: {
-    armor: new URL('./assets/hero/knight_armormask.png?v=20261220m', import.meta.url).href,
-    trim:  new URL('./assets/hero/knight_trimmask.png?v=20261220m', import.meta.url).href,
-    cloth: new URL('./assets/hero/knight_clothmask.png?v=20261220m', import.meta.url).href,
-    gem:   new URL('./assets/hero/knight_gemmask.png?v=20261220m', import.meta.url).href,
+    armor: new URL('./assets/hero/knight_armormask.png?v=20261220n', import.meta.url).href,
+    trim:  new URL('./assets/hero/knight_trimmask.png?v=20261220n', import.meta.url).href,
+    cloth: new URL('./assets/hero/knight_clothmask.png?v=20261220n', import.meta.url).href,
+    gem:   new URL('./assets/hero/knight_gemmask.png?v=20261220n', import.meta.url).href,
   },
   mage: {
-    armor: new URL('./assets/hero/mage_robemask.png?v=20261220m', import.meta.url).href,
-    trim:  new URL('./assets/hero/mage_trimmask.png?v=20261220m', import.meta.url).href,
-    cloth: new URL('./assets/hero/mage_innermask.png?v=20261220m', import.meta.url).href,
-    gem:   new URL('./assets/hero/mage_gemmask.png?v=20261220m', import.meta.url).href,
+    armor: new URL('./assets/hero/mage_robemask.png?v=20261220n', import.meta.url).href,
+    trim:  new URL('./assets/hero/mage_trimmask.png?v=20261220n', import.meta.url).href,
+    cloth: new URL('./assets/hero/mage_innermask.png?v=20261220n', import.meta.url).href,
+    gem:   new URL('./assets/hero/mage_gemmask.png?v=20261220n', import.meta.url).href,
+  },
+  knightgirl: {
+    armor: new URL('./assets/hero/knightgirl_armormask.png?v=20261220n', import.meta.url).href,
+    trim:  new URL('./assets/hero/knightgirl_trimmask.png?v=20261220n', import.meta.url).href,
+    cloth: new URL('./assets/hero/knightgirl_clothmask.png?v=20261220n', import.meta.url).href,
+    gem:   new URL('./assets/hero/knightgirl_gemmask.png?v=20261220n', import.meta.url).href,
+  },
+  magegirl: {
+    armor: new URL('./assets/hero/magegirl_robemask.png?v=20261220n', import.meta.url).href,
+    trim:  new URL('./assets/hero/magegirl_trimmask.png?v=20261220n', import.meta.url).href,
+    cloth: new URL('./assets/hero/magegirl_innermask.png?v=20261220n', import.meta.url).href,
+    gem:   new URL('./assets/hero/magegirl_gemmask.png?v=20261220n', import.meta.url).href,
   },
 };
 
@@ -249,7 +278,7 @@ function loadImageElement(url) {
  * （無 premultiplied alpha 失真，Shader 僅需一次 texture2D 採樣）
  */
 function loadPackedArmorMasks(cls) {
-  const key = cls === 'mage' ? 'mage' : 'knight';
+  const key = ARMOR_MASK_URLS[cls] ? cls : (cls === 'mage' ? 'mage' : 'knight');
   if (!_packedArmorCache.has(key)) {
     const urls = ARMOR_MASK_URLS[key];
     _packedArmorCache.set(key, Promise.all([
@@ -1441,8 +1470,10 @@ function buildNewHeroFromAssets(assetsObj, opts = {}) {
   const model = SkeletonUtils.clone(gltf.scene);
   model.name = opts.name || (cls === 'mage' ? 'NewMage' : 'NewKnight');
   model.userData.heroClass = cls;
+  model.userData.heroGender = opts.gender === 'female' ? 'female' : 'male';
+  model.userData.heroKey = opts.heroKey || cls;
   model.userData.defaultHairKey = defaultHairKey;
-  model.userData.baseTextureHairKey = cls === 'knight' ? 'sky' : null;
+  model.userData.baseTextureHairKey = opts.baseTextureHairKey !== undefined ? opts.baseTextureHairKey : (cls === 'knight' ? 'sky' : null);
   model.userData.browColor = typeof opts.browColor === 'string' ? opts.browColor : DEFAULT_BROW_COLOR;
   model.userData._packedArmorMasks = packedArmorTex;
 
@@ -1493,30 +1524,64 @@ const HERO_PRESETS = {
   knight: {
     name: 'NewKnight',
     cls: 'knight',
+    gender: 'male',
+    heroKey: 'knight',
     modelUrl: DEFAULT_MODEL_URL,
     maskUrl: DEFAULT_MASK_URL,
     browMaskUrl: null,
     defaultHairKey: 'sky',
+    baseTextureHairKey: 'sky',
   },
   mage: {
     name: 'NewMage',
     cls: 'mage',
+    gender: 'male',
+    heroKey: 'mage',
     modelUrl: DEFAULT_MAGE_MODEL_URL,
     maskUrl: DEFAULT_MAGE_MASK_URL,
     browMaskUrl: DEFAULT_MAGE_BROW_MASK_URL,
     defaultHairKey: 'lavender',
+    baseTextureHairKey: null,
     // 銀白原圖亮度集中在 0.46~0.95，經重映射後切換深色（如星空黑、可可棕）與薰衣紫仍保有立體暗部與自然高光
     hairLumRange: [0.46, 0.96],
     hairGamma: 1.28,
     browLumRange: [0.10, 0.30],
   },
+  knightgirl: {
+    name: 'NewKnightGirl',
+    cls: 'knight',
+    gender: 'female',
+    heroKey: 'knightgirl',
+    modelUrl: DEFAULT_KNIGHTGIRL_MODEL_URL,
+    maskUrl: DEFAULT_KNIGHTGIRL_MASK_URL,
+    browMaskUrl: DEFAULT_KNIGHTGIRL_BROW_URL,
+    defaultHairKey: 'sky',
+    baseTextureHairKey: 'sky',
+    browLumRange: [0.10, 0.34],
+  },
+  magegirl: {
+    name: 'NewMageGirl',
+    cls: 'mage',
+    gender: 'female',
+    heroKey: 'magegirl',
+    modelUrl: DEFAULT_MAGEGIRL_MODEL_URL,
+    maskUrl: DEFAULT_MAGEGIRL_MASK_URL,
+    browMaskUrl: DEFAULT_MAGEGIRL_BROW_URL,
+    defaultHairKey: 'lavender',
+    baseTextureHairKey: 'lavender',
+    hairLumRange: [0.28, 0.88],
+    hairGamma: 1.08,
+    browLumRange: [0.10, 0.34],
+  },
 };
 
 /**
- * 預載指定職業（'knight' | 'mage'）的新版 3D 英雄模型與全部遮罩貼圖，完成後即可同步呼叫 createNewHeroSync()
+ * 預載指定職業（'knight' | 'mage'）與性別（'male' | 'female'）的新版 3D 英雄模型與全部遮罩貼圖，
+ * 完成後即可同步呼叫 createNewHeroSync()；若女生模型尚未就緒或載入失敗則自動退回男生同職業模型
  */
-export function preloadNewHero(cls = 'knight') {
-  const key = cls === 'mage' ? 'mage' : 'knight';
+export function preloadNewHero(cls = 'knight', gender = 'male') {
+  const key = resolveHeroKey(cls, gender);
+  const baseCls = key === 'mage' || key === 'magegirl' ? 'mage' : 'knight';
   if (_heroReadyCache.has(key)) return Promise.resolve(_heroReadyCache.get(key));
   if (!_heroPreloadPromise.has(key)) {
     const pre = HERO_PRESETS[key];
@@ -1531,29 +1596,35 @@ export function preloadNewHero(cls = 'knight') {
       return bundle;
     }).catch(err => {
       _heroPreloadPromise.delete(key);
+      if (key !== baseCls) return preloadNewHero(baseCls, 'male');
       throw err;
     }));
   }
   return _heroPreloadPromise.get(key);
 }
 
-export function isNewHeroReady(cls = 'knight') {
-  return _heroReadyCache.has(cls === 'mage' ? 'mage' : 'knight');
+export function isNewHeroReady(cls = 'knight', gender = 'male') {
+  const key = resolveHeroKey(cls, gender);
+  if (_heroReadyCache.has(key)) return true;
+  const baseCls = key === 'mage' || key === 'magegirl' ? 'mage' : 'knight';
+  return key !== baseCls && _heroReadyCache.has(baseCls);
 }
 
 /**
- * 同步建立新版英雄實例（需先呼叫 preloadNewHero(cls) 完成預載）
+ * 同步建立新版英雄實例（需先呼叫 preloadNewHero(cls, gender) 完成預載）
  */
 export function createNewHeroSync(cls = 'knight', opts = {}) {
-  const key = cls === 'mage' ? 'mage' : 'knight';
+  const wantKey = resolveHeroKey(cls, opts.gender);
+  const baseCls = wantKey === 'mage' || wantKey === 'magegirl' ? 'mage' : 'knight';
+  const key = _heroReadyCache.has(wantKey) ? wantKey : baseCls;
   const bundle = _heroReadyCache.get(key);
   if (!bundle) return null;
   const pre = HERO_PRESETS[key];
-  const merged = { ...pre, ...opts, cls: key };
+  const merged = { ...pre, ...opts, cls: baseCls, heroKey: key, gender: pre.gender };
   const model = buildNewHeroFromAssets(bundle, merged);
-  if (key === 'knight' && (opts.sword || opts.shield)) {
+  if (baseCls === 'knight' && (opts.sword || opts.shield)) {
     attachKnightWeapons(model, opts);
-  } else if (key === 'mage' && (opts.staff || opts.book)) {
+  } else if (baseCls === 'mage' && (opts.staff || opts.book)) {
     attachMageWeapons(model, opts);
   }
   return model;

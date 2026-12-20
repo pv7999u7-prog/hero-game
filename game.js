@@ -1,24 +1,24 @@
 // 星光勇者 · 試玩版（第 1 章第 1 關）
 // 角色／骷髏模型：KayKit (Kay Lousberg) CC0；史萊姆、菇菇、場景為程式生成原創造型
 import * as THREE from 'three';
-import { GLTFLoader } from './lib/GLTFLoader.js?v=20261220m';
+import { GLTFLoader } from './lib/GLTFLoader.js?v=20261220n';
 import * as SkeletonUtils from './lib/SkeletonUtils.js';
-import * as P from './progress.js?v=20261220m';
+import * as P from './progress.js?v=20261220n';
 // 試玩新功能開關（家長專區開啟，只存在這台裝置；孩子的裝置預設關閉）：特殊關卡、星光通行證、營地家園
 const BETA = (() => { try { return localStorage.getItem('heroBeta') === '1' || /[?&]beta=1/.test(location.search); } catch (_) { return false; } })();
 P.setBeta(BETA);
-import { buildWorld as buildStageWorld, STAR_TEX } from './world.js?v=20261220m';
-import { BUILD } from './monsters.js?v=20261220m';
-import * as AU from './audio.js?v=20261220m';
-import * as Study from './study/study.js?v=20261220m';
-import * as NewHero from './newhero.js?v=20261220m';
-import * as WING3D from './wings3d.js?v=20261220m';
-import * as PETS3D from './pets3d.js?v=20261220m';
-import * as BOSS3D from './boss3d.js?v=20261220m';
-import { createSpecialManager, buildMimic } from './special.js?v=20261220m';
+import { buildWorld as buildStageWorld, STAR_TEX } from './world.js?v=20261220n';
+import { BUILD } from './monsters.js?v=20261220n';
+import * as AU from './audio.js?v=20261220n';
+import * as Study from './study/study.js?v=20261220n';
+import * as NewHero from './newhero.js?v=20261220n';
+import * as WING3D from './wings3d.js?v=20261220n';
+import * as PETS3D from './pets3d.js?v=20261220n';
+import * as BOSS3D from './boss3d.js?v=20261220n';
+import { createSpecialManager, buildMimic } from './special.js?v=20261220n';
 BUILD.mimic = buildMimic;
-import * as HOME3D from './home3d.js?v=20261220m';
-import { createHomeWalkManager } from './homewalk.js?v=20261220m';
+import * as HOME3D from './home3d.js?v=20261220n';
+import { createHomeWalkManager } from './homewalk.js?v=20261220n';
 
 // ================= 平衡數值（之後 100 關都從這裡調） =================
 const CLASSES = {
@@ -307,7 +307,24 @@ function loadModel(n) {
   const p = modelP[n] || (modelP[n] = loader.loadAsync(`models/${n}.glb`, (e) => { modelGot[n] = e.loaded || 0; window.__bootProg = Date.now(); if (modelUI) modelUI(); })
     .then(g => (assets[n] = g)).catch(err => { delete modelP[n]; throw err; }));
   const hk = heroKeyOfModel(n);
-  return hk ? Promise.all([p, NewHero.preloadNewHero(hk)]).then(([g]) => g) : p;
+  if (!hk) return p;
+  const tasks = [p, NewHero.preloadNewHero(hk, 'male')];
+  if (NewHero.FEMALE_HERO_READY && sv && sv.gender === 'female') {
+    tasks.push(NewHero.preloadNewHero(hk, 'female').catch(() => null));
+  }
+  return Promise.all(tasks).then(([g]) => g);
+}
+async function ensureHeroGender(clsKey, gender = 'male') {
+  if (!NewHero.FEMALE_HERO_READY || gender !== 'female') return true;
+  if (NewHero.isNewHeroReady(clsKey, 'female')) {
+    const want = NewHero.resolveHeroKey(clsKey, 'female');
+    if (want !== clsKey) {
+      await NewHero.preloadNewHero(clsKey, 'female').catch(() => null);
+    }
+    return true;
+  }
+  await NewHero.preloadNewHero(clsKey, 'female').catch(() => null);
+  return true;
 }
 let modelUI = null;
 function chapterModels(ch) {
@@ -340,16 +357,17 @@ async function loadAll() {
 
 function bladeClone() { const b = assets.blade.scene.clone(); b.traverse(o => (o.userData.shared = true)); return b; }
 class Actor {
-  constructor(gltf, scale = 1, heroCls = null) {
+  constructor(gltf, scale = 1, heroCls = null, heroGender = 'male') {
     this.root = new THREE.Group();
     this.mats = [];
     this.isNewHero = false;
     this.heroCls = null;
+    this.heroGender = heroGender === 'female' ? 'female' : 'male';
     this.weaponT = 0;
-    if (heroCls && NewHero.isNewHeroReady(heroCls)) {
+    if (heroCls && NewHero.isNewHeroReady(heroCls, this.heroGender)) {
       const baseScale = heroCls === 'mage' ? NewHero.NEW_MAGE_GAME_SCALE : NewHero.NEW_KNIGHT_GAME_SCALE;
       const heroScale = baseScale * (scale / 1.05);
-      this.model = NewHero.createNewHeroSync(heroCls, { scale: heroScale });
+      this.model = NewHero.createNewHeroSync(heroCls, { scale: heroScale, gender: this.heroGender });
       this.isNewHero = true;
       this.heroCls = heroCls;
       this.model.traverse(o => {
@@ -1954,7 +1972,8 @@ function newPlayer(key, xray = false, custom = null) {
   const c0 = CLASSES[key];
   const lvNow = custom ? (custom.lv || 1) : sv.level, slNow = custom ? (custom.sl || {}) : sv.sl;
   const c = { ...c0, skills: loadoutOf(key, lvNow, slNow, custom ? custom.skSlots : sv.skSlots) };   // 戰鬥欄：自選 2 招＋固定 3 招
-  const a = new Actor(assets[c.model], 1.05, key);
+  const gender = custom ? P.normalizeGender(custom.gender) : P.normalizeGender(sv && sv.gender);
+  const a = new Actor(assets[c.model], 1.05, key, gender);
   const pv = !custom && state === 'camp' ? activeCampPreview() : null;
   let srcEquip = custom ? (custom.equip || {}) : sv.equip;
   if (!custom && pv) {
@@ -2094,6 +2113,7 @@ function addPeer(profile = {}) {
     advT,
     advName,
     name: profile.name || `Lv.${lv} ${advName}`,
+    gender: P.normalizeGender(profile.gender),
     equip: profile.equip || {},
     hairColor: profile.hairColor || P.defaultHairColor(key),
     wingColor: profile.wingColor || 'ice',
@@ -3816,7 +3836,7 @@ function tornado(follow, dur, rad = 1, gold = false) {
 const FX_SHEETS = {};
 const FX_N = { tornado_blue: 23, spin_gold: 24, spin_fire: 24, judge: 24, bash: 24, roar: 24, leap: 24, spin_lv1: 24, mage_fire: 24, mage_fire_blue: 24, mage_nova: 24, mage_heal: 24, mage_heal_gold: 24, mage_blink: 24, mage_storm: 24, knight_crush: 24, knight_crush_aw: 24, knight_flame: 24, knight_flame_aw: 24, mage_chain: 24, mage_chain_aw: 24, mage_vortex: 24, mage_vortex_aw: 24, dodge: 24, perfect_dodge: 24, perfect_block: 24, block_shield: 24 };   // 每張序列圖的格數（6×4）
 function fxSheet(name, cols, rows, n) {
-  if (!FX_SHEETS[name]) { const t = new THREE.TextureLoader().load(`assets/fx/${name}.webp?v=20261220m`); t.colorSpace = THREE.SRGBColorSpace; FX_SHEETS[name] = { t, cols, rows, n }; }
+  if (!FX_SHEETS[name]) { const t = new THREE.TextureLoader().load(`assets/fx/${name}.webp?v=20261220n`); t.colorSpace = THREE.SRGBColorSpace; FX_SHEETS[name] = { t, cols, rows, n }; }
   return FX_SHEETS[name];
 }
 // 序列圖拆上下兩層：同一位置、同一大小。上層（split 以上）正常深度 → 在主角後面；
@@ -6772,6 +6792,7 @@ function activeCampPreview() {
 const plusTierCls = (p) => p >= 9 ? 'p-gold' : p >= 5 ? 'p-mid' : '';
 async function openCamp() {
   if (!(await ensureModels([CLASSES[sv.cls].model], '下載角色中…'))) return;
+  await ensureHeroGender(sv.cls, sv.gender);
   openCampNow();
 }
 function openCampNow() {
@@ -8488,7 +8509,7 @@ function campAction(act, k, n) {
       okText: `換成${CLASSES[to].name}`,
       okCls: 'alt',
     }, () => {
-      ensureModels([CLASSES[to].model], '下載角色中…').then(ok => { if (!ok) return; const g = P.changeClass(sv, to); refreshCampPlayer(true); toast(`變成${CLASSES[to].name}了！（退回 🪙${g}）`); finish(); });
+      ensureModels([CLASSES[to].model], '下載角色中…').then(async ok => { if (!ok) return; await ensureHeroGender(to, sv.gender); const g = P.changeClass(sv, to); refreshCampPlayer(true); toast(`變成${CLASSES[to].name}了！（退回 🪙${g}）`); finish(); });
     });
     return;
   }
@@ -9084,20 +9105,22 @@ const CLASS_INFO = {
     guardTitle: '護盾（魔法泡泡）', guard: '站立按住展開魔法護盾減傷；命中瞬間開啟同樣觸發「完美格擋」擊暈敵人',
   },
 };
-let pickedCls = null, pickedHair = '';
+let pickedCls = null, pickedHair = '', pickedGender = 'male';
 let titlePreviewSeq = 0, titleRotDrag = null;
-function updateTitleBadge(clsKey, hairKey) {
+function updateTitleBadge(clsKey, hairKey, genderKey = pickedGender) {
   const b = $('title-3d-badge');
   if (!b) return;
   const c = CLASSES[clsKey], info = CLASS_INFO[clsKey];
   const hc = P.HAIR_COLORS[hairKey] || P.HAIR_COLORS[P.defaultHairColor(clsKey)];
-  b.innerHTML = `<span>${info.icon} ${c.name}</span><small>見習裝</small><i style="background:linear-gradient(135deg,${hc.pal[2]},${hc.pal[1]} 55%,${hc.pal[0]})"></i><span>${hc.name}</span>`;
+  const gTag = NewHero.FEMALE_HERO_READY ? (genderKey === 'female' ? '👧 女' : '👦 男') : '';
+  b.innerHTML = `<span>${info.icon} ${gTag ? gTag + '・' : ''}${c.name}</span><small>見習裝</small><i style="background:linear-gradient(135deg,${hc.pal[2]},${hc.pal[1]} 55%,${hc.pal[0]})"></i><span>${hc.name}</span>`;
 }
-async function updateTitlePreview(clsKey, hairKey) {
+async function updateTitlePreview(clsKey, hairKey, genderKey = pickedGender) {
   if (!CAMP2 || state !== 'title') return;
+  const gId = P.normalizeGender(genderKey);
   const hcId = (P.HAIR_COLORS[hairKey] && hairKey) || P.defaultHairColor(clsKey);
-  updateTitleBadge(clsKey, hcId);
-  if (player && player.isPreview && player.key === clsKey) {
+  updateTitleBadge(clsKey, hcId, gId);
+  if (player && player.isPreview && player.key === clsKey && (player.a.heroGender || 'male') === gId) {
     if (player.a.isNewHero) NewHero.setHairColor(player.a.model, hcId);
     else applyCute(player.a, hcId);
     return;
@@ -9105,10 +9128,12 @@ async function updateTitlePreview(clsKey, hairKey) {
   const seq = ++titlePreviewSeq;
   const ok = await ensureModels([CLASSES[clsKey].model], '下載角色預覽中…');
   if (!ok || seq !== titlePreviewSeq || state !== 'title') return;
+  await ensureHeroGender(clsKey, gId);
+  if (seq !== titlePreviewSeq || state !== 'title') return;
   const prevRot = player && player.isPreview ? player.a.root.rotation.y : 0.28;
   disposePlayer(player);
   const c = CLASSES[clsKey];
-  const a = new Actor(assets[c.model], 1.05, clsKey);
+  const a = new Actor(assets[c.model], 1.05, clsKey, gId);
   const equip = {
     weapon: P.makeItem('weapon', 1, 0, 0, true),
     armor: P.makeItem('armor', 1, 0, 0, true),
@@ -9159,6 +9184,13 @@ function renderClassInfo(key) {
     const nm = sk.name.replace('<br>', ''), txt = P.SKILL_TEXT[sk.id] || [''];
     return `<div class="csk ${sk.ult ? 'ult' : ''}"><span class="csk-n">${nm}${sk.ult ? '<em>大招</em>' : ''}</span><span class="csk-d">${txt[0]}</span></div>`;
   }).join('');
+  const genderHtml = NewHero.FEMALE_HERO_READY ? `<div id="gender-pick">
+    <div class="gp-head"><span>🎭 選擇角色外型（免費・數值完全相同）</span><b id="gp-cur">${pickedGender === 'female' ? '👧 女生' : '👦 男生'}</b></div>
+    <div class="gp-row">
+      <button type="button" class="gswatch ${pickedGender !== 'female' ? 'on' : ''}" data-gender="male">👦 男生</button>
+      <button type="button" class="gswatch ${pickedGender === 'female' ? 'on' : ''}" data-gender="female">👧 女生</button>
+    </div>
+  </div>` : '';
   const hairHtml = CAMP2 ? (() => {
     const cur = P.HAIR_COLORS[pickedHair] || P.HAIR_COLORS[P.defaultHairColor(key)];
     const sw = P.HAIR_COLOR_LIST.map(hc =>
@@ -9175,13 +9207,14 @@ function renderClassInfo(key) {
       <div class="ci-left"><div class="ci-sec">基礎能力</div>${bars}<div class="ci-guard"><b>🛡️ ${info.guardTitle}</b><small>${info.guard}</small></div></div>
       <div class="ci-right"><div class="ci-sec">職業技能（共 5 招）</div><div class="ci-skills">${sks}</div></div>
     </div>
+    ${genderHtml}
     ${hairHtml}
     <button id="b-confirm" class="btn confirm-btn">確定選擇「${c.name}」</button>`;
   el.classList.remove('hidden');
   if (CAMP2 && state === 'title' && !sv) {
     $('title').classList.add('has-3d');
     $('title-3d').classList.remove('hidden');
-    updateTitlePreview(key, pickedHair);
+    updateTitlePreview(key, pickedHair, pickedGender);
   }
 }
 function showTitle() {
@@ -9241,7 +9274,7 @@ function endDemo() {
 // ================= 家長自選測試角色：自己挑職業、關卡、等級、轉職、技能與等級、每件裝備、翅膀、寵物、髮色，看外觀／數值／開打／直打 Boss；不存檔 =================
 let sbxBak = null, sbxTimer = 0;
 const SBX_SLOT_NAME = { weapon: '武器', off: '副手', armor: '盔甲', acc: '飾品' };
-const sbxCfg = { cls: 'knight', stage: 49, level: 0, adv: 'auto', skSlots: ['spin', 'bash'], sl: {}, eq: { weapon: [3, 2, 7], off: [3, 2, 7], armor: [3, 2, 7], acc: [3, 2, 7] }, wing: 'n', wingColor: 'ice', pet: 'starling', hair: '', summon: 1 };
+const sbxCfg = { cls: 'knight', gender: 'male', stage: 49, level: 0, adv: 'auto', skSlots: ['spin', 'bash'], sl: {}, eq: { weapon: [3, 2, 7], off: [3, 2, 7], armor: [3, 2, 7], acc: [3, 2, 7] }, wing: 'n', wingColor: 'ice', pet: 'starling', hair: '', summon: 1 };
 const sbxSkName = (id) => (SKILL_DEFS[id] ? SKILL_DEFS[id].name : id).replace(/<br\s*\/?>/gi, '');
 function sbxNormSkills() {
   const pool = P.SKILL_POOL[sbxCfg.cls] || P.SKILL_POOL.knight;
@@ -9322,6 +9355,7 @@ function sbxBuild() {
   s.petPicked = true; s.petPickPending = false;
   if (c.pet) { s.pets = [c.pet]; s.activePet = c.pet; } else { s.pets = []; s.activePet = ''; }
   if (c.hair) s.hairColor = c.hair;
+  s.gender = P.normalizeGender(c.gender);
   s.summonGot = !!+c.summon;
   s.stage = st; s.cleared = st - 1; s.coins = 99999; s.stones = 999; s.potions = 3; s.freeWingRerolls = 3;
   return s;
@@ -9396,7 +9430,7 @@ function sbxHtml() {
     <div class="sbx-f"><b>寵物</b><select data-k="pet">${sbxOpt([['', '沒有'], ...P.PET_LIST.map(p => [p.id, `${p.icon} ${p.name}`])], c.pet)}</select></div>
     <div class="sbx-f"><b>召喚</b><select data-k="summon">${sbxOpt([[1, '有'], [0, '沒有']], c.summon)}</select></div>
   </div>
-  <div class="sbx-f sbx-hair-row"><b>髮色</b><select data-k="hair">${sbxOpt([['', '預設'], ...P.HAIR_COLOR_LIST.map(h => [h.id, h.name])], c.hair)}</select></div>
+  <div class="sbx-f sbx-hair-row"><b>髮色</b><select data-k="hair">${sbxOpt([['', '預設'], ...P.HAIR_COLOR_LIST.map(h => [h.id, h.name])], c.hair)}</select>${NewHero.FEMALE_HERO_READY ? `<b>外型</b><select data-k="gender">${sbxOpt([['male', '👦 男生'], ['female', '👧 女生']], c.gender || 'male')}</select>` : ''}</div>
   <div class="sbx-btns"><button data-sbx="apply">✅ 套用看營地</button><button data-sbx="go" class="sbx-go">⚔️ 開打</button><button data-sbx="boss" class="sbx-boss" title="跳至該關最後一波（非 Boss 關跳最後一波）">👑 直接打 Boss</button><button data-sbx="end" class="sbx-end">🚪 結束測試</button></div>
   <small>金幣 99999、寶石 999 可試商城；「直接打 Boss」跳該關最後一波；結束後還原孩子存檔。</small></div>`;
 }
@@ -9519,6 +9553,7 @@ function renderParent() {
   ${sv.dateWarn ? '<div class="prow"><span>日期改回來了，用現在的日期繼續</span><button class="mini" data-p="date">確認</button></div>' : ''}
   <div class="prow"><span>今天學習複習：<b>${P.reviewInfo(sv) ? P.reviewInfo(sv).score + ' 分（小瑪莉 ' + P.reviewInfo(sv).used + '/' + P.reviewInfo(sv).spins + ' 次）' : '尚未完成'}</b><small>每日學習 5 科完成自動發放 1 次，達 ${P.SLOT.pass} 分發放 2 次</small></span></div>
   <div class="prow"><span>更改家長密碼</span><button class="mini" data-p="pin">更改</button></div>
+  ${NewHero.FEMALE_HERO_READY ? `<div class="prow"><span>🎭 主角外型（免費切換，數值完全相同）：<b>${sv.gender === 'female' ? '👧 女生' : '👦 男生'}</b></span><span><button class="mini ${sv.gender !== 'female' ? '' : 'gray'}" data-p="genderMale">👦 男生</button> <button class="mini ${sv.gender === 'female' ? '' : 'gray'}" data-p="genderFemale">👧 女生</button></span></div>` : ''}
   <div class="prow" style="flex-wrap:wrap;gap:6px"><span style="flex:1 1 220px">離線快取資源<small id="p-cache-info">${swCacheSummary()}</small><div style="height:6px;border-radius:4px;background:rgba(120,130,170,0.22);margin-top:4px;overflow:hidden"><div id="p-cache-bar" style="height:100%;width:${swState.pct}%;background:linear-gradient(90deg,#5bd4ff,#9a7aff);transition:width .2s"></div></div></span><button class="mini" data-p="cacheAll" id="p-cache-btn" ${swState.running ? 'disabled' : ''}>${swState.running ? `下載中 ${swState.pct}%` : '📦 下載全部遊戲資源（建議 Wi-Fi）'}</button></div>
   <div class="prow"><span>🧪 試玩新功能（特殊關卡、星光通行證、營地家園；只在這台裝置開啟）：<b>${BETA ? '開啟中' : '關閉'}</b></span><button class="mini" data-p="beta">${BETA ? '關閉' : '開啟'}</button></div>
   ${BETA ? `<div class="prow"><span>🌟 BETA 測試工具<small>僅改星彩幣、今日特殊關、通行證與家園進度，不動孩子等級、裝備與主線關卡</small></span><span style="display:flex;flex-wrap:wrap;gap:6px;justify-content:flex-end"><button class="mini" data-p="betaStar100">＋100 星彩幣</button><button class="mini alt" data-p="betaResetDailySp">重置今日特殊關卡</button><button class="mini" data-p="betaPass10">通行證 +10 階（測試）</button><button class="mini alt" data-p="betaHomeAll">解鎖全部家園裝飾（測試）</button><button class="mini gray" data-p="betaReset">重置通行證／家園（測試）</button></span></div>` : ''}
@@ -9565,6 +9600,16 @@ $('pbody').addEventListener('click', (ev) => {
   if (k === 'demoStar') { startDemo(P.STAGES, $('p-demo-cls').value, +b.dataset.star); return; }
   if (k === 'demoStarBoss') { startDemo(P.STAGES, $('p-demo-cls').value, +b.dataset.star, true); return; }
   if (k === 'pin') { const old = sv.pin; sv.pin = ''; if (!parentLogin()) sv.pin = old; }
+  if ((k === 'genderMale' || k === 'genderFemale') && NewHero.FEMALE_HERO_READY) {
+    sv.gender = k === 'genderFemale' ? 'female' : 'male';
+    if (!TEST) P.save(sv);
+    ensureHeroGender(sv.cls, sv.gender).then(() => {
+      if (state === 'camp' && player && sv) refreshCampPlayer(true);
+    });
+    toast(sv.gender === 'female' ? '👧 已切換為女生外型！' : '👦 已切換為男生外型！');
+    renderParent();
+    return;
+  }
   if (!TEST) P.save(sv); renderParent();
 });
 $('b-new').addEventListener('click', () => { if (sv && sv.pin && !parentLogin()) return; if (confirm('確定要清除存檔、從頭開始嗎？（等級、裝備都會不見）')) { P.wipe(); sv = null; showTitle(); } });
@@ -9781,18 +9826,26 @@ function kbMove() {
 
 document.querySelectorAll('.card').forEach(c => c.addEventListener('click', () => renderClassInfo(c.dataset.cls)));
 $('cls-info').addEventListener('click', (ev) => {
+  const gs = ev.target.closest('.gswatch[data-gender]');
+  if (gs && NewHero.FEMALE_HERO_READY) {
+    pickedGender = P.normalizeGender(gs.dataset.gender);
+    $('cls-info').querySelectorAll('.gswatch').forEach(b => b.classList.toggle('on', b.dataset.gender === pickedGender));
+    const cur = $('gp-cur'); if (cur) cur.textContent = pickedGender === 'female' ? '👧 女生' : '👦 男生';
+    if (CAMP2 && pickedCls) updateTitlePreview(pickedCls, pickedHair, pickedGender);
+    return;
+  }
   const sw = ev.target.closest('.hswatch[data-hair]');
   if (sw) {
     pickedHair = sw.dataset.hair;
     const col = P.HAIR_COLORS[pickedHair];
     $('cls-info').querySelectorAll('.hswatch').forEach(b => b.classList.toggle('on', b.dataset.hair === pickedHair));
     const cur = $('hp-cur'); if (cur && col) { cur.textContent = col.name; cur.style.color = col.pal[0]; }
-    if (CAMP2 && pickedCls) updateTitlePreview(pickedCls, pickedHair);
+    if (CAMP2 && pickedCls) updateTitlePreview(pickedCls, pickedHair, pickedGender);
     return;
   }
   if (!ev.target.closest('#b-confirm') || !pickedCls) return;
   if (TEST) return startGame(pickedCls);
-  sv = P.newSave(pickedCls, CAMP2 ? pickedHair : ''); syncStudyReview(); P.save(sv); openCamp();
+  sv = P.newSave(pickedCls, CAMP2 ? pickedHair : '', pickedGender); syncStudyReview(); P.save(sv); openCamp();
 });
 $('b-collect').addEventListener('click', () => collectAllLoot());
 $('pausebtn').addEventListener('click', () => {
@@ -9898,7 +9951,7 @@ document.addEventListener('visibilitychange', () => {
 });
 
 // 測試用：網址加 ?test 可用 window.__game 查狀態
-window.__game = { P, BETA, get special() { return SP; }, get homeWalk() { return HW; }, CAMP2, openDailySpecialModal, closeDailySpecialModal, maybeAutoDailySpecialPopup, sbxStart: () => sbxStart(), sbxEnd: () => sbxEnd(), COOP, spawnEnemy: (t, x, z, el, bb) => spawnEnemy(t, new THREE.Vector3(x, 0, z), el, bb), forceMove: (e, m) => startMove(e, m), stageMon, CHAPTER_POOL, get hazards() { return hazards; }, setSave: (x) => { sv = x; }, get sv() { return sv; }, openCamp, openPetPick, selectPickPet, spawnPet, openWingCmpModal, chooseWingPending, get pet() { return petObj; }, get peerPet() { return peerPetObj; }, startStage, tab: (t) => { if (CAMP2) { if (!t) { camp2PanelOpen = false; } else { camp2Tab = t === 'char' ? 'stat' : t; camp2PanelOpen = true; camp2ShopOpen = false; } renderCamp(); } else { campTab = t; renderCamp(); } }, closeCamp2Panel: () => { camp2PanelOpen = false; camp2InspectId = null; if (CAMP2) renderCamp(); }, setCamp2Shop: (v) => { if (!v) { clearDyePreview(true); closeShopDetail(true); } else { camp2PanelOpen = false; } camp2ShopOpen = !!v; if (CAMP2) renderCamp(); }, openPassModal, closePassModal, openHomeEdit, closeHomeEdit, selectHomeSlot, openBossShelf, closeBossShelf, recordPassQuest: recordPassAndToast, get homeWorld() { return world && world.isHome ? world : null; }, get campHomeEdit() { return campHomeEdit; }, get camp2PassOpen() { return camp2PassOpen; }, openShopDetail, closeShopDetail, startDyePreview, clearDyePreview, get dyePreview() { return dyePreview; }, setCamp2Inspect: (id) => { camp2InspectId = id; if (CAMP2) renderCamp(); }, campAction, refreshCampPlayer, renderClassInfo, showTitle, updateTitlePreview, inheritHintText, teles, get projectiles() { return projectiles; }, get player() { return player; }, get players() { return players; }, get coopMode() { return coopMode; }, get isHelper() { return isHelper; }, get net() { return net; }, get coop() { return coopMod; }, openCoopModal, checkCoopStartEligible, updateCoopBot, addPeer, removePeer, makeCoopBotProfile, get ally() { return ally; }, castSummon, usePotion, startUltStorm, SUMMON_DUR, SUMMON_CD, get enemies() { return enemies; }, get lootDrops() { return lootDrops; }, get lootCollected() { return lootCollected; }, get timeLeft() { return timeLeft; }, get stageTime() { return stageTime; }, get curStage() { return curStage; }, get waveIdx() { return waveIdx; }, get graceLeft() { return graceLeft; }, setGraceLeft: (v) => { graceLeft = v; }, collectAllLoot, get state() { return state; }, get stats() { return stats; }, get lastRating() { return lastBattleRating; }, get lastCoopCards() { return lastCoopCards; }, get coopMatch() { return coopMatch; }, triggerStarResonance, get hitstop() { return hitstop; }, get bossSlow() { return bossSlow; }, get localHitstop() { return localHitstop; }, get localBossSlow() { return localBossSlow; }, triggerBossWarnFlash: () => bossParryFlash(player), triggerPerfectDodge: () => triggerPerfectDodge(player), triggerSkillReady, hurtPlayer, input, startGame, get wave() { return waveIdx; }, jump: (i) => { enemies.forEach(e => { disposeEnemy(e); e.bar && e.bar.remove(); }); enemies.length = 0; startWave(i); }, ENEMY, stageWaves, endGame, renderDaily };
+window.__game = { P, NewHero, BETA, get special() { return SP; }, get homeWalk() { return HW; }, CAMP2, openDailySpecialModal, closeDailySpecialModal, maybeAutoDailySpecialPopup, sbxStart: () => sbxStart(), sbxEnd: () => sbxEnd(), COOP, spawnEnemy: (t, x, z, el, bb) => spawnEnemy(t, new THREE.Vector3(x, 0, z), el, bb), forceMove: (e, m) => startMove(e, m), stageMon, CHAPTER_POOL, get hazards() { return hazards; }, setSave: (x) => { sv = x; }, get sv() { return sv; }, openCamp, openPetPick, selectPickPet, spawnPet, openWingCmpModal, chooseWingPending, get pet() { return petObj; }, get peerPet() { return peerPetObj; }, startStage, tab: (t) => { if (CAMP2) { if (!t) { camp2PanelOpen = false; } else { camp2Tab = t === 'char' ? 'stat' : t; camp2PanelOpen = true; camp2ShopOpen = false; } renderCamp(); } else { campTab = t; renderCamp(); } }, closeCamp2Panel: () => { camp2PanelOpen = false; camp2InspectId = null; if (CAMP2) renderCamp(); }, setCamp2Shop: (v) => { if (!v) { clearDyePreview(true); closeShopDetail(true); } else { camp2PanelOpen = false; } camp2ShopOpen = !!v; if (CAMP2) renderCamp(); }, openPassModal, closePassModal, openHomeEdit, closeHomeEdit, selectHomeSlot, openBossShelf, closeBossShelf, recordPassQuest: recordPassAndToast, get homeWorld() { return world && world.isHome ? world : null; }, get campHomeEdit() { return campHomeEdit; }, get camp2PassOpen() { return camp2PassOpen; }, openShopDetail, closeShopDetail, startDyePreview, clearDyePreview, get dyePreview() { return dyePreview; }, setCamp2Inspect: (id) => { camp2InspectId = id; if (CAMP2) renderCamp(); }, campAction, refreshCampPlayer, renderClassInfo, showTitle, updateTitlePreview, inheritHintText, teles, get projectiles() { return projectiles; }, get player() { return player; }, get players() { return players; }, get coopMode() { return coopMode; }, get isHelper() { return isHelper; }, get net() { return net; }, get coop() { return coopMod; }, openCoopModal, checkCoopStartEligible, updateCoopBot, addPeer, removePeer, makeCoopBotProfile, get ally() { return ally; }, castSummon, usePotion, startUltStorm, SUMMON_DUR, SUMMON_CD, get enemies() { return enemies; }, get lootDrops() { return lootDrops; }, get lootCollected() { return lootCollected; }, get timeLeft() { return timeLeft; }, get stageTime() { return stageTime; }, get curStage() { return curStage; }, get waveIdx() { return waveIdx; }, get graceLeft() { return graceLeft; }, setGraceLeft: (v) => { graceLeft = v; }, collectAllLoot, get state() { return state; }, get stats() { return stats; }, get lastRating() { return lastBattleRating; }, get lastCoopCards() { return lastCoopCards; }, get coopMatch() { return coopMatch; }, triggerStarResonance, get hitstop() { return hitstop; }, get bossSlow() { return bossSlow; }, get localHitstop() { return localHitstop; }, get localBossSlow() { return localBossSlow; }, triggerBossWarnFlash: () => bossParryFlash(player), triggerPerfectDodge: () => triggerPerfectDodge(player), triggerSkillReady, hurtPlayer, input, startGame, get wave() { return waveIdx; }, jump: (i) => { enemies.forEach(e => { disposeEnemy(e); e.bar && e.bar.remove(); }); enemies.length = 0; startWave(i); }, ENEMY, stageWaves, endGame, renderDaily };
 
 function syncStudyReview() {
   if (!sv) return;
@@ -9959,7 +10012,7 @@ setWorld(sv ? sv.stage : 1, false);
 loop();
 
 // ================= Service Worker 離線快取與背景預先下載 =================
-const SW_APP_VER = '20261220m';
+const SW_APP_VER = '20261220n';
 const SW_CORE_CACHE = `hero-core-${SW_APP_VER}`;
 const SW_ASSET_CACHE = `hero-assets-${SW_APP_VER}`;
 const SW_META_CACHE = 'hero-meta-v1';
@@ -11207,7 +11260,7 @@ function handleCoopMessage(type, data) {
 async function loadCoopMod() {
   if (coopMod) return coopMod;
   if (!coopModPromise) {
-    coopModPromise = import('./coop.js?v=20261220m').then((m) => {
+    coopModPromise = import('./coop.js?v=20261220n').then((m) => {
       coopMod = m;
       if (!coopMsgWired) {
         coopMsgWired = true;
@@ -12020,8 +12073,10 @@ function renderBossShelfModal() {
     <button class="c2-x bigx" data-shelf="close" title="關閉">✕</button>`;
 
   let rowsHtml = '';
-  for (let r = 0; r < 3; r++) {
-    const slice = P.HOME_BOSS_STATUES.slice(r * 3, r * 3 + 3);
+  const perRow = 4;
+  const rowCount = Math.ceil(P.HOME_BOSS_STATUES.length / perRow);
+  for (let r = 0; r < rowCount; r++) {
+    const slice = P.HOME_BOSS_STATUES.slice(r * perRow, (r + 1) * perRow);
     rowsHtml += `<div class="c2-shelf-row">`;
     for (const b of slice) {
       const ok = P.isBossStatueUnlocked(sv, b.id);

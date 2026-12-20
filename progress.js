@@ -890,6 +890,7 @@ export function coopProfileStats(sv) {
   return {
     cls,
     clsName: cls === 'knight' ? '劍士' : '法師',
+    gender: normalizeGender(sv.gender),
     lv: sv.level,
     adv: at ? sv.adv : '',
     advT: at,
@@ -1018,11 +1019,15 @@ export function stageScaleFor(sv, stage, practice = false) {
   return { ...b, boss: { hp: 1, atk: 1 }, adapt: { hp: 1, atk: 1 } };
 }
 
+// ---- 角色外型性別（免費切換、數值完全相同；既有存檔預設 'male'）----
+export const HERO_GENDERS = ['male', 'female'];
+export const normalizeGender = (g) => (g === 'female' ? 'female' : 'male');
+
 // ---- 存檔 ----
 const KEY = 'hero-save-v1';
-export function newSave(cls, hairColor = '') {
+export function newSave(cls, hairColor = '', gender = 'male') {
   return {
-    v: 1, cls, level: 1, exp: 0, statPts: 0, stats: { str: 0, int: 0, vit: 0, agi: 0 },
+    v: 1, cls, gender: normalizeGender(gender), level: 1, exp: 0, statPts: 0, stats: { str: 0, int: 0, vit: 0, agi: 0 },
     skillPts: 2, sl: {}, coins: 100, stones: 3, potions: 0, stage: 1, fails: 0, cleared: 0,
     born: today(), startDate: SEMESTER_START, endDate: SEMESTER_END, noWeekend: false, capAdj: 0, bossTry: '', helpDay: '', helpWeek: '', helpWeekCount: 0, bonus: null, dateWarn: '', endless: null, bestWave: 0,
     day: '', battleUsed: 0, campUsed: 0, failPaid: false, stoneBuy: 0, wingGot: false, wingAwakened: false, wingRerolls: 0, freeWingRerolls: 0, wingPending: null, practiceLootUsed: 0, farm: {}, adv: null, advT: 0,
@@ -1120,6 +1125,7 @@ export function load() {
       pets, activePet, petPicked,
       petPickPending: Boolean(s.petPickPending && !petPicked),
       summonGot: Boolean(s.summonGot || (Number(s.cleared) || 0) >= SUMMON_STAGE),
+      gender: normalizeGender(s.gender),
       hairColor: s.hairColor && HAIR_COLORS[s.hairColor] ? s.hairColor : defaultHairColor(s.cls),
       wingColor: s.wingColor && WING_COLORS[s.wingColor] ? s.wingColor : 'ice',
       stageBest: s.stageBest && typeof s.stageBest === 'object' && !Array.isArray(s.stageBest) ? { ...s.stageBest } : {},
@@ -2050,17 +2056,24 @@ export function passEconSummary() {
   return { coins, stones };
 }
 
-// ================= BETA：營地家園裝飾（10 固定擺放位＋Boss 雕像展示架） =================
+// ================= BETA：營地家園裝飾（10 固定擺放位＋Boss 雕像展示架，全 16 隻 Boss） =================
 export const HOME_BOSS_STATUES = [
-  { id: 'slimeKing',     name: '史萊姆國王', stage: 16,  ch: 1, icon: '👑', color: '#7cc8ff', label: '第 1 章・中 Boss' },
-  { id: 'grassKing',     name: '草冠王',     stage: 24,  ch: 1, icon: '🍄', color: '#ff7a5c', label: '第 1 章・章 Boss' },
-  { id: 'beeCaptain',    name: '毒刺蜂隊長', stage: 32,  ch: 2, icon: '🐝', color: '#ffd84d', label: '第 2 章・中 Boss' },
-  { id: 'treeGuard',     name: '古樹守衛',   stage: 40,  ch: 2, icon: '🌳', color: '#6fd47e', label: '第 2 章・中 Boss' },
-  { id: 'hourglassLord', name: '砂漏領主',   stage: 72,  ch: 3, icon: '⏳', color: '#f0c060', label: '第 3 章・章 Boss' },
-  { id: 'iceWolf',       name: '冰晶狼',     stage: 80,  ch: 4, icon: '🐺', color: '#8fd8ff', label: '第 4 章・中 Boss' },
-  { id: 'frostColossus', name: '霜角巨像',   stage: 96,  ch: 4, icon: '❄️', color: '#a8d8ff', label: '第 4 章・章 Boss' },
-  { id: 'darkLord',      name: '暗影騎士長', stage: 104, ch: 5, icon: '⚔️', color: '#a86bff', label: '第 5 章・中 Boss' },
-  { id: 'dragon',        name: '三頭炎龍',   stage: 120, ch: 5, icon: '🐉', color: '#ff7250', label: '第 5 章・最終 Boss' },
+  { id: 'general',       name: '迷途骷髏將軍', stage: 8,   ch: 1, icon: '💀', color: '#b8a4ff', label: '第 1 章・中 Boss' },
+  { id: 'slimeKing',     name: '史萊姆國王',   stage: 16,  ch: 1, icon: '👑', color: '#7cc8ff', label: '第 1 章・中 Boss' },
+  { id: 'grassKing',     name: '草冠王',       stage: 24,  ch: 1, icon: '🍄', color: '#ff7a5c', label: '第 1 章・章 Boss' },
+  { id: 'beeCaptain',    name: '毒刺蜂隊長',   stage: 32,  ch: 2, icon: '🐝', color: '#ffd84d', label: '第 2 章・中 Boss' },
+  { id: 'treeGuard',     name: '古樹守衛',     stage: 40,  ch: 2, icon: '🌳', color: '#6fd47e', label: '第 2 章・中 Boss' },
+  { id: 'queenTree',     name: '蜂后巨樹',     stage: 48,  ch: 2, icon: '🌺', color: '#ff8ac8', label: '第 2 章・章 Boss' },
+  { id: 'skMage',        name: '骷髏法師',     stage: 56,  ch: 3, icon: '🔮', color: '#c88eff', label: '第 3 章・中 Boss' },
+  { id: 'rockScorpion',  name: '岩甲蠍王',     stage: 64,  ch: 3, icon: '🦂', color: '#d89b52', label: '第 3 章・中 Boss' },
+  { id: 'hourglassLord', name: '砂漏領主',     stage: 72,  ch: 3, icon: '⏳', color: '#f0c060', label: '第 3 章・章 Boss' },
+  { id: 'iceWolf',       name: '冰晶狼',       stage: 80,  ch: 4, icon: '🐺', color: '#8fd8ff', label: '第 4 章・中 Boss' },
+  { id: 'snowman',       name: '雪人大叔',     stage: 88,  ch: 4, icon: '⛄', color: '#d8f0ff', label: '第 4 章・中 Boss' },
+  { id: 'frostColossus', name: '霜角巨像',     stage: 96,  ch: 4, icon: '❄️', color: '#a8d8ff', label: '第 4 章・章 Boss' },
+  { id: 'darkLord',      name: '暗影騎士長',   stage: 104, ch: 5, icon: '⚔️', color: '#a86bff', label: '第 5 章・中 Boss' },
+  { id: 'twinSun',       name: '雙子護法・日', stage: 112, ch: 5, icon: '☀️', color: '#ffae4a', label: '第 5 章・中 Boss' },
+  { id: 'twinMoon',      name: '雙子護法・月', stage: 112, ch: 5, icon: '🌙', color: '#8f9cff', label: '第 5 章・中 Boss' },
+  { id: 'dragon',        name: '三頭炎龍',     stage: 120, ch: 5, icon: '🐉', color: '#ff7250', label: '第 5 章・最終 Boss' },
 ];
 
 export const HOME_SLOTS = [
@@ -2211,8 +2224,8 @@ export function getHomeStatueDisplay(sv) {
 
 export function toggleHomeBossStatue(sv, bossId) {
   if (!BETA || !sv || !isBossStatueUnlocked(sv, bossId)) return false;
-  const h = ensureHome(sv);
   const cur = getHomeStatueDisplay(sv);
+  const h = ensureHome(sv);
   const idx = cur.indexOf(bossId);
   if (idx >= 0) {
     cur.splice(idx, 1);

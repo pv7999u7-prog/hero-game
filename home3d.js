@@ -1,11 +1,11 @@
 // 星光勇者 · BETA 空中浮島 3D 營地家園場景（對齊概念圖 home_overview / home_edit / home_styles_* / home_night_day）
 import * as THREE from 'three';
-import { GLTFLoader } from './lib/GLTFLoader.js?v=20261220m';
-import * as P from './progress.js?v=20261220m';
-import { BUILD } from './monsters.js?v=20261220m';
-import * as BOSS3D from './boss3d.js?v=20261220m';
-import { STAR_TEX } from './world.js?v=20261220m';
-import { getSpriteTex, makeHomeSprite, onSpriteReady } from './sprites3d.js?v=20261220m';
+import { GLTFLoader } from './lib/GLTFLoader.js?v=20261220n';
+import * as P from './progress.js?v=20261220n';
+import { BUILD } from './monsters.js?v=20261220n';
+import * as BOSS3D from './boss3d.js?v=20261220n';
+import { STAR_TEX } from './world.js?v=20261220n';
+import { getSpriteTex, makeHomeSprite, onSpriteReady } from './sprites3d.js?v=20261220n';
 
 // 營地家園 3D 模型快取（GLB 載入前或載入失敗一律自動退回程式生成造型，不可黑畫面）
 const HOME_GLB_KEYS = [
@@ -39,7 +39,7 @@ function notifyHomeGlbReady() {
 function requestHomeGlb(key) {
   if (!HOME_GLB_KEY_SET.has(key) || homeGlbCache.has(key)) return;
   homeGlbCache.set(key, null);
-  homeGlbLoader.loadAsync(`assets/home/${key}.glb?v=20261220m`).then(g => {
+  homeGlbLoader.loadAsync(`assets/home/${key}.glb?v=20261220n`).then(g => {
     g.scene.traverse(o => {
       if (o.isMesh) {
         o.castShadow = false;
@@ -830,10 +830,14 @@ function buildMiniBossStatue(bossId) {
   }
   const box = new THREE.Box3().setFromObject(m);
   const h = Math.max(0.2, box.max.y - box.min.y);
-  const s = 0.96 / h;
+  const w = Math.max(0.2, box.max.x - box.min.x);
+  const d = Math.max(0.2, box.max.z - box.min.z);
+  const s = Math.min(0.96 / h, 1.04 / w, 1.04 / d);
   m.scale.multiplyScalar(s);
   const nb = new THREE.Box3().setFromObject(m);
+  m.position.x -= (nb.min.x + nb.max.x) * 0.5;
   m.position.y -= nb.min.y;
+  m.position.z -= (nb.min.z + nb.max.z) * 0.5;
   g.add(m);
   return g;
 }
