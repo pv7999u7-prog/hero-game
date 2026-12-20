@@ -9,6 +9,57 @@ export const cameraConfig = { zoom: 1.24, centerBias: 0.45, zOff: -0.2 };
 const DURATION = 60;
 const GRID_SPACING = 4.35;
 const GRID_Z_OFF = -0.35;
+const SKILL_BTN_IDS = ['b-s1', 'b-s2', 'b-s3', 'b-s4', 'b-s5', 'b-s6'];
+const LOCKED_SKILL_KEYS = new Set(['KeyU', 'KeyI', 'KeyO', 'KeyP', 'KeyY', 'KeyT']);
+
+function setWhackSkillLock(active, pl, locked) {
+  if (locked) {
+    if (active._wkLocked) return;
+    active._wkLocked = true;
+    if (pl) {
+      active._wkOrigSl = pl.sl;
+      active._wkPlayer = pl;
+      pl.sl = {};
+    }
+    active._wkBtnSnap = [];
+    for (const bid of SKILL_BTN_IDS) {
+      const b = document.getElementById(bid);
+      if (!b) continue;
+      active._wkBtnSnap.push({ el: b, disabled: b.disabled });
+      b.classList.add('sp-disabled', 'sp-skill-lock');
+      b.disabled = true;
+      b.setAttribute('aria-disabled', 'true');
+    }
+    active._wkKeyGuard = (e) => {
+      if (LOCKED_SKILL_KEYS.has(e.code)) {
+        e.preventDefault();
+        e.stopImmediatePropagation();
+      }
+    };
+    window.addEventListener('keydown', active._wkKeyGuard, true);
+  } else {
+    if (!active._wkLocked) return;
+    active._wkLocked = false;
+    const targetPl = active._wkPlayer || pl;
+    if (targetPl && active._wkOrigSl) {
+      targetPl.sl = active._wkOrigSl;
+    }
+    active._wkOrigSl = null;
+    active._wkPlayer = null;
+    if (active._wkBtnSnap) {
+      for (const s of active._wkBtnSnap) {
+        s.el.classList.remove('sp-disabled', 'sp-skill-lock');
+        s.el.disabled = s.disabled;
+        s.el.removeAttribute('aria-disabled');
+      }
+      active._wkBtnSnap = null;
+    }
+    if (active._wkKeyGuard) {
+      window.removeEventListener('keydown', active._wkKeyGuard, true);
+      active._wkKeyGuard = null;
+    }
+  }
+}
 
 // 第 1～5 章難度曲線（門檻、初始出菇間隔、初始停留秒數、最多同時冒出數、炸彈比例）
 const CH_CFG = [
@@ -215,6 +266,7 @@ export function init(active, api) {
 
   const pl = ctx.getPlayer();
   if (pl) pl.pos.set(0, 0, 2.2);
+  setWhackSkillLock(active, pl, true);
 
   // 場地木柵裝飾框線（讓 3×3 區域一眼聚焦）
   const frame = new THREE.Mesh(
@@ -346,6 +398,14 @@ export function nearestInteractTarget(active, pos, maxD = 13) {
 
 export function update(active, dt, api) {
   const { ctx } = api;
+  const pl = ctx.getPlayer();
+  if (pl && pl.input) {
+    pl.input.summon = false;
+    pl.input.ult = false;
+    if (pl.input.skill) {
+      for (let i = 0; i < pl.input.skill.length; i++) pl.input.skill[i] = false;
+    }
+  }
   const cfg = active.wkCfg;
   const progress = api.clamp(active.elapsed / DURATION, 0, 1);
 
@@ -471,6 +531,10 @@ export function onPlayerDown(active, p) {
   return true;
 }
 
+export function cleanup(active, api) {
+  setWhackSkillLock(active, api?.ctx?.getPlayer?.(), false);
+}
+
 export function buildDiagramSvg() {
   return `<svg viewBox="0 0 360 118" class="spi-svg" aria-hidden="true">
     <rect x="2" y="2" width="356" height="114" rx="14" fill="#23204c" stroke="rgba(162,240,188,.52)" stroke-width="2"/>
@@ -504,6 +568,6 @@ export function buildIntroGuide(active) {
   return {
     win: `60 秒內敲出 <b>${s1} 分</b> 就過關（<b>${s2} 分</b> 2 星、<b>${s3} 分</b> 3 星！）。`,
     lose: `時間結束時未達 <b>${s1} 分</b> 算失敗（敲到 <b>炸彈菇會扣 2 分</b> 並引發小爆炸）。`,
-    tip: '紅傘白點的是 <b>笑臉菇（+1）</b>、頭頂火花紫黑傘是 <b>炸彈菇（-2）</b>！走到洞旁按攻擊就能敲！',
+    tip: '本關限定 <b>普攻＋閃避</b>（技能與大招暫時鎖定）！紅傘白點是 <b>笑臉菇（+1）</b>、頭頂火花紫黑傘是 <b>炸彈菇（-2）</b>！',
   };
 }

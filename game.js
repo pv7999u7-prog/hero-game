@@ -3119,9 +3119,9 @@ const DRAGON_STAR = [null,
 ];
 function recolorDragon(model, star) {
   if (model.userData && model.userData.boss3d) {
-    // 3D 模型：保留貼圖細節，只做色相／飽和／亮度偏移（★1 赤金、★2 蒼焰、★3 暗黑），加一點同色系自發光
-    const cfg = star === 1 ? [-0.03, 1.15, 1.1, '#ffb03a', 0.1] : star === 2 ? [0.33, 1.0, 1.0, '#4ad4ff', 0.12] : [0.17, 0.75, 0.5, '#a84aff', 0.15];
-    BOSS3D.hueShiftModel(model, cfg[0], cfg[1], cfg[2]);
+    // 3D 模型：保留貼圖細節；★1 赤金維持全體暖金微偏，★2 蒼焰／★3 暗黑只轉紅橘鱗片翅膀角、奶黃肚子保原色
+    const cfg = star === 1 ? [-0.03, 1.15, 1.1, '#ffb03a', 0.1, false] : star === 2 ? [0.33, 1.0, 1.0, '#4ad4ff', 0.12, true] : [0.17, 0.75, 0.5, '#a84aff', 0.15, true];
+    BOSS3D.hueShiftModel(model, cfg[0], cfg[1], cfg[2], cfg[5]);
     model.traverse(o => {
       if (!o.isMesh || !o.material) return;
       if (o.material.blending === THREE.AdditiveBlending) { o.material = o.material.clone(); o.material.color.set(cfg[3]); return; }

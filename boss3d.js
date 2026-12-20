@@ -59,6 +59,153 @@ export function preloadBoss3d(ids = null) {
   return Promise.all([...new Set(list)].map(loadOneBoss));
 }
 
+// 針對三頭炎龍：原 GLB 的 11 塊零件是由同一隻無縫模型直接切平面拆開（頭頸甚至被切到耳朵與臉頰），
+// 若各塊各自轉動必會裂開破圖。這裡把它們合併回單一連續 SkinnedMesh，並依 3D 空間座標賦予平滑權重，
+// 同座標接縫頂點拿到完全一致的骨架權重 → 任何動作、噴火、掃射、甩尾、移動都絕不裂開！
+function skinDragonParts(inner, nodes) {
+  const bodyMesh = nodes.body;
+  if (!bodyMesh || !bodyMesh.isMesh) return;
+  const worldNode = bodyMesh.parent || inner;
+  inner.updateMatrixWorld(true);
+
+  const meshes = [];
+  worldNode.children.forEach(o => {
+    if (o.isMesh && o.geometry && o.geometry.attributes.position) meshes.push(o);
+  });
+  if (meshes.length < 2) return;
+
+  // 合併所有子網格（共用同一材質 boss_dragon_mat，轉換到 worldNode 空間）
+  let totalVerts = 0, totalIdx = 0;
+  const baked = [];
+  for (const m of meshes) {
+    m.updateMatrix();
+    const g = m.geometry.clone();
+    g.applyMatrix4(m.matrix);
+    const pos = g.attributes.position;
+    const norm = g.attributes.normal;
+    const uv = g.attributes.uv;
+    const idx = g.index;
+    const nIdx = idx ? idx.count : pos.count;
+    baked.push({ pos, norm, uv, idx, count: pos.count, nIdx, g });
+    totalVerts += pos.count;
+    totalIdx += nIdx;
+  }
+
+  const posArr = new Float32Array(totalVerts * 3);
+  const normArr = new Float32Array(totalVerts * 3);
+  const uvArr = new Float32Array(totalVerts * 2);
+  const idxArr = new Uint32Array(totalIdx);
+  const skinIndices = new Uint16Array(totalVerts * 4);
+  const skinWeights = new Float32Array(totalVerts * 4);
+
+  const smoothstep = (e0, e1, x) => {
+    const t = Math.max(0, Math.min(1, (x - e0) / (e1 - e0)));
+    return t * t * (3 - 2 * t);
+  };
+
+  // 7 根骨頭：0=body(根), 1=head_l(-X 左頭), 2=head_c(中頭), 3=head_r(+X 右頭), 4=tail, 5=wing_l, 6=wing_r
+  let vOff = 0, iOff = 0;
+  for (const b of baked) {
+    const { pos, norm, uv, idx, count, nIdx, g } = b;
+    for (let i = 0; i < count; i++) {
+      const vi = vOff + i;
+      const x = pos.getX(i), y = pos.getY(i), z = pos.getZ(i);
+      posArr[vi * 3] = x; posArr[vi * 3 + 1] = y; posArr[vi * 3 + 2] = z;
+      if (norm) {
+        normArr[vi * 3] = norm.getX(i); normArr[vi * 3 + 1] = norm.getY(i); normArr[vi * 3 + 2] = norm.getZ(i);
+      }
+      if (uv) {
+        uvArr[vi * 2] = uv.getX(i); uvArr[vi * 2 + 1] = uv.getY(i);
+      }
+
+      // 純依 3D 空間座標 (x, y, z) 計算連續權重：
+      // 三個頭在 X 軸清楚分區：head_l(x < -1.37), head_c(-1.37 ~ -0.44), head_r(x > -0.44)
+      // 頸部在 y=1.82..2.38 從 body 平滑過渡到對應的頭骨（胸口與頸根完全貼合身體）
+      const vy = smoothstep(1.82, 2.38, y) * smoothstep(0.55, 1.02, z);
+      const hl = 1 - smoothstep(-1.46, -1.28, x);
+      const hr = smoothstep(-0.50, -0.34, x);
+      const hc = Math.max(0, Math.min(1, 1 - hl - hr));
+      const wHL = vy * hl;
+      const wHC = vy * hc;
+      const wHR = vy * hr;
+      const wTail = smoothstep(0.55, 1.05, x) * smoothstep(-0.45, -1.05, z) * (1 - smoothstep(1.55, 2.05, y));
+      const wWL = smoothstep(-1.42, -1.92, x) * (1 - smoothstep(1.92, 2.32, y)) * (1 - smoothstep(0.85, 1.30, z));
+      const wWR = smoothstep(0.55, 1.00, x) * smoothstep(1.05, 1.45, y) * (1 - smoothstep(0.75, 1.15, z)) * smoothstep(-1.05, -0.55, z);
+
+      // 取權重最大的最多 3 個部位骨頭，其餘歸 body(0)，確保總和精確 = 1
+      const cands = [
+        [1, wHL], [2, wHC], [3, wHR], [4, wTail], [5, wWL], [6, wWR],
+      ].filter(p => p[1] > 1e-4);
+      cands.sort((a, c) => c[1] - a[1]);
+      let sum = 0;
+      const top = cands.slice(0, 3);
+      for (const p of top) sum += p[1];
+      let wBody = Math.max(0, 1 - sum);
+      const inv = sum > 1 ? 1 / sum : 1;
+      if (sum > 1) wBody = 0;
+
+      const o4 = vi * 4;
+      skinIndices[o4] = 0;
+      skinWeights[o4] = wBody;
+      for (let k = 0; k < top.length; k++) {
+        skinIndices[o4 + 1 + k] = top[k][0];
+        skinWeights[o4 + 1 + k] = top[k][1] * inv;
+      }
+    }
+    if (idx) {
+      for (let i = 0; i < nIdx; i++) idxArr[iOff + i] = idx.getX(i) + vOff;
+    } else {
+      for (let i = 0; i < nIdx; i++) idxArr[iOff + i] = i + vOff;
+    }
+    vOff += count;
+    iOff += nIdx;
+    g.dispose();
+  }
+
+  const mergedGeo = new THREE.BufferGeometry();
+  mergedGeo.setAttribute('position', new THREE.BufferAttribute(posArr, 3));
+  mergedGeo.setAttribute('normal', new THREE.BufferAttribute(normArr, 3));
+  mergedGeo.setAttribute('uv', new THREE.BufferAttribute(uvArr, 2));
+  mergedGeo.setAttribute('skinIndex', new THREE.Uint16BufferAttribute(skinIndices, 4));
+  mergedGeo.setAttribute('skinWeight', new THREE.Float32BufferAttribute(skinWeights, 4));
+  mergedGeo.setIndex(new THREE.BufferAttribute(idxArr, 1));
+
+  // 建立 7 根骨架（支點都埋在真正的頸根／尾根／翼根位置）
+  const bBody = new THREE.Bone(); bBody.name = 'body';
+  const mkBone = (name, x, y, z) => {
+    const bn = new THREE.Bone(); bn.name = name; bn.position.set(x, y, z); bBody.add(bn); return bn;
+  };
+  const bHeadL = mkBone('head_l', -1.55, 1.90, 1.30);
+  const bHeadC = mkBone('head_c', -0.85, 1.98, 1.45);
+  const bHeadR = mkBone('head_r', -0.15, 1.92, 1.45);
+  const bTail  = mkBone('tail',    0.50, 0.95, -0.75);
+  const bWingL = mkBone('wing_l', -1.45, 1.55, 0.45);
+  const bWingR = mkBone('wing_r',  0.55, 1.55, 0.30);
+
+  const skinned = new THREE.SkinnedMesh(mergedGeo, bodyMesh.material);
+  skinned.name = 'dragon_skin';
+  skinned.castShadow = false;
+  skinned.receiveShadow = false;
+  skinned.frustumCulled = false;
+  skinned.add(bBody);
+
+  for (const m of meshes) worldNode.remove(m);
+  worldNode.add(skinned);
+  inner.updateMatrixWorld(true);
+  skinned.bind(new THREE.Skeleton([bBody, bHeadL, bHeadC, bHeadR, bTail, bWingL, bWingR]));
+
+  // 更新 nodes 對照表（讓 game.js 與 animBoss3d 透過名稱直接操控正確骨頭）
+  for (const k of ['leg_fl', 'leg_fr', 'leg_bl', 'leg_br']) delete nodes[k];
+  nodes.body = bBody;
+  nodes.head_l = bHeadL;
+  nodes.head_c = bHeadC;
+  nodes.head_r = bHeadR;
+  nodes.tail = bTail;
+  nodes.wing_l = bWingL;
+  nodes.wing_r = bWingR;
+  nodes.dragon_skin = skinned;
+}
+
 // 三頭炎龍專屬程式火焰／鼻煙特效（疊在 3D 翅膀邊緣、尾尖、中口火苗、左右頭鼻煙）＋噴火口掛點
 function attachDragonExtras(inner, nodes) {
   const fx = [];
@@ -89,49 +236,45 @@ function attachDragonExtras(inner, nodes) {
     fx.push({ kind: 'smoke', obj: m, basePos: pos.clone(), phase });
   };
 
-  // 為三個頭建立噴火口 anchor（mouthL / mouthM / mouthR），讓 game.js 噴火／掃射對準真龍嘴
+  // 為三個頭建立噴火口 anchor（mouthL / mouthM / mouthR），對準實測的三個真龍嘴位置（worldNode 座標轉回各頭骨本地座標）
+  const worldNode = nodes.dragon_skin ? nodes.dragon_skin.parent : inner;
+  inner.updateMatrixWorld(true);
+  const worldPtToBone = (bone, wx, wy, wz) => {
+    const v = new THREE.Vector3(wx, wy, wz);
+    worldNode.localToWorld(v);
+    return bone.worldToLocal(v);
+  };
   const headAnchors = [
-    ['head_l', 'mouthL', 'smoke'],
-    ['head_c', 'mouthM', 'flame'],
-    ['head_r', 'mouthR', 'smoke'],
+    ['head_l', 'mouthL', 'smoke', -2.10, 2.48, 2.08],
+    ['head_c', 'mouthM', 'flame', -1.06, 2.60, 2.42],
+    ['head_r', 'mouthR', 'smoke',  0.26, 2.48, 2.34],
   ];
   for (let i = 0; i < headAnchors.length; i++) {
-    const [hk, mk, fxKind] = headAnchors[i];
+    const [hk, mk, fxKind, mx, my, mz] = headAnchors[i];
     const hn = nodes[hk];
     if (!hn) continue;
-    inner.updateMatrixWorld(true);
-    const hb = new THREE.Box3().setFromObject(hn);
-    const wCenter = hb.getCenter(new THREE.Vector3());
-    const wSize = hb.getSize(new THREE.Vector3());
-    // 嘴巴位置：頭框前方偏下（世界座標轉回該 head 節點本地座標）
-    const wMouth = new THREE.Vector3(wCenter.x, wCenter.y - wSize.y * 0.14, hb.max.z + wSize.z * 0.04);
-    const lMouth = hn.worldToLocal(wMouth.clone());
+    const lMouth = worldPtToBone(hn, mx, my, mz);
     const anchor = new THREE.Object3D();
     anchor.name = mk;
     anchor.position.copy(lMouth);
     hn.add(anchor);
     if (fxKind === 'flame') {
-      addFlame(hn, lMouth.clone().add(new THREE.Vector3(0, 0.02, 0.04)), 1.05, 0.2, 0.5);
+      addFlame(hn, lMouth.clone().add(new THREE.Vector3(0, 0.02, 0.05)), 1.05, 0.18, 0.5);
     } else {
-      addSmoke(hn, lMouth.clone().add(new THREE.Vector3(i === 0 ? -0.08 : 0.08, 0.08, 0.04)), i * 2.1);
+      addSmoke(hn, lMouth.clone().add(new THREE.Vector3(i === 0 ? -0.05 : 0.05, 0.10, 0.04)), i * 2.1);
     }
   }
 
   // 尾巴尖端火焰
   if (nodes.tail) {
-    inner.updateMatrixWorld(true);
-    const tb = new THREE.Box3().setFromObject(nodes.tail);
-    const wTip = new THREE.Vector3(tb.max.x * 0.85, tb.max.y * 0.88, tb.min.z + (tb.max.z - tb.min.z) * 0.25);
-    addFlame(nodes.tail, nodes.tail.worldToLocal(wTip), 1.35, -0.25, 1.3);
+    addFlame(nodes.tail, worldPtToBone(nodes.tail, 1.92, 1.28, -2.18), 1.35, -0.25, 1.3);
   }
   // 雙翼邊緣火苗
-  for (const [wk, side] of [['wing_l', -1], ['wing_r', 1]]) {
-    const wn = nodes[wk];
-    if (!wn) continue;
-    inner.updateMatrixWorld(true);
-    const wb = new THREE.Box3().setFromObject(wn);
-    const wTip = new THREE.Vector3(side < 0 ? wb.min.x : wb.max.x, wb.max.y - (wb.max.y - wb.min.y) * 0.12, (wb.min.z + wb.max.z) * 0.5);
-    addFlame(wn, wn.worldToLocal(wTip), 1.0, side * -0.3, side > 0 ? 2.4 : 3.7);
+  if (nodes.wing_l) {
+    addFlame(nodes.wing_l, worldPtToBone(nodes.wing_l, -2.62, 1.72, 0.35), 1.0, 0.3, 3.7);
+  }
+  if (nodes.wing_r) {
+    addFlame(nodes.wing_r, worldPtToBone(nodes.wing_r, 1.76, 2.02, 0.15), 1.0, -0.3, 2.4);
   }
   return fx;
 }
@@ -150,11 +293,15 @@ export function buildBoss3d(id, refModel) {
     rh = rb.max.y - rb.min.y;
   }
   if (ih > 0 && rh > 0) inner.scale.multiplyScalar(rh / ih * 1.05);
-  const g = new THREE.Group(); g.add(inner);
+  const g = new THREE.Group();
+  const breathGrp = new THREE.Group();
+  breathGrp.add(inner);
+  g.add(breathGrp);
   const nb = new THREE.Box3().setFromObject(g); inner.position.y -= nb.min.y;
   const nodes = {}; inner.traverse(o => { if (o.name && o !== inner) nodes[o.name] = o; });
+  if (id === 'dragon') skinDragonParts(inner, nodes);
   const dragonFx = id === 'dragon' ? attachDragonExtras(inner, nodes) : null;
-  g.userData.boss3d = { id, nodes, rest: Object.fromEntries(Object.entries(nodes).map(([k, o]) => [k, o.rotation.clone()])), dragonFx };
+  g.userData.boss3d = { id, nodes, breathGrp, rest: Object.fromEntries(Object.entries(nodes).map(([k, o]) => [k, o.rotation.clone()])), dragonFx };
   return g;
 }
 
@@ -162,11 +309,13 @@ export function buildBoss3d(id, refModel) {
 export function animBoss3d(model, t, moving, attacking, lockHeadYaw = false) {
   const u = model && model.userData.boss3d; if (!u) return;
   const N = u.nodes, R = u.rest, w = moving ? 9 : 2.2, a = moving ? 1 : 0.25;
-  const set = (n, ax, v) => { if (N[n]) N[n].rotation[ax] = R[n][ax] + v; };
+  const isDragon = u.id === 'dragon';
+  const set = (n, ax, v) => { if (N[n] && R[n]) N[n].rotation[ax] = R[n][ax] + v; };
   const sw = Math.sin(t * w);
   // 四腳：對角同步
-  set('leg_fl', 'x', sw * 0.5 * a); set('leg_br', 'x', sw * 0.5 * a);
-  set('leg_fr', 'x', -sw * 0.5 * a); set('leg_bl', 'x', -sw * 0.5 * a);
+  const legAmp = isDragon ? 0.28 : 0.5;
+  set('leg_fl', 'x', sw * legAmp * a); set('leg_br', 'x', sw * legAmp * a);
+  set('leg_fr', 'x', -sw * legAmp * a); set('leg_bl', 'x', -sw * legAmp * a);
   set('leg_l', 'x', sw * 0.45 * a); set('leg_r', 'x', -sw * 0.45 * a);
   // 雙臂：走路前後擺，攻擊時舉起
   const arm = attacking ? -1.1 : sw * 0.35 * a;
@@ -178,19 +327,27 @@ export function animBoss3d(model, t, moving, attacking, lockHeadYaw = false) {
   set('staff', 'x', attacking ? -0.65 + Math.sin(t * 10) * 0.18 : Math.sin(t * 2.6) * 0.12);
   if (N.sand_core) N.sand_core.rotation.y = R.sand_core.y + t * (attacking ? 2.4 : 0.7);
   // 尾巴、頭、三頭星龍各自獨立擺動、翅膀、身體呼吸
-  set('tail', 'y', Math.sin(t * 6) * 0.45);
+  set('tail', 'y', Math.sin(t * 6) * (isDragon ? 0.32 : 0.45));
   set('tail_tip', 'x', attacking ? -0.45 + Math.sin(t * 12) * 0.22 : Math.sin(t * 4.2) * 0.15);
   set('head', 'x', attacking ? -0.25 : Math.sin(t * 2.2) * 0.05); set('head', 'y', Math.sin(t * 1.3) * 0.12);
-  // 星龍三頭：左頭生氣急晃、中頭威猛昂首吐火、右頭愛睏慢點頭
-  if (!lockHeadYaw) set('head_l', 'y', Math.sin(t * 3.4 + 0.5) * 0.16);
-  set('head_l', 'x', (attacking ? -0.20 : 0.04) + Math.sin(t * 4.8) * 0.07);
-  set('head_c', 'x', attacking ? -0.32 + Math.sin(t * 9.0) * 0.10 : Math.sin(t * 2.1) * 0.07);
-  set('head_c', 'y', Math.sin(t * 1.4) * 0.10);
-  set('head_r', 'x', (attacking ? -0.10 : 0.12) + Math.sin(t * 1.2 + 1.8) * 0.09);
-  if (!lockHeadYaw) set('head_r', 'z', Math.sin(t * 0.9 + 0.9) * 0.08);
-  const fl = Math.sin(t * (attacking ? 16 : 12)) * (attacking ? 0.56 : 0.44);
-  set('wing_l', 'z', fl); set('wing_r', 'z', -fl);
-  if (N.body) { const b = 1 + Math.sin(t * 2.4) * 0.03 + (attacking ? 0.06 : 0); N.body.scale.set(b, 1 / Math.sqrt(b), b); }
+  // 星龍三頭：已改為接縫蒙皮，可自然擺動不裂開（角度適度收斂避免過度拉扯頸部貼圖）
+  if (!lockHeadYaw) set('head_l', 'y', Math.sin(t * 3.4 + 0.5) * 0.14);
+  set('head_l', 'x', (attacking ? -0.16 : 0.03) + Math.sin(t * 4.8) * 0.06);
+  set('head_c', 'x', attacking ? -0.22 + Math.sin(t * 9.0) * 0.08 : Math.sin(t * 2.1) * 0.06);
+  set('head_c', 'y', Math.sin(t * 1.4) * 0.09);
+  set('head_r', 'x', (attacking ? -0.09 : 0.08) + Math.sin(t * 1.2 + 1.8) * 0.07);
+  if (!lockHeadYaw) set('head_r', 'z', Math.sin(t * 0.9 + 0.9) * 0.07);
+  const fl = Math.sin(t * (attacking ? 16 : 12)) * (isDragon ? (attacking ? 0.30 : 0.22) : (attacking ? 0.56 : 0.44));
+  set('wing_l', 'z', fl);
+  set('wing_r', 'z', -fl);
+  if (isDragon && u.breathGrp) {
+    // 整隻龍一起微幅呼吸（不單獨縮放 body），避免身體與脖子／四肢錯位裂縫
+    const b = 1 + Math.sin(t * 2.4) * 0.02 + (attacking ? 0.03 : 0);
+    u.breathGrp.scale.set(b, 1 / Math.sqrt(b), b);
+  } else if (N.body) {
+    const b = 1 + Math.sin(t * 2.4) * 0.03 + (attacking ? 0.06 : 0);
+    N.body.scale.set(b, 1 / Math.sqrt(b), b);
+  }
   if (u.dragonFx) {
     for (const fx of u.dragonFx) {
       if (fx.kind === 'flame') {
@@ -206,8 +363,9 @@ export function animBoss3d(model, t, moving, attacking, lockHeadYaw = false) {
   }
 }
 
-// 依星級換色但保留貼圖細節：在貼圖取色後做色相旋轉＋飽和度＋亮度（YIQ），不會整隻變成單一顏色
-export function hueShiftModel(model, hue = 0, sat = 1, lum = 1) {
+// 依星級換色但保留貼圖細節：在貼圖取色後做色相旋轉＋飽和度＋亮度（YIQ），不會整隻變成單一顏色；
+// redMask=true 時只轉紅橘色系（鱗片／翅膀／角），奶黃肚子／白／低飽和區保持原色
+export function hueShiftModel(model, hue = 0, sat = 1, lum = 1, redMask = false) {
   model.traverse(o => {
     if (!o.isMesh || !o.material) return;
     const mats = Array.isArray(o.material) ? o.material : [o.material];
@@ -215,19 +373,45 @@ export function hueShiftModel(model, hue = 0, sat = 1, lum = 1) {
       if (m0.blending === THREE.AdditiveBlending) return m0;
       const m = m0.clone();
       m.onBeforeCompile = (sh) => {
-        sh.uniforms.uHue = { value: hue * Math.PI * 2 }; sh.uniforms.uSat = { value: sat }; sh.uniforms.uLum = { value: lum };
-        sh.fragmentShader = 'uniform float uHue; uniform float uSat; uniform float uLum;\n' + sh.fragmentShader.replace('#include <map_fragment>', `#include <map_fragment>
+        sh.uniforms.uHue = { value: hue * Math.PI * 2 };
+        sh.uniforms.uSat = { value: sat };
+        sh.uniforms.uLum = { value: lum };
+        sh.uniforms.uRedMask = { value: redMask ? 1.0 : 0.0 };
+        sh.fragmentShader = 'uniform float uHue; uniform float uSat; uniform float uLum; uniform float uRedMask;\n' + sh.fragmentShader.replace('#include <map_fragment>', `#include <map_fragment>
   {
     vec3 c = diffuseColor.rgb;
-    float Y = dot(c, vec3(0.299, 0.587, 0.114));
-    float I = dot(c, vec3(0.596, -0.274, -0.322));
-    float Q = dot(c, vec3(0.211, -0.523, 0.312));
-    float ch = length(vec2(I, Q)) * uSat, a = atan(Q, I) + uHue;
-    I = ch * cos(a); Q = ch * sin(a); Y *= uLum;
-    diffuseColor.rgb = clamp(vec3(Y + 0.956 * I + 0.621 * Q, Y - 0.272 * I - 0.647 * Q, Y - 1.106 * I + 1.703 * Q), 0.0, 1.0);
+    float w = 1.0;
+    if (uRedMask > 0.5) {
+      vec3 s = pow(max(c, vec3(0.0)), vec3(1.0 / 2.2));
+      float mx = max(s.r, max(s.g, s.b));
+      float mn = min(s.r, min(s.g, s.b));
+      float df = mx - mn;
+      float sv = mx > 1e-4 ? df / mx : 0.0;
+      float hv = 0.0;
+      if (df > 1e-4) {
+        if (mx == s.r) hv = mod((s.g - s.b) / df, 6.0) / 6.0;
+        else if (mx == s.g) hv = ((s.b - s.r) / df + 2.0) / 6.0;
+        else hv = ((s.r - s.g) / df + 4.0) / 6.0;
+      }
+      float hDist = min(hv, 1.0 - hv);
+      float redDom = (s.r - s.g) / max(s.r, 1e-4);
+      float mHue = 1.0 - smoothstep(0.042, 0.072, hDist);
+      float mSat = smoothstep(0.24, 0.42, sv);
+      float mRd  = smoothstep(0.32, 0.52, redDom);
+      w = mHue * mSat * mRd;
+    }
+    if (w > 0.001) {
+      float Y = dot(c, vec3(0.299, 0.587, 0.114));
+      float I = dot(c, vec3(0.596, -0.274, -0.322));
+      float Q = dot(c, vec3(0.211, -0.523, 0.312));
+      float ch = length(vec2(I, Q)) * uSat, a = atan(Q, I) + uHue;
+      I = ch * cos(a); Q = ch * sin(a); Y *= uLum;
+      vec3 shifted = clamp(vec3(Y + 0.956 * I + 0.621 * Q, Y - 0.272 * I - 0.647 * Q, Y - 1.106 * I + 1.703 * Q), 0.0, 1.0);
+      diffuseColor.rgb = mix(c, shifted, w);
+    }
   }`);
       };
-      m.customProgramCacheKey = () => `hue${hue}_${sat}_${lum}`;
+      m.customProgramCacheKey = () => `hue${hue}_${sat}_${lum}_${redMask ? 1 : 0}`;
       return m;
     });
     o.material = Array.isArray(o.material) ? out : out[0];
