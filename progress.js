@@ -12,6 +12,31 @@ export const relOf = (stage) => ((stage - 1) % CH_LEN) + 1;
 export const chapterOf = (stage) => Math.min(5, Math.ceil(stage / CH_LEN));
 export const isBossStage = (stage) => !!BOSS_STAGES[relOf(stage)];
 
+// ---- 特殊關卡（僅 BETA 開啟時生效；避開所有第 8、16、24 關 Boss）----
+// 第 1 章：守護水晶、救援籠子、寶箱怪追逐各 2 關；第 2～5 章：6 種輪流每章各 1 關（每章 6 關，共 30 關）
+export const SPECIAL_STAGES = {
+  // 第 1 章 微光草原（3 種）
+  4: 'crystal', 7: 'rescue', 11: 'mimic', 14: 'crystal', 19: 'rescue', 22: 'mimic',
+  // 第 2 章 糖霜森林（6 種）
+  27: 'crystal', 30: 'escort', 35: 'rescue', 39: 'puzzle', 43: 'survive', 46: 'mimic',
+  // 第 3 章 晶鹽沙海（6 種）
+  51: 'escort', 54: 'puzzle', 59: 'crystal', 63: 'survive', 67: 'mimic', 70: 'rescue',
+  // 第 4 章 雪絨高地（6 種；crystal 起有 2 顆水晶）
+  75: 'puzzle', 78: 'crystal', 83: 'survive', 87: 'rescue', 91: 'escort', 94: 'mimic',
+  // 第 5 章 星塵要塞（6 種；crystal 有 2 顆水晶）
+  99: 'survive', 102: 'escort', 107: 'mimic', 111: 'crystal', 115: 'puzzle', 118: 'rescue',
+};
+export const SPECIAL_META = {
+  crystal: { id: 'crystal', name: '守護水晶',   icon: '💎', demoStage: 4,  intro: '守護中央水晶！撐過所有波次，別讓怪物打破水晶！' },
+  escort:  { id: 'escort',  name: '護送小精靈', icon: '🧚', demoStage: 30, intro: '護送小精靈安全走到終點傳送門！' },
+  rescue:  { id: 'rescue',  name: '救援籠子',   icon: '🐾', demoStage: 7,  intro: '打破籠子救出小動物，把牠們帶回傳送門！' },
+  puzzle:  { id: 'puzzle',  name: '機關開門',   icon: '🗝️', demoStage: 39, intro: '解開機關打開大門，奪取門後的稀有寶箱！' },
+  survive: { id: 'survive', name: '閃避生存',   icon: '⚡', demoStage: 43, intro: '攻擊封印中！走位、閃避、格擋，撐過 60 秒！' },
+  mimic:   { id: 'mimic',   name: '寶箱怪追逐', icon: '📦', demoStage: 11, intro: '快追上逃跑的寶箱怪，在時間內打倒牠！' },
+};
+export const SPECIAL_LIST = Object.values(SPECIAL_META);
+export const specialStageOf = (stage) => (BETA && !isBossStage(stage) ? (SPECIAL_STAGES[stage] || null) : null);
+
 // ---- 等級 ----
 export const expNeed = (lv) => Math.round(50 + 18 * lv + 0.9 * lv * lv);   // 練功＋主線，約期末才到 Lv50
 export function stageReward(stage, win) {
@@ -503,6 +528,11 @@ export const CHALLENGE_DROP_RARITY = {
     3: [0, 5, 30, 65],    // ★3：精良 5% / 稀有 30% / 傳說 65%
   },
 };
+export function rollRarePlusDrop(stage) {
+  const rarity = Math.random() < 0.18 ? 3 : 2;
+  const slot = SLOTS[(Math.random() * 4) | 0];
+  return makeItem(slot, chapterOf(stage), rarity);
+}
 export function rollDrop(stage, practice = false, chalStar = 0) {
   const star = chalStar ? Math.max(1, Math.min(3, Math.round(chalStar))) : 0;
   const boss = isBossStage(stage) && !practice;
@@ -962,6 +992,7 @@ export function load() {
       helpWeek: typeof s.helpWeek === 'string' ? s.helpWeek : '',
       helpWeekCount: Math.max(0, Number(s.helpWeekCount) || 0),
       farm: s.farm && typeof s.farm === 'object' && !Array.isArray(s.farm) ? { ...s.farm } : {},
+      seenSpecial: s.seenSpecial && typeof s.seenSpecial === 'object' && !Array.isArray(s.seenSpecial) ? { ...s.seenSpecial } : {},
       endDate: typeof s.endDate === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(s.endDate) ? s.endDate : SEMESTER_END,
     };
     sv.wingPending = sanitizeWingPending(s.wingPending, sv.equip && sv.equip.wing);

@@ -4,7 +4,7 @@ import * as THREE from 'three';
 import { GLTFLoader } from './lib/GLTFLoader.js?v=20261220a';
 import * as SkeletonUtils from './lib/SkeletonUtils.js';
 import * as P from './progress.js?v=20261220a';
-// 試玩新功能開關（家長專區開啟，只存在這台裝置；孩子的裝置預設關閉）：特殊關卡、隨機天氣、星光通行證、營地家園
+// 試玩新功能開關（家長專區開啟，只存在這台裝置；孩子的裝置預設關閉）：特殊關卡、星光通行證、營地家園
 const BETA = (() => { try { return localStorage.getItem('heroBeta') === '1' || /[?&]beta=1/.test(location.search); } catch (_) { return false; } })();
 P.setBeta(BETA);
 import { buildWorld as buildStageWorld, STAR_TEX } from './world.js?v=20261220a';
@@ -15,6 +15,8 @@ import * as NewHero from './newhero.js?v=20261220a';
 import * as WING3D from './wings3d.js?v=20261220a';
 import * as PETS3D from './pets3d.js?v=20261220a';
 import * as BOSS3D from './boss3d.js?v=20261220a';
+import { createSpecialManager, buildMimic } from './special.js';
+BUILD.mimic = buildMimic;
 
 // ================= 平衡數值（之後 100 關都從這裡調） =================
 const CLASSES = {
@@ -148,6 +150,7 @@ const ENEMY = {
   mirrorSprite: { name: '鏡子精', hp: 120, atk: 22, def: 2, speed: 2.4, radius: 0.7, build: 'mirrorSprite', kite: true, fly: true, moves: ['shot', 'decoy'], shot: 'star' },
   mirrorDecoy: { name: '鏡像分身', hp: 40, atk: 18, def: 0, speed: 2.6, radius: 0.6, build: 'mirrorSprite', scale: 0.8, kite: true, fly: true, moves: ['shot'], shot: 'star', decoy: true },
   starOrbBot: { name: '星球機器人', hp: 120, atk: 24, def: 3, speed: 2.2, radius: 0.8, build: 'starOrbBot', kite: true, moves: ['laser'] },
+  mimic:      { name: '寶箱怪', hp: 1150, atk: 24, def: 4, speed: 4.9, radius: 0.9, build: 'mimic', moves: [], burst: '#ffd84d' },
 };
 // 每章：三種小怪（a 衝前排、b 遠程或輔助、c 最強）＋中 Boss（第 8、16 關）＋章 Boss（第 24 關）
 const CHAPTER_MON = [null,
@@ -172,7 +175,9 @@ function stageMon(stage, r = P.relOf(stage) - 1) {
   const la = pl.a.length, lb = pl.b.length, i = r * 7, bi = Math.floor(i / la);
   return { A: pk(pl.a, i), B: pk(pl.b, bi), C: pk(pl.c, Math.floor(i / (la * lb)) + ((i % la) + la) % la), D: pk(pl.b, bi + 1) };
 }
-function stageWaves(stage) {
+function stageWaves(stage, opts = {}) {
+  const spType = !opts.normal ? P.specialStageOf(stage) : null;
+  if (spType) return [{ special: spType, stage }];
   const ch = P.chapterOf(stage), m = CHAPTER_MON[ch], rel = P.relOf(stage), { A, B, C, D } = stageMon(stage);
   // 一般關 8 波（孩子約 4 分半）：中間第 5 波一隻精英，最後一波精英壓軸
   if (!P.isBossStage(stage)) return [{ [A]: 6 }, { [A]: 5, [B]: 3 }, { [A]: 5, [D]: 3 }, { [A]: 4, [C]: 3 }, { elite: 1, [A]: 4 },
@@ -245,12 +250,12 @@ const $ = (id) => document.getElementById(id);
 
 // 場景：依關卡換（world.js）
 let world = null, worldKey = '';
-function setWorld(stage, boss) {
+function setWorld(stage, boss, special = null) {
   const cs = mode === 'challenge' && stage === P.STAGES ? chalStar : 0;
-  const key = stage + (boss ? 'b' : '') + (cs ? 'c' + cs : '');
+  const key = stage + (boss ? 'b' : '') + (cs ? 'c' + cs : '') + (special ? 'sp_' + special : '');
   if (key === worldKey) return; worldKey = key;
   if (world) world.dispose();
-  world = buildStageWorld(scene, stage, ARENA, boss, { challengeStar: cs });
+  world = buildStageWorld(scene, stage, ARENA, boss, { challengeStar: cs, special });
   sun.intensity = world.sun; hemi.intensity = world.hemi; sun.color.set('#fff4dd').lerp(new THREE.Color(world.tint), 0.35);
 }
 
@@ -2878,6 +2883,7 @@ function shootAllyBolt(al, target) {
   projectiles.push({ m, friendly: true, ally: al, v: f.multiplyScalar(17), target, life: 1.2, mult: 1, color: '#9fe8ff', pierce: 0, hit: new Set() });
 }
 function castSummon() {
+  if (BETA && SP.isAttackLocked()) return false;
   if (!player || state !== 'play' || !isAlivePlayer(player)) return false;
   if (coopMode) { toast('合作中不能召喚夥伴'); return false; }
   if (!sv || !P.canSummon(sv) || player.summonCd > 0 || ally) return false;
@@ -3191,6 +3197,7 @@ function startWave(i) {
       if (isBoss && type !== 'elite') makeBoss(e);
     }
   }
+  if (BETA) SP.maybeSpawnBonusMimic(i);
 }
 
 let timers = [];
@@ -3266,10 +3273,12 @@ function damageEnemy(e, mult, opts = {}, pl = null) {
   }
   if (crit && isLocal(att)) { shake = Math.max(shake, 0.15); stopFrame(0.04); }
   else if (crit && isNetHost() && att === net.peerPlayer) { netSend('fx', { k: 'crit' }, { reliable: false }); }
+  if (BETA && e.hp > 0) SP.onEnemyDamaged(e, d, opts, att);
   if (e.hp <= 0) killEnemy(e, att);
 }
 function killEnemy(e, killer = null) {
   e.alive = false; e.hp = 0; kills++;
+  if (BETA) SP.onEnemyKilled(e);
   if (isNetHost() && e.nid) netEmit('ekill', { id: e.nid, x: +e.pos.x.toFixed(2), z: +e.pos.z.toFixed(2), boss: !!e.boss });
   if (e.beamFx) e.beamFx.visible = false;
   if (e.d.split && state === 'play' && !isNetGuest()) for (let i = 0; i < 2; i++) { const a = rand(0, 7); spawnEnemy(e.d.split, new THREE.Vector3(e.pos.x + Math.cos(a) * 1.2, 0, e.pos.z + Math.sin(a) * 1.2)); }
@@ -3289,6 +3298,7 @@ function killEnemy(e, killer = null) {
 // 玩家倒下：單人直接結束；多人進入倒地狀態等隊友救，全倒才輸
 function handlePlayerDown(p) {
   if (!p || p.state === 'dead' || p.state === 'down') return;
+  if (BETA && SP.onPlayerDown(p)) return;
   p.hp = 0;
   p.a.root.position.y = 0;
   if (isLocal(p)) dismissAlly(true);
@@ -3339,12 +3349,14 @@ function hurtPlayer(src, mult, target = player) {
       later(0.3, () => p && !p.disposed && p.state === 'block' && p.a.play(p.c.anim.block));
       if (p.cStat) p.cStat.perfectBlock++;
       if (isLocal(p)) stats.perfect = (stats.perfect || 0) + 1;
+      if (BETA) SP.onPlayerPerfect(p);
       if (isNetHost() && p === net.peerPlayer) netEmit('fx', { k: 'perfectBlock', who: 1 });
       return;
     }
     let { d } = calcDmg(src ? src.atk : 30, mult * 0.25 * (p.adv === 'paladin' && p.advT >= 2 ? 0.92 : 1), p.def);
     if (p.dr > 0) d = Math.max(1, Math.round(d * (1 - Math.min(40, p.dr) / 100)));
     p.hp -= d; floatText(d, p.pos, 'hurt'); AU.sfx('block');
+    if (BETA) SP.onPlayerHurt(p);
     { const frac = Math.max(0, p.hp) / Math.max(1, p.maxHp); if (p.cStat && frac < p.cStat.minHpFrac) p.cStat.minHpFrac = frac; if (isLocal(p)) { stats.tookDmg = true; if (frac < (stats.minHpFrac ?? 1)) stats.minHpFrac = frac; } }
     p.a.play(p.c.anim.blockHit, { loop: false, speed: 1.4 });
     later(0.3, () => p && !p.disposed && p.state === 'block' && p.a.play(p.c.anim.block));
@@ -3370,6 +3382,7 @@ function hurtPlayer(src, mult, target = player) {
     }
     if (p.adv === 'paladin' && p.advT >= 2) d = Math.max(1, Math.round(d * 0.92));
     p.hp -= d; floatText(d, p.pos, 'hurt'); AU.sfx('hurt');
+    if (BETA) SP.onPlayerHurt(p);
     { const frac = Math.max(0, p.hp) / Math.max(1, p.maxHp); if (p.cStat && frac < p.cStat.minHpFrac) p.cStat.minHpFrac = frac; if (isLocal(p)) { stats.tookDmg = true; if (frac < (stats.minHpFrac ?? 1)) stats.minHpFrac = frac; } }
     if (isLocal(p) && window.__dmgLog) { const k = (src ? src.type : '?') + (mult > 1.5 ? '-slam' : ''); window.__dmgLog[k] = (window.__dmgLog[k] || 0) + d; }
     p.a.flash('#ff4060', 0.15);
@@ -3399,7 +3412,7 @@ function nearestEnemy(maxD = 99, pl = player) {
   return best;
 }
 function faceTarget(maxD, pl = player) {
-  const t = nearestEnemy(maxD, pl);
+  const t = nearestEnemy(maxD, pl) || (BETA ? SP.nearestInteractTarget(pl.pos, maxD) : null);
   if (t) pl.facing = Math.atan2(t.pos.x - pl.pos.x, t.pos.z - pl.pos.z);
   return t;
 }
@@ -3565,13 +3578,14 @@ function perfectDodgeFx(p, fromPos = null) {
 function triggerPerfectDodge(p = player) {
   if (!p) return;
   if (p.cStat) p.cStat.perfectDodge++;
-  // 完美閃避實質戰術回饋：攻擊招冷卻 -1.5s、2.5s 反擊增傷 +20%、短暫無敵補強與俐落頓點
+  // 完美閃避實質戰術回饋：攻擊招冷卻 -1.5s、2.5s 反擊增傷 +20%
   if (p.cds) { p.cds[0] = Math.max(0, p.cds[0] - 1.5); p.cds[1] = Math.max(0, p.cds[1] - 1.5); }
   p.dodgeBuff = Math.max(p.dodgeBuff || 0, 2.5);
   p.iframe = Math.max(p.iframe || 0, 0.35);
   const from = p.dodgeStart ? p.dodgeStart.clone() : null;
   perfectDodgeFx(p, from);
   floatText('完美閃避！反擊 +20%', p.pos, 'dodge-perfect');
+  if (BETA) SP.onPlayerPerfect(p);
   if (isLocal(p)) {
     AU.sfx('perfectDodge');
     stopFrame(0.05);
@@ -3675,6 +3689,7 @@ function fireBoom(t, m, r, aw, hitCnt = null, pl = player) {
   scorch(t, 2.4 * r, aw ? '#10204a' : '#3a2010');
   burst(t.clone().setY(0.6), c1, 40, 10, 2); burst(t.clone().setY(0.6), c2, 20, 7, 1.5); if (isLocal(pl)) shake = Math.max(shake, 0.4);
   lightFlash(t, c1, 60, 0.45); if (isLocal(pl)) stopFrame(0.05); AU.sfx('boom');
+  if (BETA && SP.isActive()) SP.onPlayerHit(t, 2.8 * r, m, null, true);
   for (const e of near(t, 2.8 * r)) {
     const c = hitCnt ? (hitCnt.get(e) || 0) : 0;
     if (hitCnt) hitCnt.set(e, c + 1);
@@ -3907,6 +3922,7 @@ function startFlameScar(pl, f, m, s3, aw) {   // 烈焰劍痕：先瞬斬重擊�
   const from = pl.pos.clone(), len = FLAME_LEN, w = FLAME_W * (s3 ? 1.3 : 1), dur = s3 ? 5 : 4, col = aw ? '#7fd4ff' : '#ff7a2e';
   const slowDur = aw ? 2.0 : s3 ? 1.5 : 1.0, tickMul = aw ? 0.36 : 0.30;
   AU.sfx('boom'); if (isLocal(pl)) { shake = Math.max(shake, 0.28); stopFrame(0.04); }
+  if (BETA && SP.isActive()) SP.onPlayerHit(from.clone().addScaledVector(f, len * 0.45), len * 0.5, m, f, true);
   // 瞬斬首段傷害（即使 Boss 移動也能穩定打中並上緩速）
   for (const e of enemies) {
     if (!e.alive || e.hidden) continue;
@@ -3965,6 +3981,7 @@ function startVortex(pl, at, m, r, s3, aw) {   // 星塵漩渦：3 秒吸怪＋�
   const R0 = AOE_R.vortex * r * (s3 ? 1.15 : 1), pull = s3 ? 2.6 : 1.8, col = aw ? '#ffd04d' : '#9a7cff', dur = 3;
   if (fxSheetReady(aw ? 'mage_vortex_aw' : 'mage_vortex')) sheetFx(aw ? 'mage_vortex_aw' : 'mage_vortex', at, dur, R0 * 2.3, 12, aw ? 0.43 : 0.47);   // Gemini 星塵漩渦
   else magicCircle(at, col, R0, dur);
+  if (BETA && SP.isActive()) SP.onPlayerHit(at, R0, m, null, true);
   const tl = telegraph(at, R0, 0.4); tl.friendly = true; tl.g.children.forEach(c => c.material.color.set(col));
   if (!fxSheetReady(aw ? 'mage_vortex_aw' : 'mage_vortex')) for (let t = 0; t < dur; t += 0.5) later(t, () => spiral(at, col, 0.6, R0 * 0.6, 1));
   addFx(new THREE.Group(), dur, (o, k, dt) => {   // 每幀把怪往中心拉（Boss 不吸；合作時只由主機算位置）
@@ -4004,6 +4021,7 @@ function startUltStorm(center, lv = 1, extra = 0, pl = player) {
 // ================= 攻擊與技能 =================
 function doAttack(pl = player, inp = pl?.input) {
   if (!pl) return;
+  if (BETA && SP.isAttackLocked()) return;
   const p = pl;
   const sp = 1 + (p.aspd || 0) / 100;
   p.lunge = 0;
@@ -4046,6 +4064,7 @@ function attackHit(pl = player) {
       const front = (dx * f.x + dz * f.z) / (d || 1) > Math.cos(Math.PI * 0.38);
       if (d < (third ? 4.0 : 3.5) + e.radius && (front || d < e.radius + 1.1)) { damageEnemy(e, p.mult, { basic: true, heavy: third, pl: p }); hitSet.add(e); }
     }
+    if (BETA && SP.isActive()) SP.onPlayerHit(p.pos.clone().addScaledVector(f, 1.8), third ? 2.8 : 2.3, p.mult, f, false);
     if (third) {
       const c = p.pos.clone().addScaledVector(f, 1.5);
       if (p.adv === 'paladin' && p.advT >= 2) {   // 光輝聖騎士：第 3 刀升級成大聖光波
@@ -4115,6 +4134,7 @@ const S3 = (pl = player) => P.skS3(pl.skill, pl.slv || 1), AW = (pl = player) =>
 const near = (pt, r) => enemies.filter(e => e.alive && !e.hidden && Math.hypot(e.pos.x - pt.x, e.pos.z - pt.z) < r + e.radius);
 function castSkill(i, aim, pl = player, inp = pl?.input) {
   if (!pl) return true;
+  if (BETA && SP.isAttackLocked()) return true;
   const p = pl, sk = p.c.skills[i];
   if (!sk || p.cds[i] > 0 || !isAlivePlayer(p)) return true;
   if (!(p.sl[sk.id] > 0)) return true;   // 還沒學會（大招 Lv7）：按鈕已鎖
@@ -4240,6 +4260,7 @@ function skillTick(pl = player, inp = pl?.input) {
         scorch(p.pos, 2.6 * sr);
         burst(new THREE.Vector3(p.pos.x, 0.3, p.pos.z), '#e8dcc8', 28, 6.5, 1.4); lightFlash(p.pos, '#fff1a8', 28, 0.28); if (loc) { shake = 0.32; stopFrame(0.035); }
         AU.sfx('boom'); for (const e of near(p.pos, 3.8 * sr)) damageEnemy(e, 1.2 * sd, { stun: 0.8, kb: 1.0, skill: true, sid: 'leap', pl: p });
+        if (BETA && SP.isActive()) SP.onPlayerHit(p.pos, 3.8 * sr, sd, forward(p), true);
         if (aw) { const c = p.pos.clone(), m = sd, r = sr; later(0.35, () => { if (!plAlive(p)) return; shockwave(c, '#ffd04d', 5.5 * r, 1.7, 0.45); ring(c, '#ffe066', 5.5 * r, 0.45); rays(c, '#ffe066', 12, 6 * r, 0.45); if (loc) shake = Math.max(shake, 0.25);
           for (const e of near(c, 4.8 * r)) damageEnemy(e, 0.7 * m, { stun: 0.8, kb: 1.4, skill: true, sid: 'leap', color: '#ffe066', pl: p }); }); }
       } else {
@@ -4247,6 +4268,7 @@ function skillTick(pl = player, inp = pl?.input) {
         burst(new THREE.Vector3(p.pos.x, 0.5, p.pos.z), '#ffe066', 60, 11, 2); rise(p.pos, '#fff1a8', 30, 4.5); if (loc) { shake = 1.3; stopFrame(0.16); edgeFlash('#ffe066'); }
         ring(p.pos, '#fff1a8', 9, 0.6); lightFlash(p.pos, '#ffd04d', 140, 1.0);
         AU.sfx('bigBoom'); for (const e of near(p.pos, 4.5 * sr)) damageEnemy(e, 3.5 * sd, { stun: 2, kb: 2, color: '#ffe066', skill: true, sid: 'judge', pl: p });
+        if (BETA && SP.isActive()) SP.onPlayerHit(p.pos, 4.5 * sr, sd, forward(p), true);
         if (p.extraSwords) p.extraSwords.forEach(t => { shockwave(t, '#ffd04d', 4, 1.6, 0.5);
           for (const e of near(t, 3 * sr)) damageEnemy(e, 2.0 * sd, { stun: 1.5, kb: 1.5, color: '#ffe066', skill: true, sid: 'judge', pl: p }); });
       }
@@ -4275,6 +4297,7 @@ function skillTick(pl = player, inp = pl?.input) {
     const pathR = BASH_PATH_R * sr;
     if (p.st >= (p.bashWaveT || 0)) {
       p.bashWaveT = p.st + 0.12;
+      if (BETA && SP.isActive()) SP.onPlayerHit(p.pos, pathR, sd, f, true);
     }
     for (const e of enemies) {
       if (!e.alive || e.state === 'spawn' || p.hitSet.has(e)) continue;
@@ -4316,6 +4339,7 @@ function skillTick(pl = player, inp = pl?.input) {
       burst(new THREE.Vector3(p.pos.x, 1, p.pos.z), '#ffffff', 18, 7, 1.3); if (loc) shake = 0.18;
       if (p.fireSpin) { scorch(p.pos, 2.8, '#3a1408', 1.2); burst(new THREE.Vector3(p.pos.x, 0.8, p.pos.z), '#ff7a2e', 14, 6, 1.4); }
       for (const e of near(p.pos, 3.7 * sr)) damageEnemy(e, 0.82 * sd * (p.fireSpin ? 1.15 : 1), { kb: 0.25, skill: true, sid: 'spin', color: p.fireSpin ? '#ffb066' : aw ? '#ffe066' : undefined, pl: p });
+      if (BETA && SP.isActive()) SP.onPlayerHit(p.pos, 3.7 * sr, sd, forward(p), true);
     }
     return;
   }
@@ -4327,6 +4351,7 @@ function skillTick(pl = player, inp = pl?.input) {
       AU.sfx('bigBoom'); if (loc) { shake = Math.max(shake, aw ? 0.7 : 0.5); stopFrame(0.1); }
       if (!fxSheetReady(aw ? 'knight_crush_aw' : 'knight_crush')) { lightFlash(c, aw ? '#ff5a4a' : '#ffe066', 25, 0.3); burst(c.clone().setY(0.4), aw ? '#ff8a6a' : '#ffe9a8', 30, 8, 1.6); scorch(c, 2.2 * sr, '#3a2a10', 1.5); rays(c, aw ? '#ff5a4a' : '#ffe066', 10, 4 * sr, 0.35); shockwave(c, aw ? '#ff5a4a' : '#ffd04d', 3 * sr, 1.2, 0.35); }
       else sheetOnce(aw ? 'knight_crush_aw' : 'knight_crush', c, 1.4, 9.5 * sr, 0.36);   // Gemini 破甲重斬（覺醒版由金色轉赤紅）
+      if (BETA && SP.isActive()) SP.onPlayerHit(c, len * 0.6, sd, f, true);
       for (const e of enemies) {
         if (!e.alive || e.hidden) continue;
         const dx = e.pos.x - p.pos.x, dz = e.pos.z - p.pos.z, along = dx * f.x + dz * f.z, side = Math.abs(dx * f.z - dz * f.x);
@@ -4347,6 +4372,7 @@ function skillTick(pl = player, inp = pl?.input) {
       break;
     case 'roar':
       heal(Math.round(p.maxHp * (s3 ? 0.20 : 0.15)), p); p.buff = s3 ? 10 : 8; p.buffMul = s3 ? 1.35 : 1.28; if (loc) banner(aw ? '攻擊提升＋受傷減少！' : '攻擊力提升！', 1);
+      if (BETA) SP.onPlayerHealSkill(p);
       if (aw) { p.guard = p.buff; const au = magicCircle(p.pos, '#ffd04d', 1.4, p.buff, p.pos); }
       sheetOnce('roar', p.pos, 2.0, 6.5 * sr, 0.52);   // Gemini 勇氣戰吼序列圖（光柱→獅頭紋章）
       rise(p.pos, '#ffe066', 26, 2); lightFlash(p.pos, '#ffd04d', 40, 0.5); if (loc) shake = 0.2;
@@ -4360,11 +4386,13 @@ function skillTick(pl = player, inp = pl?.input) {
       burst(new THREE.Vector3(p.pos.x, 0.5, p.pos.z), '#ffffff', 36, 8, 1.5); if (loc) { shake = 0.28; stopFrame(0.035); }
       rise(p.pos, '#dff8ff', 20, 4); lightFlash(p.pos, '#7fd4ff', 45, 0.5);
       AU.sfx('ice'); for (const e of near(p.pos, 4.2 * sr)) damageEnemy(e, 1.55 * sd, { stun: (s3 ? 2.5 : 1.5) + (p.adv === 'elem' && p.advT >= 2 ? 1 : 0), slow: 3, color: '#bff4ff', kb: 0.8, freeze: true, skill: true, sid: 'nova', pl: p });
+      if (BETA && SP.isActive()) SP.onPlayerHit(p.pos, 4.2 * sr, sd, forward(p), true);
       if (aw) { const c = p.pos.clone(), m = sd, r = sr; later(0.5, () => { if (!plAlive(p)) return; sheetOnce('mage_nova', c, 1.8, 14 * r, 0.353); lightFlash(c, '#7fd4ff', 45, 0.5); if (loc) shake = Math.max(shake, 0.3);
         for (const e of near(c, 6 * r)) damageEnemy(e, 1.05 * m, { stun: 1.5, slow: 3, color: '#bff4ff', freeze: true, skill: true, sid: 'nova', pl: p }); }); }
       break;
     case 'heal':
       heal(Math.round(p.maxHp * ((s3 ? 0.34 : 0.28) + (p.adv === 'star' ? 0.08 : 0))), p); if (aw) p.regen = 5;
+      if (BETA) SP.onPlayerHealSkill(p);
       sheetOnce(aw ? 'mage_heal_gold' : 'mage_heal', p.pos, 2.0, aw ? 7.5 : 6.5, aw ? 0.318 : 0.274);   // Gemini 治癒之光序列圖
       rise(p.pos, aw ? '#ffe066' : '#ffd8e8', 18, 1.6, 'plus'); lightFlash(p.pos, aw ? '#ffe066' : '#ffe8f0', 30, 0.6);
       break;
@@ -4619,6 +4647,10 @@ function updateEnemy(e, dt) {
     if (e.state !== 'stunned') { e.state = 'stunned'; e.hitDone = false; e.root.position.y = 0; e.actor && e.actor.play('Hit_B', { loop: false }); }
     if (e.stun <= 0) { e.state = 'chase'; e.st = 0; }
     if (!e.actor) { pose(e); e.body.rotation.z = Math.sin(e.st * 20) * 0.15; }
+    return;
+  }
+  if (BETA && SP.updateEnemyAI(e, dt)) {
+    if (!e.actor) pose(e);
     return;
   }
   if (e.boss) {
@@ -5369,6 +5401,11 @@ function updateProjectiles(dt) {
           gone = true; break;
         }
       }
+      if (!gone && BETA && SP.onPlayerProjectileHit(b)) {
+        flash(b.m.position.clone(), '#9fe8ff', 0.8, 0.18);
+        burst(b.m.position, '#bff4ff', 6, 3.5, 1.1);
+        gone = true;
+      }
     } else if (!b.noHit && !isNetGuest()) {
       for (const pl of alivePlayers()) {
         const cool = b.boomer ? ((b.cools && b.cools.get(pl)) || 0) : (b.cool || 0);
@@ -5717,6 +5754,27 @@ function separate() {
     }
   }
 }
+const SP = createSpecialManager({
+  scene, camera, ARENA, P, AU, ENEMY, CHAPTER_MON, CHAPTER_POOL, fxLayer, blobShadow, stageMon,
+  getPlayer: () => player,
+  getPlayers: () => players,
+  alivePlayers: () => alivePlayers(),
+  getEnemies: () => enemies,
+  getStage: () => curStage,
+  getStageScale: () => stageScale,
+  getSv: () => sv,
+  getState: () => state,
+  getMode: () => mode,
+  isCoop: () => coopMode,
+  isNetGuest: () => isNetGuest(),
+  isBeta: () => BETA,
+  spawnEnemy: (t, pos, el, bb) => spawnEnemy(t, pos, el, bb),
+  damageEnemy, hurtPlayer, heal, burst, ring, flash, shockwave, telegraph, floatText, banner, edgeFlash, lightFlash, eShoot, toScreen, endGame,
+  setTimeLeft: (v) => { timeLeft = v; },
+  getTimeLeft: () => timeLeft,
+  setStageTime: (v) => { stageTime = v; },
+});
+
 function loop() {
   requestAnimationFrame(loop);
   let dt = Math.min(clock.getDelta(), 1 / 20);
@@ -5759,6 +5817,7 @@ function loop() {
         updateProjectiles(simDt);
         updateHazards(simDt);
         updatePickups(simDt);
+        if (BETA) SP.update(simDt);
         net.stateAcc += simDt;
         if (net.stateAcc >= 0.05) { net.stateAcc = 0; sendGuestState(); }
         checkNetHeartbeat();
@@ -5769,6 +5828,8 @@ function loop() {
             if (!endlessFinal && timeLeft <= P.ENDLESS.warn) { endlessFinal = true; curWaves.length = Math.max(1, waveIdx + (enemies.some(e => e.alive) ? 1 : 2)); banner('⏰ 時間快到了！這是最後一波', 2.5); }
             if (timeLeft <= -P.ENDLESS.hardStop) endGame(false, 'day');
             if (!TEST && state === 'play') sv.battleUsed += simDt;
+          } else if (BETA && SP.isActive()) {
+            if (timeLeft < 0) timeLeft = 0;   // 特殊關的時間歸零判定交給 SP.update（水晶／生存歸零算過關、機關不失敗）
           } else if (timeLeft <= 0) { timeLeft = 0; endGame(false, true); }
           if (!TEST && state === 'play' && mode !== 'endless' && !isHelper) {
             sv.battleUsed += simDt;
@@ -5795,8 +5856,9 @@ function loop() {
         updateProjectiles(simDt);
         updateHazards(simDt);
         updatePickups(simDt);
-        // 波次
-        if (!inSlow && waveIdx >= 0 && alivePlayers().length > 0 && enemies.every(e => !e.alive)) {
+        if (BETA) SP.update(simDt);
+        // 波次（特殊關由 SP.update 自行控波與結束）
+        if (!inSlow && !(BETA && SP.isActive()) && waveIdx >= 0 && alivePlayers().length > 0 && enemies.every(e => !e.alive)) {
           if (mode === 'endless') endlessCleared(waveIdx + 1);
           if (waveIdx >= curWaves.length - 1) { if (mode === 'endless') endGame(true); else enterLootPhase(); }
           else {
@@ -5898,8 +5960,12 @@ function loop() {
     const target = new THREE.Vector3(player.pos.x, 0, player.pos.z);
     // Boss 在場時鏡頭拉遠、往 Boss 方向偏一點，巨大 Boss 才放得進畫面
     const bossOn = state === 'play' && enemies.find(e => e.boss && e.alive);
-    camZoom += ((bossOn ? (bossOn.type === 'dragon' ? BOSS_CAM_DRAGON : BOSS_CAM) : 1) - camZoom) * Math.min(1, (dt || 0.016) * 1.5);
+    const spType = (BETA && state === 'play') ? SP.isActive() : null;
+    const spZoom = spType === 'crystal' ? 1.24 : (spType ? 1.18 : 1);
+    const wantZoom = bossOn ? (bossOn.type === 'dragon' ? BOSS_CAM_DRAGON : BOSS_CAM) : spZoom;
+    camZoom += (wantZoom - camZoom) * Math.min(1, (dt || 0.016) * 1.5);
     if (bossOn) { target.x += (bossOn.pos.x - target.x) * 0.25; target.z += (bossOn.pos.z - target.z) * 0.25; }
+    else if (spType === 'crystal') { target.x *= 0.62; target.z = target.z * 0.62 - 0.5 * 0.38; }
     const want = target.clone().addScaledVector(CAM_OFF, camZoom);
     camera.position.lerp(want, 1 - Math.pow(0.001, dt || 0.016));
     if (shake > 0) { camera.position.x += rand(-1, 1) * shake * 0.4; camera.position.y += rand(-1, 1) * shake * 0.3; shake = Math.max(0, shake - dt * 1.5); }
@@ -5993,8 +6059,9 @@ function startStageNow(opts = {}) {
   bossMain = boss && mode === 'main' && !isHelper; bossLong = bossMain || (boss && isHelper) || mode === 'challenge';
   if (bossMain && !TEST) { sv.bossTry = sv.day; P.save(sv); }   // 一進 Boss 關就算今天挑戰過了（中途關掉也算）
   if (isHelper && !TEST) { sv.helpDay = sv.day; P.save(sv); }   // 幫手開戰即記錄今天已幫過（不記 bossTry）
-  setWorld(curStage, boss);
-  curWaves = mode === 'endless' ? [endlessWave(1)] : stageWaves(curStage);
+  const spType = (BETA && !coopMode && mode === 'main' && !boss) ? (opts.special || P.specialStageOf(curStage)) : null;
+  setWorld(curStage, boss, spType);
+  curWaves = mode === 'endless' ? [endlessWave(1)] : stageWaves(curStage, { normal: !spType });
   endlessBase = { ...stageScale }; endlessFinal = false; endlessGot = { waves: 0, exp: 0, coins: 0, ups: 0, ms: [], lv: sv.level };
   player = newPlayer(key, true);
   player.a.play(player.c.anim.idle);
@@ -6045,6 +6112,12 @@ function startStageNow(opts = {}) {
     }
     return true;
   }
+  if (spType) {
+    const meta = P.SPECIAL_META[spType];
+    $('wave').textContent = `${meta.icon} ${meta.name}`;
+    SP.startSpecial(spType, curStage, opts);
+    return true;
+  }
   if (mode === 'challenge') banner(`👑 Boss 挑戰 ${'★'.repeat(chalStar)}・${bossTitle(curStage)}`, 1.6); else
   if (mode === 'endless') banner(`♾️ 無盡練功・${P.CHAPTER_NAMES[ch - 1]}　最高紀錄 ${sv.bestWave || 0} 波`, 1.6); else
   banner(`${mode === 'practice' ? '練功・' : ''}第 ${ch} 章 · ${P.CHAPTER_NAMES[ch - 1]} · 第 ${curStage} 關`, 1.6);
@@ -6052,6 +6125,8 @@ function startStageNow(opts = {}) {
   return true;
 }
 function cleanup() {
+  if (BETA) SP.cleanup();
+  bannerT = 0; $('banner').classList.remove('show');
   stopNetSync();
   timers = []; resetInput();
   enemies.forEach(e => { disposeEnemy(e); e.bar && e.bar.remove(); });
@@ -6269,6 +6344,8 @@ function endGame(win, timeout = false) {
     banner(curStage === P.STAGES && mode === 'main' ? '🏆 恭喜破關！' : '過關！', 2);
   }
   // 發獎勵（測試模式 ?test 不寫存檔）
+  const spRes = BETA ? SP.getResultSummary(win) : null;
+  if (BETA) SP.cleanup();
   const helperRun = isHelper;
   const rw = P.stageReward(curStage, win), lvBefore = sv.level;
   const practice = mode === 'challenge';
@@ -6293,6 +6370,16 @@ function endGame(win, timeout = false) {
   }
   let noFailPay = false;
   if (!win && !helperRun) { if (sv.failPaid && !TEST) { rw.exp = rw.coins = rw.stones = 0; noFailPay = true; } sv.failPaid = true; }
+  if (spRes && !helperRun) {
+    if (win) {
+      rw.coins += spRes.extraCoins || 0;
+      rw.stones += spRes.extraStones || 0;
+    } else if (spRes.type === 'mimic') {
+      // 寶箱怪時間到逃走：仍保留路上撿到的金幣／強化石
+      rw.coins += spRes.extraCoins || 0;
+      rw.stones += spRes.extraStones || 0;
+    }
+  }
   const ups = P.addExp(sv, rw.exp); if (ups) AU.sfx('levelUp', win ? 2.2 : 0.8);
   sv.coins += rw.coins; sv.stones += rw.stones; sv.skillPts += rw.sp;
   let drop = null, gotWing = null, gotPetUnlock = false, gotSummon = false, gotAwaken = null;
@@ -6300,6 +6387,7 @@ function endGame(win, timeout = false) {
   const extraDrops = (win && !helperRun) ? lootCollected.slice() : [];
   if (win && !helperRun) {
     drop = P.rollDrop(practice ? P.STAGES : curStage, false, practice ? chalStar : 0); sv.bag.push(drop);
+    if (spRes && spRes.guaranteedRareDrop) extraDrops.push(P.rollRarePlusDrop(curStage));
     for (const it of extraDrops) sv.bag.push(it);
     if (!practice) {
       if (curStage === P.PET_STAGE && !sv.petPicked) { sv.petPickPending = true; gotPetUnlock = true; }
@@ -6345,6 +6433,11 @@ function endGame(win, timeout = false) {
     $('rtitle').textContent = firstClear ? '🏆 恭喜破關！' : win ? '🎉 過關！' : timeout === 'day' ? '⏰ 今天時間到' : (timeout ? '⏰ 時間到' : '💫 倒下了');
     const lines = [win ? `第 ${curStage} 關・用時 ${mm}・擊倒 ${kills} 隻・完美格擋 ${stats.perfect || 0} 次・完美閃避 ${stats.perfectDodge || 0} 次` : `第 ${curStage} 關・擊倒 ${kills} 隻・撐了 ${mm}`,
       helperRun ? `經驗 +${rw.exp}　遊戲幣 +${rw.coins}` : (`經驗 +${rw.exp}　遊戲幣 +${rw.coins}　強化石 ×${rw.stones}` + (rw.sp ? `　技能點 +${rw.sp}` : ''))];
+    if (spRes) {
+      const starTxt = win ? `${'★'.repeat(spRes.stars)}${'☆'.repeat(3 - spRes.stars)}` : '☆☆☆';
+      const bonusTxt = win && spRes.starBonusStone ? '・3 星加贈 💎×1' : (!win ? '（今天可以隨時重打！）' : '');
+      lines.unshift(`<div class="sp-res-box"><div>${escHtml(spRes.name)} 特殊關卡</div><div class="sp-res-stars">${starTxt}</div><div>${escHtml(spRes.note || '')}${bonusTxt}</div></div>`);
+    }
     if (battleRating) {
       const gCls = battleRating.grade === 'S+' ? 'g-sp' : battleRating.grade === 'S' ? 'g-s' : battleRating.grade === 'A' ? 'g-a' : 'g-b';
       const bestTag = bestRes.isNewGrade || bestRes.isNewTime ? '<span class="rate-new">🏆 新紀錄！</span>' : '';
@@ -7899,7 +7992,9 @@ function renderDaily() {     // 營地右下：進度、今日剩餘時間、出
     go.textContent = '📚 先完成今天的學習';
   } else {
     go.disabled = !ms.ok;
-    go.textContent = ms.ok ? `出發！第 ${sv.stage} 關${P.isBossStage(sv.stage) ? ' 👑 Boss' : ''}` : (MAIN_WHY[ms.why] || '').split(/[，！]/)[0];
+    const spCur = BETA ? P.specialStageOf(sv.stage) : null;
+    const tag = P.isBossStage(sv.stage) ? ' 👑 Boss' : (spCur ? ` ${P.SPECIAL_META[spCur].icon}` : '');
+    go.textContent = ms.ok ? `出發！第 ${sv.stage} 關${tag}` : (MAIN_WHY[ms.why] || '').split(/[，！]/)[0];
   }
   const coopBtn = $('b-coop');
   if (coopBtn) {
@@ -8735,17 +8830,18 @@ function demoHtml() {
     const btn = (st, t) => `<button class="mini${P.isBossStage(st) ? '' : ' alt'}" data-p="demo" data-st="${st}">${t}</button>`;
     const bbtn = (st, t) => `<button class="mini boss-direct" data-p="demoBoss" data-st="${st}">${t}</button>`;
     return `<div class="demo-ch"><div class="demo-row"><b>第 ${i + 1} 章</b><span class="demo-btns">${btn(b + 1, `第 ${b + 1} 關`)}${btn(b + 8, `Boss ${b + 8}`)}${btn(b + 16, `Boss ${b + 16}`)}${btn(b + 24, `👑 ${b + 24}`)}</span></div><div class="demo-row demo-boss-row"><span class="demo-boss-lbl">直打 Boss</span><span class="demo-btns">${bbtn(b + 8, `⚡ Boss ${b + 8}`)}${bbtn(b + 16, `⚡ Boss ${b + 16}`)}${bbtn(b + 24, `👑 Boss ${b + 24}`)}</span></div></div>`;
-  }).join('') + `<div class="demo-ch"><div class="demo-row"><b>🐉 星級龍</b><span class="demo-btns">${[1, 2, 3].map(k => `<button class="mini" data-p="demoStar" data-star="${k}">${'★'.repeat(k)} ${DRAGON_STAR[k].name}</button>`).join('')}</span></div><div class="demo-row demo-boss-row"><span class="demo-boss-lbl">直打星龍</span><span class="demo-btns">${[1, 2, 3].map(k => `<button class="mini boss-direct" data-p="demoStarBoss" data-star="${k}">⚡ ${'★'.repeat(k)} 直打</button>`).join('')}</span></div></div>`;
+  }).join('') + `<div class="demo-ch"><div class="demo-row"><b>🐉 星級龍</b><span class="demo-btns">${[1, 2, 3].map(k => `<button class="mini" data-p="demoStar" data-star="${k}">${'★'.repeat(k)} ${DRAGON_STAR[k].name}</button>`).join('')}</span></div><div class="demo-row demo-boss-row"><span class="demo-boss-lbl">直打星龍</span><span class="demo-btns">${[1, 2, 3].map(k => `<button class="mini boss-direct" data-p="demoStarBoss" data-star="${k}">⚡ ${'★'.repeat(k)} 直打</button>`).join('')}</span></div></div>`
+    + (BETA ? `<div class="demo-ch"><div class="demo-row demo-sp-row"><b>🧪 特殊關卡</b><span class="demo-btns">${P.SPECIAL_LIST.map(sp => `<button class="mini alt" data-p="demoSpecial" data-sp="${sp.id}">${sp.icon} ${sp.name}</button>`).join('')}</span></div></div>` : '');
   return `<div class="pdemo"><div class="prow"><button class="mini sbx-entry" data-p="sandbox">🧪 自選測試角色（技能／等級／裝備／翅膀／寵物，可看外觀或直接打 Boss）</button></div><div class="prow demo-ctrl"><span>🎮 家長試玩關卡<small>照該關的等級與轉職進度直接開打，不存檔、不影響孩子的進度<br>基準＝全身稀有（後半傳武）｜認真＝2～3 件傳說、較高強化｜滿裝＝全身傳說 +12</small></span><span class="demo-sels"><select id="p-demo-tier">${Object.entries(DEMO_TIER).map(([v, t]) => `<option value="${v}" ${demoTier === v ? 'selected' : ''}>${t.name}</option>`).join('')}</select><select id="p-demo-cls">${[['knight', '劍士'], ['mage', '法師']].map(([v, t]) => `<option value="${v}" ${(demoCls || sv.cls) === v ? 'selected' : ''}>${t}</option>`).join('')}</select></span></div>${rows}</div>`;
 }
-async function startDemo(stage, key, star = 0, directBoss = false) {
+async function startDemo(stage, key, star = 0, directBoss = false, special = '') {
   if (demoBak) return;
   demoBak = sv; P.setSaveLock(true);
   const tier = DEMO_TIER[demoTier] ? demoTier : 'base';
   sv = P.refProfile(stage, key, tier); sv.pin = demoBak.pin; sv.potions = 3;
   if (star) sv.cleared = P.STAGES;   // 試玩星級龍＝已破關
   $('parent').classList.add('hidden');
-  await startStage(star ? { stage, demo: true, challenge: true, star } : { stage, demo: true });
+  await startStage(star ? { stage, demo: true, challenge: true, star } : (special ? { stage, demo: true, special } : { stage, demo: true }));
   if (state !== 'play') { endDemo(); return; }
   if (directBoss) sbxJumpLastWave();
 }
@@ -9040,7 +9136,7 @@ function renderParent() {
   ${sv.dateWarn ? '<div class="prow"><span>日期改回來了，用現在的日期繼續</span><button class="mini" data-p="date">確認</button></div>' : ''}
   <div class="prow"><span>今天學習複習：<b>${P.reviewInfo(sv) ? P.reviewInfo(sv).score + ' 分（小瑪莉 ' + P.reviewInfo(sv).used + '/' + P.reviewInfo(sv).spins + ' 次）' : '尚未完成'}</b><small>每日學習 5 科完成自動發放 1 次，達 ${P.SLOT.pass} 分發放 2 次</small></span></div>
   <div class="prow"><span>更改家長密碼</span><button class="mini" data-p="pin">更改</button></div>
-  <div class="prow"><span>🧪 試玩新功能（特殊關卡、隨機天氣、星光通行證、營地家園；只在這台裝置開啟）：<b>${BETA ? '開啟中' : '關閉'}</b></span><button class="mini" data-p="beta">${BETA ? '關閉' : '開啟'}</button></div>
+  <div class="prow"><span>🧪 試玩新功能（特殊關卡、星光通行證、營地家園；只在這台裝置開啟）：<b>${BETA ? '開啟中' : '關閉'}</b></span><button class="mini" data-p="beta">${BETA ? '關閉' : '開啟'}</button></div>
   ${demoHtml()}
   <small>今天是星期${wk[new Date().getDay()]}。主線狀態：${ms.ok ? '可以打' : MAIN_WHY[ms.why]}</small>`;
 }
@@ -9073,6 +9169,7 @@ $('pbody').addEventListener('click', (ev) => {
   if (k === 'beta') { if (confirm(BETA ? '關閉試玩新功能並重新載入？' : '開啟試玩新功能並重新載入？（只影響這台裝置）')) { try { localStorage.setItem('heroBeta', BETA ? '0' : '1'); } catch (_) {} location.reload(); } return; }
   if (k === 'sandbox') { sbxStart(); return; }
   if (k === 'demo') { startDemo(+b.dataset.st, $('p-demo-cls').value); return; }
+  if (k === 'demoSpecial') { const sp = b.dataset.sp, m = P.SPECIAL_META[sp]; if (m) startDemo(m.demoStage, $('p-demo-cls').value, 0, false, sp); return; }
   if (k === 'demoBoss') { startDemo(+b.dataset.st, $('p-demo-cls').value, 0, true); return; }
   if (k === 'demoStar') { startDemo(P.STAGES, $('p-demo-cls').value, +b.dataset.star); return; }
   if (k === 'demoStarBoss') { startDemo(P.STAGES, $('p-demo-cls').value, +b.dataset.star, true); return; }
@@ -9410,7 +9507,7 @@ document.addEventListener('visibilitychange', () => {
 });
 
 // 測試用：網址加 ?test 可用 window.__game 查狀態
-window.__game = { P, CAMP2, sbxStart: () => sbxStart(), sbxEnd: () => sbxEnd(), COOP, spawnEnemy: (t, x, z, el, bb) => spawnEnemy(t, new THREE.Vector3(x, 0, z), el, bb), forceMove: (e, m) => startMove(e, m), stageMon, CHAPTER_POOL, get hazards() { return hazards; }, setSave: (x) => { sv = x; }, get sv() { return sv; }, openCamp, openPetPick, selectPickPet, spawnPet, openWingCmpModal, chooseWingPending, get pet() { return petObj; }, get peerPet() { return peerPetObj; }, startStage, tab: (t) => { if (CAMP2) { if (!t) { camp2PanelOpen = false; } else { camp2Tab = t === 'char' ? 'stat' : t; camp2PanelOpen = true; camp2ShopOpen = false; } renderCamp(); } else { campTab = t; renderCamp(); } }, closeCamp2Panel: () => { camp2PanelOpen = false; camp2InspectId = null; if (CAMP2) renderCamp(); }, setCamp2Shop: (v) => { if (!v) { clearDyePreview(true); closeShopDetail(true); } else { camp2PanelOpen = false; } camp2ShopOpen = !!v; if (CAMP2) renderCamp(); }, openShopDetail, closeShopDetail, startDyePreview, clearDyePreview, get dyePreview() { return dyePreview; }, setCamp2Inspect: (id) => { camp2InspectId = id; if (CAMP2) renderCamp(); }, campAction, refreshCampPlayer, renderClassInfo, showTitle, updateTitlePreview, inheritHintText, teles, get projectiles() { return projectiles; }, get player() { return player; }, get players() { return players; }, get coopMode() { return coopMode; }, get isHelper() { return isHelper; }, get net() { return net; }, get coop() { return coopMod; }, openCoopModal, checkCoopStartEligible, updateCoopBot, addPeer, removePeer, makeCoopBotProfile, get ally() { return ally; }, castSummon, usePotion, startUltStorm, SUMMON_DUR, SUMMON_CD, get enemies() { return enemies; }, get lootDrops() { return lootDrops; }, get lootCollected() { return lootCollected; }, get timeLeft() { return timeLeft; }, get stageTime() { return stageTime; }, get curStage() { return curStage; }, get waveIdx() { return waveIdx; }, get graceLeft() { return graceLeft; }, setGraceLeft: (v) => { graceLeft = v; }, collectAllLoot, get state() { return state; }, get stats() { return stats; }, get lastRating() { return lastBattleRating; }, get lastCoopCards() { return lastCoopCards; }, get coopMatch() { return coopMatch; }, triggerStarResonance, get hitstop() { return hitstop; }, get bossSlow() { return bossSlow; }, get localHitstop() { return localHitstop; }, get localBossSlow() { return localBossSlow; }, triggerBossWarnFlash: () => bossParryFlash(player), triggerPerfectDodge: () => triggerPerfectDodge(player), triggerSkillReady, hurtPlayer, input, startGame, get wave() { return waveIdx; }, jump: (i) => { enemies.forEach(e => { disposeEnemy(e); e.bar && e.bar.remove(); }); enemies.length = 0; startWave(i); }, ENEMY, stageWaves, endGame, renderDaily };
+window.__game = { P, BETA, get special() { return SP; }, CAMP2, sbxStart: () => sbxStart(), sbxEnd: () => sbxEnd(), COOP, spawnEnemy: (t, x, z, el, bb) => spawnEnemy(t, new THREE.Vector3(x, 0, z), el, bb), forceMove: (e, m) => startMove(e, m), stageMon, CHAPTER_POOL, get hazards() { return hazards; }, setSave: (x) => { sv = x; }, get sv() { return sv; }, openCamp, openPetPick, selectPickPet, spawnPet, openWingCmpModal, chooseWingPending, get pet() { return petObj; }, get peerPet() { return peerPetObj; }, startStage, tab: (t) => { if (CAMP2) { if (!t) { camp2PanelOpen = false; } else { camp2Tab = t === 'char' ? 'stat' : t; camp2PanelOpen = true; camp2ShopOpen = false; } renderCamp(); } else { campTab = t; renderCamp(); } }, closeCamp2Panel: () => { camp2PanelOpen = false; camp2InspectId = null; if (CAMP2) renderCamp(); }, setCamp2Shop: (v) => { if (!v) { clearDyePreview(true); closeShopDetail(true); } else { camp2PanelOpen = false; } camp2ShopOpen = !!v; if (CAMP2) renderCamp(); }, openShopDetail, closeShopDetail, startDyePreview, clearDyePreview, get dyePreview() { return dyePreview; }, setCamp2Inspect: (id) => { camp2InspectId = id; if (CAMP2) renderCamp(); }, campAction, refreshCampPlayer, renderClassInfo, showTitle, updateTitlePreview, inheritHintText, teles, get projectiles() { return projectiles; }, get player() { return player; }, get players() { return players; }, get coopMode() { return coopMode; }, get isHelper() { return isHelper; }, get net() { return net; }, get coop() { return coopMod; }, openCoopModal, checkCoopStartEligible, updateCoopBot, addPeer, removePeer, makeCoopBotProfile, get ally() { return ally; }, castSummon, usePotion, startUltStorm, SUMMON_DUR, SUMMON_CD, get enemies() { return enemies; }, get lootDrops() { return lootDrops; }, get lootCollected() { return lootCollected; }, get timeLeft() { return timeLeft; }, get stageTime() { return stageTime; }, get curStage() { return curStage; }, get waveIdx() { return waveIdx; }, get graceLeft() { return graceLeft; }, setGraceLeft: (v) => { graceLeft = v; }, collectAllLoot, get state() { return state; }, get stats() { return stats; }, get lastRating() { return lastBattleRating; }, get lastCoopCards() { return lastCoopCards; }, get coopMatch() { return coopMatch; }, triggerStarResonance, get hitstop() { return hitstop; }, get bossSlow() { return bossSlow; }, get localHitstop() { return localHitstop; }, get localBossSlow() { return localBossSlow; }, triggerBossWarnFlash: () => bossParryFlash(player), triggerPerfectDodge: () => triggerPerfectDodge(player), triggerSkillReady, hurtPlayer, input, startGame, get wave() { return waveIdx; }, jump: (i) => { enemies.forEach(e => { disposeEnemy(e); e.bar && e.bar.remove(); }); enemies.length = 0; startWave(i); }, ENEMY, stageWaves, endGame, renderDaily };
 
 function syncStudyReview() {
   if (!sv) return;

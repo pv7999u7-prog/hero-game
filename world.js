@@ -197,6 +197,185 @@ function makeCanvasTex(size, drawFn, repeat = 1) {
 
 // ---------- 地面程式貼圖繪製器 ----------
 
+// 特殊關卡共用：奇幻森林空地（對照 stage_bg_forest.jpg：綠草空地、蜿蜒泥土路、圓形符文石地磚、踏腳石）
+function drawSpecialForestArena(g, S, R, spType) {
+  const cx = S / 2, cy = S / 2;
+  // 1. 翠綠陽光草地底色與有機草斑
+  g.fillStyle = '#7ac054'; g.fillRect(0, 0, S, S);
+  for (let i = 0; i < 620; i++) {
+    g.fillStyle = i % 3 === 0 ? '#6bb247' : i % 3 === 1 ? '#8fd064' : '#61a540';
+    g.globalAlpha = 0.35 + R() * 0.32;
+    g.beginPath(); g.arc(R() * S, R() * S, 9 + R() * 28, 0, Math.PI * 2); g.fill();
+  }
+  g.globalAlpha = 1;
+  // 中央暖黃陽光草地柔光
+  const sunG = g.createRadialGradient(cx, cy, S * 0.04, cx, cy, S * 0.36);
+  sunG.addColorStop(0, 'rgba(210,238,118,0.62)');
+  sunG.addColorStop(0.55, 'rgba(168,218,96,0.28)');
+  sunG.addColorStop(1, 'rgba(122,192,84,0)');
+  g.fillStyle = sunG; g.fillRect(0, 0, S, S);
+
+  // 2. 蜿蜒泥土小路
+  const drawDirtPath = (pts, w) => {
+    g.lineCap = 'round'; g.lineJoin = 'round';
+    g.strokeStyle = 'rgba(182,162,102,0.52)'; g.lineWidth = w * 1.24;
+    g.beginPath(); pts.forEach(([x, y], i) => i === 0 ? g.moveTo(x, y) : g.lineTo(x, y)); g.stroke();
+    g.strokeStyle = '#d7be89'; g.lineWidth = w;
+    g.beginPath(); pts.forEach(([x, y], i) => i === 0 ? g.moveTo(x, y) : g.lineTo(x, y)); g.stroke();
+    g.strokeStyle = '#e5cfa0'; g.lineWidth = w * 0.56;
+    g.beginPath(); pts.forEach(([x, y], i) => i === 0 ? g.moveTo(x, y) : g.lineTo(x, y)); g.stroke();
+  };
+  if (spType === 'escort') {
+    const toUV = (wx, wz) => [cx + (wx / 24.5) * (S / 2), cy + (wz / 24.5) * (S / 2)];
+    drawDirtPath([
+      toUV(0, 21), toUV(0, 14.5), toUV(-5.5, 7.5), toUV(0, 3.8),
+      toUV(5.5, 0), toUV(0, -3.8), toUV(-5.0, -7.5), toUV(0, -14.5), toUV(0, -22),
+    ], S * 0.088);
+  } else if (spType === 'crystal') {
+    // 守護水晶（對照 stage_crystal.jpg）：四周林間自然小路蜿蜒匯聚中央草地，靠中央漸淡融入陽光草坪
+    const toUV = (wx, wz) => [cx + (wx / 24.5) * (S / 2), cy + (wz / 24.5) * (S / 2)];
+    const drawSoftCurve = (p0, cp, p1, w) => {
+      g.lineCap = 'round'; g.lineJoin = 'round';
+      g.strokeStyle = 'rgba(176,162,102,0.34)'; g.lineWidth = w * 1.38;
+      g.beginPath(); g.moveTo(p0[0], p0[1]); g.quadraticCurveTo(cp[0], cp[1], p1[0], p1[1]); g.stroke();
+      g.strokeStyle = 'rgba(216,192,138,0.82)'; g.lineWidth = w;
+      g.beginPath(); g.moveTo(p0[0], p0[1]); g.quadraticCurveTo(cp[0], cp[1], p1[0], p1[1]); g.stroke();
+      g.strokeStyle = 'rgba(232,211,162,0.72)'; g.lineWidth = w * 0.54;
+      g.beginPath(); g.moveTo(p0[0], p0[1]); g.quadraticCurveTo(cp[0], cp[1], p1[0], p1[1]); g.stroke();
+    };
+    const crystalCurves = [
+      [toUV(0, -21),    toUV(-1.2, -11.5), toUV(0.2, -4.6),   S * 0.056], // 北（石拱門）
+      [toUV(-20, -11),  toUV(-11.2, -5.2), toUV(-4.6, -2.2),  S * 0.048], // 西北
+      [toUV(-21, 0.8),  toUV(-12.0, -0.8), toUV(-5.2, 0.4),   S * 0.046], // 西
+      [toUV(-18, 12.6), toUV(-9.8, 6.2),   toUV(-4.4, 3.2),   S * 0.048], // 西南
+      [toUV(0.4, 21),   toUV(-1.0, 11.8),  toUV(0.2, 4.8),    S * 0.054], // 南
+      [toUV(18, 12.6),  toUV(9.8, 6.2),    toUV(4.4, 3.2),    S * 0.048], // 東南
+      [toUV(21, 0.8),   toUV(12.0, -0.8),  toUV(5.2, 0.4),    S * 0.046], // 東
+      [toUV(20, -11),   toUV(11.2, -5.2),  toUV(4.6, -2.2),   S * 0.048], // 東北
+    ];
+    crystalCurves.forEach(([p0, cp, p1, w]) => drawSoftCurve(p0, cp, p1, w));
+    // 中央陽光草坪柔化遮罩，讓小路內端自然消融在草地裡（不留生硬圓頭）
+    const blendG = g.createRadialGradient(cx, cy, S * 0.07, cx, cy, S * 0.21);
+    blendG.addColorStop(0, 'rgba(148,208,92,0.92)');
+    blendG.addColorStop(0.55, 'rgba(140,202,88,0.62)');
+    blendG.addColorStop(1, 'rgba(122,192,84,0)');
+    g.fillStyle = blendG;
+    g.beginPath(); g.arc(cx, cy, S * 0.21, 0, Math.PI * 2); g.fill();
+  } else {
+    drawDirtPath([
+      [cx, cy - S * 0.48], [cx - S * 0.02, cy - S * 0.28], [cx + S * 0.01, cy - S * 0.14],
+    ], S * 0.075);
+    drawDirtPath([
+      [cx - S * 0.48, cy - S * 0.08], [cx - S * 0.28, cy - S * 0.02], [cx - S * 0.12, cy + S * 0.06],
+    ], S * 0.068);
+    drawDirtPath([
+      [cx + S * 0.48, cy - S * 0.05], [cx + S * 0.27, cy + S * 0.01], [cx + S * 0.12, cy + S * 0.04],
+    ], S * 0.068);
+    drawDirtPath([
+      [cx - S * 0.28, cy + S * 0.26], [cx - S * 0.14, cy + S * 0.14], [cx, cy + S * 0.22], [cx, cy + S * 0.46],
+    ], S * 0.064);
+  }
+
+  // 3. 圓形符文石地磚繪製工具
+  const drawRuneMedallion = (mx, my, rad, ringStones = true) => {
+    g.save();
+    g.translate(mx, my);
+    if (ringStones) {
+      const cnt = 14;
+      for (let i = 0; i < cnt; i++) {
+        const a = (i / cnt) * Math.PI * 2;
+        g.save();
+        g.rotate(a);
+        g.fillStyle = i % 2 ? '#c5c1b2' : '#b8b4a4';
+        g.strokeStyle = '#7e7a6d'; g.lineWidth = 2;
+        const bw = rad * 0.36, bh = rad * 0.22;
+        g.beginPath();
+        g.roundRect(rad * 1.03, -bw * 0.46, bh, bw * 0.92, 4);
+        g.fill(); g.stroke();
+        g.restore();
+      }
+    }
+    g.fillStyle = '#cac6b8';
+    g.strokeStyle = '#7b776a'; g.lineWidth = 3;
+    g.beginPath(); g.arc(0, 0, rad, 0, Math.PI * 2); g.fill(); g.stroke();
+    [0.86, 0.62, 0.46, 0.26].forEach((f, idx) => {
+      g.strokeStyle = idx % 2 === 0 ? '#858173' : '#a8a496';
+      g.lineWidth = idx === 0 ? 2.5 : 2;
+      g.beginPath(); g.arc(0, 0, rad * f, 0, Math.PI * 2); g.stroke();
+    });
+    g.strokeStyle = '#858173'; g.lineWidth = 2;
+    for (let i = 0; i < 8; i++) {
+      const a0 = (i / 8) * Math.PI * 2;
+      const a1 = ((i + 0.5) / 8) * Math.PI * 2;
+      const a2 = ((i + 1) / 8) * Math.PI * 2;
+      g.beginPath();
+      g.moveTo(Math.cos(a0) * rad * 0.62, Math.sin(a0) * rad * 0.62);
+      g.lineTo(Math.cos(a1) * rad * 0.85, Math.sin(a1) * rad * 0.85);
+      g.lineTo(Math.cos(a2) * rad * 0.62, Math.sin(a2) * rad * 0.62);
+      g.stroke();
+      g.beginPath();
+      g.moveTo(Math.cos(a0) * rad * 0.46, Math.sin(a0) * rad * 0.46);
+      g.lineTo(Math.cos(a0) * rad, Math.sin(a0) * rad);
+      g.stroke();
+    }
+    g.fillStyle = 'rgba(245,243,234,0.38)';
+    g.beginPath(); g.arc(-rad * 0.08, -rad * 0.08, rad * 0.2, 0, Math.PI * 2); g.fill();
+    g.restore();
+  };
+
+  if (spType !== 'escort' && spType !== 'crystal') {
+    drawRuneMedallion(cx, cy, S * 0.115, true);
+    drawRuneMedallion(cx - S * 0.19, cy + S * 0.14, S * 0.068, false);
+    drawRuneMedallion(cx + S * 0.20, cy - S * 0.06, S * 0.066, false);
+  }
+
+  // 4. 沿路與空地散落石板踏腳石
+  const drawSteppingStone = (sx, sy, sw, sh, ang) => {
+    g.save();
+    g.translate(sx, sy); g.rotate(ang);
+    g.fillStyle = '#c4c0b2'; g.strokeStyle = '#7e7a6d'; g.lineWidth = 2;
+    g.beginPath(); g.roundRect(-sw / 2, -sh / 2, sw, sh, 5); g.fill(); g.stroke();
+    g.fillStyle = 'rgba(255,252,240,0.28)';
+    g.fillRect(-sw * 0.36, -sh * 0.34, sw * 0.72, sh * 0.25);
+    g.restore();
+  };
+  const slabPts = spType === 'crystal' ? [
+    [cx - 10, cy + S * 0.23, 32, 22, 0.08], [cx + 16, cy + S * 0.29, 28, 20, -0.14],
+    [cx - 4, cy + S * 0.35, 34, 22, 0.04],
+    [cx - S * 0.17, cy - S * 0.10, 26, 18, 0.45], [cx - S * 0.22, cy - S * 0.13, 24, 17, 0.35],
+    [cx + S * 0.17, cy - S * 0.10, 26, 18, -0.42], [cx + S * 0.22, cy - S * 0.13, 24, 17, -0.32],
+    [cx - S * 0.21, cy + S * 0.01, 24, 18, -0.10], [cx + S * 0.21, cy + S * 0.01, 24, 18, 0.12],
+    [cx - S * 0.16, cy + S * 0.12, 24, 18, -0.35], [cx + S * 0.16, cy + S * 0.12, 24, 18, 0.35],
+    [cx - 8, cy - S * 0.22, 26, 18, -0.08], [cx + 10, cy - S * 0.28, 24, 17, 0.12],
+  ] : [
+    [cx - 12, cy + S * 0.24, 34, 24, 0.08], [cx + 18, cy + S * 0.29, 30, 22, -0.14],
+    [cx - 6, cy + S * 0.35, 38, 26, 0.04], [cx + 8, cy + S * 0.41, 36, 24, -0.06],
+    [cx - S * 0.24, cy - S * 0.04, 28, 20, 0.22], [cx - S * 0.18, cy - S * 0.02, 26, 18, -0.12],
+    [cx + S * 0.14, cy + S * 0.13, 28, 20, -0.18], [cx + S * 0.20, cy + S * 0.15, 24, 18, 0.15],
+    [cx - 8, cy - S * 0.24, 28, 20, -0.08], [cx + 12, cy - S * 0.31, 26, 18, 0.12],
+  ];
+  slabPts.forEach(([x, y, w, h, a]) => drawSteppingStone(x, y, w, h, a));
+
+  // 5. 小草簇與草邊螢火柔光點
+  for (let i = 0; i < 85; i++) {
+    const a = R() * Math.PI * 2, d = S * (0.14 + R() * 0.34);
+    const x = cx + Math.cos(a) * d, y = cy + Math.sin(a) * d;
+    g.fillStyle = R() < 0.5 ? '#5ea642' : '#94d464';
+    g.globalAlpha = 0.55;
+    g.beginPath(); g.ellipse(x, y, 5 + R() * 6, 3 + R() * 3, R() * 3, 0, Math.PI * 2); g.fill();
+  }
+  for (let i = 0; i < 42; i++) {
+    const a = R() * Math.PI * 2, d = S * (0.16 + R() * 0.30);
+    const x = cx + Math.cos(a) * d, y = cy + Math.sin(a) * d;
+    const fg = g.createRadialGradient(x, y, 1, x, y, 12);
+    fg.addColorStop(0, 'rgba(255,248,160,0.52)');
+    fg.addColorStop(1, 'rgba(255,248,160,0)');
+    g.fillStyle = fg; g.globalAlpha = 1;
+    g.beginPath(); g.arc(x, y, 12, 0, Math.PI * 2); g.fill();
+  }
+  g.globalAlpha = 1;
+}
+
 function drawMeadowArena(g, S, R) {
   const cx = S / 2, cy = S / 2;
   // 外圍翠綠草地底色（縮小中央黃土半徑讓草地與小花清楚入鏡）
@@ -966,6 +1145,8 @@ function makeAccretionTex() {
 export function buildWorld(scene, stage, ARENA, isBoss, opts = {}) {
   const challengeStar = opts && opts.challengeStar ? opts.challengeStar : 0;
   const isDragonArena = challengeStar >= 1 && challengeStar <= 3;
+  const specialType = opts && opts.special ? opts.special : null;
+  const isSpecialForest = Boolean(specialType) && !isDragonArena;
 
   const ch = Math.min(5, Math.ceil(stage / 24));
   const T = THEMES[ch - 1];
@@ -1010,7 +1191,12 @@ export function buildWorld(scene, stage, ARENA, isBoss, opts = {}) {
   // ---------------------------------------------------------
   let outSun, outHemi, outTint, pConf;
 
-  if (isDragonArena) {
+  if (isSpecialForest) {
+    scene.background = new THREE.Color('#a6d8e4');
+    scene.fog = new THREE.Fog(new THREE.Color('#bce0cc'), 46, 114);
+    outSun = 2.48; outHemi = 2.42; outTint = '#fff7de';
+    pConf = { color: '#fff288', size: 0.26, vy: 0.34, vx: 0.14, count: 165 };
+  } else if (isDragonArena) {
     const DS = DRAGON_STARS[challengeStar];
     scene.background = new THREE.Color(DS.sky);
     scene.fog = new THREE.Fog(new THREE.Color(DS.fog), 54, 118);
@@ -1051,9 +1237,32 @@ export function buildWorld(scene, stage, ARENA, isBoss, opts = {}) {
   // ---------------------------------------------------------
   // 2. 地面建構
   // ---------------------------------------------------------
-  const isFloatingPlatform = isDragonArena || T.deco === 'star';
+  const isFloatingPlatform = !isSpecialForest && (isDragonArena || T.deco === 'star');
 
-  if (isDragonArena) {
+  if (isSpecialForest) {
+    const outerTex = makeCanvasTex(512, (g, S) => {
+      g.fillStyle = '#6db34a'; g.fillRect(0, 0, S, S);
+      for (let i = 0; i < 600; i++) {
+        g.fillStyle = i % 3 === 0 ? '#5fa33f' : i % 3 === 1 ? '#7ec458' : '#569438';
+        g.globalAlpha = 0.35 + R() * 0.42;
+        g.beginPath(); g.arc(R() * S, R() * S, 6 + R() * 20, 0, Math.PI * 2); g.fill();
+      }
+      g.globalAlpha = 1;
+    }, 10);
+    const ground = add(new THREE.Mesh(
+      new THREE.CircleGeometry(90, 48),
+      new THREE.MeshLambertMaterial({ map: outerTex, color: '#ffffff' })
+    ));
+    ground.rotation.x = -Math.PI / 2;
+
+    const arenaTex = makeCanvasTex(1024, (g, S) => drawSpecialForestArena(g, S, R, specialType));
+    const arenaDisc = add(new THREE.Mesh(
+      new THREE.CircleGeometry(ARENA + 4.5, 56),
+      new THREE.MeshLambertMaterial({ map: arenaTex, color: '#ffffff' })
+    ));
+    arenaDisc.rotation.x = -Math.PI / 2;
+    arenaDisc.position.y = 0.015;
+  } else if (isDragonArena) {
     const DS = DRAGON_STARS[challengeStar];
     const arenaTex = makeCanvasTex(1024, (g, S) => drawDragonArena(g, S, R, DS));
     const disc = add(new THREE.Mesh(
@@ -1262,7 +1471,202 @@ export function buildWorld(scene, stage, ARENA, isBoss, opts = {}) {
   // ---------------------------------------------------------
   // 3. 各章節與星龍挑戰場地裝飾（全在 ARENA 外，不擋戰鬥）
   // ---------------------------------------------------------
-  if (isDragonArena) {
+  if (isSpecialForest) {
+    // ---- 特殊關卡共用：紫色與綠色樹林圍成的森林空地（stage_bg_forest.jpg） ----
+    const spLam = (c, o = {}) => new THREE.MeshLambertMaterial({ color: c, flatShading: true, ...o });
+
+    // 1) 石拱門（北側中央；機關關卡改放西北側避免擋住大石門與門後寶箱；護送關卡微偏左上不擋傳送門）
+    const buildStoneArch = (ax, az, rotY, sc = 1) => {
+      const ag = new THREE.Group();
+      const stoneM = spLam('#b8bac0');
+      const stoneDarkM = spLam('#969aa3');
+      const vineM = spLam('#58a448');
+      [-2.35, 2.35].forEach(px => {
+        const base = new THREE.Mesh(new THREE.BoxGeometry(1.25, 0.55, 1.25), stoneDarkM);
+        base.position.set(px, 0.275, 0); ag.add(base);
+        const shaft = new THREE.Mesh(new THREE.BoxGeometry(0.96, 3.1, 0.96), stoneM);
+        shaft.position.set(px, 2.05, 0); ag.add(shaft);
+        const cap = new THREE.Mesh(new THREE.BoxGeometry(1.18, 0.36, 1.18), stoneDarkM);
+        cap.position.set(px, 3.72, 0); ag.add(cap);
+      });
+      const archRing = new THREE.Mesh(new THREE.TorusGeometry(2.35, 0.48, 7, 16, Math.PI), stoneM);
+      archRing.position.set(0, 3.72, 0); ag.add(archRing);
+      const keyStone = new THREE.Mesh(new THREE.BoxGeometry(0.9, 1.15, 1.08), stoneDarkM);
+      keyStone.position.set(0, 6.08, 0); ag.add(keyStone);
+      [-3.85, 3.85].forEach((wx, wi) => {
+        const w1 = new THREE.Mesh(new THREE.BoxGeometry(1.85, 1.15, 0.88), stoneM);
+        w1.position.set(wx, 0.58, 0.08); ag.add(w1);
+        const w2 = new THREE.Mesh(new THREE.BoxGeometry(1.15, 0.72, 0.82), stoneDarkM);
+        w2.position.set(wx + (wi ? 1.2 : -1.2), 0.36, 0.16); ag.add(w2);
+      });
+      [[-2.35, 1.7, 0.5], [-2.15, 2.8, 0.45], [2.35, 2.1, 0.5], [1.4, 5.5, 0.42], [-1.3, 5.6, 0.42]].forEach(([vx, vy, vz]) => {
+        const leaf = new THREE.Mesh(new THREE.DodecahedronGeometry(0.32, 0), vineM);
+        leaf.position.set(vx, vy, vz); leaf.scale.set(1.2, 0.75, 0.7); ag.add(leaf);
+      });
+      ag.position.set(ax, 0, az);
+      ag.rotation.y = rotY;
+      ag.scale.setScalar(sc);
+      add(ag);
+    };
+    if (specialType === 'puzzle') {
+      buildStoneArch(-11.2, -10.8, 0.55, 0.92);
+    } else if (specialType === 'escort') {
+      buildStoneArch(-9.5, -13.5, 0.38, 0.95);
+    } else if (specialType === 'crystal') {
+      buildStoneArch(0, -15.4, 0, 1.08);
+    } else {
+      buildStoneArch(0, -16.8, 0, 1.05);
+    }
+
+    // 2) 刻紋石柱（古石柱，表面刻有符文框與菱紋，微傾並繞綠藤，圍在空地邊緣不擋路）
+    const pillarRuneTex = makeCanvasTex(256, (g, S) => {
+      g.fillStyle = '#c0c3c9'; g.fillRect(0, 0, S, S);
+      // 柔和石質紋理
+      for (let i = 0; i < 60; i++) {
+        g.fillStyle = i % 2 ? 'rgba(255,255,255,0.10)' : 'rgba(95,98,108,0.10)';
+        g.fillRect(((i * 53) % S), ((i * 89) % S), 18 + (i % 24), 10 + (i % 16));
+      }
+      // 凹刻外框與古符文菱形
+      g.strokeStyle = '#7e838e'; g.lineWidth = 8;
+      g.strokeRect(22, 18, S - 44, S - 36);
+      g.strokeStyle = '#9aa0ab'; g.lineWidth = 3;
+      g.strokeRect(36, 32, S - 72, S - 64);
+      g.strokeStyle = '#757a85'; g.lineWidth = 7;
+      for (const cy of [S * 0.28, S * 0.52, S * 0.74]) {
+        g.beginPath();
+        g.moveTo(S / 2, cy - 26); g.lineTo(S / 2 + 26, cy); g.lineTo(S / 2, cy + 26); g.lineTo(S / 2 - 26, cy); g.closePath();
+        g.stroke();
+        g.beginPath(); g.arc(S / 2, cy, 6, 0, Math.PI * 2); g.stroke();
+      }
+      // 底部淺青苔
+      const mg = g.createLinearGradient(0, S * 0.78, 0, S);
+      mg.addColorStop(0, 'rgba(92,158,72,0)');
+      mg.addColorStop(1, 'rgba(84,148,66,0.42)');
+      g.fillStyle = mg; g.fillRect(0, S * 0.78, S, S * 0.22);
+    });
+    const pillarAngles = [-2.52, -2.02, -1.12, -0.62, 0.52, 2.62, 1.05, 2.10];
+    const pilBases = [], pilShafts = [], pilCaps = [], pilVines = [];
+    pillarAngles.forEach((a, i) => {
+      if (specialType === 'puzzle' && (a > -2.3 && a < -0.85)) return;
+      const r = 15.6 + (i % 2) * 1.3;
+      const x = Math.cos(a) * r, z = Math.sin(a) * r;
+      const isSouth = z > 10;
+      const h = isSouth ? 2.0 : rr(2.5, 3.3);
+      const tilt = (i % 3 === 0 ? 0.08 : i % 3 === 1 ? -0.07 : 0);
+      const ry = -a + Math.PI / 2;
+      pilBases.push({ x, y: 0.25, z, ry, sx: 1.15, sy: 0.5, sz: 1.15 });
+      pilShafts.push({ x, y: h * 0.5 + 0.3, z, ry, rz: tilt, sx: 0.78, sy: h, sz: 0.78 });
+      pilCaps.push({ x: x - Math.sin(tilt) * h * 0.45, y: h + 0.35, z, ry, rz: tilt, sx: 0.88, sy: 0.32, sz: 0.88 });
+      pilVines.push({ x: x + Math.cos(a + 1.2) * 0.4, y: h * 0.55, z: z + Math.sin(a + 1.2) * 0.4, s: 0.38 });
+    });
+    add(inst(new THREE.BoxGeometry(1, 1, 1), spLam('#969aa4'), pilBases));
+    add(inst(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshLambertMaterial({ map: pillarRuneTex, flatShading: true }), pilShafts));
+    add(inst(new THREE.BoxGeometry(1, 1, 1), spLam('#a4a8b0'), pilCaps));
+    add(inst(new THREE.DodecahedronGeometry(1, 0), spLam('#58a846'), pilVines));
+
+    // 3) 短段木柵欄（鄉村雙橫木柵欄，錯落點綴在石柱旁與林緣）
+    const fenceSegs = [
+      { a: -2.26, n: 3 }, { a: -0.88, n: 3 }, { a: 2.38, n: 3 }, { a: 0.76, n: 3 },
+      { a: 1.92, n: 2 }, { a: 1.22, n: 2 },
+    ];
+    const fPosts = [], fRails = [];
+    fenceSegs.forEach(seg => {
+      const r = 15.8;
+      for (let k = 0; k < seg.n; k++) {
+        const a = seg.a + (k - (seg.n - 1) / 2) * 0.085;
+        const x = Math.cos(a) * r, z = Math.sin(a) * r;
+        fPosts.push({ x, y: 0.58, z, ry: -a, s: 1 });
+        if (k < seg.n - 1) {
+          const a2 = seg.a + (k + 1 - (seg.n - 1) / 2) * 0.085;
+          const ma = (a + a2) * 0.5;
+          const mx = Math.cos(ma) * r, mz = Math.sin(ma) * r;
+          const span = Math.hypot(Math.cos(a2) * r - x, Math.sin(a2) * r - z);
+          fRails.push({ x: mx, y: 0.85, z: mz, ry: -ma, sx: 0.12, sy: 0.14, sz: span });
+          fRails.push({ x: mx, y: 0.44, z: mz, ry: -ma, sx: 0.12, sy: 0.14, sz: span });
+        }
+      }
+    });
+    add(inst(new THREE.BoxGeometry(0.20, 1.18, 0.20), spLam('#966338'), fPosts));
+    add(inst(new THREE.BoxGeometry(1, 1, 1), spLam('#a87242'), fRails));
+
+    // 4) 紫色與綠色奇幻森林樹群（圍繞空地，北側留出拱門通道，前景南側拉遠不遮視角）
+    const trunks = [], purp1 = [], purp2 = [], grn1 = [], grn2 = [];
+    const treeCount = 58;
+    for (let i = 0; i < treeCount; i++) {
+      const a = (i / treeCount) * Math.PI * 2 + rr(-0.04, 0.04);
+      const isSouth = Math.sin(a) > 0.62;
+      const isNorthGate = Math.abs(a + Math.PI / 2) < 0.20 || Math.abs(a - Math.PI * 1.5) < 0.20;
+      const r = isSouth ? rr(21.5, 29.0) : (isNorthGate ? rr(21.5, 28.5) : rr(17.2, 26.5));
+      const x = Math.cos(a) * r, z = Math.sin(a) * r;
+      const sc = isSouth ? rr(0.85, 1.15) : rr(1.1, 1.65);
+      const isPurple = (i % 5 !== 1 && i % 5 !== 3) || Math.abs(Math.cos(a)) > 0.68;
+      trunks.push({ x, y: 1.45 * sc, z, sx: 0.95 * sc, sy: 1.35 * sc, sz: 0.95 * sc, ry: R() * 3 });
+      const c1 = isPurple ? purp1 : grn1;
+      const c2 = isPurple ? purp2 : grn2;
+      c1.push({ x, y: 3.35 * sc, z, s: 1.42 * sc, rx: R() * 3, ry: R() * 3 });
+      c2.push({ x: x + rr(-0.65, 0.65) * sc, y: 4.15 * sc, z: z + rr(-0.55, 0.55) * sc, s: 1.05 * sc, rx: R() * 3, ry: R() * 3 });
+      c1.push({ x: x + rr(-0.75, 0.75) * sc, y: 2.95 * sc, z: z + rr(-0.65, 0.65) * sc, s: 0.98 * sc, rx: R() * 3, ry: R() * 3 });
+    }
+    add(inst(new THREE.CylinderGeometry(0.28, 0.48, 2.3, 7), spLam('#7c5234'), trunks));
+    add(inst(new THREE.IcosahedronGeometry(1.15, 1), spLam('#b27cd8'), purp1));
+    add(inst(new THREE.IcosahedronGeometry(1.05, 1), spLam('#cc9cf0'), purp2));
+    add(inst(new THREE.IcosahedronGeometry(1.15, 1), spLam('#58ab4c'), grn1));
+    add(inst(new THREE.IcosahedronGeometry(1.05, 1), spLam('#78c75e'), grn2));
+
+    // 林緣紫色與綠色低矮灌木叢＋苔蘚石塊
+    const bushPurp = [], bushGrn = [];
+    for (let i = 0; i < 34; i++) {
+      const a = (i / 34) * Math.PI * 2 + rr(-0.06, 0.06);
+      const r = rr(16.0, 19.5);
+      const item = { x: Math.cos(a) * r, y: 0.45, z: Math.sin(a) * r, sx: rr(1.0, 1.55), sy: rr(0.68, 1.0), sz: rr(1.0, 1.55), ry: R() * 3 };
+      if (i % 2 === 0) bushPurp.push(item); else bushGrn.push(item);
+    }
+    add(inst(new THREE.IcosahedronGeometry(0.75, 1), spLam('#a872d2'), bushPurp));
+    add(inst(new THREE.IcosahedronGeometry(0.75, 1), spLam('#4e9842'), bushGrn));
+
+    const rockSpots = ringSpots(16, -3.6, 0.5, 0.25);
+    add(inst(new THREE.DodecahedronGeometry(0.85, 0), spLam('#9ca4ac'), rockSpots.map(p => ({ x: p.x, y: 0.36, z: p.z, sx: rr(0.85, 1.4), sy: rr(0.6, 0.95), sz: rr(0.85, 1.35), ry: R() * 3 }))));
+    add(inst(new THREE.DodecahedronGeometry(0.62, 0), spLam('#64ae48'), rockSpots.map(p => ({ x: p.x, y: 0.68, z: p.z, sx: rr(0.75, 1.15), sy: 0.34, sz: rr(0.75, 1.15), ry: R() * 3 }))));
+
+    // 5) 彩色小蘑菇（紫、藍、橘紅、粉紅小圓菇，成對長在草緣與木柵欄旁）
+    const mushStems = [], mushByCol = { '#a86ee8': [], '#5ec2f5': [], '#ef7c52': [], '#f282be': [] };
+    const mushCols = Object.keys(mushByCol);
+    for (let i = 0; i < 28; i++) {
+      const a = (i / 28) * Math.PI * 2 + rr(-0.08, 0.08);
+      const r = rr(13.8, 17.5);
+      const bx = Math.cos(a) * r, bz = Math.sin(a) * r;
+      const col = mushCols[i % mushCols.length];
+      const cnt = (i % 2) + 1;
+      for (let k = 0; k < cnt; k++) {
+        const sc = k === 0 ? rr(0.72, 1.05) : rr(0.48, 0.68);
+        const mx = bx + k * rr(-0.55, 0.55), mz = bz + k * rr(-0.55, 0.55);
+        mushStems.push({ x: mx, y: 0.24 * sc, z: mz, sx: 0.85 * sc, sy: sc, sz: 0.85 * sc });
+        mushByCol[col].push({ x: mx, y: 0.46 * sc, z: mz, sx: sc, sy: 0.72 * sc, sz: sc });
+      }
+    }
+    add(inst(new THREE.CylinderGeometry(0.11, 0.16, 0.48, 7), spLam('#f7eedc'), mushStems));
+    const mushSpotTex = makeCanvasTex(128, (g, S) => {
+      g.fillStyle = '#ffffff'; g.fillRect(0, 0, S, S);
+      g.fillStyle = 'rgba(255,255,255,0.98)';
+      const dots = [[24, 34, 9], [68, 28, 10], [108, 40, 8], [44, 62, 9], [92, 66, 9], [16, 72, 7]];
+      g.fillStyle = '#e8e8e8'; g.fillRect(0, 0, S, S);
+      g.fillStyle = '#ffffff';
+      dots.forEach(([x, y, r]) => { g.beginPath(); g.arc(x, y, r, 0, Math.PI * 2); g.fill(); });
+    });
+    mushCols.forEach(col => {
+      add(inst(new THREE.SphereGeometry(0.38, 9, 7, 0, Math.PI * 2, 0, Math.PI * 0.58), new THREE.MeshLambertMaterial({ color: col, map: mushSpotTex, flatShading: true }), mushByCol[col]));
+    });
+
+    // 6) 彩色小花（黃、粉、天藍、白小花叢點綴空地周圍）
+    ['#ffe052', '#ff8ec8', '#74d4ff', '#fffdf4'].forEach(col => {
+      const fl = inSpots(42, 11.5, 18.2).map(p => ({ x: p.x, y: 0.12, z: p.z, s: rr(0.85, 1.38) }));
+      add(inst(new THREE.SphereGeometry(0.14, 6, 5), spLam(col, { emissive: col, emissiveIntensity: 0.18 }), fl));
+    });
+
+    // 7) 遠景柔和翠綠山丘
+    const hills = ringSpots(16, 12, 22, 0.2);
+    add(inst(new THREE.ConeGeometry(9.0, 6.2, 7), spLam('#7cb868'), hills.map(p => ({ x: p.x, y: 2.0, z: p.z, sx: rr(1.0, 1.8), sy: rr(0.65, 1.25), sz: rr(1.0, 1.6), ry: R() * 3 }))));
+  } else if (isDragonArena) {
     const DS = DRAGON_STARS[challengeStar];
 
     // 1) 外圍巨大自然彎曲龍角（上／左／右整圈均勻分布，下方鏡頭正前留空不遮戰鬥圈）
