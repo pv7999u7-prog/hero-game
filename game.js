@@ -15,6 +15,7 @@ import * as NewHero from './newhero.js?v=20261220a';
 import * as WING3D from './wings3d.js?v=20261220a';
 import * as PETS3D from './pets3d.js?v=20261220a';
 import * as BOSS3D from './boss3d.js?v=20261220a';
+import * as HOME3D from './home3d.js?v=20261220a';
 
 // ================= 平衡數值（之後 100 關都從這裡調） =================
 const CLASSES = {
@@ -243,9 +244,22 @@ const rand = (a, b) => a + Math.random() * (b - a);
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const $ = (id) => document.getElementById(id);
 
-// 場景：依關卡換（world.js）
+// 場景：依關卡換（world.js）；BETA 時營地改用空中浮島家園（home3d.js）
 let world = null, worldKey = '';
 function setWorld(stage, boss) {
+  if (BETA && state === 'camp' && sv) {
+    const h = P.ensureHome(sv), bosses = P.getHomeStatueDisplay(sv);
+    if (worldKey === 'beta-home' && world && world.isHome) {
+      world.syncSlots(h, bosses);
+      sun.intensity = world.sun; hemi.intensity = world.hemi; sun.color.set('#fff4dd').lerp(new THREE.Color(world.tint), 0.35);
+      return;
+    }
+    worldKey = 'beta-home';
+    if (world) world.dispose();
+    world = HOME3D.buildHomeWorld(scene, h, bosses);
+    sun.intensity = world.sun; hemi.intensity = world.hemi; sun.color.set('#fff4dd').lerp(new THREE.Color(world.tint), 0.35);
+    return;
+  }
   const cs = mode === 'challenge' && stage === P.STAGES ? chalStar : 0;
   const key = stage + (boss ? 'b' : '') + (cs ? 'c' + cs : '');
   if (key === worldKey) return; worldKey = key;
@@ -2570,6 +2584,7 @@ function createPetFor(owner, petId) {
     facing: 0, fetchTarget: null, castT: 0, castDur: 0.55,
   };
   owner.pet = obj;
+  if (BETA && owner === player && sv && sv.pass && sv.pass.eq && sv.pass.eq.petAcc) attachPetAccessory(obj, sv.pass.eq.petAcc);
   // 按需下載 3D 寵物：還沒載好先用程式寵物頂著，載好後原地無縫替換
   if (!obj.p3d) {
     PETS3D.preloadPet3d(petId).then(ok => {
@@ -2582,6 +2597,7 @@ function createPetFor(owner, petId) {
       obj.parts = p3.parts;
       obj.p3d = p3;
       p3.update(obj.t, 0.016, 'idle', 0);
+      if (BETA && owner === player && sv && sv.pass && sv.pass.eq && sv.pass.eq.petAcc) attachPetAccessory(obj, sv.pass.eq.petAcc);
     });
   }
   return obj;
@@ -3156,6 +3172,7 @@ function endlessCleared(n) {     // 第 n 波打完（清場當下）：發這�
     banner(`🎁 第 ${n} 波里程碑！${ms.item.rarity >= 2 ? `✨ ${P.RARITY_NAME[ms.item.rarity]}・${P.itemName(ms.item, sv.cls)}` : ''}`, 2.2);
   }
   if (n > (sv.bestWave || 0)) sv.bestWave = n;
+  if (BETA && !demoBak && sv) recordPassAndToast('endless', n);
   if (!TEST) P.save(sv);
 }
 function startWave(i) {
@@ -3241,7 +3258,10 @@ function damageEnemy(e, mult, opts = {}, pl = null) {
   if (e.boss && players.length > 1) { e.dmgHist = e.dmgHist || []; e.dmgHist.push({ pl: att, d, t: e.age || 0 }); }
   floatText(d, e.pos, (crit ? 'crit' : '') + (opts.skill ? ' skill' : '')); AU.sfx(guarded ? 'block' : crit ? 'crit' : 'hit');
   if (guarded && (e.guardTxt || 0) < e.age) { e.guardTxt = e.age + 1.2; floatText('🛡️ 擋！繞到背後打', e.pos, 'info'); }
-  burst(new THREE.Vector3(e.pos.x, 1, e.pos.z), opts.color || '#fff6b0', crit ? 12 : 7, 5);
+  const passFxCol = (BETA && opts.skill && isLocal(att) && sv && sv.pass && sv.pass.eq && sv.pass.eq.skillFx && P.SKILL_FX_COLORS[sv.pass.eq.skillFx]) ? P.SKILL_FX_COLORS[sv.pass.eq.skillFx].color : null;
+  if (BETA && opts.skill && isLocal(att) && !demoBak && sv) recordPassAndToast('skill_atk', 1);
+  burst(new THREE.Vector3(e.pos.x, 1, e.pos.z), passFxCol || opts.color || '#fff6b0', crit ? 12 : 7, 5);
+  if (passFxCol) ring(e.pos, passFxCol, 1.8, 0.25);
   if (e.actor) e.actor.flash(); else { e.flashT = 0.1; e.mats.forEach(m => m.emissive && m.emissive.set('#ffffff')); }
   if (opts.stun) {
     if (e.boss) {
@@ -3270,6 +3290,7 @@ function damageEnemy(e, mult, opts = {}, pl = null) {
 }
 function killEnemy(e, killer = null) {
   e.alive = false; e.hp = 0; kills++;
+  if (BETA && !demoBak && sv && state === 'play') recordPassAndToast('kill', 1);
   if (isNetHost() && e.nid) netEmit('ekill', { id: e.nid, x: +e.pos.x.toFixed(2), z: +e.pos.z.toFixed(2), boss: !!e.boss });
   if (e.beamFx) e.beamFx.visible = false;
   if (e.d.split && state === 'play' && !isNetGuest()) for (let i = 0; i < 2; i++) { const a = rand(0, 7); spawnEnemy(e.d.split, new THREE.Vector3(e.pos.x + Math.cos(a) * 1.2, 0, e.pos.z + Math.sin(a) * 1.2)); }
@@ -3338,7 +3359,10 @@ function hurtPlayer(src, mult, target = player) {
       p.a.play(p.c.anim.blockHit, { loop: false, speed: 1.4 });
       later(0.3, () => p && !p.disposed && p.state === 'block' && p.a.play(p.c.anim.block));
       if (p.cStat) p.cStat.perfectBlock++;
-      if (isLocal(p)) stats.perfect = (stats.perfect || 0) + 1;
+      if (isLocal(p)) {
+        stats.perfect = (stats.perfect || 0) + 1;
+        if (BETA && !demoBak && sv) recordPassAndToast('pblock', 1);
+      }
       if (isNetHost() && p === net.peerPlayer) netEmit('fx', { k: 'perfectBlock', who: 1 });
       return;
     }
@@ -3576,6 +3600,7 @@ function triggerPerfectDodge(p = player) {
     AU.sfx('perfectDodge');
     stopFrame(0.05);
     stats.perfectDodge = (stats.perfectDodge || 0) + 1;
+    if (BETA && !demoBak && sv) recordPassAndToast('pdodge', 1);
   }
   if (isNetHost() && !net.inRemoteFx) {
     const sx = from ? from.x : p.pos.x, sz = from ? from.z : p.pos.z;
@@ -4140,6 +4165,7 @@ function castSkill(i, aim, pl = player, inp = pl?.input) {
     if (p.cStat) p.cStat.ults++;
     if (!isNetGuest() && players.length > 1) checkCoopResonance(p);
   }
+  if (BETA && isLocal(p) && i >= 2 && !demoBak && sv) recordPassAndToast('skill_ctrl', 1);
   const sr = SR(p), s3 = S3(p), aw = AW(p);
   switch (sk.id) {
     case 'spin':
@@ -5844,12 +5870,22 @@ function loop() {
       const portraitIpad = innerHeight > innerWidth && innerWidth > 600 && innerWidth <= 1024;
       const short = innerHeight < 500;
       const detail3d = !!(camp2ShopOpen && camp2ShopDetail && !dyePreview && (camp2ShopDetail.kind === 'wing' || camp2ShopDetail.kind === 'pet'));
-      if (dyePreview && camp2ShopOpen) {
+      if (BETA && campHomeEdit) {
+        // 家園佈置模式：拉遠鏡頭俯看整座空中圓形浮島（對齊 home_edit.jpg）
+        if (world && world.isHome) world.setLobbyView(false);
+        const distY = portraitIpad || portraitPhone ? 17.5 : 15.6;
+        const distZ = portraitIpad || portraitPhone ? 22.8 : 19.6;
+        camera.position.lerp(tmpV.set(0, distY, distZ), 1 - Math.pow(0.001, rawDt || 0.016));
+        camera.lookAt(0, -0.45, 1.35);
+        updateHomePins();
+      } else if (dyePreview && camp2ShopOpen) {
+        if (world && world.isHome) world.setLobbyView(true);
         const dist = portraitPhone ? 10.6 : portraitIpad ? 8.8 : short ? 7.8 : 7.5;
         const lookY = portraitPhone ? 0.78 : portraitIpad ? 0.96 : short ? 1.04 : 1.08;
         camera.position.set(0, portraitPhone ? 1.72 : portraitIpad ? 1.85 : short ? 1.78 : 1.84, dist);
         camera.lookAt(0, lookY, 0);
       } else if (detail3d) {
+        if (world && world.isHome) world.setLobbyView(true);
         if (portraitPhone || portraitIpad) {
           const dist = portraitPhone ? 10.6 : 9.4;
           const lookY = portraitPhone ? 0.28 : 0.42;
@@ -5866,6 +5902,7 @@ function loop() {
           camera.lookAt(cx, lookY, 0);
         }
       } else if (portraitIpad) {
+        if (world && world.isHome) world.setLobbyView(true);
         const dist = 9.0;
         const lookY = -0.08;
         const ndcX = -0.05;   // iPad 直式：人物與寵物完整落在上方舞台，不與下方關卡卡重疊
@@ -5873,6 +5910,7 @@ function loop() {
         camera.position.set(cx, 1.78, dist);
         camera.lookAt(cx, lookY, 0);
       } else {
+        if (world && world.isHome) world.setLobbyView(true);
         const dist = portraitPhone ? 9.8 : short ? 8.0 : 7.35;
         const lookY = portraitPhone ? 0.15 : short ? 0.78 : 0.84;
         const ndcX = portraitPhone ? 0 : -0.06;   // 人物在畫面中央大展示，平衡右側關卡卡
@@ -6221,7 +6259,7 @@ function buildCoopCards() {
 function updateCampNameplate() {
   const el = $('camp-nameplate');
   if (!el) return;
-  if (state !== 'camp' || !player || !sv || camp2ShopOpen || camp2PanelOpen || !$('coop-modal').classList.contains('hidden') || !$('ui-confirm-modal').classList.contains('hidden')) {
+  if (state !== 'camp' || !player || !sv || camp2ShopOpen || camp2PanelOpen || camp2PassOpen || campHomeEdit || campBossShelfOpen || !$('coop-modal').classList.contains('hidden') || !$('ui-confirm-modal').classList.contains('hidden')) {
     el.classList.add('hidden');
     return;
   }
@@ -6266,6 +6304,7 @@ function endGame(win, timeout = false) {
   const mm = `${Math.floor(secs / 60)} 分 ${secs % 60} 秒`;
   if (win) {
     for (const pl of players) pl.a.play(pl.c.anim.win, { loop: true });
+    if (BETA && player && sv && sv.pass && sv.pass.eq && sv.pass.eq.winPose) playWinPoseFx(player, sv.pass.eq.winPose);
     banner(curStage === P.STAGES && mode === 'main' ? '🏆 恭喜破關！' : '過關！', 2);
   }
   // 發獎勵（測試模式 ?test 不寫存檔）
@@ -6332,6 +6371,7 @@ function endGame(win, timeout = false) {
     sv.achvStats.coopResonance = (sv.achvStats.coopResonance || 0) + (stats.resonance || 0);
     if (win && coopMode && P.isBossStage(curStage)) sv.achvStats.coopWins = (sv.achvStats.coopWins || 0) + 1;
     if (win && helperRun) sv.achvStats.coopHelps = (sv.achvStats.coopHelps || 0) + 1;
+    if (BETA && win) recordPassAndToast('clear_main', 1);
     newAchvs = P.syncAchievements(sv);
   }
   const myCard = coopCards ? (wasNetGuest ? coopCards.guest : coopCards.host) : null;
@@ -6411,6 +6451,7 @@ function endGame(win, timeout = false) {
 function endEndless(win, timeout) {
   if (win) {
     for (const pl of players) pl.a.play(pl.c.anim.win, { loop: true });
+    if (BETA && player && sv && sv.pass && sv.pass.eq && sv.pass.eq.winPose) playWinPoseFx(player, sv.pass.eq.winPose);
     banner('練功結束！', 2);
   }
   if (!TEST && !P.save(sv)) banner('⚠️ 存檔失敗（儲存空間不足？）', 3);
@@ -6441,6 +6482,8 @@ function studyMainLocked() { return !STUDY_BYPASS && !demoBak && Study.isLocked(
 // ================= 營地（新版預設啟用；網址加 ?oldcamp 可切回舊版） =================
 let campTab = 'char', campSpin = 0;
 let camp2Tab = 'gear', camp2PanelOpen = false, camp2ShopOpen = false, camp2InspectId = null, camp2ShopTab = 'all';
+let camp2PassOpen = false, camp2PassTab = 'track';
+let campHomeEdit = false, campHomeSlot = null, campBossShelfOpen = false;
 let camp2ShopDetail = null; // { kind: 'wing'|'pet'|'gear'|'sup', id: string|number, prevRot: number, backView: boolean } | null
 let camp2SkillTargetSlot = 0; // 0 或 1：點攻擊招式卡時優先放進哪一欄
 let dyePreview = null; // { type: 'hair'|'wing'|'wingKind'|'pet', id: string, prevRot: number, backView: boolean } | null
@@ -6460,6 +6503,8 @@ const C2_DOCK_SVG = {
   stat: `<svg viewBox="0 0 64 64" aria-hidden="true"><defs><linearGradient id="dt1" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#d29dff"/><stop offset="100%" stop-color="#7c50d6"/></linearGradient><linearGradient id="dt2" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#ffb8d4"/><stop offset="100%" stop-color="#f26b9a"/></linearGradient><linearGradient id="dt3" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#9cf2ff"/><stop offset="100%" stop-color="#3ea6f7"/></linearGradient></defs><rect x="11" y="34" width="11" height="19" rx="4" fill="url(#dt1)" stroke="#fff4c4" stroke-width="2.2"/><rect x="26.5" y="24" width="11" height="29" rx="4" fill="url(#dt2)" stroke="#fff4c4" stroke-width="2.2"/><rect x="42" y="13" width="11" height="40" rx="4" fill="url(#dt3)" stroke="#fff4c4" stroke-width="2.2"/><rect x="7" y="51" width="50" height="6" rx="3" fill="#ffe082" stroke="#9e621c" stroke-width="2"/><path d="M16 14l2 4 4 2-4 2-2 4-2-4-4-2 4-2z" fill="#fff4a8"/></svg>`,
   achv: `<svg viewBox="0 0 64 64" aria-hidden="true"><defs><linearGradient id="da1" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#fff4ad"/><stop offset="48%" stop-color="#f5b832"/><stop offset="100%" stop-color="#ba6e12"/></linearGradient></defs><path d="M18 14 H10 C10 26 14 32 21 33" fill="none" stroke="#f5be42" stroke-width="4.2" stroke-linecap="round"/><path d="M46 14 H54 C54 26 50 32 43 33" fill="none" stroke="#f5be42" stroke-width="4.2" stroke-linecap="round"/><path d="M18 10 H46 V24 C46 34 40 41 32 42 C24 41 18 34 18 24 Z" fill="url(#da1)" stroke="#9a550c" stroke-width="2.5"/><rect x="28" y="41" width="8" height="9" fill="url(#da1)" stroke="#9a550c" stroke-width="2"/><rect x="20" y="49" width="24" height="7" rx="3.5" fill="url(#da1)" stroke="#9a550c" stroke-width="2.4"/><path d="M32 17l2.2 4.6 5 .7-3.6 3.5.9 5-4.5-2.4-4.5 2.4.9-5-3.6-3.5 5-.7z" fill="#fff9d6"/></svg>`,
   shop: `<svg viewBox="0 0 64 64" aria-hidden="true"><defs><linearGradient id="dh1" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#9e74df"/><stop offset="100%" stop-color="#5d3b9e"/></linearGradient></defs><rect x="12" y="25" width="40" height="30" rx="6" fill="url(#dh1)" stroke="#f6cf70" stroke-width="3"/><path d="M9 26 L15 11 H49 L55 26 Z" fill="#ff74a4" stroke="#f6cf70" stroke-width="2.6" stroke-linejoin="round"/><path d="M21 11 L19 26 H28 L28 11 Z M36 11 L36 26 H45 L43 11 Z" fill="#fff5f9"/><rect x="26" y="34" width="12" height="11" rx="3" fill="#ffe17c" stroke="#9e6014" stroke-width="2"/><circle cx="32" cy="39.5" r="2.2" fill="#8d4e10"/><path d="M12 37 H26 M38 37 H52" stroke="#f6cf70" stroke-width="2.6"/></svg>`,
+  pass: `<svg viewBox="0 0 64 64" aria-hidden="true"><defs><linearGradient id="dp1" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#fff4b0"/><stop offset="52%" stop-color="#f2b83a"/><stop offset="100%" stop-color="#c47218"/></linearGradient><linearGradient id="dp2" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#8f68e6"/><stop offset="100%" stop-color="#4e3096"/></linearGradient></defs><rect x="9" y="15" width="46" height="34" rx="8" fill="url(#dp2)" stroke="url(#dp1)" stroke-width="3.2"/><path d="M32 20l3.2 6.8 7.4 1-5.4 5.2 1.3 7.4-6.5-3.5-6.5 3.5 1.3-7.4-5.4-5.2 7.4-1z" fill="url(#dp1)" stroke="#fff9d6" stroke-width="1.2"/><circle cx="15" cy="22" r="2" fill="#fff4a8"/><circle cx="49" cy="42" r="2" fill="#fff4a8"/></svg>`,
+  home: `<svg viewBox="0 0 64 64" aria-hidden="true"><defs><linearGradient id="dm1" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#a87cf0"/><stop offset="100%" stop-color="#603ca8"/></linearGradient></defs><ellipse cx="32" cy="49" rx="22" ry="7" fill="#6ac468" stroke="#f5ce72" stroke-width="2.4"/><path d="M15 34 L32 13 L49 34 Z" fill="url(#dm1)" stroke="#ffe28c" stroke-width="2.8" stroke-linejoin="round"/><path d="M20 34 H44 V48 H20 Z" fill="#f7e6c4" stroke="#b07c44" stroke-width="2.2"/><path d="M27 48 V38 C27 35 37 35 37 38 V48 Z" fill="#ffdf78" stroke="#9e6024" stroke-width="2"/><path d="M32 9l1.8 3.6 3.8.6-2.8 2.6.7 3.8-3.5-1.9-3.5 1.9.7-3.8-2.8-2.6 3.8-.6z" fill="#fff3a8"/></svg>`,
   study: `<svg viewBox="0 0 64 64" aria-hidden="true"><defs><linearGradient id="du1" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#fffdf4"/><stop offset="100%" stop-color="#f0dfbe"/></linearGradient></defs><path d="M8 22 C16 18 26 20 32 25 C38 20 48 18 56 22 V50 C48 46 38 48 32 53 C26 48 16 46 8 50 Z" fill="#8b62cc" stroke="#f5ce72" stroke-width="2.8" stroke-linejoin="round"/><path d="M11 19 C18 16 26 18 32 23 C38 18 46 16 53 19 V45 C46 42 38 44 32 48 C26 44 18 42 11 45 Z" fill="url(#du1)" stroke="#c79e54" stroke-width="2"/><path d="M32 23 V48" stroke="#c79e54" stroke-width="2"/><path d="M16 28 H27 M16 34 H26 M37 28 H48 M38 34 H48" stroke="#b697d6" stroke-width="2.2" stroke-linecap="round"/><path d="M32 6l2.4 5 5 2.4-5 2.4-2.4 5-2.4-5-5-2.4 5-2.4z" fill="#fff19a"/></svg>`,
 };
 function c2WingArtSvg(wk) {
@@ -6505,11 +6550,19 @@ function openCampNow() {
   else { P.syncAchievements(sv); }
   $('title').classList.add('hidden'); $('result').classList.add('hidden'); $('hud').classList.add('hidden'); $('pet-pick').classList.add('hidden'); closeConfirmModal(false);
   camp2PanelOpen = false; camp2ShopOpen = false; camp2ShopDetail = null; camp2InspectId = null; camp2ShopTab = 'all'; dyePreview = null;
-  $('camp').classList.remove('dye-previewing', 'detail-3d-open', 'panel-open');
+  camp2PassOpen = false; campHomeEdit = false; campHomeSlot = null; campBossShelfOpen = false;
+  $('camp').classList.remove('dye-previewing', 'detail-3d-open', 'panel-open', 'pass-open', 'home-editing');
+  $('camp').classList.toggle('beta-on', BETA);
+  $('c2-pass-btn')?.classList.toggle('hidden', !BETA);
+  $('c2-home-btn')?.classList.toggle('hidden', !BETA);
+  $('c2-pass-modal')?.classList.add('hidden');
+  $('c2-home-ui')?.classList.add('hidden');
+  $('c2-boss-shelf-modal')?.classList.add('hidden');
   $('c2-shop-modal').classList.remove('previewing', 'detail-mode', 'detail-3d');
   $('camp').classList.toggle('camp2', CAMP2);
   $('camp2-ui').classList.toggle('hidden', !CAMP2);
   const hint = $('c2-rot-hint'); if (hint) hint.classList.remove('fade');
+  if (BETA && sv) { P.ensurePass(sv); P.ensureHome(sv); }
   state = 'camp'; setWorld(sv.stage, P.isBossStage(sv.stage)); refreshCampPlayer(false); $('camp').classList.remove('hidden'); renderCamp();
   syncStudyReview(); updateSlotBtn();
   if (P.hasWingPending(sv)) openWingCmpModal();
@@ -7053,9 +7106,11 @@ function renderCamp2() {
   const xpPct = sv.level >= P.MAX_LV ? 100 : Math.min(100, Math.round(sv.exp / need * 100));
   const curHair = sv.hairColor || P.defaultHairColor(sv.cls);
 
-  // 左上角英雄頭像名牌（概念圖 camp_main.png）
+  // 左上角英雄頭像名牌（概念圖 camp_main.png）；BETA 支援通行證頭像框外觀
+  const frmId = BETA && sv.pass && sv.pass.eq && sv.pass.eq.frame && P.isPassCosmeticUnlocked(sv, 'frame', sv.pass.eq.frame) ? sv.pass.eq.frame : '';
+  const frmCls = frmId && P.AVATAR_FRAMES[frmId] ? ` ${P.AVATAR_FRAMES[frmId].cls}` : '';
   $('c2-head').innerHTML = `
-    <div class="c2-av-ring">${c2HeroAvatarSvg(sv.cls, curHair)}</div>
+    <div class="c2-av-ring${frmCls}">${c2HeroAvatarSvg(sv.cls, curHair)}</div>
     <div class="c2-head-info">
       <div class="c2-head-row1">
         <span class="c2-lv-txt">Lv.${sv.level}</span>
@@ -7075,8 +7130,9 @@ function renderCamp2() {
   const skillDot = sv.skillPts > 0 && P.SKILL_IDS[sv.cls].some(id => P.skCanUp(sv, id));
   const canBuyAny = ((P.DAY.stoneLimit - (sv.stoneBuy || 0)) > 0 && sv.coins >= P.stonePrice(sv.stage))
     || (sv.wingGot && P.SHOP_WING_KINDS.some(w => P.canBuyWing(sv, w.id)));
+  const passDot = BETA && sv ? P.getPassState(sv).unclaimed > 0 : false;
 
-  // 底部 6 大圖示按鈕（裝備、技能、數值、成就、商城、今日學習）
+  // 底部 6 大圖示按鈕（BETA 額外顯示通行證、家園共 8 顆）
   document.querySelectorAll('#c2-dock .c2-dock-btn').forEach(btn => {
     const dk = btn.dataset.dock;
     const icEl = btn.querySelector('.c2-dock-ic');
@@ -7084,9 +7140,9 @@ function renderCamp2() {
       icEl.innerHTML = C2_DOCK_SVG[dk];
       icEl.dataset.ready = '1';
     }
-    const isOn = (camp2PanelOpen && camp2Tab === dk) || (camp2ShopOpen && dk === 'shop');
+    const isOn = (camp2PanelOpen && camp2Tab === dk) || (camp2ShopOpen && dk === 'shop') || (camp2PassOpen && dk === 'pass') || (campHomeEdit && dk === 'home');
     btn.classList.toggle('on', isOn);
-    btn.classList.toggle('has-dot', (dk === 'skill' && skillDot) || (dk === 'stat' && statDot));
+    btn.classList.toggle('has-dot', (dk === 'skill' && skillDot) || (dk === 'stat' && statDot) || (dk === 'pass' && passDot));
     if (dk === 'shop') btn.classList.toggle('has-new', canBuyAny);
   });
 
@@ -7295,6 +7351,17 @@ function renderCamp2() {
   modal.classList.toggle('detail-3d', inDet3d);
   modal.classList.toggle('hidden', !camp2ShopOpen);
   if (camp2ShopOpen) renderCamp2Shop();
+
+  if (BETA) {
+    $('camp').classList.toggle('pass-open', camp2PassOpen);
+    $('camp').classList.toggle('home-editing', campHomeEdit);
+    $('c2-pass-modal')?.classList.toggle('hidden', !camp2PassOpen);
+    $('c2-home-ui')?.classList.toggle('hidden', !campHomeEdit);
+    $('c2-boss-shelf-modal')?.classList.toggle('hidden', !campBossShelfOpen);
+    if (camp2PassOpen) renderPassModal();
+    if (campHomeEdit) renderHomeEditUI();
+    if (campBossShelfOpen) renderBossShelfModal();
+  }
 }
 function renderCamp2ShopDetail() {
   const det = camp2ShopDetail;
@@ -7939,6 +8006,14 @@ function renderDaily() {     // 營地右下：進度、今日剩餘時間、出
     $('b-chal').disabled = bl < P.DAY.bossNeed;
   }
   $('camp').classList.toggle('locked', cl <= 0);
+  if (BETA && campHomeEdit) {
+    const ht = $('c2-home-timer');
+    if (ht) {
+      ht.textContent = `營地時間 ${mmss(cl)}`;
+      ht.classList.toggle('warn', cl < 60);
+    }
+    if (cl <= 0) renderHomeTray();
+  }
 }
 let uiConfirmCb = null;
 function closeConfirmModal(runCancel = false) {
@@ -8417,7 +8492,7 @@ $('c2-dock').addEventListener('click', (ev) => {
   const b = ev.target.closest('.c2-dock-btn[data-dock]');
   if (!b || !CAMP2 || state !== 'camp') return;
   const dk = b.dataset.dock;
-  if (dk === 'shop' || dk === 'study') return; // 由專屬監聽器處理
+  if (dk === 'shop' || dk === 'study' || dk === 'pass' || dk === 'home') return; // 由專屬監聽器處理
   closeShopDetail(true); clearDyePreview(true); camp2ShopOpen = false;
   if (camp2PanelOpen && camp2Tab === dk) {
     camp2PanelOpen = false; camp2InspectId = null;
@@ -9041,6 +9116,7 @@ function renderParent() {
   <div class="prow"><span>今天學習複習：<b>${P.reviewInfo(sv) ? P.reviewInfo(sv).score + ' 分（小瑪莉 ' + P.reviewInfo(sv).used + '/' + P.reviewInfo(sv).spins + ' 次）' : '尚未完成'}</b><small>每日學習 5 科完成自動發放 1 次，達 ${P.SLOT.pass} 分發放 2 次</small></span></div>
   <div class="prow"><span>更改家長密碼</span><button class="mini" data-p="pin">更改</button></div>
   <div class="prow"><span>🧪 試玩新功能（特殊關卡、隨機天氣、星光通行證、營地家園；只在這台裝置開啟）：<b>${BETA ? '開啟中' : '關閉'}</b></span><button class="mini" data-p="beta">${BETA ? '關閉' : '開啟'}</button></div>
+  ${BETA ? `<div class="prow"><span>🌟 通行證／家園測試工具<small>僅改通行證與家園進度，不動孩子等級、裝備與主線關卡</small></span><span style="display:flex;flex-wrap:wrap;gap:6px;justify-content:flex-end"><button class="mini" data-p="betaPass10">通行證 +10 階（測試）</button><button class="mini alt" data-p="betaHomeAll">解鎖全部家園裝飾（測試）</button><button class="mini gray" data-p="betaReset">重置通行證／家園（測試）</button></span></div>` : ''}
   ${demoHtml()}
   <small>今天是星期${wk[new Date().getDay()]}。主線狀態：${ms.ok ? '可以打' : MAIN_WHY[ms.why]}</small>`;
 }
@@ -9071,6 +9147,9 @@ $('pbody').addEventListener('click', (ev) => {
   if (k === 'boss') sv.bossTry = '';
   if (k === 'date' && confirm(`以現在 iPad 的日期（${P.today()}）繼續？`)) { sv.day = P.today(); sv.dateWarn = ''; if (sv.bossTry > sv.day) sv.bossTry = ''; if (sv.helpDay > sv.day) sv.helpDay = ''; if (sv.helpWeek && sv.helpWeek > P.weekKey(sv.day)) { sv.helpWeek = ''; sv.helpWeekCount = 0; } if (sv.endless && sv.endless.day > sv.day) sv.endless = null; if (sv.bonus && sv.bonus.day > sv.day) sv.bonus = null; }
   if (k === 'beta') { if (confirm(BETA ? '關閉試玩新功能並重新載入？' : '開啟試玩新功能並重新載入？（只影響這台裝置）')) { try { localStorage.setItem('heroBeta', BETA ? '0' : '1'); } catch (_) {} location.reload(); } return; }
+  if (k === 'betaPass10' && BETA) { if (confirm('測試用：星光通行證增加 10 階？（不動等級與裝備）')) { const t = P.passTestAddTiers(sv, 10); if (!TEST) P.save(sv); toast(`🌟 通行證已升至第 ${t} 階`); } renderParent(); return; }
+  if (k === 'betaHomeAll' && BETA) { if (confirm('測試用：解鎖全部營地家園裝飾與 Boss 雕像？（不動等級與關卡）')) { P.homeTestUnlockAll(sv); if (!TEST) P.save(sv); toast('🏡 已解鎖全部家園裝飾與 Boss 雕像'); } renderParent(); return; }
+  if (k === 'betaReset' && BETA) { if (confirm('測試用：重置星光通行證與營地家園資料？（不動等級、金幣與主線）')) { P.resetPassAndHome(sv); if (!TEST) P.save(sv); toast('🔄 已重置通行證與家園資料'); } renderParent(); return; }
   if (k === 'sandbox') { sbxStart(); return; }
   if (k === 'demo') { startDemo(+b.dataset.st, $('p-demo-cls').value); return; }
   if (k === 'demoBoss') { startDemo(+b.dataset.st, $('p-demo-cls').value, 0, true); return; }
@@ -9410,13 +9489,14 @@ document.addEventListener('visibilitychange', () => {
 });
 
 // 測試用：網址加 ?test 可用 window.__game 查狀態
-window.__game = { P, CAMP2, sbxStart: () => sbxStart(), sbxEnd: () => sbxEnd(), COOP, spawnEnemy: (t, x, z, el, bb) => spawnEnemy(t, new THREE.Vector3(x, 0, z), el, bb), forceMove: (e, m) => startMove(e, m), stageMon, CHAPTER_POOL, get hazards() { return hazards; }, setSave: (x) => { sv = x; }, get sv() { return sv; }, openCamp, openPetPick, selectPickPet, spawnPet, openWingCmpModal, chooseWingPending, get pet() { return petObj; }, get peerPet() { return peerPetObj; }, startStage, tab: (t) => { if (CAMP2) { if (!t) { camp2PanelOpen = false; } else { camp2Tab = t === 'char' ? 'stat' : t; camp2PanelOpen = true; camp2ShopOpen = false; } renderCamp(); } else { campTab = t; renderCamp(); } }, closeCamp2Panel: () => { camp2PanelOpen = false; camp2InspectId = null; if (CAMP2) renderCamp(); }, setCamp2Shop: (v) => { if (!v) { clearDyePreview(true); closeShopDetail(true); } else { camp2PanelOpen = false; } camp2ShopOpen = !!v; if (CAMP2) renderCamp(); }, openShopDetail, closeShopDetail, startDyePreview, clearDyePreview, get dyePreview() { return dyePreview; }, setCamp2Inspect: (id) => { camp2InspectId = id; if (CAMP2) renderCamp(); }, campAction, refreshCampPlayer, renderClassInfo, showTitle, updateTitlePreview, inheritHintText, teles, get projectiles() { return projectiles; }, get player() { return player; }, get players() { return players; }, get coopMode() { return coopMode; }, get isHelper() { return isHelper; }, get net() { return net; }, get coop() { return coopMod; }, openCoopModal, checkCoopStartEligible, updateCoopBot, addPeer, removePeer, makeCoopBotProfile, get ally() { return ally; }, castSummon, usePotion, startUltStorm, SUMMON_DUR, SUMMON_CD, get enemies() { return enemies; }, get lootDrops() { return lootDrops; }, get lootCollected() { return lootCollected; }, get timeLeft() { return timeLeft; }, get stageTime() { return stageTime; }, get curStage() { return curStage; }, get waveIdx() { return waveIdx; }, get graceLeft() { return graceLeft; }, setGraceLeft: (v) => { graceLeft = v; }, collectAllLoot, get state() { return state; }, get stats() { return stats; }, get lastRating() { return lastBattleRating; }, get lastCoopCards() { return lastCoopCards; }, get coopMatch() { return coopMatch; }, triggerStarResonance, get hitstop() { return hitstop; }, get bossSlow() { return bossSlow; }, get localHitstop() { return localHitstop; }, get localBossSlow() { return localBossSlow; }, triggerBossWarnFlash: () => bossParryFlash(player), triggerPerfectDodge: () => triggerPerfectDodge(player), triggerSkillReady, hurtPlayer, input, startGame, get wave() { return waveIdx; }, jump: (i) => { enemies.forEach(e => { disposeEnemy(e); e.bar && e.bar.remove(); }); enemies.length = 0; startWave(i); }, ENEMY, stageWaves, endGame, renderDaily };
+window.__game = { P, BETA, CAMP2, sbxStart: () => sbxStart(), sbxEnd: () => sbxEnd(), COOP, spawnEnemy: (t, x, z, el, bb) => spawnEnemy(t, new THREE.Vector3(x, 0, z), el, bb), forceMove: (e, m) => startMove(e, m), stageMon, CHAPTER_POOL, get hazards() { return hazards; }, setSave: (x) => { sv = x; }, get sv() { return sv; }, openCamp, openPetPick, selectPickPet, spawnPet, openWingCmpModal, chooseWingPending, get pet() { return petObj; }, get peerPet() { return peerPetObj; }, startStage, tab: (t) => { if (CAMP2) { if (!t) { camp2PanelOpen = false; } else { camp2Tab = t === 'char' ? 'stat' : t; camp2PanelOpen = true; camp2ShopOpen = false; } renderCamp(); } else { campTab = t; renderCamp(); } }, closeCamp2Panel: () => { camp2PanelOpen = false; camp2InspectId = null; if (CAMP2) renderCamp(); }, setCamp2Shop: (v) => { if (!v) { clearDyePreview(true); closeShopDetail(true); } else { camp2PanelOpen = false; } camp2ShopOpen = !!v; if (CAMP2) renderCamp(); }, openPassModal, closePassModal, openHomeEdit, closeHomeEdit, selectHomeSlot, openBossShelf, closeBossShelf, recordPassQuest: recordPassAndToast, get homeWorld() { return world && world.isHome ? world : null; }, get campHomeEdit() { return campHomeEdit; }, get camp2PassOpen() { return camp2PassOpen; }, openShopDetail, closeShopDetail, startDyePreview, clearDyePreview, get dyePreview() { return dyePreview; }, setCamp2Inspect: (id) => { camp2InspectId = id; if (CAMP2) renderCamp(); }, campAction, refreshCampPlayer, renderClassInfo, showTitle, updateTitlePreview, inheritHintText, teles, get projectiles() { return projectiles; }, get player() { return player; }, get players() { return players; }, get coopMode() { return coopMode; }, get isHelper() { return isHelper; }, get net() { return net; }, get coop() { return coopMod; }, openCoopModal, checkCoopStartEligible, updateCoopBot, addPeer, removePeer, makeCoopBotProfile, get ally() { return ally; }, castSummon, usePotion, startUltStorm, SUMMON_DUR, SUMMON_CD, get enemies() { return enemies; }, get lootDrops() { return lootDrops; }, get lootCollected() { return lootCollected; }, get timeLeft() { return timeLeft; }, get stageTime() { return stageTime; }, get curStage() { return curStage; }, get waveIdx() { return waveIdx; }, get graceLeft() { return graceLeft; }, setGraceLeft: (v) => { graceLeft = v; }, collectAllLoot, get state() { return state; }, get stats() { return stats; }, get lastRating() { return lastBattleRating; }, get lastCoopCards() { return lastCoopCards; }, get coopMatch() { return coopMatch; }, triggerStarResonance, get hitstop() { return hitstop; }, get bossSlow() { return bossSlow; }, get localHitstop() { return localHitstop; }, get localBossSlow() { return localBossSlow; }, triggerBossWarnFlash: () => bossParryFlash(player), triggerPerfectDodge: () => triggerPerfectDodge(player), triggerSkillReady, hurtPlayer, input, startGame, get wave() { return waveIdx; }, jump: (i) => { enemies.forEach(e => { disposeEnemy(e); e.bar && e.bar.remove(); }); enemies.length = 0; startWave(i); }, ENEMY, stageWaves, endGame, renderDaily };
 
 function syncStudyReview() {
   if (!sv) return;
   const sc = Study.getTodayReviewScore();
   if (sc === null) return;
   P.grantReview(sv, sc, Study.getTodayReviewMaxSpins());
+  if (BETA && !demoBak) recordPassAndToast('study', 1);
   if (!TEST) P.save(sv);
   updateSlotBtn();
 }
@@ -9433,6 +9513,7 @@ Study.initStudy({
   onStudyComplete: (score, opts = {}) => {
     if (!sv) return;
     P.grantReview(sv, score, opts && opts.maxSpins === 1 ? 1 : 2);
+    if (BETA && !demoBak) recordPassAndToast('study', 1);
     if (!TEST) P.save(sv);
     updateSlotBtn();
     if (state === 'camp') renderDaily();
@@ -10301,6 +10382,7 @@ function playRemoteFx(d) {
         if (isLocal(pl)) {
           AU.sfx('perfectDodge');
           stats.perfectDodge = (stats.perfectDodge || 0) + 1;
+          if (BETA && !demoBak && sv) recordPassAndToast('pdodge', 1);
         }
         break;
       }
@@ -10309,6 +10391,7 @@ function playRemoteFx(d) {
         if (d.who === 1) {
           AU.sfx('perfect');
           stats.perfect = (stats.perfect || 0) + 1;
+          if (BETA && !demoBak && sv) recordPassAndToast('pblock', 1);
         }
         break;
       }
@@ -10476,6 +10559,7 @@ function handleCoopMessage(type, data) {
     if (e) {
       if (data.boss || e.boss || e.elite) lastLootPos = new THREE.Vector3(data.x || e.pos.x, 0, data.z || e.pos.z);
       killRemoteEnemy(e);
+      if (BETA && !demoBak && sv && state === 'play') recordPassAndToast('kill', 1);
     }
     return;
   }
@@ -10974,3 +11058,522 @@ $('coop-modal').addEventListener('click', (ev) => {
   else if (act === 'leave' || act === 'close') closeCoopModal();
 });
 addEventListener('pagehide', () => { if (coopMod) coopMod.leave().catch(() => {}); });
+
+
+// ================= BETA：星光通行證、營地家園與外觀特效（僅 BETA 開啟時運作） =================
+function recordPassAndToast(evType, amount = 1) {
+  if (!BETA || !sv) return null;
+  const res = P.recordPassQuest(sv, evType, amount);
+  if (res.completed.length) {
+    if (!TEST) P.save(sv);
+    const q = res.completed[0];
+    if (state === 'camp') {
+      toast(res.tierUp ? `🌟 任務完成「${q.name}」！通行證升至第 ${res.newTier} 階！` : `🌟 完成通行證任務「${q.name}」＋${q.pts}點`);
+      renderCamp2();
+    }
+  }
+  return res;
+}
+
+// 寵物 3D 造型配件（通行證外觀，零戰力）
+function attachPetAccessory(petObjInst, accId) {
+  if (!BETA || !petObjInst || !petObjInst.body || !accId || !P.PET_ACCESSORIES[accId]) return;
+  const old = petObjInst.body.getObjectByName('passPetAcc');
+  if (old) petObjInst.body.remove(old);
+  const g = new THREE.Group();
+  g.name = 'passPetAcc';
+  const lam = (c, o = {}) => new THREE.MeshLambertMaterial({ color: c, flatShading: true, ...o });
+  const topY = petObjInst.p3d ? (petObjInst.fly ? 0.36 : 0.72) : (petObjInst.fly ? 0.38 : 0.66);
+  if (accId === 'ribbon') {
+    const mat = lam('#ff84be');
+    [-1, 1].forEach(sd => {
+      const wing = new THREE.Mesh(new THREE.ConeGeometry(0.11, 0.2, 4), mat);
+      wing.rotation.z = sd * Math.PI / 2; wing.position.set(sd * 0.11, topY, 0.04); g.add(wing);
+    });
+    const knot = new THREE.Mesh(new THREE.SphereGeometry(0.06, 8, 6), lam('#ffe078'));
+    knot.position.set(0, topY, 0.05); g.add(knot);
+  } else if (accId === 'crown') {
+    const c = new THREE.Mesh(new THREE.CylinderGeometry(0.15, 0.11, 0.14, 6), lam('#ffd95a', { emissive: '#b87610', emissiveIntensity: 0.35 }));
+    c.position.set(0, topY + 0.04, 0); g.add(c);
+    const gem = new THREE.Mesh(new THREE.OctahedronGeometry(0.045, 0), lam('#ff6498', { emissive: '#ff4278', emissiveIntensity: 0.5 }));
+    gem.position.set(0, topY + 0.08, 0.13); g.add(gem);
+  } else if (accId === 'star_hat') {
+    const brim = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.24, 0.03, 12), lam('#6e4cd6'));
+    brim.position.set(0, topY, 0); g.add(brim);
+    const cone = new THREE.Mesh(new THREE.ConeGeometry(0.16, 0.32, 8), lam('#8460ec'));
+    cone.position.set(0, topY + 0.17, 0); cone.rotation.z = 0.12; g.add(cone);
+    const star = new THREE.Mesh(new THREE.OctahedronGeometry(0.055, 0), lam('#ffe478', { emissive: '#e6a020', emissiveIntensity: 0.5 }));
+    star.position.set(0.04, topY + 0.34, 0); g.add(star);
+  } else if (accId === 'halo') {
+    const ringM = new THREE.Mesh(new THREE.TorusGeometry(0.19, 0.028, 8, 20), new THREE.MeshBasicMaterial({ color: '#fff098' }));
+    ringM.rotation.x = Math.PI / 2; ringM.position.set(0, topY + 0.16, 0); g.add(ringM);
+  } else if (accId === 'scarf') {
+    const neckY = petObjInst.fly ? -0.14 : 0.28;
+    const sc = new THREE.Mesh(new THREE.TorusGeometry(0.21, 0.055, 7, 16), lam('#6ecbff'));
+    sc.rotation.x = Math.PI / 2; sc.position.set(0, neckY, 0); g.add(sc);
+    const tail = new THREE.Mesh(new THREE.BoxGeometry(0.09, 0.22, 0.04), lam('#9be0ff'));
+    tail.position.set(0.16, neckY - 0.1, -0.14); tail.rotation.z = 0.35; g.add(tail);
+  }
+  petObjInst.body.add(g);
+}
+
+// 勝利動作慶祝粒子特效（通行證外觀，零戰力）
+function playWinPoseFx(pl, poseId) {
+  if (!BETA || !pl || !poseId || !P.WIN_POSES[poseId]) return;
+  const p = pl.pos.clone();
+  if (poseId === 'confetti') {
+    burst(new THREE.Vector3(p.x, 1.8, p.z), '#ff9ac2', 18, 6, 1.2);
+    burst(new THREE.Vector3(p.x, 1.8, p.z), '#ffe066', 16, 5.5, 1.2);
+    burst(new THREE.Vector3(p.x, 1.8, p.z), '#7ce4ff', 14, 5, 1.1);
+  } else if (poseId === 'starburst') {
+    ring(p, '#ffe066', 4.2, 0.7);
+    burst(new THREE.Vector3(p.x, 1.4, p.z), '#fff2a0', 26, 7.5, 1.4);
+  } else if (poseId === 'fireworks') {
+    [-1.4, 1.4].forEach((dx, i) => {
+      later(i * 0.22, () => {
+        burst(new THREE.Vector3(p.x + dx, 2.5, p.z), i ? '#7ce4ff' : '#ff8ec4', 24, 7, 1.3);
+        ring(new THREE.Vector3(p.x + dx, 0.1, p.z), i ? '#7ce4ff' : '#ff8ec4', 2.6, 0.55);
+      });
+    });
+  } else if (poseId === 'aurora_ring') {
+    ring(p, '#c480ff', 4.6, 0.85);
+    ring(p, '#6ef0e8', 3.4, 0.7);
+    burst(new THREE.Vector3(p.x, 1.6, p.z), '#d8a6ff', 28, 6.5, 1.5);
+  }
+}
+
+function openPassModal(tab = 'track') {
+  if (!BETA || !sv || state !== 'camp') return;
+  closeShopDetail(true); clearDyePreview(true);
+  camp2PanelOpen = false; camp2ShopOpen = false; campHomeEdit = false; campBossShelfOpen = false;
+  if (world && world.isHome) world.setSelectedSlot(null);
+  camp2PassTab = tab === 'wardrobe' ? 'wardrobe' : 'track';
+  camp2PassOpen = true;
+  renderCamp2();
+}
+function closePassModal() {
+  if (!camp2PassOpen) return;
+  camp2PassOpen = false;
+  renderCamp2();
+}
+
+function renderPassModal() {
+  if (!BETA || !sv) return;
+  const ps = P.getPassState(sv);
+  const pct = ps.tier >= ps.maxTier ? 100 : Math.min(100, Math.round((ps.inTierXp / ps.needXp) * 100));
+  const headEl = $('c2-pass-head');
+  if (headEl) {
+    headEl.innerHTML = `
+      <div class="c2-pass-hl">
+        <span class="c2-pass-title">✦ 星光通行證</span>
+        <span class="c2-pass-tier-pill">第 ${ps.tier} / ${ps.maxTier} 階</span>
+        <div class="c2-pass-tabs">
+          <button data-ptab="track" class="${camp2PassTab === 'track' ? 'on' : ''}">🎖️ 任務與獎勵</button>
+          <button data-ptab="wardrobe" class="${camp2PassTab === 'wardrobe' ? 'on' : ''}">🎨 外觀穿戴</button>
+        </div>
+      </div>
+      <div class="c2-pass-hr">
+        <button class="c2-pass-claimall" data-pact="claimAll" ${ps.unclaimed > 0 ? '' : 'disabled'}>✨ 一鍵領取${ps.unclaimed > 0 ? ` (${ps.unclaimed})` : ''}</button>
+        <button class="c2-x bigx" data-pact="close" title="關閉">✕</button>
+      </div>`;
+  }
+
+  const bodyEl = $('c2-pass-body');
+  if (!bodyEl) return;
+
+  if (camp2PassTab === 'wardrobe') {
+    const p = P.ensurePass(sv);
+    const curTitle = sv.title || '';
+    const curFrame = p.eq.frame || '';
+    const curAura = sv.auraStyle || '';
+    const curPetAcc = p.eq.petAcc || '';
+    const curWinPose = p.eq.winPose || '';
+    const curSkillFx = p.eq.skillFx || '';
+    const curHair = sv.hairColor || P.defaultHairColor(sv.cls);
+    const curWing = sv.wingColor || 'ice';
+
+    let wh = `<div class="c2-pass-sec-hd"><span>🎨 通行證外觀穿戴（零戰力加成・純外觀收藏）</span><small>領取通行證獎勵後可隨時免費切換</small></div>`;
+    // 頭像框
+    wh += `<div class="c2-wardrobe-sec"><div class="c2-wardrobe-hd">🖼️ 頭像框</div><div class="c2-wardrobe-list">
+      <button class="c2-w-pill ${!curFrame ? 'on' : ''}" data-weq="frame" data-wid="">預設金框</button>`;
+    for (const f of P.AVATAR_FRAME_LIST) {
+      const ok = P.isPassCosmeticUnlocked(sv, 'frame', f.id);
+      wh += `<button class="c2-w-pill ${curFrame === f.id ? 'on' : ''}" data-weq="frame" data-wid="${f.id}" ${ok ? '' : 'disabled'}>${f.icon} ${escHtml(f.name)}${ok ? '' : ' 🔒'}</button>`;
+    }
+    wh += `</div></div>`;
+
+    // 稱號
+    wh += `<div class="c2-wardrobe-sec"><div class="c2-wardrobe-hd">🏷️ 通行證稱號</div><div class="c2-wardrobe-list">
+      <button class="c2-w-pill ${!curTitle ? 'on' : ''}" data-weq="title" data-wid="">不顯示</button>`;
+    for (const t of Object.values(P.PASS_TITLES)) {
+      const ok = P.isPassCosmeticUnlocked(sv, 'title', t.id);
+      wh += `<button class="c2-w-pill ${curTitle === t.id ? 'on' : ''}" data-weq="title" data-wid="${t.id}" ${ok ? '' : 'disabled'}>${t.icon} ${escHtml(t.name)}${ok ? '' : ' 🔒'}</button>`;
+    }
+    wh += `</div></div>`;
+
+    // 光環樣式
+    const passAuras = Object.values(P.AURA_STYLES).filter(a => a.passOnly);
+    wh += `<div class="c2-wardrobe-sec"><div class="c2-wardrobe-hd">✨ 光環樣式</div><div class="c2-wardrobe-list">
+      <button class="c2-w-pill ${!curAura ? 'on' : ''}" data-weq="aura" data-wid="">預設光效</button>`;
+    for (const a of passAuras) {
+      const ok = P.isAuraUnlocked(sv, a.id);
+      wh += `<button class="c2-w-pill ${curAura === a.id ? 'on' : ''}" data-weq="aura" data-wid="${a.id}" ${ok ? '' : 'disabled'}><i class="c2-w-sw" style="background:${a.swatch}"></i>${escHtml(a.name)}${ok ? '' : ' 🔒'}</button>`;
+    }
+    wh += `</div></div>`;
+
+    // 髮色與翅膀色
+    const passHairs = Object.values(P.HAIR_COLORS).filter(c => c.passOnly);
+    wh += `<div class="c2-wardrobe-sec"><div class="c2-wardrobe-hd">💇 限定髮色</div><div class="c2-wardrobe-list">`;
+    for (const c of passHairs) {
+      const ok = P.isPassCosmeticUnlocked(sv, 'hairColor', c.id);
+      wh += `<button class="c2-w-pill ${curHair === c.id ? 'on' : ''}" data-weq="hairColor" data-wid="${c.id}" ${ok ? '' : 'disabled'}><i class="c2-w-sw" style="background:${c.swatch}"></i>${escHtml(c.name)}${ok ? '' : ' 🔒'}</button>`;
+    }
+    wh += `</div></div>`;
+
+    const passWings = Object.values(P.WING_COLORS).filter(c => c.passOnly);
+    wh += `<div class="c2-wardrobe-sec"><div class="c2-wardrobe-hd">🪽 限定翅膀色（冰晶之翼適用）</div><div class="c2-wardrobe-list">`;
+    for (const c of passWings) {
+      const ok = P.isPassCosmeticUnlocked(sv, 'wingColor', c.id);
+      wh += `<button class="c2-w-pill ${curWing === c.id ? 'on' : ''}" data-weq="wingColor" data-wid="${c.id}" ${ok ? '' : 'disabled'}><i class="c2-w-sw" style="background:${c.swatch}"></i>${escHtml(c.name)}${ok ? '' : ' 🔒'}</button>`;
+    }
+    wh += `</div></div>`;
+
+    // 寵物配件
+    wh += `<div class="c2-wardrobe-sec"><div class="c2-wardrobe-hd">🐾 寵物造型配件</div><div class="c2-wardrobe-list">
+      <button class="c2-w-pill ${!curPetAcc ? 'on' : ''}" data-weq="petAcc" data-wid="">不戴配件</button>`;
+    for (const a of P.PET_ACCESSORY_LIST) {
+      const ok = P.isPassCosmeticUnlocked(sv, 'petAcc', a.id);
+      wh += `<button class="c2-w-pill ${curPetAcc === a.id ? 'on' : ''}" data-weq="petAcc" data-wid="${a.id}" ${ok ? '' : 'disabled'}>${a.icon} ${escHtml(a.name)}${ok ? '' : ' 🔒'}</button>`;
+    }
+    wh += `</div></div>`;
+
+    // 勝利動作 & 技能特效色
+    wh += `<div class="c2-wardrobe-sec"><div class="c2-wardrobe-hd">🎉 勝利動作特效</div><div class="c2-wardrobe-list">
+      <button class="c2-w-pill ${!curWinPose ? 'on' : ''}" data-weq="winPose" data-wid="">預設歡呼</button>`;
+    for (const w of P.WIN_POSE_LIST) {
+      const ok = P.isPassCosmeticUnlocked(sv, 'winPose', w.id);
+      wh += `<button class="c2-w-pill ${curWinPose === w.id ? 'on' : ''}" data-weq="winPose" data-wid="${w.id}" ${ok ? '' : 'disabled'}>${w.icon} ${escHtml(w.name)}${ok ? '' : ' 🔒'}</button>`;
+    }
+    wh += `</div></div>`;
+
+    wh += `<div class="c2-wardrobe-sec"><div class="c2-wardrobe-hd">⚡ 技能特效顏色</div><div class="c2-wardrobe-list">
+      <button class="c2-w-pill ${!curSkillFx ? 'on' : ''}" data-weq="skillFx" data-wid="">預設顏色</button>`;
+    for (const s of P.SKILL_FX_COLOR_LIST) {
+      const ok = P.isPassCosmeticUnlocked(sv, 'skillFx', s.id);
+      wh += `<button class="c2-w-pill ${curSkillFx === s.id ? 'on' : ''}" data-weq="skillFx" data-wid="${s.id}" ${ok ? '' : 'disabled'}><i class="c2-w-sw" style="background:${s.color}"></i>${escHtml(s.name)}${ok ? '' : ' 🔒'}</button>`;
+    }
+    wh += `</div></div>`;
+
+    bodyEl.innerHTML = wh;
+    return;
+  }
+
+  let h = `<div class="c2-pass-prog">
+    <div class="c2-pass-prog-info">
+      <b>🌟 目前第 ${ps.tier} 階（免費通行證）</b>
+      <small>${ps.tier >= ps.maxTier ? '已達成學期滿階 50 階！' : `本階星光點數 ${ps.inTierXp} / ${ps.needXp}（累計 ${ps.xp} 點）`}</small>
+    </div>
+    <div class="c2-pass-bar-wrap"><div class="c2-pass-bar"><i style="width:${pct}%"></i></div></div>
+  </div>`;
+
+  // 今日 3 任務
+  h += `<div class="c2-pass-sec-hd"><span>📋 今日 3 個小任務</span><small>每日自動更新・完成今日學習點數最多・合作模式也能累計</small></div><div class="c2-pq-grid">`;
+  for (const q of ps.quests) {
+    const qPct = Math.min(100, Math.round((q.cur / Math.max(1, q.target)) * 100));
+    h += `<div class="c2-pq-card ${q.studyBonus ? 'study' : ''} ${q.done ? 'done' : ''}">
+      <div class="c2-pq-top">
+        <div class="c2-pq-ic">${q.icon}</div>
+        <div class="c2-pq-name"><b>${escHtml(q.name)}</b><small>${escHtml(q.desc)}</small></div>
+        <span class="c2-pq-pts">+${q.pts}點</span>
+      </div>
+      <div class="c2-pq-foot">
+        <div class="c2-pq-trk"><i style="width:${qPct}%"></i></div>
+        <span class="c2-pq-st">${q.done ? '✅ 已完成' : `${q.cur}/${q.target}`}</span>
+      </div>
+    </div>`;
+  }
+  h += `</div>`;
+
+  // 50 階橫向捲動獎勵軌道
+  h += `<div class="c2-pass-sec-hd"><span>🎁 50 階外觀收藏獎勵</span><small>全免費無抽獎・神秘寶箱公開內容保證必得・左右滑動查看</small></div><div class="c2-pt-track">`;
+  for (const t of P.PASS_TIERS) {
+    const claimed = ps.claimed.includes(t.tier);
+    const unlocked = ps.tier >= t.tier;
+    const cls = `${t.kind === 'chest' ? 'chest ' : ''}${claimed ? 'claimed' : unlocked ? 'ready' : 'locked'}`;
+    const btnHtml = claimed
+      ? `<button class="c2-pt-btn done" disabled>✅ 已領取</button>`
+      : unlocked
+        ? `<button class="c2-pt-btn claim" data-pclaim="${t.tier}">領取獎勵</button>`
+        : `<button class="c2-pt-btn lock" disabled>第 ${t.tier} 階</button>`;
+    h += `<div class="c2-pt-card ${cls}" data-ptier="${t.tier}">
+      <span class="c2-pt-num">Lv.${t.tier}</span>
+      <div class="c2-pt-ic">${t.icon}</div>
+      <div class="c2-pt-nm">${escHtml(t.name)}</div>
+      ${t.desc ? `<div class="c2-pt-desc">${escHtml(t.desc)}</div>` : ''}
+      ${btnHtml}
+    </div>`;
+  }
+  h += `</div>`;
+  bodyEl.innerHTML = h;
+}
+
+// ---- 家園佈置模式與 Boss 小雕像架 ----
+function openHomeEdit(initialSlot = 'tent') {
+  if (!BETA || !sv || state !== 'camp') return;
+  closeShopDetail(true); clearDyePreview(true);
+  camp2PanelOpen = false; camp2ShopOpen = false; camp2PassOpen = false; campBossShelfOpen = false;
+  campHomeEdit = true;
+  campHomeSlot = initialSlot && P.HOME_SLOT_MAP[initialSlot] ? initialSlot : 'tent';
+  setWorld(sv.stage, P.isBossStage(sv.stage));
+  if (world && world.isHome) world.setSelectedSlot(campHomeSlot);
+  renderCamp2();
+  renderDaily();
+}
+function closeHomeEdit() {
+  if (!campHomeEdit) return;
+  campHomeEdit = false;
+  campHomeSlot = null;
+  campBossShelfOpen = false;
+  if (world && world.isHome) world.setSelectedSlot(null);
+  renderCamp2();
+}
+function selectHomeSlot(slotId) {
+  if (!BETA || !sv || !campHomeEdit || !P.HOME_SLOT_MAP[slotId]) return;
+  campHomeSlot = slotId;
+  if (world && world.isHome) world.setSelectedSlot(slotId);
+  renderHomeEditUI();
+}
+
+function renderHomeEditUI() {
+  if (!BETA || !sv || !campHomeEdit) return;
+  const h = P.ensureHome(sv);
+  const tb = $('c2-home-time-btn');
+  if (tb) {
+    tb.textContent = h.timeMode === 'day' ? '☀️ 白天' : h.timeMode === 'auto' ? '🌗 自動日夜' : '🌙 夜晚';
+  }
+  const cl = TEST ? P.DAY.camp : P.campLeft(sv);
+  const ht = $('c2-home-timer');
+  if (ht) { ht.textContent = `營地時間 ${mmss(cl)}`; ht.classList.toggle('warn', cl < 60); }
+
+  // 建立或更新 10 個浮動槌子圓圈圖示
+  const pinsEl = $('c2-home-pins');
+  if (pinsEl && !pinsEl.dataset.ready) {
+    pinsEl.innerHTML = P.HOME_SLOTS.map(s =>
+      `<button class="c2-hpin" data-hslot="${s.id}" title="${escHtml(s.name)}"><span class="c2-hpin-lb">${escHtml(s.name)}</span>🔨</button>`
+    ).join('');
+    pinsEl.dataset.ready = '1';
+  }
+  if (pinsEl) {
+    pinsEl.querySelectorAll('.c2-hpin').forEach(btn => {
+      btn.classList.toggle('sel', btn.dataset.hslot === campHomeSlot);
+    });
+  }
+  updateHomePins();
+  renderHomeTray();
+}
+
+function updateHomePins() {
+  if (!BETA || !campHomeEdit || !world || !world.isHome) return;
+  const pinsEl = $('c2-home-pins');
+  if (!pinsEl) return;
+  pinsEl.querySelectorAll('.c2-hpin').forEach(btn => {
+    const sid = btn.dataset.hslot;
+    const pos = world.getSlotAnchorPos(sid);
+    const [sx, sy, vis] = toScreen(pos);
+    if (!vis) { btn.style.display = 'none'; return; }
+    btn.style.display = 'flex';
+    btn.style.left = Math.max(36, Math.min(innerWidth - 36, sx)) + 'px';
+    btn.style.top = Math.max(92, Math.min(innerHeight - 190, sy)) + 'px';
+  });
+}
+
+function renderHomeTray() {
+  const tray = $('c2-home-tray');
+  if (!tray || !BETA || !sv) return;
+  const slot = campHomeSlot ? P.HOME_SLOT_MAP[campHomeSlot] : null;
+  if (!slot) { tray.classList.add('hidden'); return; }
+  const h = P.ensureHome(sv);
+  const cur = h.placed[slot.id] || slot.defaultStyle;
+  const locked = !TEST && P.campLeft(sv) <= 0;
+
+  let html = `<div class="c2-htray-hd">
+    <span>${slot.icon} ${escHtml(slot.name)} <small>點選樣式切換或購買</small></span>
+    ${slot.id === 'statue' ? `<button class="mini" data-hact="openShelf">🏛️ 管理 Boss 雕像架</button>` : `<small>🪙 ${fmtNum(sv.coins)}</small>`}
+  </div>`;
+  if (locked) {
+    html += `<div class="c2-htray-lock-msg">⏰ 今天的營地 5 分鐘時間用完了，明天再來佈置或購買家園裝飾！</div>`;
+  }
+  html += `<div class="c2-htray-cards">`;
+  for (const st of slot.styles) {
+    const owned = P.isHomeStyleUnlocked(sv, slot.id, st.id);
+    const on = owned && cur === st.id;
+    const sub = on ? '✅ 使用中' : owned ? '點一下換上' : P.homeStyleLockText(st);
+    html += `<button class="c2-hcard ${on ? 'on' : ''} ${owned ? '' : 'locked'}" data-hstyle="${st.id}" title="${escHtml(st.desc)}">
+      <div class="c2-hcard-ic" style="--hc:${st.color || '#c8b4f0'}">${st.icon || slot.icon}${owned ? '' : '<span class="c2-hcard-lk">🔒</span>'}</div>
+      <div class="c2-hcard-nm">${escHtml(st.name)}</div>
+      <div class="c2-hcard-sub">${escHtml(sub)}</div>
+    </button>`;
+  }
+  html += `</div>`;
+  tray.innerHTML = html;
+  tray.classList.remove('hidden');
+}
+
+function openBossShelf() {
+  if (!BETA || !sv) return;
+  campBossShelfOpen = true;
+  renderCamp2();
+}
+function closeBossShelf() {
+  if (!campBossShelfOpen) return;
+  campBossShelfOpen = false;
+  renderCamp2();
+}
+function renderBossShelfModal() {
+  if (!BETA || !sv) return;
+  const head = $('c2-shelf-head');
+  const body = $('c2-shelf-body');
+  if (!head || !body) return;
+  const shown = P.getHomeStatueDisplay(sv);
+  const unlockedCnt = P.HOME_BOSS_STATUES.filter(b => P.isBossStatueUnlocked(sv, b.id)).length;
+  head.innerHTML = `
+    <div class="c2-pass-hl">
+      <span class="c2-pass-title">🏛️ Boss 小雕像展示架</span>
+      <span class="c2-pass-tier-pill">已收集 ${unlockedCnt} / ${P.HOME_BOSS_STATUES.length}・前台展示 ${shown.length}/3</span>
+    </div>
+    <button class="c2-x bigx" data-shelf="close" title="關閉">✕</button>`;
+
+  let rowsHtml = '';
+  for (let r = 0; r < 3; r++) {
+    const slice = P.HOME_BOSS_STATUES.slice(r * 3, r * 3 + 3);
+    rowsHtml += `<div class="c2-shelf-row">`;
+    for (const b of slice) {
+      const ok = P.isBossStatueUnlocked(sv, b.id);
+      const isShown = ok && shown.includes(b.id);
+      rowsHtml += `<button class="c2-boss-ped ${ok ? '' : 'locked'} ${isShown ? 'shown' : ''}" data-bsid="${b.id}">
+        <div class="c2-boss-fig" style="--bc:${b.color}">${ok ? b.icon : '?'}</div>
+        <span class="c2-boss-plate">${ok ? escHtml(b.name) : `第 ${b.stage} 關 Boss`}</span>
+        <span class="c2-boss-sub">${isShown ? '✨ 營地展示中' : ok ? '點一下放上前台' : '未打倒'}</span>
+      </button>`;
+    }
+    rowsHtml += `</div>`;
+  }
+  body.innerHTML = rowsHtml;
+}
+
+// ---- BETA 專屬按鈕事件監聽 ----
+$('c2-pass-btn')?.addEventListener('click', () => { if (BETA) openPassModal('track'); });
+$('c2-home-btn')?.addEventListener('click', () => { if (BETA) openHomeEdit('tent'); });
+
+$('c2-pass-modal')?.addEventListener('click', (ev) => {
+  if (!BETA || !sv) return;
+  if (ev.target === $('c2-pass-modal') || ev.target.closest('[data-pact="close"]')) { closePassModal(); return; }
+  const tb = ev.target.closest('[data-ptab]');
+  if (tb) { camp2PassTab = tb.dataset.ptab; renderPassModal(); return; }
+  if (ev.target.closest('[data-pact="claimAll"]')) {
+    const got = P.claimAllPassTiers(sv);
+    if (got.length) {
+      if (!TEST) P.save(sv);
+      if (world && world.isHome) setWorld(sv.stage, P.isBossStage(sv.stage));
+      toast(`🎁 已一鍵領取 ${got.length} 階獎勵！`);
+      renderCamp2();
+    }
+    return;
+  }
+  const cb = ev.target.closest('button[data-pclaim]');
+  if (cb && !cb.disabled) {
+    const res = P.claimPassTier(sv, +cb.dataset.pclaim);
+    if (res) {
+      if (!TEST) P.save(sv);
+      if (world && world.isHome) setWorld(sv.stage, P.isBossStage(sv.stage));
+      toast(`🎁 領取第 ${res.tier} 階：${res.got.join('、')}`);
+      renderCamp2();
+    }
+    return;
+  }
+  const wb = ev.target.closest('button[data-weq]');
+  if (wb && !wb.disabled) {
+    const cat = wb.dataset.weq, id = wb.dataset.wid;
+    if (P.equipPassCosmetic(sv, cat, id)) {
+      if (!TEST) P.save(sv);
+      if (['hairColor', 'wingColor', 'aura', 'petAcc'].includes(cat)) refreshCampPlayer(true);
+      if (cat === 'winPose' && id && player) playWinPoseFx(player, id);
+      toast('✨ 已套用外觀！');
+      renderCamp2();
+    }
+  }
+});
+
+$('c2-home-done')?.addEventListener('click', () => closeHomeEdit());
+$('c2-home-time-btn')?.addEventListener('click', () => {
+  if (!BETA || !sv) return;
+  const h = P.ensureHome(sv);
+  h.timeMode = h.timeMode === 'night' ? 'day' : h.timeMode === 'day' ? 'auto' : 'night';
+  if (!TEST) P.save(sv);
+  setWorld(sv.stage, P.isBossStage(sv.stage));
+  renderHomeEditUI();
+});
+$('c2-home-shelf-btn')?.addEventListener('click', () => openBossShelf());
+$('c2-home-pins')?.addEventListener('click', (ev) => {
+  const b = ev.target.closest('.c2-hpin[data-hslot]');
+  if (b) selectHomeSlot(b.dataset.hslot);
+});
+$('c2-home-tray')?.addEventListener('click', (ev) => {
+  if (!BETA || !sv || !campHomeSlot) return;
+  if (ev.target.closest('[data-hact="openShelf"]')) { openBossShelf(); return; }
+  const card = ev.target.closest('.c2-hcard[data-hstyle]');
+  if (!card) return;
+  if (!TEST && P.campLeft(sv) <= 0) { toast('今天的營地時間用完了，明天再來佈置！'); return; }
+  const slotId = campHomeSlot, styleId = card.dataset.hstyle;
+  const slot = P.HOME_SLOT_MAP[slotId];
+  const st = slot && slot.styles.find(x => x.id === styleId);
+  if (!st) return;
+  if (P.isHomeStyleUnlocked(sv, slotId, styleId)) {
+    P.equipHomeStyle(sv, slotId, styleId);
+    if (!TEST) P.save(sv);
+    setWorld(sv.stage, P.isBossStage(sv.stage));
+    renderHomeTray();
+    toast(`🏡 已更換「${st.name}」`);
+    return;
+  }
+  if (st.source === 'coin') {
+    if ((sv.coins || 0) < st.price) { toast(`金幣不足（需要 🪙${st.price}）`); return; }
+    openConfirmModal({
+      badge: '🏡 家園裝飾',
+      icon: slot.icon,
+      title: `購買「${st.name}」`,
+      itemHtml: `<b>${escHtml(slot.name)}・${escHtml(st.name)}</b>`,
+      msg: st.desc,
+      costHtml: `花費 <b>🪙 ${fmtNum(st.price)}</b>（購買後剩餘 🪙 ${fmtNum(sv.coins - st.price)}）`,
+      okText: '確認購買',
+    }, () => {
+      if (!TEST && P.campLeft(sv) <= 0) { toast('營地時間已結束'); return; }
+      if (P.buyHomeStyle(sv, slotId, styleId)) {
+        if (!TEST) P.save(sv);
+        setWorld(sv.stage, P.isBossStage(sv.stage));
+        renderCamp2();
+        toast(`🎉 已購買並擺上「${st.name}」！`);
+      }
+    });
+    return;
+  }
+  toast(`🔒 ${P.homeStyleLockText(st)}`);
+});
+
+$('c2-boss-shelf-modal')?.addEventListener('click', (ev) => {
+  if (!BETA || !sv) return;
+  if (ev.target === $('c2-boss-shelf-modal') || ev.target.closest('[data-shelf="close"]')) { closeBossShelf(); return; }
+  const ped = ev.target.closest('.c2-boss-ped[data-bsid]');
+  if (!ped) return;
+  const bid = ped.dataset.bsid;
+  if (!P.isBossStatueUnlocked(sv, bid)) {
+    const info = P.HOME_BOSS_STATUES.find(b => b.id === bid);
+    toast(`🔒 打倒第 ${info ? info.stage : ''} 關 Boss 後自動解鎖雕像`);
+    return;
+  }
+  if (!TEST && P.campLeft(sv) <= 0) { toast('今天的營地時間用完了，明天再來調整！'); return; }
+  P.toggleHomeBossStatue(sv, bid);
+  if (!TEST) P.save(sv);
+  setWorld(sv.stage, P.isBossStage(sv.stage));
+  renderBossShelfModal();
+});
