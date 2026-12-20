@@ -1459,6 +1459,7 @@ export function attachKnightWeapons(model, opts = {}) {
   model.userData.shield = shieldObj;
   model.userData.handslotR = handR;
   model.userData.handslotL = handL;
+  if (model.userData._weaponsHidden) setWeaponsVisible(model, false);
   return { sword: swordObj, shield: shieldObj };
 }
 
@@ -1763,7 +1764,25 @@ export function attachMageWeapons(model, opts = {}) {
   model.userData.book = bookObj;
   model.userData.handslotR = handR;
   model.userData.handslotL = handL;
+  if (model.userData._weaponsHidden) setWeaponsVisible(model, false);
   return { staff: staffObj, book: bookObj };
+}
+
+/**
+ * 切換新英雄主手、副手武器（劍、盾、法杖、魔法書，含發光特效與浮空書）可見度，不影響裝備資料
+ */
+export function setWeaponsVisible(model, visible) {
+  if (!model) return;
+  const vis = Boolean(visible);
+  model.userData._weaponsHidden = !vis;
+  const ud = model.userData;
+  for (const key of ['sword', 'shield', 'staff', 'book']) {
+    if (ud[key]) ud[key].visible = vis;
+  }
+  for (const nm of ['newKnightSword', 'newKnightShield', 'newMageStaff', 'newMageBook']) {
+    const obj = model.getObjectByName(nm);
+    if (obj) obj.visible = vis;
+  }
 }
 
 /**

@@ -218,6 +218,44 @@
   </div>
 </div>
 
+<!-- BETA：特殊關卡開場遊戲說明（按開始才倒數 3、2、1） -->
+<div id="sp-intro-modal" class="screen hidden">
+  <div class="panel spi-panel">
+    <div id="spi-prac-badge" class="spi-prac-badge hidden">🔁 練習重打模式（本次無獎勵）</div>
+    <div class="spi-head">
+      <div id="spi-ic" class="spi-ic"></div>
+      <div class="spi-htxt">
+        <div class="spi-tag">🌟 特殊關卡・遊戲說明</div>
+        <h2 id="spi-title"></h2>
+      </div>
+    </div>
+    <div id="spi-diagram" class="spi-diagram"></div>
+    <div id="spi-rules" class="spi-rules"></div>
+    <label class="spi-skip-row">
+      <input type="checkbox" id="sp-intro-skip">
+      <span id="spi-skip-txt">下次不再顯示此關卡說明</span>
+    </label>
+    <button id="sp-intro-start" class="btn spi-start-btn">🚀 開始！</button>
+  </div>
+</div>
+<div id="sp-countdown" class="hidden" aria-live="polite"><div id="sp-cd-num" class="sp-cd-num">3</div><div id="sp-cd-sub" class="sp-cd-sub">準備好囉！</div></div>
+
+<!-- 裝備說明卡（裝備欄／背包／商店／掉落結算共用） -->
+<div id="gear-tip-modal" class="screen hidden">
+  <div class="panel tip-panel gear-tip-panel">
+    <button type="button" class="tip-close" id="gear-tip-close" title="關閉">✕</button>
+    <div id="gear-tip-body"></div>
+  </div>
+</div>
+
+<!-- 招數說明卡（技能頁普攻／技能／大招／輔助共用） -->
+<div id="skill-tip-modal" class="screen hidden">
+  <div class="panel tip-panel skill-tip-panel">
+    <button type="button" class="tip-close" id="skill-tip-close" title="關閉">✕</button>
+    <div id="skill-tip-body"></div>
+  </div>
+</div>
+
 <!-- 翅膀洗詞條比較 -->
 <div id="wing-cmp-modal" class="screen hidden">
   <div class="panel wing-cmp-panel">

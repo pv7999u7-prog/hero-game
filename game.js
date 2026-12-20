@@ -386,6 +386,29 @@ class Actor {
     this.clips = {};
     gltf.animations.forEach(c => (this.clips[c.name] = c));
     this.cur = null; this.curName = '';
+    this.weaponsHidden = false;
+  }
+  setWeaponsVisible(visible) {
+    const vis = Boolean(visible);
+    this.weaponsHidden = !vis;
+    if (this.isNewHero) {
+      NewHero.setWeaponsVisible(this.model, vis);
+    } else if (!vis) {
+      this._savedWeaponVis = [];
+      this.model.traverse(o => {
+        if (/Sword|Shield|Staff|Wand|Spellbook/.test(o.name)) {
+          this._savedWeaponVis.push([o, o.visible]);
+          o.visible = false;
+        }
+      });
+    } else if (this._savedWeaponVis) {
+      for (const [o, v] of this._savedWeaponVis) o.visible = v;
+      this._savedWeaponVis = null;
+    }
+    if (this.glow) {
+      if (this.glow.aura && this.glow.aura.aura) this.glow.aura.aura.visible = vis;
+      if (this.glow.halo && this.glow.halo.halo) this.glow.halo.halo.visible = vis;
+    }
   }
   show(names) {
     if (this.isNewHero) return;
@@ -417,11 +440,13 @@ class Actor {
     if (this.isNewHero) {
       this.weaponT += dt;
       NewHero.updateArmorFx(this.model, dt);
-      const ud = this.model.userData;
-      if (ud.sword) NewHero.animateWeapon(ud.sword, this.weaponT);
-      if (ud.shield) NewHero.animateWeapon(ud.shield, this.weaponT);
-      if (ud.staff) NewHero.animateWeapon(ud.staff, this.weaponT);
-      if (ud.book) NewHero.animateWeapon(ud.book, this.weaponT, { dt, animName: this.curName });
+      if (!this.weaponsHidden) {
+        const ud = this.model.userData;
+        if (ud.sword) NewHero.animateWeapon(ud.sword, this.weaponT);
+        if (ud.shield) NewHero.animateWeapon(ud.shield, this.weaponT);
+        if (ud.staff) NewHero.animateWeapon(ud.staff, this.weaponT);
+        if (ud.book) NewHero.animateWeapon(ud.book, this.weaponT, { dt, animName: this.curName });
+      }
     }
     if (this.flashT > 0) { this.flashT -= dt; if (this.flashT <= 0) restoreEm(this.mats); }
   }
@@ -1815,6 +1840,7 @@ function updateGlow(a, dt) {
       });
     }
   }
+  if (a.weaponsHidden) return;
   if (!hasGlow) return;
   const pulse = 0.5 + 0.5 * Math.sin(g.t * (g.plus >= 12 ? 6 : 4));
   let c = g.col;
@@ -3393,6 +3419,7 @@ const STUN_MOVES = ['slam', 'charge', 'hop'];
 const STUN = { elite: 0.25, boss: 0.3, enraged: 0.1, eliteT: 0.8, bossT: 1.0, imm: 4 };
 function hurtPlayer(src, mult, target = player) {
   if (isNetGuest()) return;
+  if (BETA && SP.isBlocking()) return;
   const p = target || player;
   if (!p || !isAlivePlayer(p) || state !== 'play') return;
   if (p.iframe > 0) {
@@ -4091,7 +4118,7 @@ function startUltStorm(center, lv = 1, extra = 0, pl = player) {
 // ================= 攻擊與技能 =================
 function doAttack(pl = player, inp = pl?.input) {
   if (!pl) return;
-  if (BETA && SP.isAttackLocked()) return;
+  if (BETA && (SP.isAttackLocked() || SP.isBlocking())) return;
   const p = pl;
   const sp = 1 + (p.aspd || 0) / 100;
   p.lunge = 0;
@@ -4204,7 +4231,7 @@ const S3 = (pl = player) => P.skS3(pl.skill, pl.slv || 1), AW = (pl = player) =>
 const near = (pt, r) => enemies.filter(e => e.alive && !e.hidden && Math.hypot(e.pos.x - pt.x, e.pos.z - pt.z) < r + e.radius);
 function castSkill(i, aim, pl = player, inp = pl?.input) {
   if (!pl) return true;
-  if (BETA && SP.isAttackLocked()) return true;
+  if (BETA && (SP.isAttackLocked() || SP.isBlocking())) return true;
   const p = pl, sk = p.c.skills[i];
   if (!sk || p.cds[i] > 0 || !isAlivePlayer(p)) return true;
   if (!(p.sl[sk.id] > 0)) return true;   // 還沒學會（大招 Lv7）：按鈕已鎖
@@ -4472,6 +4499,7 @@ function skillTick(pl = player, inp = pl?.input) {
 function heal(n, pl = player) { if (!pl) return; if (!isNetGuest()) pl.hp = Math.min(pl.maxHp, pl.hp + n); floatText('+' + n, pl.pos, 'heal'); }
 function usePotion() {
   if (!player || state !== 'play' || !isAlivePlayer(player)) return false;
+  if (BETA && SP.isBlocking()) return false;
   if (!sv || (sv.potions || 0) <= 0 || player.potionCd > 0) return false;
   if (player.hp >= player.maxHp) {
     if ((player.potionWarnT || 0) <= 0) { floatText('生命已滿', player.pos, 'info'); player.potionWarnT = 1.2; }
@@ -5873,6 +5901,8 @@ const SP = createSpecialManager({
   setTimeLeft: (v) => { timeLeft = v; },
   getTimeLeft: () => timeLeft,
   setStageTime: (v) => { stageTime = v; },
+  getStageTime: () => stageTime,
+  resetInput,
 });
 
 const HW = createHomeWalkManager({
@@ -5929,11 +5959,14 @@ function loop() {
   if (state === 'camp' && (renderDaily.t = (renderDaily.t || 0) + rawDt) > 0.5) { renderDaily.t = 0; renderDaily(); }
   const subs = inSlow ? 1 : SPEED;
   if (player && !frozen) for (let sub = 0; sub < subs; sub++) {
+    let spBlocked = false;
     if (state === 'camp') { if (!CAMP2) player.a.root.rotation.y += simDt * 0.35; if (!TEST) sv.campUsed += simDt; }
     else if (state === 'petpick') { player.a.root.rotation.y = 0.25 + Math.sin(clock.elapsedTime * 0.6) * 0.10; }
     else if (state === 'title') { if (!titleRotDrag) player.a.root.rotation.y += simDt * 0.42; }
     else if (state === 'play') {
-      if (isNetGuest()) {
+      if (BETA && SP.isActive() && SP.updateIntro(simDt)) {
+        spBlocked = true;
+      } else if (isNetGuest()) {
         if (!TEST && net.battleStarted && mode !== 'endless' && !isHelper) sv.battleUsed += simDt;
         if (window.__bot) window.__bot(window.__game, simDt);
         updatePlayer(player, input, simDt);
@@ -6013,14 +6046,16 @@ function loop() {
     } else if (state === 'ending') {
       enemies.forEach(e => updateEnemy(e, simDt));
     }
-    updateTimers(simDt);
+    if (!spBlocked) updateTimers(simDt);
     if (players.length) {
       for (const pl of players) { pl.a.update(isLocal(pl) ? animDt : simDt); updateGlow(pl.a, simDt); updateAura(pl, simDt); }
     } else if (player) {
       player.a.update(animDt); updateGlow(player.a, simDt); updateAura(player, simDt);
     }
-    updatePet(simDt);
-    updateSparks(vfxDt); updateRings(vfxDt); updateTeles(simDt); updateFx(simDt); updateFxLight(simDt);
+    if (!spBlocked) {
+      updatePet(simDt);
+      updateSparks(vfxDt); updateRings(vfxDt); updateTeles(simDt); updateFx(simDt); updateFxLight(simDt);
+    }
   }
   if (player && state === 'petpick') {
     const dist = 9.8;
@@ -6102,10 +6137,12 @@ function loop() {
     // Boss 在場時鏡頭拉遠、往 Boss 方向偏一點，巨大 Boss 才放得進畫面
     const bossOn = state === 'play' && enemies.find(e => e.boss && e.alive);
     const spType = (BETA && state === 'play') ? SP.isActive() : null;
-    const spZoom = spType === 'crystal' ? 1.24 : (spType ? 1.18 : 1);
+    const camCfg = (BETA && spType && SP.getCameraConfig) ? SP.getCameraConfig() : null;
+    const spZoom = camCfg && camCfg.zoom ? camCfg.zoom : (spType === 'crystal' ? 1.24 : (spType ? 1.18 : 1));
     const wantZoom = bossOn ? (bossOn.type === 'dragon' ? BOSS_CAM_DRAGON : BOSS_CAM) : spZoom;
     camZoom += (wantZoom - camZoom) * Math.min(1, (dt || 0.016) * 1.5);
     if (bossOn) { target.x += (bossOn.pos.x - target.x) * 0.25; target.z += (bossOn.pos.z - target.z) * 0.25; }
+    else if (camCfg && camCfg.centerBias != null) { const b = camCfg.centerBias; target.x *= b; target.z = target.z * b + (camCfg.zOff || 0) * (1 - b); }
     else if (spType === 'crystal') { target.x *= 0.62; target.z = target.z * 0.62 - 0.5 * 0.38; }
     const want = target.clone().addScaledVector(CAM_OFF, camZoom);
     camera.position.lerp(want, 1 - Math.pow(0.001, dt || 0.016));
@@ -6289,6 +6326,9 @@ function cleanup() {
   if (BETA) HW.exit();
   if (BETA) SP.cleanup();
   $('daily-sp-modal')?.classList.add('hidden');
+  closeGearTip();
+  closeSkillTip();
+  lastResultDrops = [];
   bannerT = 0; $('banner').classList.remove('show');
   stopNetSync();
   timers = []; resetInput();
@@ -6629,14 +6669,24 @@ function endGame(win, timeout = false) {
     }
     if (ups) lines.push(`<b style="color:#f0729f">升級！Lv.${lvBefore} → Lv.${sv.level}（能力點 +${ups * P.STAT_PER_LV}）</b>`);
     if (ups && P.ADV_LV.some(L => lvBefore < L && sv.level >= L) && P.canAdv(sv)) lines.push(`<b style="color:#f0a020">⭐ 可以${P.advTier(sv) ? '二轉' : '轉職'}了！回營地「${CAMP2 ? '數值' : '角色'}」頁選擇</b>`);
-    const fmtDrop = (it) => `<span class="item ${P.RARITY_CLS[it.rarity]}">${P.RARITY_NAME[it.rarity]}・${P.itemName(it, sv.cls)}</span>`;
+    lastResultDrops = [];
+    const regDrop = (it, label) => { const idx = lastResultDrops.length; lastResultDrops.push({ item: it, label }); return idx; };
+    const fmtDrop = (it, label = '掉落裝備') => {
+      const idx = regDrop(it, label);
+      return `<button type="button" class="item item-tap ${P.RARITY_CLS[it.rarity]}" data-drop-idx="${idx}">${P.RARITY_NAME[it.rarity]}・${P.itemName(it, sv.cls)} <em class="item-q">🔍</em></button>`;
+    };
+    const fmtWingDrop = (w, label = '翅膀裝備') => {
+      const idx = regDrop(w, label);
+      return `<button type="button" class="item item-tap wing-tag${w.awakened ? ' awakened' : ''}" data-drop-idx="${idx}">${P.wingAffixText(w)} <em class="item-q">🔍</em></button>`;
+    };
     if (firstClear) lines.unshift(`<div class="drop-sec" style="text-align:center"><b style="font-size:1.25em;color:#e0335a">🏆 你打倒了最終 Boss「三頭炎龍」，完成星光勇者的冒險！</b><br>接下來可以在營地的「👑 Boss 挑戰」打 ★1～★3，收集更好的裝備：<br>★1 <b style="color:#e08a1a">赤金三頭龍</b>（新招：震波）<br>★2 <b style="color:#1a7ae0">蒼焰三頭龍</b>（震波、甩尾）<br>★3 <b style="color:#5a2aa0">暗黑三頭龍</b>（震波、甩尾、隕石雨）<br><small>星級越高龍越大、越強，傳說裝備掉率也越高</small></div>`);
     if (gotPetUnlock) lines.push(`<div class="drop-sec"><b style="color:#ec5d94">🐾 第 1 章通關獎勵！可以選擇一隻寵物夥伴！</b><br><small>點擊下方按鈕挑選陪你冒險的可愛小夥伴</small></div>`);
-    if (gotWing) lines.push(`<div class="drop-sec"><b style="color:#1b8be0">🪽 獲得翅膀！冰晶之翼（已裝備）</b><div class="drop-list"><span class="item wing-tag">${P.wingAffixText(gotWing)}</span></div><small>🎁 附贈 3 次免費洗詞條，可到營地「裝備」頁使用</small></div>`);
+    if (gotWing) lines.push(`<div class="drop-sec"><b style="color:#1b8be0">🪽 獲得翅膀！冰晶之翼（已裝備）</b><div class="drop-list">${fmtWingDrop(gotWing, '第 2 章通關獎勵')}</div><small>🎁 附贈 3 次免費洗詞條，可到營地「裝備」頁使用</small></div>`);
     if (gotSummon) lines.push(`<div class="drop-sec"><b style="color:#1a96e8">✨ 學會召喚夥伴！</b><br><small>戰鬥中可召喚另一職業並肩作戰（夥伴等級＝主角等級 − ${P.SUMMON_LV_DIFF}）</small></div>`);
-    if (gotAwaken) lines.push(`<div class="drop-sec"><b style="color:#8a3fd6">🌟 翅膀覺醒！所有翅膀已進化為覺醒版（「${gotAwaken.name}」）！</b><div class="drop-list"><span class="item wing-tag awakened">${P.wingAffixText(gotAwaken)}</span></div><small>外觀華麗強化・增加第 3 條詞條且數值全面提升</small></div>`);
-    if (drop) lines.push(`<div class="drop-sec">過關掉落：<div class="drop-list">${fmtDrop(drop)}</div></div>`);
-    if (extraDrops.length) lines.push(`<div class="drop-sec">${P.isBossStage(curStage) ? 'Boss ' : '精英'}額外掉落：<div class="drop-list">${extraDrops.map(fmtDrop).join('')}</div></div>`);
+    if (gotAwaken) lines.push(`<div class="drop-sec"><b style="color:#8a3fd6">🌟 翅膀覺醒！所有翅膀已進化為覺醒版（「${gotAwaken.name}」）！</b><div class="drop-list">${fmtWingDrop(gotAwaken, '第 4 章翅膀覺醒')}</div><small>外觀華麗強化・增加第 3 條詞條且數值全面提升</small></div>`);
+    if (drop) lines.push(`<div class="drop-sec">過關掉落：<div class="drop-list">${fmtDrop(drop, '過關掉落')}</div></div>`);
+    if (extraDrops.length) lines.push(`<div class="drop-sec">${P.isBossStage(curStage) ? 'Boss ' : '精英'}額外掉落：<div class="drop-list">${extraDrops.map(it => fmtDrop(it, P.isBossStage(curStage) ? 'Boss 額外掉落' : '精英額外掉落')).join('')}</div></div>`);
+    if (lastResultDrops.length) lines.push(`<div class="drop-tap-hint">👆 點上方裝備可查看詳細數值與說明</div>`);
     if (!win && !helperRun && (sv.potions || 0) < P.POTION.maxCarry && sv.coins >= P.potionPrice(sv.stage)) lines.push(`<b style="color:#f0729f">🧪 小提醒：回營地「${CAMP2 ? '商城' : '商店'}」買血罐，打不過時喝一瓶回 30% 血！</b>`);
     if (!win && !practice && !helperRun) lines.push(`<small>再挑戰同一關會有「祝福 +${Math.min(5, sv.fails) * 10}%」幫你變強</small>`);
     if (noFailPay) lines.push('<small>（沒過關的安慰獎一天只領一次）</small>');
@@ -6706,16 +6756,22 @@ function endEndless(win, timeout) {
     banner('練功結束！', 2);
   }
   if (!TEST && !P.save(sv)) banner('⚠️ 存檔失敗（儲存空間不足？）', 3);
-  const g = endlessGot, fmt = (it) => `<span class="item ${P.RARITY_CLS[it.rarity]}">${P.RARITY_NAME[it.rarity]}・${P.itemName(it, sv.cls)}</span>`;
+  const g = endlessGot;
   later(win ? 2.2 : 0.6, () => {
     state = 'result';
     $('hud').classList.add('hidden');
+    lastResultDrops = [];
+    const fmt = (it, label = '里程碑裝備') => {
+      const idx = lastResultDrops.length;
+      lastResultDrops.push({ item: it, label });
+      return `<button type="button" class="item item-tap ${P.RARITY_CLS[it.rarity]}" data-drop-idx="${idx}">${P.RARITY_NAME[it.rarity]}・${P.itemName(it, sv.cls)} <em class="item-q">🔍</em></button>`;
+    };
     $('rtitle').textContent = win ? '♾️ 練功結束' : timeout === 'day' ? '⏰ 今天時間到' : '💫 倒下了';
     const lines = [`無盡練功・打完 <b>${g.waves}</b> 波・擊倒 ${kills} 隻　（最高紀錄 ${sv.bestWave || 0} 波）`,
       `經驗 +${g.exp}　遊戲幣 +${g.coins}` + (g.exp === 0 && g.waves ? '　<small>（今天練功的經驗、金幣已經拿滿了，里程碑還是有）</small>' : '')];
     if (g.ups) lines.push(`<b style="color:#f0729f">升級！Lv.${g.lv} → Lv.${sv.level}（能力點 +${g.ups * P.STAT_PER_LV}）</b>`);
     if (g.ms.length) {
-      lines.push(`<div class="drop-sec">里程碑獎勵：<div class="drop-list">${g.ms.map(m => `第 ${m.n} 波 ${fmt(m.item)}${m.stones ? ` 💎×${m.stones}` : ''}`).join('')}</div></div>`);
+      lines.push(`<div class="drop-sec">里程碑獎勵：<div class="drop-list">${g.ms.map(m => `<span>第 ${m.n} 波</span> ${fmt(m.item, `無盡第 ${m.n} 波里程碑`)}${m.stones ? ` 💎×${m.stones}` : ''}`).join('')}</div><div class="drop-tap-hint">👆 點裝備可查看詳細數值與說明</div></div>`);
       if (BETA && g.ms.some(m => m.stonesCapped)) lines.push(`<small>（今日特殊關與無盡共用強化石上限已達 ${P.DAILY_EXTRA_STONE_CAP} 顆）</small>`);
     }
     const next = [10, 15, 20, 25].find(n => n > g.waves && !(sv.endless && sv.endless.day === sv.day && sv.endless.ms.includes(n)));
@@ -6804,7 +6860,7 @@ function openCampNow() {
   }
   if (!TEST) { P.rollDay(sv); P.syncAchievements(sv); P.save(sv); }
   else { P.syncAchievements(sv); }
-  $('title').classList.add('hidden'); $('result').classList.add('hidden'); $('hud').classList.add('hidden'); $('pet-pick').classList.add('hidden'); closeConfirmModal(false);
+  $('title').classList.add('hidden'); $('result').classList.add('hidden'); $('hud').classList.add('hidden'); $('pet-pick').classList.add('hidden'); closeConfirmModal(false); closeGearTip(); closeSkillTip();
   camp2PanelOpen = false; camp2ShopOpen = false; camp2ShopDetail = null; camp2InspectId = null; camp2ShopTab = 'all'; dyePreview = null;
   camp2PassOpen = false; campHomeEdit = false; campHomeSlot = null; campBossShelfOpen = false;
   $('camp').classList.remove('dye-previewing', 'detail-3d-open', 'panel-open', 'pass-open', 'home-editing');
@@ -6839,6 +6895,10 @@ function refreshCampPlayer(keepRot = false, rotOverride = null) {
   disposePet(peerPetObj); peerPetObj = null;
   disposePlayer(player);
   player = newPlayer(sv.cls); player.pos.set(0, 0, 0); player.a.root.rotation.y = prevRot; player.a.play(player.c.anim.idle);
+  if (BETA && HW && HW.isActive()) {
+    player.a.setWeaponsVisible(false);
+    player.a.play(player.a.clips && player.a.clips.Unarmed_Idle ? 'Unarmed_Idle' : player.c.anim.idle);
+  }
   const pv = state === 'camp' ? activeCampPreview() : null;
   spawnPet(pv && pv.type === 'pet' ? pv.id : (sv && sv.activePet));
 }
@@ -6926,7 +6986,201 @@ function inheritHintText(oldIt, newIt) {
     ? `同章換裝強化完整保留（+${ip}）`
     : `${newIt.set > oldIt.set ? '換到新章' : '跨章'}裝備強化 -3（繼承 +${ip}）`;
 }
+
+// ================= 裝備說明卡（全遊戲通用：裝備欄／背包／商店／掉落結算） =================
+let lastResultDrops = [];
+let activeGearTip = null;
+let activeSkillTip = null;
+
+function gearNextPlusDeltas(it, cls) {
+  if (!it || it.slot === 'wing' || (it.plus || 0) >= P.MAX_PLUS) return [];
+  const cur = P.itemStats(it, cls);
+  const nxt = P.itemStats({ ...it, plus: (it.plus || 0) + 1 }, cls);
+  const out = [];
+  for (const k of Object.keys(nxt)) {
+    const d = +((nxt[k] || 0) - (cur[k] || 0)).toFixed(1);
+    if (d > 0) out.push({ k, label: P.statLabel[k] || k, delta: d, nextVal: nxt[k] });
+  }
+  return out;
+}
+
+function gearSpecialEffects(it, cls) {
+  if (!it) return [];
+  if (it.slot === 'wing') {
+    const wInfo = P.wingKindInfo(it);
+    const aw = !!it.awakened;
+    const out = [
+      aw
+        ? '🌟 覺醒翅膀：已解鎖 3 條高階強化詞條與華麗覺醒外觀！'
+        : `🪽 覺醒潛力：通關第 ${P.WING_AWAKEN_STAGE} 關自動覺醒，詞條變 3 條且數值提升！`,
+      `✨ 款式特性：${wInfo.desc}`,
+    ];
+    if (P.isWingDyeable(it)) out.push('🎨 可在商城造型沙龍自由替冰晶之翼換色喔！');
+    return out;
+  }
+  const plus = it.plus || 0;
+  const setName = P.SET_NAME[(it.set || 1) - 1] || '見習';
+  const out = [
+    `🎭 第 ${it.set} 章「${setName}」套裝外觀：換同章裝備強化完整保留，跨章換裝只減 3 級。`,
+  ];
+  if (plus >= 12) out.push('🌈 強化 +12 極致特效已啟動：武器光軌＋閃耀粒子＋全身星光光環！');
+  else if (plus >= 9) out.push(`✨ 強化 +${plus} 光效啟動中（發光＋粒子＋武器光軌）；升到 +12 解鎖全身光環！`);
+  else if (plus >= 7) out.push(`✨ 強化 +${plus} 發光啟動中！再升 ${9 - plus} 級到 +9 解鎖武器光軌與星塵粒子！`);
+  else out.push(`🌟 強化特效：強化到 +7 會發光、+9 揮砍有星塵光軌、+12 解鎖全身光環！`);
+  if (it.slot === 'off' && cls === 'mage') out.push('📘 魔法書專屬：同時增加攻擊與技能傷害%，放法術更痛！');
+  else if (it.slot === 'acc') out.push('📿 飾品專屬：同時增加爆擊%與攻擊，更容易打出金色爆擊！');
+  return out;
+}
+
+function buildGearTipHtml(it, opts = {}) {
+  if (!it || !sv) return '';
+  const cls = sv.cls;
+  const src = opts.source || (it.slot === 'wing' ? 'wing' : 'equip');
+  const isWing = it.slot === 'wing';
+  const icMap = SLOT_ICONS[cls] || SLOT_ICONS.knight;
+
+  if (isWing) {
+    const wInfo = P.wingKindInfo(it);
+    const aw = !!it.awakened;
+    const wc = P.WING_COLORS[sv.wingColor] || P.WING_COLORS.ice;
+    const badgeCol = P.isWingDyeable(it) ? wc.swatch : wInfo.color;
+    const affRows = (it.affixes || []).map((a, idx) =>
+      `<div class="gtip-stat-row"><span>${wInfo.mainAffix && idx === 0 ? '⭐ 主詞條' : '✨ 詞條'}</span><b>${escHtml(P.formatWingAffix(a))}</b></div>`
+    ).join('');
+    const effs = gearSpecialEffects(it, cls).map(t => `<li>${escHtml(t)}</li>`).join('');
+    const wFree = sv.freeWingRerolls || 0, wCost = P.wingRerollCost(sv), canRoll = wFree > 0 || sv.coins >= wCost;
+    const acts = src === 'wing'
+      ? `<button class="btn gtip-btn alt" data-gtip-act="rerollWing" ${canRoll ? '' : 'disabled'}>🎲 洗詞條（${wFree > 0 ? `免費 ${wFree} 次` : `🪙${wCost}`}）</button><button class="btn ghost gtip-btn" data-gtip-close="1">關閉</button>`
+      : `<button class="btn gtip-btn" data-gtip-close="1">👍 知道了</button>`;
+    return `
+      <div class="gtip-head wing ${aw ? 'awakened' : ''}">
+        <div class="gtip-ic wing" style="--wc:${badgeCol}">${P.isWingDyeable(it) ? '🪽' : wInfo.icon}</div>
+        <div class="gtip-htxt">
+          <div class="gtip-badges">
+            <span class="wing-tag ${aw ? 'awakened' : ''}">${aw ? '✨ 覺醒翅膀' : '🪽 翅膀'}</span>
+            <span class="gtip-slot-tag">${P.SLOT_NAME.wing}</span>
+            ${opts.dropLabel ? `<span class="gtip-src-tag">${escHtml(opts.dropLabel)}</span>` : ''}
+          </div>
+          <h3 class="gtip-name">${escHtml(it.name || wInfo.name)}</h3>
+        </div>
+      </div>
+      <div class="gtip-sec">
+        <div class="gtip-sec-hd">✨ 目前翅膀詞條（共 ${(it.affixes || []).length} 條）</div>
+        <div class="gtip-stats">${affRows || '<div class="gtip-muted">無詞條</div>'}</div>
+      </div>
+      <div class="gtip-sec">
+        <div class="gtip-sec-hd">🌟 特殊效果</div>
+        <ul class="gtip-effs">${effs}</ul>
+      </div>
+      <div class="gtip-acts">${acts}</div>`;
+  }
+
+  const plus = it.plus || 0;
+  const st = P.itemStats(it, cls);
+  const old = src !== 'equip' ? sv.equip[it.slot] : null;
+  const oldSt = old ? P.itemStats(old, cls) : {};
+  const statKeys = [...new Set([...Object.keys(st), ...Object.keys(oldSt)])];
+  const statRows = statKeys.map(k => {
+    const v = st[k] || 0;
+    let diffHtml = '';
+    if (old) {
+      const d = +(v - (oldSt[k] || 0)).toFixed(1);
+      if (d > 0) diffHtml = `<em class="gtip-up">▲+${d}</em>`;
+      else if (d < 0) diffHtml = `<em class="gtip-dn">▼${d}</em>`;
+      else diffHtml = `<em class="gtip-eq">持平</em>`;
+    }
+    return `<div class="gtip-stat-row"><span>${escHtml(P.statLabel[k] || k)}</span><b>+${v}${diffHtml}</b></div>`;
+  }).join('');
+
+  const deltas = gearNextPlusDeltas(it, cls);
+  let enhHtml = '';
+  if (plus >= P.MAX_PLUS) {
+    enhHtml = `<div class="gtip-enh-line max">✨ 目前強化 <b>+${plus} / +${P.MAX_PLUS}</b>（已達最高等級！）</div>`;
+  } else {
+    const c = P.enhanceCost(it), rate = Math.round(P.enhanceRate(plus) * 100);
+    const deltaTxt = deltas.map(d => `${d.label} <b>+${d.delta}</b>`).join('、');
+    enhHtml = `
+      <div class="gtip-enh-line">目前強化：<b>+${plus}</b> / +${P.MAX_PLUS}　<span class="gtip-next-pill">下一級 (+${plus + 1})：${deltaTxt || '數值微幅提升'}</span></div>
+      <div class="gtip-enh-sub">強化需要 💎${c.stones}・🪙${c.coins}・成功率 <b>${rate}%</b>（+1～+6 必成功，失敗不掉級）</div>`;
+  }
+
+  const inhTxt = old ? inheritHintText(old, it) : '';
+  const effs = gearSpecialEffects(it, cls).map(t => `<li>${escHtml(t)}</li>`).join('');
+
+  let acts = '';
+  if (src === 'equip') {
+    const c = P.enhanceCost(it);
+    const canEnh = plus < P.MAX_PLUS && sv.stones >= c.stones && sv.coins >= c.coins;
+    acts = (plus < P.MAX_PLUS
+      ? `<button class="btn gtip-btn" data-gtip-act="enh" data-k="${it.slot}" ${canEnh ? '' : 'disabled'}>⬆️ 強化 +${plus + 1}（💎${c.stones} 🪙${c.coins}）</button>`
+      : `<button class="btn gtip-btn" disabled>✨ 已滿級 +${P.MAX_PLUS}</button>`)
+      + `<button class="btn ghost gtip-btn" data-gtip-close="1">關閉</button>`;
+  } else if (src === 'bag') {
+    const sp = P.sellPrice(it);
+    acts = `<button class="btn gtip-btn" data-gtip-act="wear" data-k="${it.id}">✨ 換上裝備</button>`
+      + (sp > 0 ? `<button class="btn ghost gtip-btn" data-gtip-act="sell" data-k="${it.id}">賣出 🪙${sp}</button>` : '')
+      + `<button class="btn ghost gtip-btn" data-gtip-close="1">關閉</button>`;
+  } else if (src === 'shop' && opts.shopIdx != null) {
+    const price = P.itemPrice(it), canBuy = sv.coins >= price;
+    acts = `<button class="btn gtip-btn" data-gtip-act="buy" data-k="${opts.shopIdx}" ${canBuy ? '' : 'disabled'}>🛒 購買 🪙${fmtNum(price)}</button><button class="btn ghost gtip-btn" data-gtip-close="1">關閉</button>`;
+  } else {
+    acts = `<button class="btn gtip-btn" data-gtip-close="1">👍 知道了</button>`;
+  }
+
+  return `
+    <div class="gtip-head r${it.rarity}">
+      <div class="gtip-ic r${it.rarity}">${icMap[it.slot] || '⚔️'}${plus ? `<em class="c2-plus ${plusTierCls(plus)}">+${plus}</em>` : ''}</div>
+      <div class="gtip-htxt">
+        <div class="gtip-badges">
+          <span class="c2-rar ${P.RARITY_CLS[it.rarity]}">${P.RARITY_NAME[it.rarity]}</span>
+          <span class="gtip-slot-tag">${P.SLOT_NAME[it.slot]}</span>
+          <span class="gtip-set-tag">第 ${it.set} 章・${P.SET_NAME[it.set - 1]}</span>
+          ${opts.dropLabel ? `<span class="gtip-src-tag">${escHtml(opts.dropLabel)}</span>` : ''}
+        </div>
+        <h3 class="gtip-name">${escHtml(P.itemName(it, cls))}</h3>
+      </div>
+    </div>
+    <div class="gtip-sec">
+      <div class="gtip-sec-hd">⚔️ 主要數值${old ? ` <small>（對比身上：${escHtml(P.itemName(old, cls))}）</small>` : ''}</div>
+      <div class="gtip-stats">${statRows}</div>
+      ${inhTxt ? `<div class="gtip-inh">✨ ${escHtml(inhTxt)}</div>` : ''}
+    </div>
+    <div class="gtip-sec">
+      <div class="gtip-sec-hd">⬆️ 強化等級與下一級成長</div>
+      ${enhHtml}
+    </div>
+    <div class="gtip-sec">
+      <div class="gtip-sec-hd">✨ 套裝與特殊效果</div>
+      <ul class="gtip-effs">${effs}</ul>
+    </div>
+    <div class="gtip-acts">${acts}</div>`;
+}
+
+function openGearTip(it, opts = {}) {
+  const modal = $('gear-tip-modal'), body = $('gear-tip-body');
+  if (!modal || !body || !it || !sv) return false;
+  activeGearTip = { item: it, opts };
+  body.innerHTML = buildGearTipHtml(it, opts);
+  modal.classList.remove('hidden');
+  return true;
+}
+function closeGearTip() {
+  activeGearTip = null;
+  $('gear-tip-modal')?.classList.add('hidden');
+}
+function refreshGearTipIfOpen() {
+  if (!activeGearTip || !sv) return;
+  const { opts } = activeGearTip;
+  if (opts.source === 'equip' && activeGearTip.item && sv.equip[activeGearTip.item.slot]) {
+    openGearTip(sv.equip[activeGearTip.item.slot], opts);
+  } else if (opts.source === 'wing' && sv.equip && sv.equip.wing) {
+    openGearTip(sv.equip.wing, opts);
+  } else {
+    closeGearTip();
+  }
+}
 const SKILL_META = {
+  basic: { ic: '⚔️', col: '#4e9af5', role: '普攻' },
   spin:  { ic: '🌀', col: '#359cf2', role: '範圍連轉' },
   bash:  { ic: '🛡️', col: '#ef8b24', role: '衝鋒暈眩' },
   crush: { ic: '⚡', col: '#e64660', role: '必爆重斬' },
@@ -6942,6 +7196,452 @@ const SKILL_META = {
   blink: { ic: '✨', col: '#4a96f8', role: '💨 位移' },
   storm: { ic: '🌠', col: '#e69b16', role: '⭐ 大招' },
 };
+
+// ================= 招數即時說明資料（全遊戲通用，所有數字從資料表即時讀取） =================
+function buildSkillDetail(id) {
+  if (!sv) return null;
+  const cls = sv.cls;
+  const st = P.calcStats(sv);
+  const adv = sv.adv || '';
+  const advT = P.advTier(sv);
+  const paths = P.ADV[cls];
+
+  const baseBasicAtk = st.atk * (1 + (st.dmgPct || 0) / 100) * BASIC_MUL;
+  const skillAtkOf = (sid) => {
+    let am = 1 + (st.dmgPct || 0) / 100;
+    if (sid && (ADV_SK[adv] || []).includes(sid)) am *= ADV_SK_MUL[adv] || 1.25;
+    return st.atk * am * (1 + (st.skill || 0) / 100) * SKILL_BOOST;
+  };
+  const cdInfoOf = (sid, lv) => {
+    const d = SKILL_DEFS[sid];
+    if (!d) return { base: 0, eff: 0, text: '無冷卻', short: '無冷卻' };
+    const base = d.cd - ((sid === 'leap' || sid === 'blink') && lv >= 3 ? 2 : 0);
+    const eff = +(base * (1 - (st.cdr || 0) / 100)).toFixed(1);
+    const text = st.cdr > 0.05 && eff < base ? `${eff} 秒（原 ${base} 秒，已套用冷卻縮短）` : `${base} 秒`;
+    return { base, eff, text, short: `${eff} 秒` };
+  };
+
+  // 普通攻擊（劍士三連斬 / 法師追蹤星光彈）
+  if (id === 'basic') {
+    const isK = cls === 'knight';
+    const d1 = Math.round(baseBasicAtk * 1);
+    const d2 = Math.round(baseBasicAtk * 1.1);
+    const d3 = Math.round(baseBasicAtk * 1.35);
+    const heal3 = Math.max(1, Math.round(st.hp * 0.005));
+    const advLines = isK
+      ? [
+          { active: adv === 'paladin' && advT >= 2, title: `${paths.paladin.icon} ${paths.paladin.name[1]}（Lv.${P.ADV_LV[1]} 二轉）`, text: '第 3 刀升級成大聖光波，範圍與傷害大幅提升！' },
+          { active: adv === 'berserker', title: `${paths.berserker.icon} ${paths.berserker.name[0]}（Lv.${P.ADV_LV[0]} 一轉／二轉）`, text: '血量越少普攻越痛（最多 +30%）；二轉打倒怪物回 4% 生命！' },
+        ]
+      : [
+          { active: adv === 'elem', title: `${paths.elem.icon} ${paths.elem.name[0]}（Lv.${P.ADV_LV[0]} 一轉）`, text: '普攻魔法彈命中敵人會炸出小火花，波及附近怪物！' },
+          { active: adv === 'star', title: `${paths.star.icon} ${paths.star.name[0]}（Lv.${P.ADV_LV[0]} 一轉）`, text: '普攻魔法彈可穿透打中 2 隻怪物，清怪更順手！' },
+        ];
+    return {
+      id: 'basic',
+      isBasic: true,
+      name: isK ? '普通攻擊・三連斬' : '普通攻擊・星光彈',
+      icon: isK ? '⚔️' : '🪄',
+      color: isK ? '#4e9af5' : '#9c6ef5',
+      roleTag: '普攻・隨時可用',
+      lv: 1, mx: 1, learnLv: 1, reqNext: 0,
+      what: isK
+        ? '連按揮出快速三連斬，第 3 刀會震出金色範圍衝擊波並回一點血！'
+        : '從安全距離發射自動追蹤怪物的星光魔法彈，走位邊打超輕鬆！',
+      effectNow: isK
+        ? `第 1／2／3 刀約 ${d1}／${d2}／${d3} 傷；第 3 刀命中回血 +${heal3}（0.5% 生命）`
+        : `每發星光彈約 ${d1} 傷害（自動追蹤射程 14m）`,
+      effectShort: isK ? `三連斬約 ${d1}/${d2}/${d3} 傷・第3刀回 +${heal3}` : `每發約 ${d1} 傷（遠程追蹤）`,
+      cdText: st.aspd > 0 ? `無冷卻（目前攻速 +${st.aspd}%）` : '無冷卻（隨時可連擊）',
+      cdShort: '無冷卻',
+      nextText: isK
+        ? '不需技能點！每次人物升級、點力量或強化武器，普攻就會自動變痛喔！'
+        : '不需技能點！每次人物升級、點智慧或強化法杖，星光彈就會自動變痛喔！',
+      nextShort: '隨角色升級與武器強化自動變強',
+      learnText: 'Lv.1 角色自帶（免費）',
+      learnShort: 'Lv.1 自帶',
+      advLines,
+      advShort: isK ? '🛡️二轉聖光波 / 🔥狂戰低血增傷' : '☄️元素小爆炸 / 🌟星辰穿透2隻',
+      miles: [],
+    };
+  }
+
+  const d = SKILL_DEFS[id];
+  if (!d) return null;
+  const def = P.SKILL_DEF[id] || {};
+  const m = SKILL_META[id] || { ic: '✨', col: '#7c5cc4', role: '' };
+  const t = P.SKILL_TEXT[id] || ['', '', ''];
+  const lv = P.skLv(sv, id);
+  const mx = P.skMax(id);
+  const learnLv = P.skLearnLv(id);
+  const evalLv = Math.max(1, lv);
+  const reqNext = lv >= 1 && lv < mx ? P.skReq(id, lv + 1) : (lv === 0 ? learnLv : 0);
+  const isUlt = def.kind === 'ult' || !!d.ult;
+  const roleTag = isUlt ? '⭐ 職業大招' : (def.kind === 'fix' ? m.role : (def.late ? '⚔️ 後期攻擊招' : '⚔️ 攻擊招'));
+
+  const evalNumbers = (targetLv) => {
+    const sd = P.skDmg(id, targetLv);
+    const sr = P.skillRad(targetLv);
+    const s3 = P.skS3(id, targetLv);
+    const aw = P.skAw(id, targetLv);
+    const skA = skillAtkOf(id);
+    switch (id) {
+      case 'spin': {
+        const hits = aw ? 4 : s3 ? 3 : 2;
+        const fMul = (adv === 'berserker' && advT >= 2) ? 1.15 : 1;
+        const per = Math.round(skA * 0.82 * sd * fMul);
+        const rad = +(SELF_R.spin * sr).toFixed(1);
+        return {
+          full: `連轉 ${hits} 圈，每圈約 ${per} 傷（全中約 ${per * hits} 傷）・半徑 ${rad}m${aw ? '・把怪吸向中心' : ''}`,
+          short: `轉 ${hits} 圈・每圈約 ${per} 傷`,
+          keyVal: per * hits,
+        };
+      }
+      case 'bash': {
+        const pathD = Math.round(skA * 1.45 * sd);
+        const endD = Math.round(skA * (aw ? 1.65 : 1.35) * sd);
+        const stunS = s3 ? 2.2 : 1.4;
+        const rad = +((aw ? 3.8 : 2.8) * sr).toFixed(1);
+        return {
+          full: `衝鋒沿路約 ${pathD} 傷＋暈眩 ${stunS} 秒，終點震波約 ${endD} 傷（半徑 ${rad}m）`,
+          short: `撞擊約 ${pathD} 傷＋暈 ${stunS}秒`,
+          keyVal: pathD + endD,
+        };
+      }
+      case 'crush': {
+        const dmg = Math.round(skA * 2.45 * sd * 1.6);
+        const awD = aw ? Math.round(skA * 0.85 * sd) : 0;
+        const len = +(CRUSH_LEN * sr).toFixed(1);
+        return {
+          full: `必定爆擊約 ${dmg} 傷（前方 ${len}m）＋暈眩 0.5 秒${aw ? `，追加赤紅震波約 ${awD} 傷` : ''}`,
+          short: `必爆約 ${dmg} 傷${aw ? `＋波 ${awD}` : ''}`,
+          keyVal: dmg + awD,
+        };
+      }
+      case 'flame': {
+        const firstD = Math.round(skA * 1.25 * sd);
+        const dur = s3 ? 5 : 4;
+        const ticks = Math.round(dur / 0.5);
+        const tickD = Math.round(skA * (aw ? 0.36 : 0.30) * sd);
+        const slowS = aw ? 2.0 : s3 ? 1.5 : 1.0;
+        return {
+          full: `首斬約 ${firstD} 傷＋燃燒 ${dur} 秒（每 0.5 秒約 ${tickD} 傷×${ticks} 次，緩速 ${slowS} 秒）`,
+          short: `首斬約 ${firstD}＋燒 ${dur}秒(${tickD}/跳)`,
+          keyVal: firstD + tickD * ticks,
+        };
+      }
+      case 'roar': {
+        const hpPct = s3 ? 20 : 15;
+        const healAmt = Math.round(st.hp * hpPct / 100);
+        const atkPct = s3 ? 35 : 28;
+        const dur = s3 ? 10 : 8;
+        return {
+          full: `立刻回血 ${healAmt}（${hpPct}% 生命）＋攻擊 +${atkPct}% 持續 ${dur} 秒${aw ? '＋受傷 -10%' : ''}`,
+          short: `回血 ${healAmt}(${hpPct}%)・攻+${atkPct}%`,
+          keyVal: healAmt,
+        };
+      }
+      case 'leap': {
+        const dmg = Math.round(skA * 1.2 * sd);
+        const rad = +(AOE_R.leap * sr).toFixed(1);
+        const awD = aw ? Math.round(skA * 0.7 * sd) : 0;
+        return {
+          full: `跳躍最多 ${RANGE.leap}m，砸地約 ${dmg} 傷（半徑 ${rad}m）＋暈 0.8 秒${aw ? `，二段震波約 ${awD} 傷` : ''}`,
+          short: `砸地約 ${dmg} 傷＋暈 0.8秒`,
+          keyVal: dmg + awD,
+        };
+      }
+      case 'judge': {
+        const dmg = Math.round(skA * 3.5 * sd);
+        const rad = +(AOE_R.judge * sr).toFixed(1);
+        const exD = aw ? Math.round(skA * 2.0 * sd) : 0;
+        return {
+          full: `主聖劍約 ${dmg} 傷（半徑 ${rad}m）＋暈 2 秒${aw ? `，左右再落 2 把聖劍各約 ${exD} 傷` : ''}`,
+          short: `聖劍約 ${dmg} 傷${aw ? `×3把` : ''}＋暈2秒`,
+          keyVal: dmg + exD * 2,
+        };
+      }
+      case 'fire': {
+        const n = (aw ? 3 : s3 ? 2 : 1) + (adv === 'elem' && advT >= 2 ? 1 : 0);
+        const dmg = Math.round(skA * 1.95 * sd);
+        const rad = +(AOE_R.fire * sr).toFixed(1);
+        return {
+          full: `召喚 ${n} 顆隕石，首顆約 ${dmg} 傷（爆炸半徑 ${rad}m）`,
+          short: `${n} 顆隕石・首顆約 ${dmg} 傷`,
+          keyVal: dmg,
+        };
+      }
+      case 'nova': {
+        const dmg = Math.round(skA * 1.55 * sd);
+        const frz = (s3 ? 2.5 : 1.5) + (adv === 'elem' && advT >= 2 ? 1 : 0);
+        const rad = +(SELF_R.nova * sr).toFixed(1);
+        const awD = aw ? Math.round(skA * 1.05 * sd) : 0;
+        return {
+          full: `冰爆約 ${dmg} 傷（半徑 ${rad}m）＋冰凍 ${frz} 秒＋緩速 3 秒${aw ? `，第二波冰暴約 ${awD} 傷` : ''}`,
+          short: `約 ${dmg} 傷＋冰凍 ${frz}秒`,
+          keyVal: dmg + awD,
+        };
+      }
+      case 'chain': {
+        const n = aw ? 6 : s3 ? 5 : 4;
+        const d0 = Math.round(skA * 1.85 * sd);
+        const d1 = Math.round(skA * 1.25 * sd);
+        const critP = Math.min(100, Math.round((st.crit || 10) * 2));
+        return {
+          full: `閃電連跳 ${n} 隻（首隻約 ${d0} 傷、後續約 ${d1} 傷，爆擊加倍至 ${critP}%，單挑 Boss 連續落雷）`,
+          short: `跳 ${n} 隻・首擊約 ${d0} 傷`,
+          keyVal: d0,
+        };
+      }
+      case 'vortex': {
+        const tickD = Math.round(skA * 0.42 * sd);
+        const rad = +(AOE_R.vortex * sr * (s3 ? 1.15 : 1)).toFixed(1);
+        const awD = aw ? Math.round(skA * 1.40 * sd) : 0;
+        return {
+          full: `持續 3 秒共 6 段，每段約 ${tickD} 傷（半徑 ${rad}m）＋吸怪緩速${aw ? `，結束再爆約 ${awD} 傷` : ''}`,
+          short: `6段每段約 ${tickD} 傷＋吸怪`,
+          keyVal: tickD * 6 + awD,
+        };
+      }
+      case 'heal': {
+        const hpPct = (s3 ? 34 : 28) + (adv === 'star' ? 8 : 0);
+        const healAmt = Math.round(st.hp * hpPct / 100);
+        const regenAmt = aw ? Math.round(st.hp * 0.15) : 0;
+        return {
+          full: `立刻回血 ${healAmt}（${hpPct}% 生命）${aw ? `＋5 秒再回 ${regenAmt}（15%）且受傷 -12%` : ''}`,
+          short: `回血 ${healAmt}（${hpPct}% 生命）`,
+          keyVal: healAmt + regenAmt,
+        };
+      }
+      case 'blink': {
+        const dmg = Math.round(skA * 0.6 * sd);
+        const awD = aw ? Math.round(skA * 0.8 * sd) : 0;
+        return {
+          full: `瞬間移動最多 ${RANGE.blink}m，落點約 ${dmg} 傷＋緩速 2 秒${aw ? `，路徑留 3 顆星爆各約 ${awD} 傷` : ''}`,
+          short: `瞬移 ${RANGE.blink}m・落點約 ${dmg} 傷`,
+          keyVal: dmg + awD * 3,
+        };
+      }
+      case 'storm': {
+        const n = (targetLv >= 5 ? 9 : targetLv >= 3 ? 7 : 5) + (adv === 'star' && advT >= 2 ? 2 : 0);
+        const mMul = P.skillDmg(targetLv) * (STORM_LV_MUL[targetLv] ?? 0.65);
+        const hitD = Math.round(skA * 1.27 * mMul);
+        const spD = Math.round(skA * 0.5 * mMul);
+        const rad = +(AOE_R.storm * sr).toFixed(1);
+        return {
+          full: `落下 ${n} 顆大星隕（法陣半徑 ${rad}m），直擊約 ${hitD} 傷、波及約 ${spD} 傷＋緩速 1 秒`,
+          short: `${n} 顆星隕・直擊約 ${hitD} 傷`,
+          keyVal: hitD * n,
+        };
+      }
+      default:
+        return { full: t[0], short: t[0], keyVal: 0 };
+    }
+  };
+
+  const WHAT_MAP = {
+    spin:  '原地高速轉圈揮劍橫掃四周，轉的時候還能邊移動！',
+    bash:  '舉盾往前衝鋒把一路上的怪物掃飛暈眩，終點再炸衝擊波！',
+    crush: '蓄力重劈正前方，必定爆擊超痛，專打 Boss 的王牌招！',
+    flame: '往前劈出一道熊熊燃燒裂痕，持續燒傷並讓怪物走超慢！',
+    roar:  '大喊一聲立刻補血，還能讓自己的攻擊力短時間大爆發！',
+    leap:  '高高跳起砸向指定地點，能快速閃開危險又能震暈敵人！',
+    judge: '召喚巨大的金色聖劍從天而降，重創並震暈大片敵人！',
+    fire:  '朝指定位置召喚炙熱隕石從天砸落，爆出超大範圍火焰！',
+    nova:  '從自己身邊爆出冰刺，把周圍怪物凍成冰塊動彈不得！',
+    chain: '放出高爆擊閃電在怪物間連環跳躍，單挑 Boss 會連續落雷！',
+    vortex:'在指定處召喚星塵漩渦，把小怪吸在一起持續傷害並緩速！',
+    heal:  '降下溫暖的星光幫自己大量補血，血少時的救命法寶！',
+    blink: '瞬間傳送到指定地點躲開怪物包圍，落點還會緩速敵人！',
+    storm: '在超大法陣裡降下漫天流星雨，連續猛炸所有敵人！',
+  };
+
+  const nowEval = evalNumbers(evalLv);
+  const cdNow = cdInfoOf(id, evalLv);
+  let nextText = '', nextShort = '';
+  if (lv <= 0) {
+    const req2 = P.skReq(id, 2);
+    nextText = `角色 Lv.${learnLv} 自動免費學會 Lv.1；最高可升到 Lv.${mx}${mx > 1 ? `（Lv.${req2} 可升 Lv.2）` : ''}。`;
+    nextShort = `Lv.${learnLv} 免費學會（上限 Lv.${mx}）`;
+  } else if (lv >= mx) {
+    nextText = `✨ 已達最高等級 Lv.${mx}！所有強化與覺醒特效都開滿囉！`;
+    nextShort = `✨ 已滿級 Lv.${mx}`;
+  } else {
+    const nxtLv = lv + 1;
+    const nxtEval = evalNumbers(nxtLv);
+    const cdNxt = cdInfoOf(id, nxtLv);
+    const extra = [];
+    if (cdNxt.base < cdNow.base) extra.push(`冷卻縮短 ${cdNow.base}秒 → ${cdNxt.base}秒！`);
+    if (nxtLv === (def.s3 || (def.late ? 2 : 3))) extra.push(`✨ 解鎖強化：${t[1]}`);
+    if (nxtLv === (def.aw || (def.late ? mx : 5))) extra.push(`🌟 解鎖覺醒：${t[2]}`);
+    nextText = `升到 Lv.${nxtLv}（需角色 Lv.${reqNext}）：${nxtEval.short}` + (extra.length ? `；${extra.join('；')}` : `（傷害倍率 ×${P.skDmg(id, lv).toFixed(2)} → ×${P.skDmg(id, nxtLv).toFixed(2)}）`);
+    nextShort = cdNxt.base < cdNow.base
+      ? `下級：冷卻 ${cdNow.base}→${cdNxt.base}秒`
+      : nxtLv === (def.aw || (def.late ? mx : 5))
+        ? `下級覺醒：${t[2].split('：').pop()}`
+        : nxtLv === (def.s3 || (def.late ? 2 : 3))
+          ? `下級強化：${t[1].split('：').pop()}`
+          : `下級：${nxtEval.short}`;
+  }
+
+  // 轉職後變化（從 P.ADV / ADV_SK / ADV_SK_MUL 即時讀取）
+  const advLines = [];
+  let advShort = '';
+  if (cls === 'knight') {
+    const pal = paths.paladin, ber = paths.berserker;
+    const palPct = Math.round((ADV_SK_MUL.paladin - 1) * 100);
+    const berPct = Math.round((ADV_SK_MUL.berserker - 1) * 100);
+    if (id === 'spin') {
+      advLines.push({ active: adv === 'berserker', title: `${ber.icon} ${ber.name[0]}（Lv.${P.ADV_LV[0]} 一轉）`, text: `旋風斬傷害 +${berPct}%！` });
+      advLines.push({ active: adv === 'berserker' && advT >= 2, title: `${ber.icon} ${ber.name[1]}（Lv.${P.ADV_LV[1]} 二轉）`, text: '進化為「火焰龍捲風」，傷害額外再 +15%！' });
+      advShort = `🔥狂戰+${berPct}%・二轉火龍捲`;
+    } else if (id === 'bash' || id === 'flame' || id === 'judge') {
+      advLines.push({ active: adv === 'paladin', title: `${pal.icon} ${pal.name[0]}（Lv.${P.ADV_LV[0]} 一轉）`, text: `此招傷害直接 +${palPct}%！` });
+      advShort = `🛡️聖騎傷害 +${palPct}%`;
+    } else if (id === 'crush') {
+      advLines.push({ active: adv === 'berserker', title: `${ber.icon} ${ber.name[0]}（Lv.${P.ADV_LV[0]} 一轉）`, text: `破甲重斬傷害直接 +${berPct}%！` });
+      advShort = `🔥狂戰傷害 +${berPct}%`;
+    } else if (id === 'roar') {
+      advLines.push({ active: adv === 'paladin', title: `${pal.icon} ${pal.name[0]}（Lv.${P.ADV_LV[0]} 一轉／二轉）`, text: `血量上限 +${Math.round((pal.mul[0].hp - 1) * 100)}%／+${Math.round((pal.mul[1].hp - 1) * 100)}%，戰吼回血量一起增加！` });
+      advLines.push({ active: adv === 'berserker', title: `${ber.icon} ${ber.name[0]}（Lv.${P.ADV_LV[0]} 一轉）`, text: `基礎攻擊 +${Math.round((ber.mul[0].atk - 1) * 100)}%，開戰吼後傷害更爆發！` });
+      advShort = '🛡️聖騎回血變多 / 🔥狂戰爆發更痛';
+    } else if (id === 'leap') {
+      advLines.push({ active: adv === 'berserker', title: `${ber.icon} ${ber.name[0]}（Lv.${P.ADV_LV[0]} 一轉）`, text: '低血量攻擊加成（最多 +30%）也會套用到躍擊砸地！' });
+      advLines.push({ active: adv === 'paladin', title: `${pal.icon} ${pal.name[0]}（Lv.${P.ADV_LV[0]} 一轉）`, text: `攻擊 +${Math.round((pal.mul[0].atk - 1) * 100)}%（二轉 +${Math.round((pal.mul[1].atk - 1) * 100)}%），跳砸更痛！` });
+      advShort = '🔥狂戰低血增傷 / 🛡️聖騎加攻';
+    }
+  } else {
+    const el = paths.elem, stP = paths.star;
+    const elPct = Math.round((ADV_SK_MUL.elem - 1) * 100);
+    if (id === 'fire') {
+      advLines.push({ active: adv === 'elem', title: `${el.icon} ${el.name[0]}（Lv.${P.ADV_LV[0]} 一轉）`, text: `火焰爆裂傷害 +${elPct}%＋全技能傷 +${el.mul[0].skill}%！` });
+      advLines.push({ active: adv === 'elem' && advT >= 2, title: `${el.icon} ${el.name[1]}（Lv.${P.ADV_LV[1]} 二轉）`, text: '每次施放額外多砸落 1 顆隕石！' });
+      advShort = `☄️元素+${elPct}%・二轉多1顆`;
+    } else if (id === 'nova') {
+      advLines.push({ active: adv === 'elem', title: `${el.icon} ${el.name[0]}（Lv.${P.ADV_LV[0]} 一轉）`, text: `冰霜新星傷害 +${elPct}%！` });
+      advLines.push({ active: adv === 'elem' && advT >= 2, title: `${el.icon} ${el.name[1]}（Lv.${P.ADV_LV[1]} 二轉）`, text: '冰凍敵人的時間額外 +1 秒！' });
+      advShort = `☄️元素+${elPct}%・二轉冰凍+1秒`;
+    } else if (id === 'chain' || id === 'vortex') {
+      advLines.push({ active: adv === 'elem', title: `${el.icon} ${el.name[0]}（Lv.${P.ADV_LV[0]} 一轉）`, text: `此招傷害 +${elPct}%＋全技能傷 +${el.mul[0].skill}%！` });
+      advLines.push({ active: adv === 'star', title: `${stP.icon} ${stP.name[0]}（Lv.${P.ADV_LV[0]} 一轉／二轉）`, text: `冷卻縮短 -${stP.mul[0].cdr}%／-${stP.mul[1].cdr}%，施放更頻繁！` });
+      advShort = `☄️元素+${elPct}% / 🌟星辰減冷卻`;
+    } else if (id === 'heal') {
+      advLines.push({ active: adv === 'star', title: `${stP.icon} ${stP.name[0]}（Lv.${P.ADV_LV[0]} 一轉／二轉）`, text: `治癒之光額外多回 +8% 生命，且冷卻 -${stP.mul[0].cdr}%／-${stP.mul[1].cdr}%！` });
+      advShort = '🌟星辰多回 +8% 血・冷卻更快';
+    } else if (id === 'blink') {
+      advLines.push({ active: adv === 'star', title: `${stP.icon} ${stP.name[0]}（Lv.${P.ADV_LV[0]} 一轉／二轉）`, text: `冷卻縮短 -${stP.mul[0].cdr}%／-${stP.mul[1].cdr}%，閃現逃生更靈活！` });
+      advShort = `🌟星辰冷卻 -${stP.mul[0].cdr}%/-${stP.mul[1].cdr}%`;
+    } else if (id === 'storm') {
+      advLines.push({ active: adv === 'star' && advT >= 2, title: `${stP.icon} ${stP.name[1]}（Lv.${P.ADV_LV[1]} 二轉）`, text: `星隕風暴額外多降 2 顆流星，且冷卻 -${stP.mul[1].cdr}%！` });
+      advLines.push({ active: adv === 'elem', title: `${el.icon} ${el.name[0]}（Lv.${P.ADV_LV[0]} 一轉／二轉）`, text: `全技能傷害 +${el.mul[0].skill}%／+${el.mul[1].skill}%，流星雨更痛！` });
+      advShort = '🌟星辰二轉多2顆 / ☄️元素加傷';
+    }
+  }
+
+  return {
+    id, isBasic: false, isUlt,
+    name: d.name.replace('<br>', ''),
+    icon: m.ic,
+    color: m.col,
+    roleTag,
+    lv, mx, learnLv, reqNext,
+    what: WHAT_MAP[id] || t[0],
+    effectNow: lv <= 0 ? `（Lv.1 預覽）${nowEval.full}` : nowEval.full,
+    effectShort: nowEval.short,
+    cdText: cdNow.text,
+    cdShort: cdNow.short,
+    nextText,
+    nextShort,
+    learnText: lv > 0 ? `角色 Lv.${learnLv} 學會（已學會 ✅）` : `角色 Lv.${learnLv} 自動免費學會（還差 ${Math.max(0, learnLv - sv.level)} 級）`,
+    learnShort: `Lv.${learnLv} 學會`,
+    advLines,
+    advShort,
+    miles: [
+      { on: lv > 0 && P.skS3(id, lv), text: t[1], cls: 's3' },
+      { on: lv > 0 && P.skAw(id, lv), text: t[2], cls: 'aw' },
+    ],
+  };
+}
+
+function buildSkillTipHtml(id) {
+  const info = buildSkillDetail(id);
+  if (!info || !sv) return '';
+  const canUp = !info.isBasic && info.lv > 0 && P.skCanUp(sv, id) && sv.skillPts > 0;
+  const lvTag = info.isBasic
+    ? '<span class="stip-lv-pill basic">自帶普攻</span>'
+    : info.lv > 0
+      ? `<span class="stip-lv-pill">Lv.${info.lv} / ${info.mx}</span>`
+      : `<span class="stip-lv-pill lock">🔒 尚未學會</span>`;
+
+  const milesHtml = info.miles.length
+    ? `<div class="stip-miles">${info.miles.map(mi => `<div class="stip-mile ${mi.on ? 'on ' + mi.cls : ''}"><span>${mi.on ? (mi.cls === 'aw' ? '🌟' : '✨') : '○'}</span><b>${escHtml(mi.text)}</b></div>`).join('')}</div>`
+    : '';
+
+  const advHtml = info.advLines.length
+    ? info.advLines.map(a => `<div class="stip-adv-row ${a.active ? 'on' : ''}"><b>${escHtml(a.title)}${a.active ? ' <em class="stip-on-tag">已生效 ✨</em>' : ''}</b><span>${escHtml(a.text)}</span></div>`).join('')
+    : '<div class="stip-muted">此招無專屬轉職變化</div>';
+
+  const upBtn = !info.isBasic && info.lv > 0 && info.lv < info.mx
+    ? (canUp
+      ? `<button class="btn gtip-btn" data-stip-act="skill" data-k="${id}">⬆️ 升級到 Lv.${info.lv + 1}（消耗 1 技能點）</button>`
+      : `<button class="btn gtip-btn" disabled>${sv.level < info.reqNext ? `🔒 需角色 Lv.${info.reqNext}` : '技能點不足'}</button>`)
+    : '';
+
+  return `
+    <div class="stip-head" style="--skc:${info.color}">
+      <div class="stip-ic">${info.icon}</div>
+      <div class="stip-htxt">
+        <div class="stip-badges"><span class="stip-role">${escHtml(info.roleTag)}</span>${lvTag}</div>
+        <h3 class="stip-name">${escHtml(info.name)}</h3>
+      </div>
+    </div>
+    <div class="stip-what">💬 ${escHtml(info.what)}</div>
+    <div class="stip-grid">
+      <div class="stip-box">
+        <div class="stip-box-hd">⚡ 傷害與效果${info.isBasic ? '' : info.lv > 0 ? `（目前 Lv.${info.lv}）` : '（Lv.1 預覽）'}</div>
+        <div class="stip-box-val">${escHtml(info.effectNow)}</div>
+      </div>
+      <div class="stip-box two">
+        <div>
+          <div class="stip-box-hd">⏱️ 冷卻時間</div>
+          <div class="stip-box-val">${escHtml(info.cdText)}</div>
+        </div>
+        <div>
+          <div class="stip-box-hd">🎓 學會等級</div>
+          <div class="stip-box-val">${escHtml(info.learnText)}</div>
+        </div>
+      </div>
+      <div class="stip-box">
+        <div class="stip-box-hd">⬆️ 下一級變化</div>
+        <div class="stip-box-val">${escHtml(info.nextText)}</div>
+        ${milesHtml}
+      </div>
+      <div class="stip-box">
+        <div class="stip-box-hd">⭐ 轉職後變化</div>
+        <div class="stip-adv-list">${advHtml}</div>
+      </div>
+    </div>
+    <div class="gtip-acts">${upBtn}<button class="btn ghost gtip-btn" data-stip-close="1">👍 知道了</button></div>`;
+}
+
+function openSkillTip(id) {
+  const modal = $('skill-tip-modal'), body = $('skill-tip-body');
+  if (!modal || !body || !sv) return false;
+  const html = buildSkillTipHtml(id);
+  if (!html) return false;
+  activeSkillTip = id;
+  body.innerHTML = html;
+  modal.classList.remove('hidden');
+  return true;
+}
+function closeSkillTip() {
+  activeSkillTip = null;
+  $('skill-tip-modal')?.classList.add('hidden');
+}
+function refreshSkillTipIfOpen() {
+  if (!activeSkillTip || !sv) return;
+  openSkillTip(activeSkillTip);
+}
 // 營地技能頁（舊營地與新營地共用）：卡片式「攻擊招 4 選 2」＋「固定招」
 function skillTabHtml(rc) {
   const cls = sv.cls, slots = P.skSlotsOf(cls, sv.level, sv.sl, sv.skSlots);
@@ -6955,13 +7655,15 @@ function skillTabHtml(rc) {
       <div class="sk-ld-info"><b>${nm}</b><small>${lv > 0 ? `Lv.${lv}` : '空'}</small></div>
     </div>`;
   };
+  const basicInfo = buildSkillDetail('basic');
   const card = (id, isAtk) => {
-    const d = SKILL_DEFS[id], nm = d.name.replace('<br>', ''), lv = P.skLv(sv, id), mx = P.skMax(id);
+    const info = buildSkillDetail(id);
+    const d = SKILL_DEFS[id], nm = info.name, lv = info.lv, mx = info.mx;
     const t = P.SKILL_TEXT[id] || ['', '', ''], def = P.SKILL_DEF[id] || {}, late = !!def.late;
     const m = SKILL_META[id] || { ic: '✨', col: '#7c5cc4', role: '' };
-    const learnLv = P.skLearnLv(id);
+    const learnLv = info.learnLv;
     const slotIdx = isAtk ? slots.indexOf(id) : -1;
-    const isUlt = def.kind === 'ult' || !!d.ult;
+    const isUlt = info.isUlt;
 
     if (lv <= 0) {
       return `<div class="sk-card locked ${rc} ${isUlt ? 'ult' : ''}" style="--skc:${m.col}">
@@ -6973,10 +7675,12 @@ function skillTabHtml(rc) {
               ${late ? '<span class="sk-tag late">後期招</span>' : ''}
               ${!isAtk ? `<span class="sk-tag role ${isUlt ? 'ult' : ''}">${m.role}</span>` : ''}
             </div>
-            <div class="sk-lock-pill">🔒 角色 Lv.${learnLv} 自動學會</div>
+            <div class="sk-lock-pill">🔒 角色 Lv.${learnLv} 自動學會・⏱️ ${info.cdShort}</div>
           </div>
+          <button type="button" class="sk-info-btn" data-skill-tip="${id}">📖 說明</button>
         </div>
-        <div class="sk-desc">${t[0]}</div>
+        <div class="sk-desc">${escHtml(info.what)}</div>
+        <div class="sk-meta-line"><span>⚡ ${escHtml(info.effectShort)}</span>${info.advShort ? `<em>⭐ ${escHtml(info.advShort)}</em>` : ''}</div>
       </div>`;
     }
 
@@ -7009,10 +7713,13 @@ function skillTabHtml(rc) {
             ${late ? '<span class="sk-tag late">後期招</span>' : ''}
             ${!isAtk ? `<span class="sk-tag role ${isUlt ? 'ult' : ''}">${m.role}</span>` : ''}
           </div>
-          <div class="sk-lv-row">${dots(lv, mx)}<span class="sk-lv-num">${lv}/${mx}</span></div>
+          <div class="sk-lv-row">${dots(lv, mx)}<span class="sk-lv-num">${lv}/${mx}</span><span class="sk-cd-tag">⏱️ ${info.cdShort}</span><span class="sk-cd-tag">🎓 ${info.learnShort}</span></div>
         </div>
+        <button type="button" class="sk-info-btn" data-skill-tip="${id}">📖 說明</button>
       </div>
-      <div class="sk-desc">${t[0]}</div>
+      <div class="sk-desc">${escHtml(info.what)}</div>
+      <div class="sk-meta-line"><span>⚡ ${escHtml(info.effectNow)}</span></div>
+      <div class="sk-meta-line sub"><span>⬆️ ${escHtml(info.nextShort)}</span>${info.advShort ? `<em>⭐ ${escHtml(info.advShort)}</em>` : ''}</div>
       <div class="sk-miles">
         <div class="sk-mile ${s3On ? 'on s3' : ''}"><i>${s3On ? '✨' : '○'}</i><span>${t[1]}</span></div>
         <div class="sk-mile ${awOn ? 'on aw' : ''}"><i>${awOn ? '🌟' : '○'}</i><span>${t[2]}</span></div>
@@ -7029,6 +7736,19 @@ function skillTabHtml(rc) {
     <div class="sk-pts-tip">${sv.skillPts > 0 ? '點擊亮起的「⬆️ 升級」按鈕強化招式！' : '通關 Boss 與特定主線關卡可獲得技能點'}</div>
     <button class="mini gray" data-act="resetskill">🔄 重置技能點</button>
   </div>`;
+  h += `<div class="sec sk-sec">⚔️ 普通攻擊 <small>隨時可按「攻擊」鍵施放</small></div>
+    <div class="sk-card basic-card" style="--skc:${basicInfo.color}">
+      <div class="sk-head">
+        <div class="sk-ico">${basicInfo.icon}<em class="sk-lv-badge">普攻</em></div>
+        <div class="sk-title-wrap">
+          <div class="sk-title-row"><b>${escHtml(basicInfo.name)}</b><span class="sk-tag role">⏱️ ${escHtml(basicInfo.cdShort)}</span><span class="sk-tag">${escHtml(basicInfo.learnShort)}</span></div>
+          <div class="sk-desc">${escHtml(basicInfo.what)}</div>
+        </div>
+        <button type="button" class="sk-info-btn" data-skill-tip="basic">📖 說明</button>
+      </div>
+      <div class="sk-meta-line"><span>⚡ ${escHtml(basicInfo.effectNow)}</span></div>
+      <div class="sk-meta-line sub"><span>⬆️ ${escHtml(basicInfo.nextShort)}</span><em>⭐ ${escHtml(basicInfo.advShort)}</em></div>
+    </div>`;
   h += `<div class="sk-loadout">
     <div class="sk-ld-hd">⚔️ 戰鬥欄裝備中（4 招選 2 招出戰）</div>
     <div class="sk-ld-grid">${slotChip(0)}${slotChip(1)}</div>
@@ -7042,8 +7762,9 @@ function skillTabHtml(rc) {
 }
 const dots = (n, max) => '<span class="lvdots">' + Array.from({ length: max }, (_, i) => `<i class="${i < n ? 'on' : ''}"></i>`).join('') + '</span>';
 const fmtStats = (st) => Object.entries(st).map(([k, v]) => `${P.statLabel[k]} +${v}`).join('・');
-function itemLine(it, btns) {
-  return `<div class="row"><div class="grow"><b><span class="${P.RARITY_CLS[it.rarity]}">${P.RARITY_NAME[it.rarity]}</span> ${P.itemName(it, sv.cls)}</b><small>${P.SLOT_NAME[it.slot]}・${fmtStats(P.itemStats(it, sv.cls))}</small></div>${btns}</div>`;
+function itemLine(it, btns, tipTag = '') {
+  const tap = tipTag ? ` data-gear-tip="${tipTag}" class="grow gtip-row-tap"` : ' class="grow"';
+  return `<div class="row"><div${tap}><b><span class="${P.RARITY_CLS[it.rarity]}">${P.RARITY_NAME[it.rarity]}</span> ${P.itemName(it, sv.cls)}${tipTag ? ' <em class="item-q">🔍</em>' : ''}</b><small>${P.SLOT_NAME[it.slot]}・${fmtStats(P.itemStats(it, sv.cls))}</small></div>${btns}</div>`;
 }
 function stageBestLine(svObj) {
   if (!svObj || !svObj.stageBest) return '';
@@ -7174,7 +7895,7 @@ function renderCamp() {
       const c = P.enhanceCost(it), rate = Math.round(P.enhanceRate(it.plus) * 100);
       const can = it.plus < P.MAX_PLUS && sv.stones >= c.stones && sv.coins >= c.coins;
       h += itemLine(it, it.plus >= P.MAX_PLUS ? '<button class="mini" disabled>已 +12</button>'
-        : `<button class="mini" data-act="enh" data-k="${slot}" ${can ? '' : 'disabled'}>強化 +${it.plus + 1}<br><small style="color:inherit">💎${c.stones} 🪙${c.coins}・${rate}%</small></button>`);
+        : `<button class="mini" data-act="enh" data-k="${slot}" ${can ? '' : 'disabled'}>強化 +${it.plus + 1}<br><small style="color:inherit">💎${c.stones} 🪙${c.coins}・${rate}%</small></button>`, `equip:${slot}`);
     }
     const wing = sv.equip.wing;
     if (wing) {
@@ -7202,7 +7923,7 @@ function renderCamp() {
     }
     h += `<div class="sec">背包（${sv.bag.length}）</div>`;
     if (!sv.bag.length) h += `<small style="color:#8a7aa8">過關會掉裝備，商店也買得到</small>`;
-    for (const it of sv.bag) h += itemLine(it, `<button class="mini alt" data-act="wear" data-k="${it.id}">裝備</button><button class="mini gray" data-act="sell" data-k="${it.id}">賣 ${P.sellPrice(it)}</button>`);
+    for (const it of sv.bag) h += itemLine(it, `<button class="mini alt" data-act="wear" data-k="${it.id}">裝備</button><button class="mini gray" data-act="sell" data-k="${it.id}">賣 ${P.sellPrice(it)}</button>`, `bag:${it.id}`);
   } else if (campTab === 'shop') {
     const set = P.chapterOf(sv.stage);
     const left = P.DAY.stoneLimit - (sv.stoneBuy || 0);
@@ -7231,8 +7952,8 @@ function renderCamp() {
     P.shopItems(sv.stage).forEach((it, i) => {
       const price = P.itemPrice(it), can = sv.coins >= price, st = P.itemStats(it, sv.cls);
       const chips = Object.entries(st).map(([k, v]) => `<span>${P.statLabel[k]} +${v}</span>`).join('');
-      h += `<div class="shop-card r${it.rarity}">
-        <div class="shop-card-top"><span class="shop-rar ${P.RARITY_CLS[it.rarity]}">${P.RARITY_NAME[it.rarity]}</span><span class="shop-slot">${P.SLOT_NAME[it.slot]}</span></div>
+      h += `<div class="shop-card r${it.rarity}" data-gear-tip="shop:${i}">
+        <div class="shop-card-top"><span class="shop-rar ${P.RARITY_CLS[it.rarity]}">${P.RARITY_NAME[it.rarity]}</span><span class="shop-slot">${P.SLOT_NAME[it.slot]} 🔍</span></div>
         <div class="shop-card-mid"><div class="shop-ic">${ICONS[sv.cls][it.slot]}</div><div class="shop-name">${P.itemName(it, sv.cls)}</div></div>
         <div class="shop-stats">${chips}</div>
         <button class="shop-buy ${can ? '' : 'poor'}" data-act="buy" data-k="${i}" ${can ? '' : 'disabled'}><span>🪙 ${price}</span><b>${can ? '購買' : '金幣不足'}</b></button>
@@ -7259,6 +7980,7 @@ function renderCamp2SkillHtml() {
   const cls = sv.cls;
   const slots = P.skSlotsOf(cls, sv.level, sv.sl, sv.skSlots);
   const tgt = camp2SkillTargetSlot === 1 ? 1 : 0;
+  const basic = buildSkillDetail('basic');
 
   const slotCard = (n) => {
     const sid = slots[n];
@@ -7275,25 +7997,27 @@ function renderCamp2SkillHtml() {
   };
 
   const atkCard = (id) => {
-    const d = SKILL_DEFS[id], nm = d.name.replace('<br>', ''), lv = P.skLv(sv, id), mx = P.skMax(id);
-    const t = P.SKILL_TEXT[id] || ['', '', ''], def = P.SKILL_DEF[id] || {};
+    const info = buildSkillDetail(id);
+    const nm = info.name, lv = info.lv, mx = info.mx;
+    const def = P.SKILL_DEF[id] || {};
     const m = SKILL_META[id] || { ic: '✨', col: '#8c6ae8', role: '' };
-    const learnLv = P.skLearnLv(id);
     const slotIdx = slots.indexOf(id);
 
     if (lv <= 0) {
       return `<div class="c2-sk-card locked" style="--skc:${m.col}">
+        <button type="button" class="c2-sk-tip-btn" data-skill-tip="${id}" title="查看完整招數說明">📖 說明</button>
         <div class="c2-sk-ico locked"><span class="c2-sk-dim">${m.ic}</span><em class="c2-sk-lock">🔒</em></div>
-        <div class="c2-sk-lock-lv">Lv${learnLv}</div>
+        <div class="c2-sk-lock-lv">Lv.${info.learnLv} 學會</div>
         <div class="c2-sk-nm">${nm}</div>
-        <div class="c2-sk-desc">${t[0]}</div>
+        <div class="c2-sk-chips"><span>⏱️ ${escHtml(info.cdShort)}</span><span>🎓 Lv.${info.learnLv}</span></div>
+        <div class="c2-sk-desc">${escHtml(info.what)}</div>
+        <div class="c2-sk-eff">⚡ ${escHtml(info.effectShort)}</div>
+        ${info.advShort ? `<div class="c2-sk-adv">⭐ ${escHtml(info.advShort)}</div>` : ''}
       </div>`;
     }
 
     const can = P.skCanUp(sv, id) && sv.skillPts > 0;
     const req = lv < mx ? P.skReq(id, lv + 1) : 0;
-    const s3On = P.skS3(id, lv), awOn = P.skAw(id, lv);
-    const mileTxt = awOn ? `🌟 ${t[2]}` : s3On ? `✨ ${t[1]}` : t[0];
     const upBtn = lv >= mx
       ? `<button class="c2-sk-up max" disabled>已滿級</button>`
       : can
@@ -7306,30 +8030,36 @@ function renderCamp2SkillHtml() {
       : `<button class="c2-sk-pick" data-act="skslot" data-k="${id}" data-n="${n}">放欄${n + 1}</button>`).join('')}</div>`;
 
     return `<div class="c2-sk-card ${slotIdx >= 0 ? `equipped s${slotIdx + 1}` : ''} ${can ? 'can-up' : ''}" data-sk-pick="${id}" style="--skc:${m.col}">
+      <button type="button" class="c2-sk-tip-btn" data-skill-tip="${id}" title="查看完整招數說明">📖</button>
       ${slotIdx >= 0 ? `<span class="c2-sk-eq-badge">出戰中</span>` : def.late ? `<span class="c2-sk-late-badge">後期招</span>` : ''}
       <div class="c2-sk-ico">${m.ic}<em class="c2-sk-lv-tag">Lv.${lv}</em></div>
       <div class="c2-sk-nm">${nm}</div>
       ${c2StarsHtml(lv, mx)}
-      <div class="c2-sk-desc" title="${escHtml(t.join('｜'))}">${mileTxt}</div>
+      <div class="c2-sk-chips"><span>⏱️ ${escHtml(info.cdShort)}</span><span>🎓 Lv.${info.learnLv}</span></div>
+      <div class="c2-sk-desc">${escHtml(info.what)}</div>
+      <div class="c2-sk-eff">⚡ ${escHtml(info.effectShort)}</div>
+      <div class="c2-sk-nxt">⬆️ ${escHtml(info.nextShort)}</div>
+      ${info.advShort ? `<div class="c2-sk-adv">⭐ ${escHtml(info.advShort)}</div>` : ''}
       ${slotPick}
       ${upBtn}
     </div>`;
   };
 
   const fixCard = (id) => {
-    const d = SKILL_DEFS[id], nm = d.name.replace('<br>', ''), lv = P.skLv(sv, id), mx = P.skMax(id);
-    const t = P.SKILL_TEXT[id] || ['', '', ''], def = P.SKILL_DEF[id] || {};
+    const info = buildSkillDetail(id);
+    const nm = info.name, lv = info.lv, mx = info.mx;
     const m = SKILL_META[id] || { ic: '✨', col: '#6ba8f5', role: '' };
-    const learnLv = P.skLearnLv(id);
-    const isUlt = def.kind === 'ult' || !!d.ult;
+    const isUlt = info.isUlt;
 
     if (lv <= 0) {
-      return `<div class="c2-sk-fix locked ${isUlt ? 'ult' : ''}" style="--skc:${m.col}">
+      return `<div class="c2-sk-fix locked ${isUlt ? 'ult' : ''}" data-skill-tip="${id}" style="--skc:${m.col}">
         <div class="c2-sk-ico sm locked"><span class="c2-sk-dim">${m.ic}</span><em class="c2-sk-lock">🔒</em></div>
         <div class="c2-sk-fix-body">
-          <div class="c2-sk-nm">${nm}</div>
-          <div class="c2-sk-lock-lv sm">🔒 Lv.${learnLv} 學會</div>
-          <div class="c2-sk-desc">${t[0]}</div>
+          <div class="c2-sk-fix-top"><div class="c2-sk-nm">${nm}</div><button type="button" class="c2-sk-tip-btn inline" data-skill-tip="${id}">📖 說明</button></div>
+          <div class="c2-sk-chips left"><span>🔒 Lv.${info.learnLv} 學會</span><span>⏱️ ${escHtml(info.cdShort)}</span></div>
+          <div class="c2-sk-desc">${escHtml(info.what)}</div>
+          <div class="c2-sk-eff left">⚡ ${escHtml(info.effectShort)}</div>
+          ${info.advShort ? `<div class="c2-sk-adv left">⭐ ${escHtml(info.advShort)}</div>` : ''}
         </div>
       </div>`;
     }
@@ -7344,22 +8074,35 @@ function renderCamp2SkillHtml() {
           ? `<button class="c2-sk-up blue wait" data-act="skill" data-k="${id}" disabled>需 Lv.${req}</button>`
           : `<button class="c2-sk-up blue wait" data-act="skill" data-k="${id}" disabled>升級</button>`;
 
-    return `<div class="c2-sk-fix ${isUlt ? 'ult' : ''} ${can ? 'can-up' : ''}" style="--skc:${m.col}">
+    return `<div class="c2-sk-fix ${isUlt ? 'ult' : ''} ${can ? 'can-up' : ''}" data-skill-tip="${id}" style="--skc:${m.col}">
       <div class="c2-sk-ico sm">${m.ic}<em class="c2-sk-lv-tag">Lv.${lv}</em></div>
       <div class="c2-sk-fix-body">
-        <div class="c2-sk-nm">${nm}</div>
+        <div class="c2-sk-fix-top"><div class="c2-sk-nm">${nm}</div><button type="button" class="c2-sk-tip-btn inline" data-skill-tip="${id}">📖 說明</button></div>
         ${c2StarsHtml(lv, mx)}
-        <div class="c2-sk-desc" title="${escHtml(t.join('｜'))}">${t[0]}</div>
+        <div class="c2-sk-chips left"><span>⏱️ ${escHtml(info.cdShort)}</span><span>🎓 Lv.${info.learnLv}</span></div>
+        <div class="c2-sk-desc">${escHtml(info.what)}</div>
+        <div class="c2-sk-eff left">⚡ ${escHtml(info.effectShort)}</div>
+        <div class="c2-sk-nxt left">⬆️ ${escHtml(info.nextShort)}</div>
+        ${info.advShort ? `<div class="c2-sk-adv left">⭐ ${escHtml(info.advShort)}</div>` : ''}
         ${upBtn}
       </div>
     </div>`;
   };
 
-  let h = `<div class="c2-sk-sec"><span>✦ 戰鬥欄 ✦</span><small>點欄位再點下方招式，或按「放欄1 / 放欄2」切換</small></div>`;
+  let h = `<div class="c2-sk-sec"><span>✦ 普通攻擊 ✦</span><small>點「📖 說明」看所有招數詳細數字與轉職變化</small></div>`;
+  h += `<div class="c2-sk-basic" data-skill-tip="basic" style="--skc:${basic.color}">
+    <div class="c2-sk-ico sm">${basic.icon}<em class="c2-sk-lv-tag">普攻</em></div>
+    <div class="c2-sk-fix-body">
+      <div class="c2-sk-fix-top"><div class="c2-sk-nm">${escHtml(basic.name)}</div><div class="c2-sk-chips left"><span>⏱️ ${escHtml(basic.cdShort)}</span><span>🎓 ${escHtml(basic.learnShort)}</span></div><button type="button" class="c2-sk-tip-btn inline" data-skill-tip="basic">📖 說明</button></div>
+      <div class="c2-sk-desc">${escHtml(basic.what)}</div>
+      <div class="c2-sk-basic-meta"><span>⚡ ${escHtml(basic.effectNow)}</span><span>⬆️ ${escHtml(basic.nextShort)}</span><em>⭐ ${escHtml(basic.advShort)}</em></div>
+    </div>
+  </div>`;
+  h += `<div class="c2-sk-sec"><span>✦ 戰鬥欄 ✦</span><small>點欄位再點下方招式，或按「放欄1 / 放欄2」切換</small></div>`;
   h += `<div class="c2-sk-slots">${slotCard(0)}${slotCard(1)}</div>`;
-  h += `<div class="c2-sk-sec"><span>✦ 攻擊招式 ✦</span><small>4 招自選 2 招出戰</small></div>`;
+  h += `<div class="c2-sk-sec"><span>✦ 攻擊招式 ✦</span><small>4 招自選 2 招出戰・點 📖 看完整說明</small></div>`;
   h += `<div class="c2-sk-atk-grid">${P.SKILL_POOL[cls].map(atkCard).join('')}</div>`;
-  h += `<div class="c2-sk-sec"><span>✦ 固定招式 ✦</span><small>輔助・位移・大招（永遠出戰）</small></div>`;
+  h += `<div class="c2-sk-sec"><span>✦ 固定招式 ✦</span><small>輔助・位移・大招（永遠出戰・點卡片看詳情）</small></div>`;
   h += `<div class="c2-sk-fix-grid">${P.SKILL_FIXED[cls].map(fixCard).join('')}</div>`;
   return h;
 }
@@ -7457,10 +8200,10 @@ function renderCamp2() {
       const btn = it.plus >= P.MAX_PLUS
         ? '<button class="mini c2-enh-btn" disabled>已+12</button>'
         : `<button class="mini c2-enh-btn" data-act="enh" data-k="${slot}" ${can ? '' : 'disabled'}>強化+${it.plus + 1}<small>💎${c.stones} 🪙${c.coins}・${rate}%</small></button>`;
-      h += `<div class="c2-eq-card r${it.rarity}" data-slot="${slot}">
+      h += `<div class="c2-eq-card r${it.rarity}" data-slot="${slot}" title="點擊查看裝備詳細說明">
         <div class="c2-eq-ic">${ic[slot]}${it.plus ? `<em class="c2-plus ${plusTierCls(it.plus)}">+${it.plus}</em>` : ''}</div>
         <div class="c2-eq-info">
-          <div class="c2-eq-top"><span class="c2-rar ${P.RARITY_CLS[it.rarity]}">${P.RARITY_NAME[it.rarity]}</span><b>${P.itemName(it, sv.cls)}</b></div>
+          <div class="c2-eq-top"><span class="c2-rar ${P.RARITY_CLS[it.rarity]}">${P.RARITY_NAME[it.rarity]}</span><b>${P.itemName(it, sv.cls)}</b><em class="c2-eq-q">🔍</em></div>
           <div class="c2-eq-stats">${stChips}</div>
         </div>
         ${btn}
@@ -7482,7 +8225,7 @@ function renderCamp2() {
       h += `<div class="c2-eq-card wing ${aw ? 'awakened' : ''}" data-slot="wing">
         <div class="c2-eq-ic wing-ic" style="--wc:${badgeColor}">${dyeable ? '🪽' : wInfo.icon}</div>
         <div class="c2-eq-info">
-          <div class="c2-eq-top"><span class="wing-tag ${aw ? 'awakened' : ''}">${aw ? '覺醒' : '翅膀'}</span><b>${wing.name || wInfo.name}</b><span class="c2-wc-tag" style="--wc:${badgeColor}">${badgeLabel}</span></div>
+          <div class="c2-eq-top"><span class="wing-tag ${aw ? 'awakened' : ''}">${aw ? '覺醒' : '翅膀'}</span><b>${wing.name || wInfo.name}</b><span class="c2-wc-tag" style="--wc:${badgeColor}">${badgeLabel}</span><em class="c2-eq-q">🔍</em></div>
           <div class="wing-chips c2-wchips">${chips}</div>
           ${wingPills}
         </div>
@@ -7703,12 +8446,21 @@ function renderCamp2ShopDetail() {
     const list = P.shopItems(sv.stage), idx = +det.id, it = list[idx];
     if (!it) { closeShopDetail(false); renderCamp2Shop(); return; }
     const price = P.itemPrice(it), can = sv.coins >= price, st = P.itemStats(it, sv.cls);
-    const old = sv.equip[it.slot], inh = inheritHintText(old, it);
+    const old = sv.equip[it.slot], oldSt = old ? P.itemStats(old, sv.cls) : {}, inh = inheritHintText(old, it);
+    const nxtD = gearNextPlusDeltas(it, sv.cls);
+    const nxtTxt = nxtD.map(d => `${d.label} +${d.delta}`).join('、');
+    const enhC = P.enhanceCost(it), enhR = Math.round(P.enhanceRate(it.plus || 0) * 100);
     title = P.itemName(it, sv.cls);
-    badge = `${P.RARITY_NAME[it.rarity]}・${P.SLOT_NAME[it.slot]}`;
-    rows = Object.entries(st).map(([k, v]) => ['⚔️', `${P.statLabel[k]} +${v}`]);
+    badge = `${P.RARITY_NAME[it.rarity]}・${P.SLOT_NAME[it.slot]}・第 ${it.set} 章`;
+    rows = Object.entries(st).map(([k, v]) => {
+      const ov = oldSt[k] || 0, d = +(v - ov).toFixed(1);
+      const cmp = old ? (d > 0 ? `（比身上 +${d}）` : d < 0 ? `（比身上 ${d}）` : '（與身上相同）') : '';
+      return ['⚔️', `${P.statLabel[k]} +${v}${cmp}`];
+    });
+    rows.push(['⬆️', `強化 +0 / +${P.MAX_PLUS}・下一級 (+1) 增加：${nxtTxt || '數值提升'}（💎${enhC.stones} 🪙${enhC.coins}・${enhR}%）`]);
     if (inh) rows.push(['✨', inh]);
-    desc = `第 ${set} 章・${P.SET_NAME[set - 1]}系列裝備，購買後放進背包`;
+    rows.push(['🎭', `第 ${it.set} 章「${P.SET_NAME[it.set - 1]}」套裝外觀・+7 發光 / +9 光軌 / +12 全身光環`]);
+    desc = `第 ${set} 章・${P.SET_NAME[set - 1]}系列${P.SLOT_NAME[it.slot]}，購買後放進背包，可隨時點裝備欄查看說明與強化`;
     priceHtml = `<div class="c2-det-price">${UI_ICO.coin}<b>${fmtNum(price)}</b></div>`;
     leftBtn = `<button class="c2-det-btn try" data-c2="closeDetail">返回列表</button>`;
     rightBtn = `<button class="c2-det-btn buy ${can ? '' : 'poor'}" data-act="buy" data-k="${idx}" ${can ? '' : 'disabled'}>${can ? '購買' : '金幣不足'}</button>`;
@@ -8401,7 +9153,8 @@ function openDailySpecialModal() {
   $('dsp-badge').classList.toggle('prac', isPrac);
   $('dsp-ic').textContent = meta.icon;
   $('dsp-title').textContent = meta.name;
-  $('dsp-sub').textContent = `第 ${ch} 章・${P.CHAPTER_NAMES[ch - 1]}強度（第 ${stNum} 關）${ch <= 1 ? '｜第 1 章 3 種輪流' : '｜6 種每日輪流'}`;
+  const poolLen = P.dailySpecialPool(ch).length;
+  $('dsp-sub').textContent = `第 ${ch} 章・${P.CHAPTER_NAMES[ch - 1]}強度（第 ${stNum} 關）${ch <= 1 ? `｜第 1 章 ${poolLen} 種輪流` : `｜${poolLen} 種每日輪流`}`;
   $('dsp-desc').textContent = meta.intro;
 
   if (isPrac) {
@@ -8464,7 +9217,7 @@ $('b-daily-sp')?.addEventListener('click', () => {
 function campAction(act, k, n) {
   const C = CLASSES[sv.cls];
   if (!TEST && P.campLeft(sv) <= 0 && act !== 'wear' && act !== 'auto' && act !== 'equipPet' && act !== 'equipTitle' && act !== 'equipAura') { toast('今天的營地時間用完了'); return; }
-  const finish = () => { if (!TEST) P.save(sv); renderCamp(); };
+  const finish = () => { if (!TEST) P.save(sv); renderCamp(); refreshGearTipIfOpen(); refreshSkillTipIfOpen(); };
   if (act === 'stat') { const m = Math.min(+n, sv.statPts); sv.stats[k] += m; sv.statPts -= m; }
   else if (act === 'resetstat') { sv.statPts += Object.values(sv.stats).reduce((a, b) => a + b, 0); sv.stats = { str: 0, int: 0, vit: 0, agi: 0 }; }
   else if (act === 'resetskill') {
@@ -8901,7 +9654,45 @@ $('c-prev').addEventListener('click', () => { chalIdx = (chalIdx + BOSS_LIST.len
 $('c-next').addEventListener('click', () => { chalIdx = (chalIdx + 1) % BOSS_LIST.length; renderDaily(); });
 $('c-star').addEventListener('click', () => { chalPick = chalPick % 3 + 1; renderDaily(); });
 $('b-chal').addEventListener('click', () => { const k = P.CHALLENGE[chalPick - 1], leg = P.CHALLENGE_DROP_RARITY.clear[chalPick][3]; const st = BOSS_LIST[chalIdx], ds = st === P.STAGES ? DRAGON_STAR[chalPick] : null; if (confirm(`挑戰 ${ds ? ds.name : bossTitle(st)} ${'★'.repeat(chalPick)}？\n${ds ? `體型更大、新招式：${ds.moves}\n` : ''}怪物血量 ×${+(k.hp * (ds ? (chalPick === 3 ? DRAGON_HP3 : DRAGON_HP_CUT) : 1)).toFixed(2)}、攻擊 ×${ds && chalPick === 3 ? DRAGON_ATK3 : k.atk}，獎勵 ×${k.rw}，傳說裝備掉率 ${leg}%`)) startStage({ challenge: true, stage: BOSS_LIST[chalIdx], star: chalPick }); });
-$('cbody').addEventListener('click', (ev) => { const b = ev.target.closest('button[data-act]'); if (b && !b.disabled) campAction(b.dataset.act, b.dataset.k, b.dataset.n); });
+$('cbody').addEventListener('click', (ev) => {
+  const b = ev.target.closest('button[data-act]');
+  if (b) { if (!b.disabled) campAction(b.dataset.act, b.dataset.k, b.dataset.n); return; }
+  const stBtn = ev.target.closest('[data-skill-tip]');
+  if (stBtn) { openSkillTip(stBtn.dataset.skillTip); return; }
+  const gtEl = ev.target.closest('[data-gear-tip]');
+  if (gtEl && sv) {
+    const [kind, val] = gtEl.dataset.gearTip.split(':');
+    if (kind === 'equip' && sv.equip[val]) openGearTip(sv.equip[val], { source: 'equip' });
+    else if (kind === 'bag') { const it = sv.bag.find(x => x.id === +val); if (it) openGearTip(it, { source: 'bag' }); }
+    else if (kind === 'shop') { const it = P.shopItems(sv.stage)[+val]; if (it) openGearTip(it, { source: 'shop', shopIdx: +val }); }
+  }
+});
+$('rbody').addEventListener('click', (ev) => {
+  const btn = ev.target.closest('[data-drop-idx]');
+  if (!btn) return;
+  const entry = lastResultDrops[+btn.dataset.dropIdx];
+  if (entry && entry.item) {
+    openGearTip(entry.item, { source: entry.item.slot === 'wing' ? 'wing' : 'drop', dropLabel: entry.label });
+  }
+});
+$('gear-tip-modal').addEventListener('click', (ev) => {
+  if (ev.target === $('gear-tip-modal') || ev.target.closest('#gear-tip-close') || ev.target.closest('[data-gtip-close]')) {
+    closeGearTip(); return;
+  }
+  const b = ev.target.closest('button[data-gtip-act]');
+  if (b && !b.disabled) {
+    const act = b.dataset.gtipAct, k = b.dataset.k;
+    if (act === 'wear' || act === 'sell' || act === 'buy' || act === 'rerollWing') closeGearTip();
+    campAction(act, k);
+  }
+});
+$('skill-tip-modal').addEventListener('click', (ev) => {
+  if (ev.target === $('skill-tip-modal') || ev.target.closest('#skill-tip-close') || ev.target.closest('[data-stip-close]')) {
+    closeSkillTip(); return;
+  }
+  const b = ev.target.closest('button[data-stip-act]');
+  if (b && !b.disabled) campAction(b.dataset.stipAct, b.dataset.k);
+});
 $('ctabs').addEventListener('click', (ev) => { const b = ev.target.closest('button'); if (b) { campTab = b.dataset.t; renderCamp(); } });
 $('b-go').addEventListener('click', () => { if (studyMainLocked() && sv && sv.cleared < P.STAGES) { Study.openStudy(); return; } startStage(); });
 
@@ -8935,6 +9726,14 @@ $('c2-left').addEventListener('click', (ev) => {
   if (slotBtn) { camp2SkillTargetSlot = +slotBtn.dataset.skTarget; renderCamp2(); return; }
   const b = ev.target.closest('button[data-act]');
   if (b) { if (!b.disabled) campAction(b.dataset.act, b.dataset.k, b.dataset.n); return; }
+  const tipBtn = ev.target.closest('[data-skill-tip]');
+  if (tipBtn) { openSkillTip(tipBtn.dataset.skillTip); return; }
+  const eqCard = ev.target.closest('#c2-body .c2-eq-card[data-slot]');
+  if (eqCard && !eqCard.classList.contains('empty') && !eqCard.classList.contains('locked')) {
+    const sl = eqCard.dataset.slot;
+    if (sl === 'wing' && sv.equip && sv.equip.wing) { openGearTip(sv.equip.wing, { source: 'wing' }); return; }
+    if (P.SLOTS.includes(sl) && sv.equip[sl]) { openGearTip(sv.equip[sl], { source: 'equip' }); return; }
+  }
   const skCard = ev.target.closest('.c2-sk-card[data-sk-pick]');
   if (skCard) {
     const id = skCard.dataset.skPick;
@@ -9082,8 +9881,8 @@ const c2DragEnd = (ev) => {
   const d = c2Drag; c2Drag = null;
   if (!d.moved) {
     c2ClearDropHints();
-    camp2InspectId = (camp2InspectId === d.id ? null : d.id);
-    renderCamp2();
+    camp2InspectId = null;
+    openGearTip(d.it, { source: 'bag' });
     return;
   }
   const hit = ev.type === 'pointerup' ? c2FindDropTarget(ev.clientX, ev.clientY) : null;
@@ -9247,7 +10046,7 @@ function demoHtml() {
     const bbtn = (st, t) => `<button class="mini boss-direct" data-p="demoBoss" data-st="${st}">${t}</button>`;
     return `<div class="demo-ch"><div class="demo-row"><b>第 ${i + 1} 章</b><span class="demo-btns">${btn(b + 1, `第 ${b + 1} 關`)}${btn(b + 8, `Boss ${b + 8}`)}${btn(b + 16, `Boss ${b + 16}`)}${btn(b + 24, `👑 ${b + 24}`)}</span></div><div class="demo-row demo-boss-row"><span class="demo-boss-lbl">直打 Boss</span><span class="demo-btns">${bbtn(b + 8, `⚡ Boss ${b + 8}`)}${bbtn(b + 16, `⚡ Boss ${b + 16}`)}${bbtn(b + 24, `👑 Boss ${b + 24}`)}</span></div></div>`;
   }).join('') + `<div class="demo-ch"><div class="demo-row"><b>🐉 星級龍</b><span class="demo-btns">${[1, 2, 3].map(k => `<button class="mini" data-p="demoStar" data-star="${k}">${'★'.repeat(k)} ${DRAGON_STAR[k].name}</button>`).join('')}</span></div><div class="demo-row demo-boss-row"><span class="demo-boss-lbl">直打星龍</span><span class="demo-btns">${[1, 2, 3].map(k => `<button class="mini boss-direct" data-p="demoStarBoss" data-star="${k}">⚡ ${'★'.repeat(k)} 直打</button>`).join('')}</span></div></div>`
-    + (BETA ? `<div class="demo-ch"><div class="demo-row demo-sp-row"><b>🧪 特殊關卡</b><span class="demo-btns">${P.SPECIAL_LIST.map(sp => `<button class="mini alt" data-p="demoSpecial" data-sp="${sp.id}">${sp.icon} ${sp.name}</button>`).join('')}</span></div></div>` : '');
+    + (BETA ? `<div class="demo-ch"><div class="demo-row demo-sp-row"><b>🧪 特殊關卡</b><span class="demo-btns">${P.SPECIAL_LIST.filter(sp => P.isSpecialLoaded(sp.id)).map(sp => `<button class="mini alt" data-p="demoSpecial" data-sp="${sp.id}">${sp.icon} ${sp.name}</button>`).join('')}</span></div></div>` : '');
   return `<div class="pdemo"><div class="prow"><button class="mini sbx-entry" data-p="sandbox">🧪 自選測試角色（技能／等級／裝備／翅膀／寵物，可看外觀或直接打 Boss）</button></div><div class="prow demo-ctrl"><span>🎮 家長試玩關卡<small>照該關的等級與轉職進度直接開打，不存檔、不影響孩子的進度<br>基準＝全身稀有（後半傳武）｜認真＝2～3 件傳說、較高強化｜滿裝＝全身傳說 +12</small></span><span class="demo-sels"><select id="p-demo-tier">${Object.entries(DEMO_TIER).map(([v, t]) => `<option value="${v}" ${demoTier === v ? 'selected' : ''}>${t.name}</option>`).join('')}</select><select id="p-demo-cls">${[['knight', '劍士'], ['mage', '法師']].map(([v, t]) => `<option value="${v}" ${(demoCls || sv.cls) === v ? 'selected' : ''}>${t}</option>`).join('')}</select></span></div>${rows}</div>`;
 }
 async function startDemo(stage, key, star = 0, directBoss = false, special = '') {
@@ -9595,7 +10394,7 @@ $('pbody').addEventListener('click', (ev) => {
   if (k === 'betaReset' && BETA) { if (confirm('測試用：重置星光通行證與營地家園資料？（不動等級、金幣與主線）')) { P.resetPassAndHome(sv); if (!TEST) P.save(sv); toast('🔄 已重置通行證與家園資料'); } renderParent(); return; }
   if (k === 'sandbox') { sbxStart(); return; }
   if (k === 'demo') { startDemo(+b.dataset.st, $('p-demo-cls').value); return; }
-  if (k === 'demoSpecial') { const sp = b.dataset.sp, m = P.SPECIAL_META[sp]; if (m) startDemo(m.demoStage, $('p-demo-cls').value, 0, false, sp); return; }
+  if (k === 'demoSpecial') { const sp = b.dataset.sp, m = P.SPECIAL_META[sp]; if (m && P.isSpecialLoaded(sp)) startDemo(m.demoStage, $('p-demo-cls').value, 0, false, sp); return; }
   if (k === 'demoBoss') { startDemo(+b.dataset.st, $('p-demo-cls').value, 0, true); return; }
   if (k === 'demoStar') { startDemo(P.STAGES, $('p-demo-cls').value, +b.dataset.star); return; }
   if (k === 'demoStarBoss') { startDemo(P.STAGES, $('p-demo-cls').value, +b.dataset.star, true); return; }
@@ -9951,7 +10750,7 @@ document.addEventListener('visibilitychange', () => {
 });
 
 // 測試用：網址加 ?test 可用 window.__game 查狀態
-window.__game = { P, NewHero, BETA, get special() { return SP; }, get homeWalk() { return HW; }, CAMP2, openDailySpecialModal, closeDailySpecialModal, maybeAutoDailySpecialPopup, sbxStart: () => sbxStart(), sbxEnd: () => sbxEnd(), COOP, spawnEnemy: (t, x, z, el, bb) => spawnEnemy(t, new THREE.Vector3(x, 0, z), el, bb), forceMove: (e, m) => startMove(e, m), stageMon, CHAPTER_POOL, get hazards() { return hazards; }, setSave: (x) => { sv = x; }, get sv() { return sv; }, openCamp, openPetPick, selectPickPet, spawnPet, openWingCmpModal, chooseWingPending, get pet() { return petObj; }, get peerPet() { return peerPetObj; }, startStage, tab: (t) => { if (CAMP2) { if (!t) { camp2PanelOpen = false; } else { camp2Tab = t === 'char' ? 'stat' : t; camp2PanelOpen = true; camp2ShopOpen = false; } renderCamp(); } else { campTab = t; renderCamp(); } }, closeCamp2Panel: () => { camp2PanelOpen = false; camp2InspectId = null; if (CAMP2) renderCamp(); }, setCamp2Shop: (v) => { if (!v) { clearDyePreview(true); closeShopDetail(true); } else { camp2PanelOpen = false; } camp2ShopOpen = !!v; if (CAMP2) renderCamp(); }, openPassModal, closePassModal, openHomeEdit, closeHomeEdit, selectHomeSlot, openBossShelf, closeBossShelf, recordPassQuest: recordPassAndToast, get homeWorld() { return world && world.isHome ? world : null; }, get campHomeEdit() { return campHomeEdit; }, get camp2PassOpen() { return camp2PassOpen; }, openShopDetail, closeShopDetail, startDyePreview, clearDyePreview, get dyePreview() { return dyePreview; }, setCamp2Inspect: (id) => { camp2InspectId = id; if (CAMP2) renderCamp(); }, campAction, refreshCampPlayer, renderClassInfo, showTitle, updateTitlePreview, inheritHintText, teles, get projectiles() { return projectiles; }, get player() { return player; }, get players() { return players; }, get coopMode() { return coopMode; }, get isHelper() { return isHelper; }, get net() { return net; }, get coop() { return coopMod; }, openCoopModal, checkCoopStartEligible, updateCoopBot, addPeer, removePeer, makeCoopBotProfile, get ally() { return ally; }, castSummon, usePotion, startUltStorm, SUMMON_DUR, SUMMON_CD, get enemies() { return enemies; }, get lootDrops() { return lootDrops; }, get lootCollected() { return lootCollected; }, get timeLeft() { return timeLeft; }, get stageTime() { return stageTime; }, get curStage() { return curStage; }, get waveIdx() { return waveIdx; }, get graceLeft() { return graceLeft; }, setGraceLeft: (v) => { graceLeft = v; }, collectAllLoot, get state() { return state; }, get stats() { return stats; }, get lastRating() { return lastBattleRating; }, get lastCoopCards() { return lastCoopCards; }, get coopMatch() { return coopMatch; }, triggerStarResonance, get hitstop() { return hitstop; }, get bossSlow() { return bossSlow; }, get localHitstop() { return localHitstop; }, get localBossSlow() { return localBossSlow; }, triggerBossWarnFlash: () => bossParryFlash(player), triggerPerfectDodge: () => triggerPerfectDodge(player), triggerSkillReady, hurtPlayer, input, startGame, get wave() { return waveIdx; }, jump: (i) => { enemies.forEach(e => { disposeEnemy(e); e.bar && e.bar.remove(); }); enemies.length = 0; startWave(i); }, ENEMY, stageWaves, endGame, renderDaily };
+window.__game = { P, NewHero, BETA, get special() { return SP; }, get homeWalk() { return HW; }, CAMP2, openDailySpecialModal, closeDailySpecialModal, maybeAutoDailySpecialPopup, openGearTip, closeGearTip, openSkillTip, closeSkillTip, buildSkillDetail, sbxStart: () => sbxStart(), sbxEnd: () => sbxEnd(), COOP, spawnEnemy: (t, x, z, el, bb) => spawnEnemy(t, new THREE.Vector3(x, 0, z), el, bb), forceMove: (e, m) => startMove(e, m), stageMon, CHAPTER_POOL, get hazards() { return hazards; }, setSave: (x) => { sv = x; }, get sv() { return sv; }, openCamp, openPetPick, selectPickPet, spawnPet, openWingCmpModal, chooseWingPending, get pet() { return petObj; }, get peerPet() { return peerPetObj; }, startStage, tab: (t) => { if (CAMP2) { if (!t) { camp2PanelOpen = false; } else { camp2Tab = t === 'char' ? 'stat' : t; camp2PanelOpen = true; camp2ShopOpen = false; } renderCamp(); } else { campTab = t; renderCamp(); } }, closeCamp2Panel: () => { camp2PanelOpen = false; camp2InspectId = null; if (CAMP2) renderCamp(); }, setCamp2Shop: (v) => { if (!v) { clearDyePreview(true); closeShopDetail(true); } else { camp2PanelOpen = false; } camp2ShopOpen = !!v; if (CAMP2) renderCamp(); }, openPassModal, closePassModal, openHomeEdit, closeHomeEdit, selectHomeSlot, openBossShelf, closeBossShelf, recordPassQuest: recordPassAndToast, get homeWorld() { return world && world.isHome ? world : null; }, get campHomeEdit() { return campHomeEdit; }, get camp2PassOpen() { return camp2PassOpen; }, openShopDetail, closeShopDetail, startDyePreview, clearDyePreview, get dyePreview() { return dyePreview; }, setCamp2Inspect: (id) => { camp2InspectId = id; if (CAMP2) renderCamp(); }, campAction, refreshCampPlayer, renderClassInfo, showTitle, updateTitlePreview, inheritHintText, teles, get projectiles() { return projectiles; }, get player() { return player; }, get players() { return players; }, get coopMode() { return coopMode; }, get isHelper() { return isHelper; }, get net() { return net; }, get coop() { return coopMod; }, openCoopModal, checkCoopStartEligible, updateCoopBot, addPeer, removePeer, makeCoopBotProfile, get ally() { return ally; }, castSummon, usePotion, startUltStorm, SUMMON_DUR, SUMMON_CD, get enemies() { return enemies; }, get lootDrops() { return lootDrops; }, get lootCollected() { return lootCollected; }, get timeLeft() { return timeLeft; }, get stageTime() { return stageTime; }, get curStage() { return curStage; }, get waveIdx() { return waveIdx; }, get graceLeft() { return graceLeft; }, setGraceLeft: (v) => { graceLeft = v; }, collectAllLoot, get state() { return state; }, get stats() { return stats; }, get lastRating() { return lastBattleRating; }, get lastCoopCards() { return lastCoopCards; }, get coopMatch() { return coopMatch; }, triggerStarResonance, get hitstop() { return hitstop; }, get bossSlow() { return bossSlow; }, get localHitstop() { return localHitstop; }, get localBossSlow() { return localBossSlow; }, triggerBossWarnFlash: () => bossParryFlash(player), triggerPerfectDodge: () => triggerPerfectDodge(player), triggerSkillReady, hurtPlayer, input, startGame, get wave() { return waveIdx; }, jump: (i) => { enemies.forEach(e => { disposeEnemy(e); e.bar && e.bar.remove(); }); enemies.length = 0; startWave(i); }, ENEMY, stageWaves, endGame, renderDaily };
 
 function syncStudyReview() {
   if (!sv) return;
