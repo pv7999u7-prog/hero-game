@@ -4683,3 +4683,113 @@ html,body{margin:0;height:100%;overflow:hidden;-webkit-text-size-adjust:100%;tex
 }
 #hw-fade.on{opacity:1;pointer-events:auto}
 .hw-fade-txt{font-size:clamp(22px,4vmin,32px);font-weight:900;color:#fff6d0;letter-spacing:2px;text-shadow:0 0 18px rgba(255,224,128,.6)}
+
+/* ================= BETA 星彩幣 ✨ 與 每日特殊關卡 ================= */
+.ui-star-ico{display:inline-flex;align-items:center;justify-content:center;font-size:17px;line-height:1;filter:drop-shadow(0 0 6px rgba(255,220,120,.75))}
+#camp.camp2 .c2-hud-cap.star{
+  border-color:#f6b4ff;
+  background:linear-gradient(180deg,rgba(128,74,196,.88),rgba(78,42,138,.92));
+  box-shadow:0 0 12px rgba(235,160,255,.35),inset 0 1px 0 rgba(255,255,255,.35);
+}
+#camp.camp2 .c2-sh-cap.star{
+  border-color:#f6b4ff;
+  background:linear-gradient(180deg,rgba(130,72,202,.9),rgba(80,40,142,.92));
+}
+.shop-coins.star{
+  border-color:#f6b4ff!important;
+  background:linear-gradient(180deg,rgba(130,72,202,.9),rgba(80,40,142,.92))!important;
+  color:#fff8e6!important;
+}
+.c2-price.star{
+  background:linear-gradient(180deg,#8c52e0,#5e2fa8)!important;
+  color:#fff6c8!important;
+  border:1.5px solid #f4c6ff;
+}
+.cfm-cost-chip.star{
+  background:linear-gradient(180deg,#8d52e2,#5d2ea6)!important;
+  color:#fff8dc!important;
+  border:1.5px solid #f6c4ff!important;
+}
+.c2-htray-r{display:flex;align-items:center;gap:8px}
+.c2-htray-star{
+  padding:3px 10px;border-radius:99px;font-size:13px!important;font-weight:900!important;
+  background:linear-gradient(180deg,rgba(136,76,214,.92),rgba(84,42,148,.94));
+  border:1.5px solid #f6c4ff;color:#fff8d6!important;
+}
+
+#daily-sp{
+  display:flex;align-items:center;justify-content:space-between;gap:6px;margin-top:8px;
+  background:linear-gradient(180deg,rgba(98,54,174,.92),rgba(60,34,118,.94));
+  border:2px solid #f4c2ff;border-radius:14px;padding:6px 8px;
+  color:#fff8dc;font-weight:800;font-size:13px;
+  box-shadow:0 4px 14px rgba(24,12,58,.42);
+}
+#daily-sp.hidden{display:none}
+#dsp-info{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:140px;font-size:12.5px}
+#b-daily-sp.ready{
+  background:linear-gradient(180deg,#ffea7a,#f49e2c)!important;
+  color:#4f2400!important;border:1.5px solid #fff7cc!important;
+  box-shadow:0 0 12px rgba(255,220,100,.6);
+}
+#camp.camp2 #daily-sp{
+  background:linear-gradient(180deg,rgba(98,54,174,.92),rgba(58,32,114,.94));
+  border:2px solid rgba(246,196,255,.85);color:#fff8dc;
+}
+#camp.camp2 #daily-sp.hidden{display:none}
+
+#daily-sp-modal{
+  z-index:45;
+  background:rgba(16,12,38,.58);
+  backdrop-filter:blur(4px);
+}
+.dsp-panel{
+  width:min(460px,92vw);text-align:center;
+  background:linear-gradient(180deg,#3e2a78,#261854)!important;
+  border:3px solid #f8d278!important;color:#fff!important;
+  box-shadow:0 16px 46px rgba(10,6,30,.72),0 0 28px rgba(212,148,255,.35)!important;
+}
+.dsp-badge{
+  display:inline-block;padding:4px 14px;border-radius:99px;font-size:13px;font-weight:900;
+  background:linear-gradient(90deg,#ffd85c,#ff9ad5);color:#461c00;margin-bottom:8px;
+}
+.dsp-badge.prac{background:linear-gradient(90deg,#9ec8ff,#c8a8ff);color:#20144a}
+.dsp-ic{font-size:48px;line-height:1.1;margin:4px 0;filter:drop-shadow(0 4px 12px rgba(255,224,120,.5))}
+.dsp-panel h2{margin:2px 0 4px;color:#fff4b8!important;font-size:24px}
+.dsp-sub{font-size:13px;font-weight:800;color:#d6c8ff;margin-bottom:6px}
+.dsp-desc{font-size:14px;color:#f4f0ff;line-height:1.45;margin-bottom:10px}
+.dsp-rewards{
+  background:rgba(20,12,48,.62);border:1.5px solid rgba(246,204,132,.52);
+  border-radius:14px;padding:10px 12px;text-align:left;display:flex;flex-direction:column;gap:6px;margin-bottom:8px;
+}
+.dsp-rw-row{display:flex;justify-content:space-between;align-items:center;gap:8px;font-size:13px}
+.dsp-rw-row span{color:#e6dcff;font-weight:800;white-space:nowrap}
+.dsp-rw-row b{color:#ffe888;text-align:right;font-size:12.5px}
+.dsp-prac-warn{
+  color:#ffd6e4;font-size:13.5px;line-height:1.5;text-align:center;font-weight:700;
+}
+.dsp-notice{font-size:12px;color:#cfc4f2;line-height:1.4;margin-bottom:12px}
+.dsp-acts{display:flex;gap:10px;justify-content:center;flex-wrap:wrap}
+.dsp-btn{flex:1 1 140px;margin:0!important;font-size:16px!important;padding:10px 14px!important}
+.dsp-btn.go{background:linear-gradient(180deg,#ffea7a,#f49a28)!important;color:#4f2400!important;border:2px solid #fff8d4!important}
+.dsp-btn.endless{background:rgba(122,96,214,.32)!important;color:#fff!important;border:2px solid rgba(218,200,255,.72)!important}
+.dsp-later{
+  margin-top:10px;background:none;border:0;color:#cfc4f2;font:inherit;font-size:13px;font-weight:700;
+  cursor:pointer;text-decoration:underline;padding:4px 8px;
+}
+
+.sp-hud-practice{
+  margin-top:4px;padding:2px 10px;border-radius:99px;display:inline-block;
+  background:rgba(255,112,156,.26);border:1px solid rgba(255,168,196,.72);
+  color:#ffd8e6;font-size:11.5px;font-weight:900;
+}
+.sp-practice-banner{
+  margin:8px 0;padding:8px 12px;border-radius:12px;
+  background:rgba(130,96,210,.18);border:1.5px solid #a888f0;
+  color:#5c3a9e;font-weight:900;font-size:13.5px;
+}
+.sp-starcoin-gain{
+  margin:8px 0;padding:8px 12px;border-radius:12px;
+  background:linear-gradient(90deg,rgba(255,224,120,.26),rgba(232,162,255,.26));
+  border:1.5px solid #d48aff;color:#5a268a;font-size:15px;font-weight:900;
+}
+.sp-starcoin-gain b{color:#a820d6;font-size:18px}

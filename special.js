@@ -1739,10 +1739,12 @@ export function createSpecialManager(ctx) {
     el.classList.toggle('hidden', !show);
     if (!show) return;
     const pct = clamp(frac * 100, 0, 100).toFixed(1);
+    const prTag = active && active.isPractice ? '<div class="sp-hud-practice">🔁 練習重打模式（今日獎勵已領，本次無獎勵）</div>' : '';
     el.innerHTML =
       `<div class="sp-hud-title">${titleHtml}</div>` +
       `<div class="sp-hud-bar"><i style="width:${pct}%"></i></div>` +
-      (subHtml ? `<div class="sp-hud-sub">${subHtml}</div>` : '');
+      (subHtml ? `<div class="sp-hud-sub">${subHtml}</div>` : '') +
+      prTag;
   }
 
   // ---------- 開場說明大字（1.5 秒後縮成上方任務列，不長時間擋畫面） ----------
@@ -2028,6 +2030,9 @@ export function createSpecialManager(ctx) {
       spBolts: [],
       extraCoins: 0,
       extraStones: 0,
+      pickedTreasure: 0,
+      bonusStarCoins: 0,
+      isPractice: Boolean(opts.practice),
       respawnT: 0,
       won: false,
       ended: false,
@@ -2038,7 +2043,10 @@ export function createSpecialManager(ctx) {
     const sv = ctx.getSv();
     const isFirst = !sv || !sv.seenSpecial || !sv.seenSpecial[type] || opts.demo;
     if (sv) { sv.seenSpecial = sv.seenSpecial || {}; sv.seenSpecial[type] = true; }
-    showSpecialIntro(meta.icon, meta.name, isFirst ? meta.intro : '');
+    const introMsg = active.isPractice
+      ? '🔁 練習重打模式（今日獎勵已領，本次無獎勵）'
+      : (isFirst ? meta.intro : '');
+    showSpecialIntro(meta.icon, meta.name, introMsg);
     ctx.AU.music('battle', ch - 1);
 
     if (type === 'crystal') initCrystal(stage, ch, sc);
@@ -3245,6 +3253,54 @@ export function createSpecialManager(ctx) {
       }
     }
 
+    if (active.chestAnim) {
+      const ca = active.chestAnim;
+      ca.t += dt;
+      const k = clamp(ca.t / ca.dur, 0, 1);
+      // 寶箱蓋華麗掀開＋微彈跳
+      const lidEase = 1 - Math.pow(1 - Math.min(1, k * 2.2), 3);
+      active.chest.userData.lid.position.y = 1.05 + lidEase * 0.45;
+      active.chest.userData.lid.rotation.x = -lidEase * 1.12;
+      active.chest.userData.glow.rotation.z += dt * 7;
+      if (ca.beam) {
+        const bFade = k < 0.2 ? k / 0.2 : (k > 0.8 ? (1 - k) / 0.2 : 1);
+        ca.beam.scale.set(0.75 + 0.55 * lidEase, 1 + 0.35 * lidEase, 0.75 + 0.55 * lidEase);
+        ca.beam.material.opacity = 0.52 * bFade;
+        ca.beam.rotation.y += dt * 3.5;
+      }
+      if (ca.beamIn) {
+        const bFade = k < 0.15 ? k / 0.15 : (k > 0.85 ? (1 - k) / 0.15 : 1);
+        ca.beamIn.scale.set(0.6 + 0.4 * Math.sin(ca.t * 14), 1.1, 0.6 + 0.4 * Math.sin(ca.t * 14));
+        ca.beamIn.material.opacity = 0.8 * bFade;
+      }
+      if (ca.stars) {
+        for (const s of ca.stars) {
+          s.vy -= 11.5 * dt;
+          s.m.position.x += s.vx * dt;
+          s.m.position.y = Math.max(0.2, s.m.position.y + s.vy * dt);
+          s.m.position.z += s.vz * dt;
+          s.m.rotation.y += dt * 9;
+          s.m.rotation.x += dt * 5;
+        }
+      }
+      if (!ca.wave2 && ca.t >= 0.28) {
+        ca.wave2 = true;
+        ctx.burst(active.chestPos.clone().setY(1.6), '#ff96d8', 28, 9, 1.5);
+        ctx.ring(active.chestPos, '#ff96d8', 6.2, 0.65);
+      }
+      if (!ca.wave3 && ca.t >= 0.56) {
+        ca.wave3 = true;
+        ctx.burst(active.chestPos.clone().setY(2.0), '#78e8ff', 28, 10, 1.6);
+        ctx.ring(active.chestPos, '#78e8ff', 7.2, 0.7);
+      }
+      setHud('✨ 星彩大寶箱開啟！', 1, active.isPractice ? '🔁 練習重打完成！' : `✨ 寶箱加碼星彩幣 +${active.bonusStarCoins}！`);
+      if (ca.t >= ca.dur && !active.ended) {
+        active.ended = true;
+        ctx.endGame(true, false);
+      }
+      return;
+    }
+
     if (active.doorOpen) {
       active.doorSlide = Math.min(1, active.doorSlide + dt * 1.4);
       const u = active.door.userData;
@@ -3258,7 +3314,7 @@ export function createSpecialManager(ctx) {
         active.hintBeacon.position.set(active.chestPos.x, Math.sin(active.elapsed * 5) * 0.25, active.chestPos.z);
       }
       renderArrows([{ x: active.chestPos.x, z: active.chestPos.z, color: '#ffe044', label: '寶箱' }]);
-      setHud(`解開機關 <b>${active.puzzleList.length}/${active.puzzleList.length}</b>`, 1, '🚪 大門已開！快拿門後的稀有寶箱');
+      setHud(`解開機關 <b>${active.puzzleList.length}/${active.puzzleList.length}</b>`, 1, '🚪 大門已開！快開門後的星彩大寶箱');
       if (pl && Math.hypot(pl.pos.x - active.chestPos.x, pl.pos.z - active.chestPos.z) < 2.6) {
         openPuzzleChest();
       }
@@ -3628,17 +3684,50 @@ export function createSpecialManager(ctx) {
   function openPuzzleChest() {
     if (!active || active.chestOpened || active.ended) return;
     active.chestOpened = true;
-    active.ended = true;
     active.won = true;
-    active.guaranteedRareDrop = true;
-    active.chest.userData.lid.position.y = 1.45;
-    active.chest.userData.lid.rotation.x = -0.6;
-    ctx.burst(active.chestPos.clone().setY(1.0), '#ffe066', 36, 8, 1.6);
-    ctx.ring(active.chestPos, '#ffe066', 5, 0.7);
+    const pl = ctx.getPlayer();
+    if (pl) pl.iframe = Math.max(pl.iframe || 0, 2.5);
+    active.bonusStarCoins = (ctx.P && ctx.P.PUZZLE_CHEST_BONUS_STARS) || 10;
+    const cp = active.chestPos;
+    // 華麗星彩寶箱開啟動畫：金粉彩光柱＋星彩寶石噴泉＋多層光環＋閃光
+    const beam = new THREE.Mesh(
+      new THREE.CylinderGeometry(1.15, 0.55, 7.5, 18, 1, true),
+      glowMat('#ffe066', 0.52, true)
+    );
+    beam.position.set(cp.x, 4.1, cp.z);
+    ctx.scene.add(beam); active.meshes.push(beam);
+    const beamIn = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.45, 0.22, 8.2, 12, 1, true),
+      glowMat('#fff6cc', 0.8, true)
+    );
+    beamIn.position.set(cp.x, 4.4, cp.z);
+    ctx.scene.add(beamIn); active.meshes.push(beamIn);
+    const starCols = ['#ffe066', '#ff8ad4', '#78e8ff', '#c58cff', '#fff4a8'];
+    const stars = [];
+    for (let i = 0; i < 16; i++) {
+      const ang = (i / 16) * Math.PI * 2 + Math.random() * 0.3;
+      const spd = 2.6 + Math.random() * 3.4;
+      const m = new THREE.Mesh(
+        new THREE.OctahedronGeometry(0.24 + Math.random() * 0.12, 0),
+        new THREE.MeshBasicMaterial({ color: starCols[i % starCols.length] })
+      );
+      m.position.set(cp.x, 1.15, cp.z);
+      ctx.scene.add(m); active.meshes.push(m);
+      stars.push({ m, vx: Math.cos(ang) * spd, vy: 5.8 + Math.random() * 3.6, vz: Math.sin(ang) * spd });
+    }
+    ctx.burst(cp.clone().setY(1.2), '#ffe066', 44, 9.5, 1.7);
+    ctx.ring(cp, '#ffe066', 5.2, 0.7);
+    ctx.lightFlash(cp.clone().setY(1.8), '#ffe878', 55, 0.9);
+    ctx.edgeFlash('#ffe066');
+    ctx.floatText(active.isPractice ? '✨ 星彩大寶箱開啟！' : `✨ 星彩幣加碼 +${active.bonusStarCoins}！`, cp.clone().setY(2.2), 'heal');
+    ctx.banner('✨ 開啟星彩大寶箱！', 1.6);
     ctx.AU.sfx('levelUp');
     active.resultStars = active.elapsed <= 135 ? 3 : active.elapsed <= 180 ? 2 : 1;
-    active.resultNote = `門後寶箱必得稀有以上裝備（用時 ${Math.round(active.elapsed)} 秒）`;
-    ctx.endGame(true, false);
+    active.resultNote = active.isPractice
+      ? `門後星彩寶箱開啟！（練習重打無獎勵・用時 ${Math.round(active.elapsed)} 秒）`
+      : `門後星彩寶箱開啟！星彩幣加碼 +${active.bonusStarCoins}（用時 ${Math.round(active.elapsed)} 秒）`;
+    active.chestAnim = { t: 0, dur: 0.92, beam, beamIn, stars, wave2: false, wave3: false };
+    renderArrows([]);
   }
 
   // ---------- 5. 閃避生存 survive ----------
@@ -4131,13 +4220,8 @@ export function createSpecialManager(ctx) {
       let picked = false;
       if (pl && Math.hypot(pl.pos.x - c.pos.x, pl.pos.z - c.pos.z) < 2.2) {
         picked = true;
-        if (c.isStone) {
-          active.extraStones++;
-          ctx.floatText('💎 強化石 +1', c.pos, 'info');
-        } else {
-          active.extraCoins += c.coinVal;
-          ctx.floatText(`🪙 +${c.coinVal}`, c.pos, 'info');
-        }
+        active.pickedTreasure = (active.pickedTreasure || 0) + 1;
+        ctx.floatText(c.isStone ? '✨ 閃亮星晶！' : '✨ 財寶 +1', c.pos, 'info');
         ctx.AU.sfx('perfect');
       }
       if (picked || c.life <= 0) {
@@ -4152,7 +4236,7 @@ export function createSpecialManager(ctx) {
     setHud(
       `抓住寶箱怪！剩 <b>${fmtMMSS(rem)}</b>`,
       clamp(rem / 110, 0, 1),
-      `寶箱怪血量 ${Math.round(hpFrac * 100)}%${stateTag}｜已撿 🪙${active.extraCoins}${active.extraStones ? ` 💎${active.extraStones}` : ''}`
+      `寶箱怪血量 ${Math.round(hpFrac * 100)}%${stateTag}｜已撿財寶 ✨${active.pickedTreasure || 0}`
     );
     if (m && m.alive && !m.hidden) renderArrows([{ x: m.pos.x, z: m.pos.z, color: '#ffd24d', label: '寶箱怪' }]);
     else renderArrows([]);
@@ -4161,7 +4245,7 @@ export function createSpecialManager(ctx) {
       if (m.mimicStealth) clearStealthHint(m.mimicStealth);
       active.ended = true;
       ctx.burst(m.pos.clone().setY(0.8), '#c58cff', 28, 7, 1.5);
-      ctx.banner(`💨 寶箱怪逃走了！帶走了路上撿到的 🪙${active.extraCoins}`, 1.6);
+      ctx.banner(active.isPractice ? '💨 寶箱怪逃走了！' : '💨 寶箱怪逃走了！仍可領取今日保底獎勵', 1.6);
       ctx.endGame(false, true);
     }
   }
@@ -4803,16 +4887,13 @@ export function createSpecialManager(ctx) {
       return;
     }
     if (active && active.type === 'mimic' && !active.ended) {
-      const baseCoins = Math.round(ctx.P.stageReward(active.stage, true).coins * 0.35);
-      active.extraCoins += baseCoins;
-      active.extraStones += 1;
       ctx.burst(e.pos.clone().setY(1.0), '#ffd84d', 48, 9, 1.8);
       ctx.ring(e.pos, '#ffe066', 6, 0.8);
       active.ended = true;
       active.won = true;
       active.finalMimicTime = Math.round(active.elapsed);
       active.resultStars = active.elapsed <= 70 ? 3 : active.elapsed <= 92 ? 2 : 1;
-      active.resultNote = `用時 ${active.finalMimicTime} 秒・寶箱怪額外掉落 🪙${active.extraCoins} 💎${active.extraStones}`;
+      active.resultNote = `用時 ${active.finalMimicTime} 秒・成功抓住寶箱怪！（撿到 ${active.pickedTreasure || 0} 件閃亮財寶）`;
       ctx.endGame(true, false);
     }
   }
@@ -4945,15 +5026,12 @@ export function createSpecialManager(ctx) {
     if (!active) return null;
     const meta = ctx.P.SPECIAL_META[active.type];
     const stars = win ? clamp(active.resultStars || 1, 1, 3) : 0;
-    const starBonusStone = win && stars === 3 ? 1 : 0;
     return {
       type: active.type,
       name: meta ? `${meta.icon} ${meta.name}` : active.type,
       stars,
-      extraStones: (active.extraStones || 0) + starBonusStone,
-      starBonusStone,
-      extraCoins: active.extraCoins || 0,
-      guaranteedRareDrop: Boolean(win && active.guaranteedRareDrop),
+      bonusStarCoins: win ? (active.bonusStarCoins || 0) : 0,
+      isPractice: Boolean(active.isPractice),
       note: active.resultNote || '',
     };
   }

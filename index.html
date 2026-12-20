@@ -163,6 +163,7 @@
     <div id="daily"></div>
     <button id="b-go" class="btn">出發！</button>
     <button id="b-coop" class="mini alt hidden">👫 邀請一起打</button>
+    <div id="daily-sp" class="hidden"><span id="dsp-info"></span><button id="b-daily-sp" class="mini">🌟 今日特殊關</button></div>
     <div id="train" class="hidden"><span id="t-stage"></span><button id="b-train" class="mini alt">♾️ 無盡練功</button></div>
     <div id="chal" class="hidden"><button id="c-prev" class="mini gray">◀</button><span id="c-name"></span><button id="c-next" class="mini gray">▶</button><button id="c-star" class="mini gray">★</button><button id="b-chal" class="mini">👑 挑戰</button></div>
   </div>
@@ -196,6 +197,24 @@
       <button id="ui-confirm-cancel" class="btn ghost ui-cfm-btn">取消</button>
       <button id="ui-confirm-ok" class="btn ui-cfm-btn ok">確定</button>
     </div>
+  </div>
+</div>
+
+<!-- BETA：今日特殊關卡視窗 -->
+<div id="daily-sp-modal" class="screen hidden">
+  <div class="panel dsp-panel">
+    <div id="dsp-badge" class="dsp-badge">🌟 今日特殊關卡</div>
+    <div id="dsp-ic" class="dsp-ic"></div>
+    <h2 id="dsp-title">今日特殊關卡</h2>
+    <div id="dsp-sub" class="dsp-sub"></div>
+    <div id="dsp-desc" class="dsp-desc"></div>
+    <div id="dsp-rewards" class="dsp-rewards"></div>
+    <div id="dsp-notice" class="dsp-notice"></div>
+    <div class="dsp-acts">
+      <button id="dsp-go" class="btn dsp-btn go">⚔️ 現在打</button>
+      <button id="dsp-endless" class="btn ghost dsp-btn endless">♾️ 先刷無盡</button>
+    </div>
+    <button id="dsp-close" class="dsp-later">稍後再說（營地隨時可進）</button>
   </div>
 </div>
 

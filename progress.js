@@ -12,30 +12,42 @@ export const relOf = (stage) => ((stage - 1) % CH_LEN) + 1;
 export const chapterOf = (stage) => Math.min(5, Math.ceil(stage / CH_LEN));
 export const isBossStage = (stage) => !!BOSS_STAGES[relOf(stage)];
 
-// ---- 特殊關卡（僅 BETA 開啟時生效；避開所有第 8、16、24 關 Boss）----
-// 第 1 章：守護水晶、救援籠子、寶箱怪追逐各 2 關；第 2～5 章：6 種輪流每章各 1 關（每章 6 關，共 30 關）
-export const SPECIAL_STAGES = {
-  // 第 1 章 微光草原（3 種）
-  4: 'crystal', 7: 'rescue', 11: 'mimic', 14: 'crystal', 19: 'rescue', 22: 'mimic',
-  // 第 2 章 糖霜森林（6 種）
-  27: 'crystal', 30: 'escort', 35: 'rescue', 39: 'puzzle', 43: 'survive', 46: 'mimic',
-  // 第 3 章 晶鹽沙海（6 種）
-  51: 'escort', 54: 'puzzle', 59: 'crystal', 63: 'survive', 67: 'mimic', 70: 'rescue',
-  // 第 4 章 雪絨高地（6 種；crystal 起有 2 顆水晶）
-  75: 'puzzle', 78: 'crystal', 83: 'survive', 87: 'rescue', 91: 'escort', 94: 'mimic',
-  // 第 5 章 星塵要塞（6 種；crystal 有 2 顆水晶）
-  99: 'survive', 102: 'escort', 107: 'mimic', 111: 'crystal', 115: 'puzzle', 118: 'rescue',
-};
+// ---- 特殊關卡（僅 BETA 開啟時生效；改為每日額外獎勵關，主線不再被取代）----
+export const SPECIAL_STAGES = {};
 export const SPECIAL_META = {
   crystal: { id: 'crystal', name: '守護水晶',   icon: '💎', demoStage: 4,  intro: '守護中央水晶！撐過所有波次，別讓怪物打破水晶！' },
   escort:  { id: 'escort',  name: '護送小精靈', icon: '🧚', demoStage: 30, intro: '護送小精靈安全走到終點傳送門！' },
   rescue:  { id: 'rescue',  name: '救援籠子',   icon: '🐾', demoStage: 7,  intro: '躲開守衛、站在籠子旁 2 秒救出小動物，帶回傳送門！' },
-  puzzle:  { id: 'puzzle',  name: '機關開門',   icon: '🗝️', demoStage: 39, intro: '解開機關打開大門，奪取門後的稀有寶箱！' },
+  puzzle:  { id: 'puzzle',  name: '機關開門',   icon: '🗝️', demoStage: 39, intro: '解開機關打開大門，開啟門後的星彩大寶箱！' },
   survive: { id: 'survive', name: '閃避生存',   icon: '⚡', demoStage: 43, intro: '攻擊封印中！走位、閃避、格擋，撐過 60 秒！' },
   mimic:   { id: 'mimic',   name: '寶箱怪追逐', icon: '📦', demoStage: 11, intro: '快追上逃跑的寶箱怪，在時間內打倒牠！' },
 };
 export const SPECIAL_LIST = Object.values(SPECIAL_META);
-export const specialStageOf = (stage) => (BETA && !isBossStage(stage) ? (SPECIAL_STAGES[stage] || null) : null);
+// 主線不再被特殊關卡取代（不論 BETA 開關，主線一律照一般關卡打）
+export const specialStageOf = () => null;
+
+// ---- 每日額外特殊關卡（僅 BETA 生效）----
+export const DAILY_SPECIAL_CH1 = ['crystal', 'rescue', 'mimic'];
+export const DAILY_SPECIAL_CH2 = ['crystal', 'escort', 'rescue', 'puzzle', 'survive', 'mimic'];
+export const DAILY_EXTRA_STONE_CAP = 2;
+export const DAILY_SPECIAL_EXP_WIN = 0.35;
+export const DAILY_SPECIAL_EXP_FAIL = 0.15;
+export const DAILY_SPECIAL_STAR_COINS = { 0: 10, 1: 20, 2: 25, 3: 30 };
+export const PUZZLE_CHEST_BONUS_STARS = 10;
+
+function dayIndexOf(dateStr) {
+  const s = typeof dateStr === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(dateStr) ? dateStr : today();
+  const [y, m, d] = s.split('-').map(Number);
+  return Math.floor(Date.UTC(y, m - 1, d) / 86400000);
+}
+export const dailySpecialStage = (sv) => Math.max(1, Math.min(STAGES, (sv && sv.stage) || (sv && sv.cleared) || 1));
+export function dailySpecialType(sv, dateStr = null) {
+  const dStr = dateStr || (sv && sv.day) || today();
+  const ch = chapterOf(dailySpecialStage(sv));
+  const pool = ch <= 1 ? DAILY_SPECIAL_CH1 : DAILY_SPECIAL_CH2;
+  const idx = ((dayIndexOf(dStr) % pool.length) + pool.length) % pool.length;
+  return pool[idx];
+}
 
 // ---- 等級 ----
 export const expNeed = (lv) => Math.round(50 + 18 * lv + 0.9 * lv * lv);   // 練功＋主線，約期末才到 Lv50
@@ -236,9 +248,13 @@ export const PET_LIST = Object.values(PETS);
 export const STARTER_PETS = PET_LIST.filter(p => p.starter);
 export const activePetOf = (sv) => (sv && sv.activePet && PETS[sv.activePet] ? PETS[sv.activePet] : null);
 
-// ---- 外觀換色：髮色（創角免費、商城 300 金幣）與翅膀染色（商城 500 金幣）----
+// ---- 外觀換色：髮色（創角免費、商城 300 金幣；BETA 改為 60 星彩幣）與翅膀染色（商城 500 金幣；BETA 改為 100 星彩幣）----
 export const HAIR_DYE_PRICE = 300;
 export const WING_DYE_PRICE = 500;
+export const HAIR_DYE_STAR_PRICE = 60;
+export const WING_DYE_STAR_PRICE = 100;
+export const hairDyePrice = () => (BETA ? HAIR_DYE_STAR_PRICE : HAIR_DYE_PRICE);
+export const wingDyePrice = () => (BETA ? WING_DYE_STAR_PRICE : WING_DYE_PRICE);
 export const HAIR_COLORS = {
   sky:         { id: 'sky',         name: '天空藍', swatch: '#4ea2f2', pal: ['#1c4f9c', '#4ea2f2', '#bfe4ff'] },
   lavender:    { id: 'lavender',    name: '薰衣紫', swatch: '#9872e8', pal: ['#4c2f96', '#9872e8', '#e2d1ff'] },
@@ -269,6 +285,27 @@ export const WING_COLORS = {
   dawn_prism:  { id: 'dawn_prism',  name: '晨曦琉璃', swatch: '#ffb07c', pane: '#ffe2b8', paneEm: '#ff8a5c', deep: '#f59272', deepEm: '#c85068', frame: '#fff8ec', frameEm: '#ffc69c', vein: '#ffecd6', shard: '#fff4e6', shardEm: '#ff9e72', glow: '#ffc296', passOnly: true },
 };
 export const WING_COLOR_LIST = Object.values(WING_COLORS).filter(c => !c.passOnly);
+export function ensureOwnedColors(sv) {
+  if (!sv) return { hair: [], wing: [] };
+  const defH = defaultHairColor(sv.cls || 'knight');
+  const hair = Array.isArray(sv.ownedHairColors) ? sv.ownedHairColors.filter(id => HAIR_COLORS[id] && !HAIR_COLORS[id].passOnly) : [];
+  if (!hair.includes(defH)) hair.push(defH);
+  if (sv.hairColor && HAIR_COLORS[sv.hairColor] && !HAIR_COLORS[sv.hairColor].passOnly && !hair.includes(sv.hairColor)) hair.push(sv.hairColor);
+  sv.ownedHairColors = [...new Set(hair)];
+  const wing = Array.isArray(sv.ownedWingColors) ? sv.ownedWingColors.filter(id => WING_COLORS[id] && !WING_COLORS[id].passOnly) : [];
+  if (!wing.includes('ice')) wing.push('ice');
+  if (sv.wingColor && WING_COLORS[sv.wingColor] && !WING_COLORS[sv.wingColor].passOnly && !wing.includes(sv.wingColor)) wing.push(sv.wingColor);
+  sv.ownedWingColors = [...new Set(wing)];
+  return { hair: sv.ownedHairColors, wing: sv.ownedWingColors };
+}
+export function isHairColorOwned(sv, id) {
+  if (!BETA || !sv || !HAIR_COLORS[id] || HAIR_COLORS[id].passOnly) return false;
+  return ensureOwnedColors(sv).hair.includes(id);
+}
+export function isWingColorOwned(sv, id) {
+  if (!BETA || !sv || !WING_COLORS[id] || WING_COLORS[id].passOnly) return false;
+  return ensureOwnedColors(sv).wing.includes(id);
+}
 function rollOneWingAffix(k, awakened = false) {
   const tbl = awakened ? WING_AFFIXES_AWAKENED : WING_AFFIXES;
   const a = tbl[k], steps = Math.round((a.max - a.min) / a.step);
@@ -626,7 +663,97 @@ export function endlessMilestone(sv, n) {
   const g = eDay(sv); if (g.ms.includes(n)) return null;
   g.ms.push(n);
   const cfg = ENDLESS_MS[Math.min(25, n)], st = endlessStage(sv);
-  return { n, coins: Math.round(stageReward(st, true).coins * cfg.coins), stones: cfg.stones, item: makeItem(SLOTS[(Math.random() * 4) | 0], chapterOf(st), rollWeightedRarity(cfg.rar)) };
+  let stones = cfg.stones;
+  if (BETA) {
+    const used = Math.max(0, Number(g.stones) || 0);
+    stones = Math.min(cfg.stones, Math.max(0, DAILY_EXTRA_STONE_CAP - used));
+    g.stones = used + stones;
+  }
+  return { n, coins: Math.round(stageReward(st, true).coins * cfg.coins), stones, stonesCapped: BETA && stones < cfg.stones, item: makeItem(SLOTS[(Math.random() * 4) | 0], chapterOf(st), rollWeightedRarity(cfg.rar)) };
+}
+
+export function sanitizeDailySpecial(raw) {
+  const d = { day: '', settled: false, won: false, stars: 0, popupShown: false, usedExp: 0, usedCoins: 0, usedStones: 0 };
+  if (!raw || typeof raw !== 'object') return d;
+  return {
+    day: typeof raw.day === 'string' ? raw.day : '',
+    settled: Boolean(raw.settled),
+    won: Boolean(raw.won),
+    stars: Math.max(0, Math.min(3, Math.floor(Number(raw.stars) || 0))),
+    popupShown: Boolean(raw.popupShown),
+    usedExp: Math.max(0, Math.floor(Number(raw.usedExp) || 0)),
+    usedCoins: Math.max(0, Math.floor(Number(raw.usedCoins) || 0)),
+    usedStones: Math.max(0, Math.floor(Number(raw.usedStones) || 0)),
+  };
+}
+export function ensureDailySpecial(sv) {
+  if (!sv) return sanitizeDailySpecial(null);
+  const day = sv.day || today();
+  const ds = sanitizeDailySpecial(sv.dailySpecial);
+  if (ds.day !== day) {
+    sv.dailySpecial = { day, settled: false, won: false, stars: 0, popupShown: false, usedExp: 0, usedCoins: 0, usedStones: 0 };
+  } else {
+    sv.dailySpecial = ds;
+  }
+  return sv.dailySpecial;
+}
+export function dailyPoolInfo(sv) {
+  const base = stageReward(endlessStage(sv), true);
+  const g = eDay(sv);
+  const expCap = Math.round(base.exp * ENDLESS.capFrac);
+  const coinCap = Math.round(base.coins * ENDLESS.capFrac);
+  const usedStones = Math.max(0, Number(g.stones) || 0);
+  return {
+    expUsed: g.exp || 0, expCap, expLeft: Math.max(0, expCap - (g.exp || 0)),
+    coinsUsed: g.coins || 0, coinCap, coinsLeft: Math.max(0, coinCap - (g.coins || 0)),
+    stonesUsed: usedStones, stoneCap: DAILY_EXTRA_STONE_CAP, stonesLeft: Math.max(0, DAILY_EXTRA_STONE_CAP - usedStones),
+  };
+}
+export function settleDailySpecial(sv, { win = false, stars = 1, bonusStarCoins = 0 } = {}) {
+  if (!BETA || !sv) {
+    return { practice: true, exp: 0, coins: 0, stones: 0, wantStones: 0, stonesCapped: false, expCapped: false, coinsCapped: false, starCoins: 0, baseStarCoins: 0, bonusStarCoins: 0 };
+  }
+  const ds = ensureDailySpecial(sv);
+  if (ds.settled) {
+    return { practice: true, exp: 0, coins: 0, stones: 0, wantStones: 0, stonesCapped: false, expCapped: false, coinsCapped: false, starCoins: 0, baseStarCoins: 0, bonusStarCoins: 0 };
+  }
+  const base = stageReward(endlessStage(sv), true);
+  const g = eDay(sv);
+  const expCap = Math.round(base.exp * ENDLESS.capFrac);
+  const coinCap = Math.round(base.coins * ENDLESS.capFrac);
+  const frac = win ? DAILY_SPECIAL_EXP_WIN : DAILY_SPECIAL_EXP_FAIL;
+  const wantExp = Math.round(base.exp * frac);
+  const wantCoins = Math.round(base.coins * frac);
+  const exp = Math.max(0, Math.min(wantExp, expCap - (g.exp || 0)));
+  const coins = Math.max(0, Math.min(wantCoins, coinCap - (g.coins || 0)));
+  const sNorm = win ? Math.max(1, Math.min(3, Math.round(stars || 1))) : 0;
+  const wantStones = win ? (sNorm >= 3 ? 2 : 1) : 0;
+  const usedStones = Math.max(0, Number(g.stones) || 0);
+  const stones = Math.min(wantStones, Math.max(0, DAILY_EXTRA_STONE_CAP - usedStones));
+  const baseStarCoins = DAILY_SPECIAL_STAR_COINS[sNorm] ?? 10;
+  const extraStar = win ? Math.max(0, Math.floor(Number(bonusStarCoins) || 0)) : 0;
+  const starCoins = baseStarCoins + extraStar;
+
+  g.exp = (g.exp || 0) + exp;
+  g.coins = (g.coins || 0) + coins;
+  g.stones = usedStones + stones;
+  sv.coins = (sv.coins || 0) + coins;
+  sv.stones = (sv.stones || 0) + stones;
+  sv.starCoins = Math.max(0, Math.floor(Number(sv.starCoins) || 0)) + starCoins;
+  ds.settled = true;
+  ds.won = !!win;
+  ds.stars = sNorm;
+  ds.usedExp = exp;
+  ds.usedCoins = coins;
+  ds.usedStones = stones;
+  return {
+    practice: false,
+    exp, coins, stones, wantStones,
+    stonesCapped: stones < wantStones,
+    expCapped: exp < wantExp,
+    coinsCapped: coins < wantCoins,
+    starCoins, baseStarCoins, bonusStarCoins: extraStar,
+  };
 }
 
 // ---- 全破後 Boss 挑戰：用第 120 關的強度，再依星級加強；不套「跟著孩子強度微調」----
@@ -909,6 +1036,12 @@ export function newSave(cls, hairColor = '') {
     auraStyle: '',
     equip: { weapon: makeItem('weapon', 1, 0, 0, true), armor: makeItem('armor', 1, 0, 0, true), off: makeItem('off', 1, 0, 0, true), acc: makeItem('acc', 1, 0, 0, true), wing: null },
     bag: [], wingBag: [], log: [],
+    ...(BETA ? {
+      starCoins: 0,
+      dailySpecial: sanitizeDailySpecial(null),
+      ownedHairColors: [HAIR_COLORS[hairColor] ? hairColor : defaultHairColor(cls)],
+      ownedWingColors: ['ice'],
+    } : {}),
   };
 }
 function sanitizeWingItem(raw, forceAwakened = false, strictKind = false) {
@@ -1004,7 +1137,10 @@ export function load() {
       endDate: typeof s.endDate === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(s.endDate) ? s.endDate : SEMESTER_END,
       pass: sanitizePassData(s.pass),
       home: sanitizeHomeData(s.home),
+      ...(BETA || s.starCoins != null ? { starCoins: Math.max(0, Math.floor(Number(s.starCoins) || 0)) } : {}),
+      ...(BETA || s.dailySpecial != null ? { dailySpecial: sanitizeDailySpecial(s.dailySpecial) } : {}),
     };
+    if (BETA) ensureOwnedColors(sv);
     sv.wingPending = sanitizeWingPending(s.wingPending, sv.equip && sv.equip.wing);
     // 物品編號接續最大值，避免撞號
     uid = Math.max(uid, ...sv.bag.map(i => i.id || 0), ...sv.wingBag.map(i => i.id || 0), ...Object.values(sv.equip).filter(Boolean).map(i => i.id || 0));
@@ -1234,7 +1370,7 @@ export function stageRefTime(stage, mode = 'main', chalStar = 1) {
 }
 
 export function calcBattleRating({ stage, mode = 'main', chalStar = 1, secs = 0, minHpFrac = 1, tookDmg = false, perfectBlock = 0, perfectDodge = 0, potionsUsed = 0 }) {
-  if (mode === 'endless') return null;
+  if (mode === 'endless' || mode === 'special') return null;
   const C = RATING_CFG;
   const refSec = stageRefTime(stage, mode, chalStar);
   const reasons = [];
@@ -1933,9 +2069,9 @@ export const HOME_SLOTS = [
     styles: [
       { id: 'purple_star', name: '紫色星光帳篷', icon: '⛺', source: 'free', color: '#8f64d8', desc: '夢幻紫帳篷與金星紋飾，旁有冒險寶箱' },
       { id: 'starry',      name: '星空帳篷',     icon: '🌌', source: 'pass', passTier: 5,  color: '#3e54b8', desc: '深藍夜幕織滿金色星月的尖頂帳篷' },
-      { id: 'mushroom',    name: '蘑菇小屋',     icon: '🍄', source: 'coin', price: 600,   color: '#e65c4f', desc: '紅頂白點的童話蘑菇小屋與暖黃窗燈' },
+      { id: 'mushroom',    name: '蘑菇小屋',     icon: '🍄', source: 'star', price: 120,   color: '#e65c4f', desc: '紅頂白點的童話蘑菇小屋與暖黃窗燈' },
       { id: 'igloo',       name: '冰晶雪屋',     icon: '🧊', source: 'pass', passTier: 12, color: '#7fd4ff', desc: '晶透冰磚砌成、透出溫暖金光的雪屋' },
-      { id: 'treehouse',   name: '樹屋',         icon: '🌳', source: 'coin', price: 900,   color: '#5eb86c', desc: '綠蔭大樹上的木造觀景小樹屋' },
+      { id: 'treehouse',   name: '樹屋',         icon: '🌳', source: 'star', price: 180,   color: '#5eb86c', desc: '綠蔭大樹上的木造觀景小樹屋' },
       { id: 'candy',       name: '糖果屋',       icon: '🍭', source: 'pass', passTier: 28, color: '#ff8ec4', desc: '餅乾屋頂與糖霜彩珠點綴的甜蜜小屋' },
       { id: 'castle',      name: '小城堡帳篷',   icon: '🏰', source: 'pass', passTier: 45, color: '#c4a8ff', desc: '三座紫頂尖塔與金旗飄揚的迷你城堡' },
     ],
@@ -1944,7 +2080,7 @@ export const HOME_SLOTS = [
     id: 'campfire', name: '營火', icon: '🔥', pos: [-6.4, 0, 1.3], rotY: 0.4, defaultStyle: 'normal',
     styles: [
       { id: 'normal',    name: '普通火',   icon: '🔥', source: 'free', color: '#ff8c3a', desc: '石圈木柴與溫暖橘紅營火' },
-      { id: 'blue',      name: '藍色火焰', icon: '💧', source: 'coin', price: 400, color: '#42ccff', desc: '清澈晶藍的魔法靈火' },
+      { id: 'blue',      name: '藍色火焰', icon: '💧', source: 'star', price: 80,  color: '#42ccff', desc: '清澈晶藍的魔法靈火' },
       { id: 'starlight', name: '星光火',   icon: '✨', source: 'pass', passTier: 18, color: '#d484ff', desc: '綻放星塵微粒的紫金星光火焰' },
     ],
   },
@@ -1952,7 +2088,7 @@ export const HOME_SLOTS = [
     id: 'flag', name: '旗幟', icon: '🚩', pos: [-0.2, 0, -8.2], rotY: 0, defaultStyle: 'bunting',
     styles: [
       { id: 'bunting', name: '彩色串旗', icon: '🎏', source: 'free', color: '#ff8aa8', desc: '營地慶典必備的繽紛三角串旗' },
-      { id: 'star',    name: '星星旗',   icon: '⭐', source: 'coin', price: 350, color: '#ffd85c', desc: '紫金星徽迎風飄揚的勇者旗幟' },
+      { id: 'star',    name: '星星旗',   icon: '⭐', source: 'star', price: 70,  color: '#ffd85c', desc: '紫金星徽迎風飄揚的勇者旗幟' },
       { id: 'lion',    name: '獅子旗',   icon: '🦁', source: 'achv', achvId: 'boss_ch1', color: '#e85a48', desc: '紅金獅紋象徵草原勇氣（成就「草原破陣」）' },
       { id: 'moon',    name: '月亮旗',   icon: '🌙', source: 'pass', passTier: 22, color: '#7ea2ff', desc: '深藍夜幕鑲嵌新月的星光旗' },
     ],
@@ -1961,7 +2097,7 @@ export const HOME_SLOTS = [
     id: 'light', name: '燈飾', icon: '🏮', pos: [5.9, 0, -4.1], rotY: -0.5, defaultStyle: 'lantern',
     styles: [
       { id: 'lantern', name: '燈籠',     icon: '🏮', source: 'free', color: '#ffd068', desc: '木架垂掛溫暖柔光的復古燈籠' },
-      { id: 'crystal', name: '水晶燈',   icon: '💎', source: 'coin', price: 450, color: '#82d8ff', desc: '藍紫晶柱散發夢幻星輝' },
+      { id: 'crystal', name: '水晶燈',   icon: '💎', source: 'star', price: 90,  color: '#82d8ff', desc: '藍紫晶柱散發夢幻星輝' },
       { id: 'firefly', name: '螢火蟲罐', icon: '🫙', source: 'pass', passTier: 32, color: '#b4ff78', desc: '玻璃瓶裡閃閃發亮的可愛螢火蟲' },
     ],
   },
@@ -1969,7 +2105,7 @@ export const HOME_SLOTS = [
     id: 'garden', name: '花圃', icon: '🌷', pos: [4.7, 0, -4.8], rotY: -0.5, defaultStyle: 'meadow',
     styles: [
       { id: 'meadow',       name: '彩色花圃', icon: '🌷', source: 'free', color: '#ff96b8', desc: '木柵欄圍著五彩小花與可愛小菇' },
-      { id: 'mushroom_bed', name: '蘑菇花圃', icon: '🍄', source: 'coin', price: 400, color: '#ff7a66', desc: '發光小蘑菇與森林蕨葉花圃' },
+      { id: 'mushroom_bed', name: '蘑菇花圃', icon: '🍄', source: 'star', price: 80,  color: '#ff7a66', desc: '發光小蘑菇與森林蕨葉花圃' },
       { id: 'star_flower',  name: '星光花圃', icon: '🌼', source: 'pass', passTier: 15, color: '#9ee8ff', desc: '夜裡會散發柔和星輝的星光花叢' },
     ],
   },
@@ -1977,7 +2113,7 @@ export const HOME_SLOTS = [
     id: 'petbed', name: '寵物窩', icon: '🐾', pos: [6.8, 0, -0.3], rotY: -0.6, defaultStyle: 'basket',
     styles: [
       { id: 'basket',       name: '編織籃子', icon: '🧺', source: 'free', color: '#c88c54', desc: '鋪著柔軟星月抱枕的舒適圓窩' },
-      { id: 'cloud',        name: '雲朵床',   icon: '☁️', source: 'coin', price: 500, color: '#e6e8ff', desc: '像雲朵般蓬鬆軟綿的夢幻寵物床' },
+      { id: 'cloud',        name: '雲朵床',   icon: '☁️', source: 'star', price: 100, color: '#e6e8ff', desc: '像雲朵般蓬鬆軟綿的夢幻寵物床' },
       { id: 'star_cushion', name: '星星墊',   icon: '⭐', source: 'pass', passTier: 25, color: '#ffe078', desc: '暖黃大星星造型的毛絨軟墊' },
     ],
   },
@@ -1993,7 +2129,7 @@ export const HOME_SLOTS = [
     id: 'statue', name: 'Boss 雕像台', icon: '🗿', pos: [0, 0, 6.4], rotY: 0, defaultStyle: 'stone_podium',
     styles: [
       { id: 'stone_podium', name: '符文石雕台', icon: '🗿', source: 'free', color: '#9aa8c4', desc: '展示打倒的 Boss 小雕像（最多擺放 3 隻）' },
-      { id: 'wood_shelf',   name: '典藏木展台', icon: '🪵', source: 'coin', price: 500, color: '#b57b45', desc: '溫潤木雕底座與金邊名牌展台' },
+      { id: 'wood_shelf',   name: '典藏木展台', icon: '🪵', source: 'star', price: 100, color: '#b57b45', desc: '溫潤木雕底座與金邊名牌展台' },
       { id: 'star_altar',   name: '星輝祭壇',   icon: '✨', source: 'achv', achvId: 'boss_ch5', color: '#d49eff', desc: '星塵光環映照的傳奇雕像台（成就「星塵凱旋」）' },
     ],
   },
@@ -2001,7 +2137,7 @@ export const HOME_SLOTS = [
     id: 'rug', name: '地毯', icon: '🧶', pos: [-4.5, 0, 4.8], rotY: 0.62, defaultStyle: 'tribal',
     styles: [
       { id: 'tribal',     name: '冒險織毯', icon: '🧶', source: 'free', color: '#d98862', desc: '暖色幾何圖騰與流蘇邊的露營織毯' },
-      { id: 'star_rug',   name: '星空地毯', icon: '🌌', source: 'coin', price: 350, color: '#5868c8', desc: '印著金色星月陣紋的深藍圓毯' },
+      { id: 'star_rug',   name: '星空地毯', icon: '🌌', source: 'star', price: 70,  color: '#5868c8', desc: '印著金色星月陣紋的深藍圓毯' },
       { id: 'sakura_rug', name: '櫻花地毯', icon: '🌸', source: 'pass', passTier: 35, color: '#ff9cc4', desc: '柔粉櫻瓣花紋的夢幻野餐毯' },
     ],
   },
@@ -2108,6 +2244,7 @@ export function homeStyleLockText(st) {
     const a = ACHV_MAP[st.achvId];
     return `成就「${a ? a.name : st.achvId}」解鎖`;
   }
+  if (st.source === 'star') return `✨ ${st.price}`;
   if (st.source === 'coin') return `🪙 ${st.price}`;
   return '未解鎖';
 }
@@ -2116,10 +2253,16 @@ export function buyHomeStyle(sv, slotId, styleId) {
   if (!BETA || !sv) return false;
   const slot = HOME_SLOT_MAP[slotId];
   const st = slot && slot.styles.find(x => x.id === styleId);
-  if (!st || st.source !== 'coin') return false;
+  if (!st || (st.source !== 'star' && st.source !== 'coin')) return false;
   if (isHomeStyleUnlocked(sv, slotId, styleId)) return false;
-  if ((sv.coins || 0) < st.price) return false;
-  sv.coins -= st.price;
+  if (st.source === 'star') {
+    const cur = Math.max(0, Math.floor(Number(sv.starCoins) || 0));
+    if (cur < st.price) return false;
+    sv.starCoins = cur - st.price;
+  } else {
+    if ((sv.coins || 0) < st.price) return false;
+    sv.coins -= st.price;
+  }
   const h = ensureHome(sv);
   const key = `${slotId}:${styleId}`;
   if (!h.owned.includes(key)) h.owned.push(key);
@@ -2172,5 +2315,25 @@ export function resetPassAndHome(sv) {
   sv.pass = defaultPassData();
   sv.home = defaultHomeData();
   ensurePass(sv);
+  return true;
+}
+
+export function betaAddStarCoins(sv, amt = 100) {
+  if (!BETA || !sv) return 0;
+  const add = Math.max(0, Math.floor(Number(amt) || 0));
+  sv.starCoins = Math.max(0, Math.floor(Number(sv.starCoins) || 0)) + add;
+  return sv.starCoins;
+}
+
+export function resetDailySpecial(sv) {
+  if (!BETA || !sv) return false;
+  const day = sv.day || today();
+  const prev = sv.dailySpecial;
+  if (prev && prev.day === day && prev.settled && sv.endless && (sv.endless.day === day || sv.endless.day === sv.day)) {
+    sv.endless.exp = Math.max(0, (sv.endless.exp || 0) - (prev.usedExp || 0));
+    sv.endless.coins = Math.max(0, (sv.endless.coins || 0) - (prev.usedCoins || 0));
+    sv.endless.stones = Math.max(0, (Number(sv.endless.stones) || 0) - (prev.usedStones || 0));
+  }
+  sv.dailySpecial = { day, settled: false, won: false, stars: 0, popupShown: false, usedExp: 0, usedCoins: 0, usedStones: 0 };
   return true;
 }

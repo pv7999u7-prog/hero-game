@@ -6085,16 +6085,16 @@ function startGame(key) {      // 測試入口：沒有存檔就建一個
   if (!sv || sv.cls !== key) sv = P.newSave(key, CAMP2 ? pickedHair : '');
   startStage();
 }
-let mode = 'main', graceLeft = -1, saveT = 0, bossMain = false, bossLong = false, chalStar = 1;   // mode：main 主線／endless 無盡練功／challenge 全破後 Boss 挑戰；bossLong：Boss 戰有自己的 12 分鐘，不被每天的時間切掉
+let mode = 'main', graceLeft = -1, saveT = 0, bossMain = false, bossLong = false, chalStar = 1, justFinishedMain = false;   // mode：main 主線／endless 無盡練功／special 每日特殊關／challenge 全破後 Boss 挑戰；bossLong：Boss 戰有自己的 12 分鐘，不被每天的時間切掉
 async function startStage(opts = {}) {
-  const st = opts.endless ? P.endlessStage(sv) : opts.stage || sv.stage;
+  const st = opts.endless ? P.endlessStage(sv) : (BETA && opts.special) ? (opts.stage || P.dailySpecialStage(sv)) : (opts.stage || sv.stage);
   const need = [CLASSES[sv.cls].model, ...chapterModels(P.chapterOf(st))];
   // 按需預載本關卡會出現的 3D Boss 與目前裝備的 3D 翅膀（不阻擋開場）
   if (sv.equip && sv.equip.wing) {
     WING3D.preloadWing3d(WING3D_KEY(P.wingKindOf(sv.equip.wing), !!sv.equip.wing.awakened));
   }
   const bossPreloadIds = [];
-  if (!opts.endless && (P.isBossStage(st) || opts.challenge)) {
+  if (!opts.endless && !(BETA && opts.special) && (P.isBossStage(st) || opts.challenge)) {
     const ws = stageWaves(st, { normal: true });
     for (const w of ws) {
       for (const k of Object.keys(w)) {
@@ -6152,6 +6152,7 @@ function startStageNow(opts = {}) {
     } else {
       if (P.battleLeft(sv) <= 0) { toast('今天的戰鬥時間用完了'); return false; }
       if (opts.endless) { const ms = P.mainStatus(sv); if (ms.ok) { toast('先打今天的主線關卡，打完才能無盡練功'); return false; } if (ms.why === 'date') { toast(MAIN_WHY.date); return false; } }
+      else if (BETA && opts.special) { const ms = P.mainStatus(sv); if (ms.ok) { toast('先打今天的主線關卡，打完才能挑戰今日特殊關卡'); return false; } if (ms.why === 'date') { toast(MAIN_WHY.date); return false; } }
       else if (opts.challenge) { if (sv.cleared < P.STAGES) return false; if (sv.dateWarn) { toast(MAIN_WHY.date); return false; } if (P.battleLeft(sv) < P.DAY.bossNeed) { toast(MAIN_WHY.bossTime); return false; } }
       else if (!(opts.coop && COOP_FORCE)) {
         if (studyMainLocked()) { toast('📚 請先完成今天的學習'); return false; }
@@ -6164,20 +6165,21 @@ function startStageNow(opts = {}) {
   coopHelpMode = opts.coop && opts.coopModeType === 'help' ? 'help' : 'normal';
   coopHelperRole = opts.coop ? (opts.coopHelper || null) : null;
   isHelper = startAsHelper;
-  mode = opts.endless ? 'endless' : opts.challenge ? 'challenge' : 'main'; chalStar = opts.star || 1; graceLeft = -1;
-  const key = sv.cls; cls = key; curStage = mode === 'endless' ? P.endlessStage(sv) : opts.stage || sv.stage;
+  mode = opts.endless ? 'endless' : opts.challenge ? 'challenge' : (BETA && opts.special ? 'special' : 'main'); chalStar = opts.star || 1; graceLeft = -1;
+  const key = sv.cls; cls = key; curStage = mode === 'endless' ? P.endlessStage(sv) : mode === 'special' ? (opts.stage || P.dailySpecialStage(sv)) : (opts.stage || sv.stage);
   stageScale = P.stageScaleFor(sv, mode === 'challenge' ? P.STAGES : curStage, mode !== 'main');
   if (mode === 'challenge') { const k = P.CHALLENGE[chalStar - 1]; stageScale.hp *= k.hp * (curStage === P.STAGES ? (chalStar === 3 ? DRAGON_HP3 : DRAGON_HP_CUT) : 1); stageScale.atk *= curStage === P.STAGES && chalStar === 3 ? DRAGON_ATK3 : k.atk; }   // 全破後 Boss 挑戰：用最終關強度×星級
-  const boss = mode !== 'endless' && P.isBossStage(curStage);
+  const boss = mode !== 'endless' && mode !== 'special' && P.isBossStage(curStage);
   { const s = mode === 'challenge' ? P.STAGES : curStage; stageScale.hp *= chDiff(s); stageScale.atk *= chDiffAtk(s); }   // 各章整體難度（小怪、精英、Boss 都套）
-  if (!boss && mode === 'main') { const h = stageHard(curStage); stageScale.hp *= h.hp; stageScale.atk *= h.atk; }   // 一般關稍微難一點
+  if (!boss && (mode === 'main' || mode === 'special')) { const h = stageHard(curStage); stageScale.hp *= h.hp; stageScale.atk *= h.atk; }   // 一般關稍微難一點
   if (coopMode) { stageScale.hp *= COOP.mobHp; stageScale.atk *= COOP.atk; }
   bossMain = boss && mode === 'main' && !isHelper; bossLong = bossMain || (boss && isHelper) || mode === 'challenge';
   if (bossMain && !TEST) { sv.bossTry = sv.day; P.save(sv); }   // 一進 Boss 關就算今天挑戰過了（中途關掉也算）
   if (isHelper && !TEST) { sv.helpDay = sv.day; P.save(sv); }   // 幫手開戰即記錄今天已幫過（不記 bossTry）
-  const spType = (BETA && !coopMode && mode === 'main' && !boss) ? (opts.special || P.specialStageOf(curStage)) : null;
+  const spType = (BETA && !coopMode && mode === 'special') ? opts.special : null;
+  const spPractice = Boolean(spType && !opts.demo && sv && P.ensureDailySpecial(sv).settled);
   setWorld(curStage, boss, spType, true);
-  curWaves = mode === 'endless' ? [endlessWave(1)] : stageWaves(curStage, { normal: !spType });
+  curWaves = mode === 'endless' ? [endlessWave(1)] : stageWaves(curStage, { normal: true });
   endlessBase = { ...stageScale }; endlessFinal = false; endlessGot = { waves: 0, exp: 0, coins: 0, ups: 0, ms: [], lv: sv.level };
   player = newPlayer(key, true);
   player.a.play(player.c.anim.idle);
@@ -6230,8 +6232,8 @@ function startStageNow(opts = {}) {
   }
   if (spType) {
     const meta = P.SPECIAL_META[spType];
-    $('wave').textContent = `${meta.icon} ${meta.name}`;
-    SP.startSpecial(spType, curStage, opts);
+    $('wave').textContent = `${meta.icon} ${meta.name}${spPractice ? '（練習）' : ''}`;
+    SP.startSpecial(spType, curStage, { ...opts, practice: spPractice });
     return true;
   }
   if (mode === 'challenge') banner(`👑 Boss 挑戰 ${'★'.repeat(chalStar)}・${bossTitle(curStage)}`, 1.6); else
@@ -6244,6 +6246,7 @@ function cleanup() {
   curArena = ARENA;
   if (BETA) HW.exit();
   if (BETA) SP.cleanup();
+  $('daily-sp-modal')?.classList.add('hidden');
   bannerT = 0; $('banner').classList.remove('show');
   stopNetSync();
   timers = []; resetInput();
@@ -6414,7 +6417,7 @@ function buildCoopCards() {
 function updateCampNameplate() {
   const el = $('camp-nameplate');
   if (!el) return;
-  if (state !== 'camp' || !player || !sv || camp2ShopOpen || camp2PanelOpen || camp2PassOpen || campHomeEdit || campBossShelfOpen || !$('coop-modal').classList.contains('hidden') || !$('ui-confirm-modal').classList.contains('hidden')) {
+  if (state !== 'camp' || !player || !sv || camp2ShopOpen || camp2PanelOpen || camp2PassOpen || campHomeEdit || campBossShelfOpen || !$('coop-modal').classList.contains('hidden') || !$('ui-confirm-modal').classList.contains('hidden') || ($('daily-sp-modal') && !$('daily-sp-modal').classList.contains('hidden'))) {
     el.classList.add('hidden');
     return;
   }
@@ -6455,6 +6458,7 @@ function endGame(win, timeout = false) {
   dismissAlly(false);
   AU.stopMusic(); AU.sfx(win ? 'win' : 'lose', 0.3);
   if (mode === 'endless') { endEndless(win, timeout); return; }
+  if (mode === 'special') { endDailySpecial(win, timeout); return; }
   const secs = Math.round(stageTime - timeLeft);
   const mm = `${Math.floor(secs / 60)} 分 ${secs % 60} 秒`;
   if (win) {
@@ -6463,7 +6467,6 @@ function endGame(win, timeout = false) {
     banner(curStage === P.STAGES && mode === 'main' ? '🏆 恭喜破關！' : '過關！', 2);
   }
   // 發獎勵（測試模式 ?test 不寫存檔）
-  const spRes = BETA ? SP.getResultSummary(win) : null;
   if (BETA) SP.cleanup();
   const helperRun = isHelper;
   const rw = P.stageReward(curStage, win), lvBefore = sv.level;
@@ -6489,16 +6492,6 @@ function endGame(win, timeout = false) {
   }
   let noFailPay = false;
   if (!win && !helperRun) { if (sv.failPaid && !TEST) { rw.exp = rw.coins = rw.stones = 0; noFailPay = true; } sv.failPaid = true; }
-  if (spRes && !helperRun) {
-    if (win) {
-      rw.coins += spRes.extraCoins || 0;
-      rw.stones += spRes.extraStones || 0;
-    } else if (spRes.type === 'mimic') {
-      // 寶箱怪時間到逃走：仍保留路上撿到的金幣／強化石
-      rw.coins += spRes.extraCoins || 0;
-      rw.stones += spRes.extraStones || 0;
-    }
-  }
   const ups = P.addExp(sv, rw.exp); if (ups) AU.sfx('levelUp', win ? 2.2 : 0.8);
   sv.coins += rw.coins; sv.stones += rw.stones; sv.skillPts += rw.sp;
   let drop = null, gotWing = null, gotPetUnlock = false, gotSummon = false, gotAwaken = null;
@@ -6506,7 +6499,6 @@ function endGame(win, timeout = false) {
   const extraDrops = (win && !helperRun) ? lootCollected.slice() : [];
   if (win && !helperRun) {
     drop = P.rollDrop(practice ? P.STAGES : curStage, false, practice ? chalStar : 0); sv.bag.push(drop);
-    if (spRes && spRes.guaranteedRareDrop) extraDrops.push(P.rollRarePlusDrop(curStage));
     for (const it of extraDrops) sv.bag.push(it);
     if (!practice) {
       if (curStage === P.PET_STAGE && !sv.petPicked) { sv.petPickPending = true; gotPetUnlock = true; }
@@ -6514,6 +6506,7 @@ function endGame(win, timeout = false) {
       if (curStage === P.SUMMON_STAGE && !sv.summonGot) { sv.summonGot = true; gotSummon = true; }
       if (curStage === P.WING_AWAKEN_STAGE && !sv.wingAwakened) { gotAwaken = P.awakenWing(sv); }
       sv.stage = Math.min(P.STAGES, curStage + 1); sv.fails = 0; sv.cleared = Math.max(sv.cleared, curStage);
+      if (BETA && !demoBak) justFinishedMain = true;
     }
   } else if (!win && !practice && !helperRun) sv.fails = (sv.fails || 0) + 1;
 
@@ -6553,11 +6546,6 @@ function endGame(win, timeout = false) {
     $('rtitle').textContent = firstClear ? '🏆 恭喜破關！' : win ? '🎉 過關！' : timeout === 'day' ? '⏰ 今天時間到' : (timeout ? '⏰ 時間到' : '💫 倒下了');
     const lines = [win ? `第 ${curStage} 關・用時 ${mm}・擊倒 ${kills} 隻・完美格擋 ${stats.perfect || 0} 次・完美閃避 ${stats.perfectDodge || 0} 次` : `第 ${curStage} 關・擊倒 ${kills} 隻・撐了 ${mm}`,
       helperRun ? `經驗 +${rw.exp}　遊戲幣 +${rw.coins}` : (`經驗 +${rw.exp}　遊戲幣 +${rw.coins}　強化石 ×${rw.stones}` + (rw.sp ? `　技能點 +${rw.sp}` : ''))];
-    if (spRes) {
-      const starTxt = win ? `${'★'.repeat(spRes.stars)}${'☆'.repeat(3 - spRes.stars)}` : '☆☆☆';
-      const bonusTxt = win && spRes.starBonusStone ? '・3 星加贈 💎×1' : (!win ? '（今天可以隨時重打！）' : '');
-      lines.unshift(`<div class="sp-res-box"><div>${escHtml(spRes.name)} 特殊關卡</div><div class="sp-res-stars">${starTxt}</div><div>${escHtml(spRes.note || '')}${bonusTxt}</div></div>`);
-    }
     if (battleRating) {
       const gCls = battleRating.grade === 'S+' ? 'g-sp' : battleRating.grade === 'S' ? 'g-s' : battleRating.grade === 'A' ? 'g-a' : 'g-b';
       const bestTag = bestRes.isNewGrade || bestRes.isNewTime ? '<span class="rate-new">🏆 新紀錄！</span>' : '';
@@ -6621,6 +6609,54 @@ function endGame(win, timeout = false) {
     $('result').classList.remove('hidden');
   });
 }
+function endDailySpecial(win, timeout) {
+  const secs = Math.round(stageTime - timeLeft);
+  const mm = `${Math.floor(secs / 60)} 分 ${secs % 60} 秒`;
+  const spRes = BETA ? SP.getResultSummary(win) : null;
+  if (BETA) SP.cleanup();
+  if (win) {
+    for (const pl of players) pl.a.play(pl.c.anim.win, { loop: true });
+    if (BETA && player && sv && sv.pass && sv.pass.eq && sv.pass.eq.winPose) playWinPoseFx(player, sv.pass.eq.winPose);
+    banner('🌟 特殊關卡過關！', 2);
+  }
+  const lvBefore = sv.level;
+  const res = P.settleDailySpecial(sv, {
+    win,
+    stars: spRes ? spRes.stars : (win ? 1 : 0),
+    bonusStarCoins: spRes ? (spRes.bonusStarCoins || 0) : 0,
+  });
+  const ups = P.addExp(sv, res.exp);
+  if (ups) AU.sfx('levelUp', win ? 2.2 : 0.8);
+  if (!TEST && !P.save(sv)) banner('⚠️ 存檔失敗（儲存空間不足？）', 3);
+
+  later(win ? 2.2 : 0.6, () => {
+    state = 'result';
+    $('hud').classList.add('hidden');
+    $('rtitle').textContent = win ? '🌟 特殊關卡過關！' : timeout === 'day' ? '⏰ 今天時間到' : (timeout ? '⏰ 時間到' : '💫 挑戰結束');
+    const starTxt = win && spRes ? `${'★'.repeat(spRes.stars)}${'☆'.repeat(3 - spRes.stars)}` : '☆☆☆';
+    const spName = spRes ? spRes.name : '今日特殊關卡';
+    const lines = [];
+    lines.push(`<div class="sp-res-box"><div>${escHtml(spName)}・每日特殊關卡</div><div class="sp-res-stars">${starTxt}</div><div>${escHtml((spRes && spRes.note) || (win ? `用時 ${mm}` : `撐了 ${mm}`))}</div></div>`);
+    if (res.practice) {
+      lines.push('<div class="sp-practice-banner">🔁 練習重打模式：今日獎勵已領取，本次不發放任何獎勵</div>');
+      lines.push(`第 ${P.chapterOf(curStage)} 章強度・用時 ${mm}・擊倒 ${kills} 隻`);
+      lines.push('✨ 星彩幣 +0　經驗 +0　遊戲幣 +0　強化石 ×0');
+    } else {
+      lines.push(`<div class="sp-starcoin-gain">✨ 星彩幣 <b>+${res.starCoins}</b>${res.bonusStarCoins ? ` <small>（含寶箱加碼 +${res.bonusStarCoins}）</small>` : ''}　<small>目前持有 ✨${fmtNum(sv.starCoins || 0)}</small></div>`);
+      lines.push(`第 ${P.chapterOf(curStage)} 章強度・用時 ${mm}・擊倒 ${kills} 隻`);
+      lines.push(`經驗 +${res.exp}　遊戲幣 +${res.coins}　強化石 ×${res.stones}`);
+      if (res.stonesCapped) lines.push(`<small>（今日特殊關與無盡共用強化石上限已達 ${P.DAILY_EXTRA_STONE_CAP} 顆）</small>`);
+      if (res.expCapped || res.coinsCapped) lines.push('<small>（經驗／遊戲幣與無盡練功共用每日上限池）</small>');
+      lines.push('<small>今日獎勵已發放（不掉落裝備）；當天剩餘戰鬥時間可「練習重打」（無獎勵）或刷無盡練功</small>');
+    }
+    if (ups) lines.push(`<b style="color:#f0729f">升級！Lv.${lvBefore} → Lv.${sv.level}（能力點 +${ups * P.STAT_PER_LV}）</b>`);
+    if (!TEST && P.battleLeft(sv) <= 0) lines.push(`<b style="color:#f0729f">今天的戰鬥時間用完了，回營地整理裝備吧（營地還有 ${Math.ceil(P.campLeft(sv) / 60)} 分鐘）</b>`);
+    if (demoBak) lines.push('<small>（家長試玩：不會存檔、不影響孩子的進度）</small>');
+    $('rbody').innerHTML = lines.join('<br>');
+    $('again').textContent = demoBak ? '回家長專區' : '回營地';
+    $('result').classList.remove('hidden');
+  });
+}
 function endEndless(win, timeout) {
   if (win) {
     for (const pl of players) pl.a.play(pl.c.anim.win, { loop: true });
@@ -6636,7 +6672,10 @@ function endEndless(win, timeout) {
     const lines = [`無盡練功・打完 <b>${g.waves}</b> 波・擊倒 ${kills} 隻　（最高紀錄 ${sv.bestWave || 0} 波）`,
       `經驗 +${g.exp}　遊戲幣 +${g.coins}` + (g.exp === 0 && g.waves ? '　<small>（今天練功的經驗、金幣已經拿滿了，里程碑還是有）</small>' : '')];
     if (g.ups) lines.push(`<b style="color:#f0729f">升級！Lv.${g.lv} → Lv.${sv.level}（能力點 +${g.ups * P.STAT_PER_LV}）</b>`);
-    if (g.ms.length) lines.push(`<div class="drop-sec">里程碑獎勵：<div class="drop-list">${g.ms.map(m => `第 ${m.n} 波 ${fmt(m.item)}${m.stones ? ` 💎×${m.stones}` : ''}`).join('')}</div></div>`);
+    if (g.ms.length) {
+      lines.push(`<div class="drop-sec">里程碑獎勵：<div class="drop-list">${g.ms.map(m => `第 ${m.n} 波 ${fmt(m.item)}${m.stones ? ` 💎×${m.stones}` : ''}`).join('')}</div></div>`);
+      if (BETA && g.ms.some(m => m.stonesCapped)) lines.push(`<small>（今日特殊關與無盡共用強化石上限已達 ${P.DAILY_EXTRA_STONE_CAP} 顆）</small>`);
+    }
     const next = [10, 15, 20, 25].find(n => n > g.waves && !(sv.endless && sv.endless.day === sv.day && sv.endless.ms.includes(n)));
     if (next) lines.push(`<small>下一個里程碑：第 ${next} 波</small>`);
     lines.push(win || timeout === 'day' ? '<small>獎勵已經存好了</small>' : '<small>倒下也沒關係，打完的波數獎勵都拿到了，可以再挑戰！</small>');
@@ -6669,6 +6708,7 @@ const UI_ICO = {
   coin: '<svg class="ui-svg coin" viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="8.6" fill="#f7b72b" stroke="#fff3b0" stroke-width="1.5"/><circle cx="10" cy="10" r="6" fill="#ffd95a" stroke="#d9890a" stroke-width="1"/><path d="M10 5.5l1.3 2.9 3.1.4-2.3 2.1.6 3.1L10 12.4 7.3 14l.6-3.1-2.3-2.1 3.1-.4z" fill="#fff7cc"/></svg>',
   gem:  '<svg class="ui-svg gem" viewBox="0 0 20 20" aria-hidden="true"><polygon points="10,1.6 17.5,7.2 10,18.4 2.5,7.2" fill="#46baff" stroke="#d8f6ff" stroke-width="1.3"/><polygon points="10,1.6 13.8,7.2 10,18.4 6.2,7.2" fill="#9ee6ff" opacity=".82"/><polygon points="2.5,7.2 17.5,7.2 10,10.2" fill="#ffffff" opacity=".45"/></svg>',
   pot:  '<svg class="ui-svg pot" viewBox="0 0 20 20" aria-hidden="true"><rect x="7.5" y="1.8" width="5" height="2.6" rx="1" fill="#e8b878" stroke="#fff2d6" stroke-width=".9"/><path d="M8 4.4h4v2.1l3.7 4.4a4.6 4.6 0 0 1-3.5 7.5H7.8a4.6 4.6 0 0 1-3.5-7.5L8 6.5z" fill="#ff5b84" stroke="#ffd8e4" stroke-width="1.3"/><path d="M6.4 11.4h7.2a3.3 3.3 0 0 1-2.5 5.4H8.9a3.3 3.3 0 0 1-2.5-5.4z" fill="#ff96b2" opacity=".75"/><circle cx="8" cy="12.5" r="1.2" fill="#fff" opacity=".85"/></svg>',
+  star: '<span class="ui-star-ico" aria-hidden="true">✨</span>',
 };
 const C2_DOCK_SVG = {
   gear: `<svg viewBox="0 0 64 64" aria-hidden="true"><defs><linearGradient id="dg1" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#f2f6ff"/><stop offset="55%" stop-color="#9fb4d8"/><stop offset="100%" stop-color="#60729e"/></linearGradient><linearGradient id="dg2" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#fff4b8"/><stop offset="55%" stop-color="#f4ba48"/><stop offset="100%" stop-color="#b8721a"/></linearGradient></defs><path d="M32 7 L51 14 V31 C51 44 42 52 32 57 C22 52 13 44 13 31 V14 Z" fill="url(#dg1)" stroke="url(#dg2)" stroke-width="3.6" stroke-linejoin="round"/><path d="M32 13 L45 18 V30 C45 40 39 46 32 50 C25 46 19 40 19 30 V18 Z" fill="#6f87b8" opacity=".45"/><path d="M47 13 L21 43 L25 47 L51 17 Z" fill="#f7fbff" stroke="#536894" stroke-width="2"/><path d="M17 41 L27 51" stroke="url(#dg2)" stroke-width="4.5" stroke-linecap="round"/><path d="M14 52 L21 45" stroke="#a66424" stroke-width="4.5" stroke-linecap="round"/><circle cx="13" cy="53" r="3" fill="#ffe68c"/><path d="M11 16l2 4 4 2-4 2-2 4-2-4-4-2 4-2z" fill="#fff2a6"/></svg>`,
@@ -6732,15 +6772,21 @@ function openCampNow() {
   $('c2-pass-modal')?.classList.add('hidden');
   $('c2-home-ui')?.classList.add('hidden');
   $('c2-boss-shelf-modal')?.classList.add('hidden');
+  $('daily-sp-modal')?.classList.add('hidden');
   $('c2-shop-modal').classList.remove('previewing', 'detail-mode', 'detail-3d');
   $('camp').classList.toggle('camp2', CAMP2);
   $('camp2-ui').classList.toggle('hidden', !CAMP2);
   const hint = $('c2-rot-hint'); if (hint) hint.classList.remove('fade');
-  if (BETA && sv) { P.ensurePass(sv); P.ensureHome(sv); }
+  if (BETA && sv) { P.ensurePass(sv); P.ensureHome(sv); P.ensureDailySpecial(sv); P.ensureOwnedColors(sv); }
   state = 'camp'; setWorld(sv.stage, P.isBossStage(sv.stage)); refreshCampPlayer(false); $('camp').classList.remove('hidden'); renderCamp();
   syncStudyReview(); updateSlotBtn();
+  const fromMain = justFinishedMain;
+  justFinishedMain = false;
   if (P.hasWingPending(sv)) openWingCmpModal();
-  else $('wing-cmp-modal').classList.add('hidden');
+  else {
+    $('wing-cmp-modal').classList.add('hidden');
+    if (BETA && sv && !demoBak) maybeAutoDailySpecialPopup(fromMain);
+  }
 }
 function refreshCampPlayer(keepRot = false, rotOverride = null) {
   const prevRot = typeof rotOverride === 'number'
@@ -7056,7 +7102,7 @@ function renderCamp() {
   const C = CLASSES[sv.cls], st = P.calcStats(sv);
   const need = P.expNeed(sv.level);
   const tTxt = P.titleText(sv);
-  $('chead').innerHTML = `<span class="lv">${tTxt ? `<em class="title-badge">✦ ${escHtml(tTxt)}</em> ` : ''}Lv.${sv.level} ${P.advTier(sv) ? P.ADV[sv.cls][sv.adv].icon + ' ' : ''}${P.advName(sv)}</span><span class="money">🪙 ${sv.coins}　💎 ${sv.stones}　🧪 ${sv.potions || 0}/${P.POTION.maxCarry}</span>
+  $('chead').innerHTML = `<span class="lv">${tTxt ? `<em class="title-badge">✦ ${escHtml(tTxt)}</em> ` : ''}Lv.${sv.level} ${P.advTier(sv) ? P.ADV[sv.cls][sv.adv].icon + ' ' : ''}${P.advName(sv)}</span><span class="money">🪙 ${sv.coins}　💎 ${sv.stones}　🧪 ${sv.potions || 0}/${P.POTION.maxCarry}${BETA ? `　✨ ${sv.starCoins || 0}` : ''}</span>
     <div class="xp"><i style="width:${sv.level >= P.MAX_LV ? 100 : sv.exp / need * 100}%"></i></div>`;
   document.querySelectorAll('#ctabs button').forEach(b => b.classList.toggle('on', b.dataset.t === campTab));
   let h = '';
@@ -7320,8 +7366,8 @@ function renderCamp2() {
     if (dk === 'shop') btn.classList.toggle('has-new', canBuyAny);
   });
 
-  // 頂部資源膠囊（金幣、強化石、血罐）
-  $('c2-res').innerHTML = `<span class="c2-hud-cap coin" title="金幣">${UI_ICO.coin}<b>${fmtNum(sv.coins)}</b></span><span class="c2-hud-cap gem" title="強化石">${UI_ICO.gem}<b>${fmtNum(sv.stones)}</b></span><span class="c2-hud-cap pot" title="回復血罐">${UI_ICO.pot}<b>${sv.potions || 0}/${P.POTION.maxCarry}</b></span>`;
+  // 頂部資源膠囊（金幣、強化石、血罐；BETA 追加星彩幣 ✨）
+  $('c2-res').innerHTML = `<span class="c2-hud-cap coin" title="金幣">${UI_ICO.coin}<b>${fmtNum(sv.coins)}</b></span><span class="c2-hud-cap gem" title="強化石">${UI_ICO.gem}<b>${fmtNum(sv.stones)}</b></span>${BETA ? `<span class="c2-hud-cap star" title="星彩幣">${UI_ICO.star}<b>${fmtNum(sv.starCoins || 0)}</b></span>` : ''}<span class="c2-hud-cap pot" title="回復血罐">${UI_ICO.pot}<b>${sv.potions || 0}/${P.POTION.maxCarry}</b></span>`;
 
   // 面板頂部標籤切換（保留在彈窗內供快速切換）
   $('c2-tabs').innerHTML = `
@@ -7550,6 +7596,7 @@ function renderCamp2ShopDetail() {
     <div class="c2-sh-right">
       <div class="c2-sh-cap coin">${UI_ICO.coin}<b>${fmtNum(sv.coins)}</b></div>
       <div class="c2-sh-cap gem">${UI_ICO.gem}<b>${fmtNum(sv.stones)}</b></div>
+      ${BETA ? `<div class="c2-sh-cap star" title="星彩幣">${UI_ICO.star}<b>${fmtNum(sv.starCoins || 0)}</b></div>` : ''}
       <button class="c2-x bigx" data-c2="closeShop" title="關閉商城">✕</button>
     </div>`;
 
@@ -7792,9 +7839,13 @@ function renderCamp2Shop() {
 
     const isWing = dyePreview.type === 'wing';
     const col = isWing ? (P.WING_COLORS[dyePreview.id] || P.WING_COLORS.ice) : (P.HAIR_COLORS[dyePreview.id] || P.HAIR_COLORS.sky);
-    const price = isWing ? P.WING_DYE_PRICE : P.HAIR_DYE_PRICE;
+    const price = isWing ? P.wingDyePrice() : P.hairDyePrice();
+    const curBal = BETA ? (sv.starCoins || 0) : sv.coins;
+    const curIco = BETA ? UI_ICO.star : UI_ICO.coin;
+    const curPoorTxt = BETA ? '星彩幣不足' : '金幣不足';
+    const isOwned = BETA ? (isWing ? P.isWingColorOwned(sv, col.id) : P.isHairColorOwned(sv, col.id)) : false;
     const isCur = isWing ? (hasWing && wingDyeable && curWing === col.id) : (curHair === col.id);
-    const canBuy = !isCur && (!isWing || (hasWing && wingDyeable)) && sv.coins >= price;
+    const canBuy = !isCur && (!isWing || (hasWing && wingDyeable)) && (isOwned || curBal >= price);
     const swBg = isWing
       ? `linear-gradient(135deg,${col.frame},${col.pane} 48%,${col.deep})`
       : `linear-gradient(135deg,${col.pal[2]},${col.pal[1]} 55%,${col.pal[0]})`;
@@ -7805,7 +7856,9 @@ function renderCamp2Shop() {
         ? `<button class="c2-pv-buy lock" disabled>🔒 拿到翅膀後可買</button>`
         : (isWing && !wingDyeable)
           ? `<button class="c2-pv-buy lock" disabled>🔒 僅限冰晶之翼</button>`
-          : `<button class="c2-pv-buy ${canBuy ? '' : 'poor'}" data-act="${isWing ? 'dyeWing' : 'dyeHair'}" data-k="${col.id}" ${canBuy ? '' : 'disabled'}>${UI_ICO.coin}<b>${price}</b> ${canBuy ? '購買' : '金幣不足'}</button>`;
+          : isOwned
+            ? `<button class="c2-pv-buy use" data-act="${isWing ? 'dyeWing' : 'dyeHair'}" data-k="${col.id}">✨ 免費切換</button>`
+            : `<button class="c2-pv-buy ${canBuy ? '' : 'poor'}" data-act="${isWing ? 'dyeWing' : 'dyeHair'}" data-k="${col.id}" ${canBuy ? '' : 'disabled'}>${curIco}<b>${price}</b> ${canBuy ? '購買' : curPoorTxt}</button>`;
 
     $('c2-shop-head').innerHTML = `
       <div class="c2-pv-bar">
@@ -7813,11 +7866,11 @@ function renderCamp2Shop() {
           <i class="c2-swatch ${isWing ? 'crystal' : ''}" style="background:${swBg}"></i>
           <div class="c2-pv-txt">
             <b>👀 預覽中：${escHtml(pvTitle)}</b>
-            <small>${isWing && !hasWing ? '試穿一般冰晶之翼（尚未獲得翅膀，不扣金幣）' : '試穿預覽中・不會扣金幣也不會存檔'}</small>
+            <small>${isWing && !hasWing ? `試穿一般冰晶之翼（尚未獲得翅膀，不扣${BETA ? '星彩幣' : '金幣'}）` : `試穿預覽中・不會扣${BETA ? '星彩幣' : '金幣'}也不會存檔`}</small>
           </div>
         </div>
         <div class="c2-pv-acts">
-          <div class="shop-coins">${UI_ICO.coin}<b>${fmtNum(sv.coins)}</b></div>
+          <div class="shop-coins${BETA ? ' star' : ''}">${curIco}<b>${fmtNum(curBal)}</b></div>
           <button class="c2-pv-btn flip" data-c2="flipPreview">${dyePreview.backView ? '🔄 轉正面' : '🔄 轉背面'}</button>
           ${buyBtn}
           <button class="c2-pv-btn cancel" data-c2="cancelPreview">取消預覽</button>
@@ -7828,13 +7881,14 @@ function renderCamp2Shop() {
     const list = isWing ? P.WING_COLOR_LIST : P.HAIR_COLOR_LIST;
     const swBtns = list.map(c => {
       const sel = dyePreview.id === c.id;
-      const own = isWing ? (hasWing && wingDyeable && curWing === c.id) : (curHair === c.id);
+      const isActive = isWing ? (hasWing && wingDyeable && curWing === c.id) : (curHair === c.id);
+      const owned = BETA ? (isWing ? P.isWingColorOwned(sv, c.id) : P.isHairColorOwned(sv, c.id)) : false;
       const bg = isWing
         ? `linear-gradient(135deg,${c.frame},${c.pane} 48%,${c.deep})`
         : `linear-gradient(135deg,${c.pal[2]},${c.pal[1]} 55%,${c.pal[0]})`;
-      return `<button class="c2-pv-sw ${sel ? 'on' : ''} ${own ? 'cur' : ''}" data-pv="${dyePreview.type}" data-k="${c.id}">
+      return `<button class="c2-pv-sw ${sel ? 'on' : ''} ${isActive ? 'cur' : ''}" data-pv="${dyePreview.type}" data-k="${c.id}">
         <i class="c2-swatch ${isWing ? 'crystal' : ''}" style="background:${bg}"></i>
-        <span>${c.name}</span>${own ? '<em>使用中</em>' : ''}
+        <span>${c.name}</span>${isActive ? '<em>使用中</em>' : owned ? '<em>已擁有</em>' : ''}
       </button>`;
     }).join('');
 
@@ -7866,6 +7920,7 @@ function renderCamp2Shop() {
     <div class="c2-sh-right">
       <div class="c2-sh-cap coin">${UI_ICO.coin}<b>${fmtNum(sv.coins)}</b></div>
       <div class="c2-sh-cap gem">${UI_ICO.gem}<b>${fmtNum(sv.stones)}</b></div>
+      ${BETA ? `<div class="c2-sh-cap star" title="星彩幣">${UI_ICO.star}<b>${fmtNum(sv.starCoins || 0)}</b></div>` : ''}
       <button class="c2-x bigx" data-c2="closeShop" title="關閉商城">✕</button>
     </div>`;
 
@@ -8028,29 +8083,33 @@ function renderCamp2Shop() {
     });
     h += `</div>`;
   } else if (tab === 'dye') {
+    const dyeIco = BETA ? UI_ICO.star : UI_ICO.coin;
+    const hairPrice = P.hairDyePrice(), wingPrice = P.wingDyePrice();
     const hairBtns = P.HAIR_COLOR_LIST.map(c => {
       const isCur = curHair === c.id;
-      return `<button class="c2-dye-btn ${isCur ? 'cur' : ''}" data-pv="hair" data-k="${c.id}">
+      const isOwned = BETA && P.isHairColorOwned(sv, c.id);
+      return `<button class="c2-dye-btn ${isCur ? 'cur' : ''} ${isOwned ? 'owned' : ''}" data-pv="hair" data-k="${c.id}">
         <i class="c2-swatch" style="background:linear-gradient(135deg,${c.pal[2]},${c.pal[1]} 55%,${c.pal[0]})"></i>
-        <span>${c.name}</span>${isCur ? '<em>使用中</em>' : '<em class="pv">👀 試穿</em>'}
+        <span>${c.name}</span>${isCur ? '<em>使用中</em>' : isOwned ? '<em>已擁有</em>' : '<em class="pv">👀 試穿</em>'}
       </button>`;
     }).join('');
     const wingDyeLockedNonIce = hasWing && !wingDyeable;
     const wingBtns = P.WING_COLOR_LIST.map(c => {
       const isCur = hasWing && wingDyeable && curWing === c.id;
-      return `<button class="c2-dye-btn ${isCur ? 'cur' : ''} ${wingDyeLockedNonIce ? 'disabled' : ''}" data-pv="wing" data-k="${c.id}" ${wingDyeLockedNonIce ? 'disabled' : ''}>
+      const isOwned = BETA && P.isWingColorOwned(sv, c.id);
+      return `<button class="c2-dye-btn ${isCur ? 'cur' : ''} ${isOwned ? 'owned' : ''} ${wingDyeLockedNonIce ? 'disabled' : ''}" data-pv="wing" data-k="${c.id}" ${wingDyeLockedNonIce ? 'disabled' : ''}>
         <i class="c2-swatch crystal" style="background:linear-gradient(135deg,${c.frame},${c.pane} 48%,${c.deep})"></i>
-        <span>${c.name}</span>${wingDyeLockedNonIce ? '<em>🔒 鎖定</em>' : isCur ? '<em>使用中</em>' : '<em class="pv">👀 試穿</em>'}
+        <span>${c.name}</span>${wingDyeLockedNonIce ? '<em>🔒 鎖定</em>' : isCur ? '<em>使用中</em>' : isOwned ? '<em>已擁有</em>' : '<em class="pv">👀 試穿</em>'}
       </button>`;
     }).join('');
-    h += `<div class="c2-sh-sec">👑 星光造型沙龍 <small>點任一顏色即可免費 3D 試穿預覽，滿意再購買</small></div>`;
+    h += `<div class="c2-sh-sec">👑 星光造型沙龍 <small>${BETA ? '純外觀零數值・使用 ✨ 星彩幣購買（已擁有款式免費切換）' : '點任一顏色即可免費 3D 試穿預覽，滿意再購買'}</small></div>`;
     h += `<div class="c2-sh-dyes">
       <div class="c2-dye-card">
-        <div class="c2-dye-head"><b>💇 染髮沙龍</b><span class="c2-price">${UI_ICO.coin}${P.HAIR_DYE_PRICE} / 次</span></div>
+        <div class="c2-dye-head"><b>💇 染髮沙龍</b><span class="c2-price${BETA ? ' star' : ''}">${dyeIco}${hairPrice} / ${BETA ? '款' : '次'}</span></div>
         <div class="c2-dye-grid">${hairBtns}</div>
       </div>
       <div class="c2-dye-card ${!hasWing || wingDyeLockedNonIce ? 'locked' : ''}" data-dye-sec="wing">
-        <div class="c2-dye-head"><b>🪽 翅膀染色</b><span class="c2-price">${UI_ICO.coin}${P.WING_DYE_PRICE} / 次</span></div>
+        <div class="c2-dye-head"><b>🪽 翅膀染色</b><span class="c2-price${BETA ? ' star' : ''}">${dyeIco}${wingPrice} / ${BETA ? '款' : '次'}</span></div>
         ${!hasWing
           ? `<div class="c2-wing-lock compact"><span>🔒 尚未獲得翅膀（第 ${P.WING_STAGE} 關解鎖後才能購買）</span><small>點下方色塊可先試穿預覽一般冰晶之翼！</small></div>`
           : wingDyeLockedNonIce
@@ -8162,6 +8221,25 @@ function renderDaily() {     // 營地右下：進度、今日剩餘時間、出
       coopBtn.classList.add('hidden');
     }
   }
+  // BETA：每日特殊關卡營地入口（主線打完或已達今日上限、且尚有今日戰鬥時間時開放）
+  const dspBox = $('daily-sp');
+  if (dspBox) {
+    if (!BETA || sv.cleared < 1) {
+      dspBox.classList.add('hidden');
+    } else {
+      const ds = P.ensureDailySpecial(sv);
+      const spId = P.dailySpecialType(sv);
+      const spMeta = P.SPECIAL_META[spId];
+      const realMs = TEST ? (sv.__forceDailyReady ? { ok: false, why: 'cap' } : P.mainStatus(sv)) : P.mainStatus(sv);
+      const canDsp = !realMs.ok && realMs.why !== 'date' && bl > 0;
+      dspBox.classList.remove('hidden');
+      $('dsp-info').textContent = `${spMeta.icon} ${spMeta.name}${ds.settled ? '・已領獎' : ''}`;
+      const bDsp = $('b-daily-sp');
+      bDsp.disabled = !canDsp;
+      bDsp.classList.toggle('ready', canDsp && !ds.settled);
+      bDsp.textContent = !canDsp ? (bl <= 0 ? '⏰ 時間用完' : '🌟 打完主線才開') : (ds.settled ? '🔁 練習重打' : '🌟 今日特殊關');
+    }
+  }
   // 練功：主線打不了（進度追上、Boss 今天打過、時間不夠打 Boss）才開
   const tr = $('train'), canTrain = sv.cleared >= 1 && !ms.ok && ms.why !== 'date' && bl > 0;
   tr.classList.toggle('hidden', sv.cleared < 1);
@@ -8258,6 +8336,86 @@ addEventListener('keydown', (ev) => {
   if (ev.key === 'Escape' && $('ui-confirm-modal') && !$('ui-confirm-modal').classList.contains('hidden')) {
     closeConfirmModal(true);
   }
+  if (ev.key === 'Escape' && $('daily-sp-modal') && !$('daily-sp-modal').classList.contains('hidden')) {
+    closeDailySpecialModal(true);
+  }
+});
+
+// ================= BETA：每日特殊關卡視窗 =================
+function openDailySpecialModal() {
+  if (!BETA || !sv) return false;
+  const modal = $('daily-sp-modal');
+  if (!modal) return false;
+  const ds = P.ensureDailySpecial(sv);
+  const spId = P.dailySpecialType(sv);
+  const meta = P.SPECIAL_META[spId] || P.SPECIAL_META.crystal;
+  const stNum = P.dailySpecialStage(sv);
+  const ch = P.chapterOf(stNum);
+  const pool = P.dailyPoolInfo(sv);
+  const isPrac = !!ds.settled;
+
+  $('dsp-badge').textContent = isPrac ? '🔁 今日特殊關卡・練習重打' : '🌟 今日特殊關卡';
+  $('dsp-badge').classList.toggle('prac', isPrac);
+  $('dsp-ic').textContent = meta.icon;
+  $('dsp-title').textContent = meta.name;
+  $('dsp-sub').textContent = `第 ${ch} 章・${P.CHAPTER_NAMES[ch - 1]}強度（第 ${stNum} 關）${ch <= 1 ? '｜第 1 章 3 種輪流' : '｜6 種每日輪流'}`;
+  $('dsp-desc').textContent = meta.intro;
+
+  if (isPrac) {
+    $('dsp-rewards').innerHTML = '<div class="dsp-prac-warn">⚠️ 今日獎勵已經領取！<br>本次為<b>練習重打模式</b>，過關或失敗均<b>無任何獎勵</b>（仍計入今日戰鬥時間）。</div>';
+    $('dsp-notice').textContent = '想繼續賺經驗／金幣／裝備，可改去刷「♾️ 無盡練功」！';
+    $('dsp-go').textContent = '🔁 練習重打（無獎勵）';
+  } else {
+    const puzBonus = spId === 'puzzle' ? `＋門後寶箱加碼 +${P.PUZZLE_CHEST_BONUS_STARS}` : '';
+    $('dsp-rewards').innerHTML = `
+      <div class="dsp-rw-row"><span>✨ 星彩幣</span><b>過關 20～30${puzBonus}（失敗保底 10）</b></div>
+      <div class="dsp-rw-row"><span>💎 強化石</span><b>過關 1 顆・3 星 2 顆（今日剩餘上限 ${pool.stonesLeft}/${pool.stoneCap}）</b></div>
+      <div class="dsp-rw-row"><span>🪙 經驗／幣</span><b>過關 35%・失敗 15%（與無盡共用上限池）</b></div>`;
+    $('dsp-notice').textContent = '每天只有第一次結算給獎勵（不掉裝備），之後可練習重打但無獎勵；戰鬥時間照常計入每日 10 分鐘。';
+    $('dsp-go').textContent = '⚔️ 現在打';
+  }
+  const bl = TEST ? P.DAY.battle : P.battleLeft(sv);
+  $('dsp-go').disabled = bl <= 0;
+  $('dsp-endless').disabled = bl <= 0 || sv.cleared < 1;
+  modal.classList.remove('hidden');
+  return true;
+}
+function closeDailySpecialModal(markShown = true) {
+  const modal = $('daily-sp-modal');
+  if (modal) modal.classList.add('hidden');
+  if (markShown && BETA && sv) {
+    const ds = P.ensureDailySpecial(sv);
+    ds.popupShown = true;
+    if (!TEST) P.save(sv);
+  }
+}
+function maybeAutoDailySpecialPopup(fromMainFinish = false) {
+  if (!BETA || !sv || demoBak || state !== 'camp') return false;
+  if (TEST && !fromMainFinish && !sv.__allowDailyPopup) return false;
+  const realMs = P.mainStatus(sv);
+  const bl = TEST ? P.DAY.battle : P.battleLeft(sv);
+  if (realMs.ok || realMs.why === 'date' || bl <= 0 || sv.cleared < 1) return false;
+  const ds = P.ensureDailySpecial(sv);
+  if (ds.settled || ds.popupShown) return false;
+  return openDailySpecialModal();
+}
+$('dsp-go')?.addEventListener('click', () => {
+  if (!BETA || !sv) return;
+  const spId = P.dailySpecialType(sv);
+  closeDailySpecialModal(true);
+  startStage({ special: spId });
+});
+$('dsp-endless')?.addEventListener('click', () => {
+  closeDailySpecialModal(true);
+  startStage({ endless: true });
+});
+$('dsp-close')?.addEventListener('click', () => closeDailySpecialModal(true));
+$('daily-sp-modal')?.addEventListener('click', (ev) => {
+  if (ev.target === $('daily-sp-modal')) closeDailySpecialModal(true);
+});
+$('b-daily-sp')?.addEventListener('click', () => {
+  if (!BETA || !sv) return;
+  openDailySpecialModal();
 });
 
 function campAction(act, k, n) {
@@ -8396,18 +8554,41 @@ function campAction(act, k, n) {
   else if (act === 'dyeHair') {
     const col = P.HAIR_COLORS[k]; if (!col) return;
     const cur = sv.hairColor || P.defaultHairColor(sv.cls);
-    if (cur === k || sv.coins < P.HAIR_DYE_PRICE) return;
+    if (cur === k) return;
+    if (BETA && P.isHairColorOwned(sv, k)) {
+      sv.hairColor = k; clearDyePreview(false); refreshCampPlayer(true);
+      toast(`💇 免費換成「${col.name}」髮色！`);
+      rise(new THREE.Vector3(0, 1.3, 0), col.swatch, 18, 0.9);
+      finish();
+      return;
+    }
+    const price = P.hairDyePrice();
+    const curBal = BETA ? (sv.starCoins || 0) : sv.coins;
+    if (curBal < price) return;
     openConfirmModal({
       badge: '染髮沙龍',
       iconHtml: `<i class="cfm-swatch" style="background:linear-gradient(135deg,${col.pal[2]},${col.pal[1]} 55%,${col.pal[0]})"></i>`,
       title: '確認更換髮色？',
       itemHtml: `<b>💇 ${escHtml(col.name)}</b>`,
-      msg: `要把角色頭髮染成「${col.name}」嗎？`,
-      costHtml: `<span class="cfm-cost-chip coin">花費 ${UI_ICO.coin}<b>${P.HAIR_DYE_PRICE}</b></span>`,
+      msg: BETA ? `要用星彩幣解鎖並換上「${col.name}」髮色嗎？（解鎖後可隨時免費切換）` : `要把角色頭髮染成「${col.name}」嗎？`,
+      costHtml: BETA
+        ? `<span class="cfm-cost-chip star">花費 ${UI_ICO.star}<b>${price}</b></span>`
+        : `<span class="cfm-cost-chip coin">花費 ${UI_ICO.coin}<b>${price}</b></span>`,
       okText: '✨ 確認染髮',
     }, () => {
-      if ((sv.hairColor || P.defaultHairColor(sv.cls)) === k || sv.coins < P.HAIR_DYE_PRICE) return;
-      sv.coins -= P.HAIR_DYE_PRICE; sv.hairColor = k; clearDyePreview(false); refreshCampPlayer(true);
+      if ((sv.hairColor || P.defaultHairColor(sv.cls)) === k) return;
+      if (BETA) {
+        const pNow = P.hairDyePrice();
+        if (!P.isHairColorOwned(sv, k)) {
+          if ((sv.starCoins || 0) < pNow) return;
+          sv.starCoins = Math.max(0, Math.floor(Number(sv.starCoins) || 0)) - pNow;
+          P.ensureOwnedColors(sv).hair.push(k);
+        }
+      } else {
+        if (sv.coins < P.HAIR_DYE_PRICE) return;
+        sv.coins -= P.HAIR_DYE_PRICE;
+      }
+      sv.hairColor = k; clearDyePreview(false); refreshCampPlayer(true);
       toast(`💇 換成「${col.name}」髮色了！`);
       rise(new THREE.Vector3(0, 1.3, 0), col.swatch, 18, 0.9);
       finish();
@@ -8417,18 +8598,41 @@ function campAction(act, k, n) {
   else if (act === 'dyeWing') {
     const col = P.WING_COLORS[k]; if (!col || !sv.equip.wing || !P.isWingDyeable(sv.equip.wing)) return;
     const cur = sv.wingColor || 'ice';
-    if (cur === k || sv.coins < P.WING_DYE_PRICE) return;
+    if (cur === k) return;
+    if (BETA && P.isWingColorOwned(sv, k)) {
+      sv.wingColor = k; clearDyePreview(false); refreshCampPlayer(true);
+      toast(`🪽 免費換成「${col.name}」翅膀色！`);
+      rise(new THREE.Vector3(0, 1.0, 0), col.swatch, 22, 1.1);
+      finish();
+      return;
+    }
+    const price = P.wingDyePrice();
+    const curBal = BETA ? (sv.starCoins || 0) : sv.coins;
+    if (curBal < price) return;
     openConfirmModal({
       badge: '翅膀染色',
       iconHtml: `<i class="cfm-swatch crystal" style="background:linear-gradient(135deg,${col.frame},${col.pane} 48%,${col.deep})"></i>`,
       title: '確認翅膀染色？',
       itemHtml: `<b>🪽 ${escHtml(col.name)}</b>`,
-      msg: `要把冰晶之翼染成「${col.name}」嗎？`,
-      costHtml: `<span class="cfm-cost-chip coin">花費 ${UI_ICO.coin}<b>${P.WING_DYE_PRICE}</b></span>`,
+      msg: BETA ? `要用星彩幣解鎖並把冰晶之翼染成「${col.name}」嗎？（解鎖後可隨時免費切換）` : `要把冰晶之翼染成「${col.name}」嗎？`,
+      costHtml: BETA
+        ? `<span class="cfm-cost-chip star">花費 ${UI_ICO.star}<b>${price}</b></span>`
+        : `<span class="cfm-cost-chip coin">花費 ${UI_ICO.coin}<b>${price}</b></span>`,
       okText: '✨ 確認染色',
     }, () => {
-      if (!sv.equip.wing || !P.isWingDyeable(sv.equip.wing) || (sv.wingColor || 'ice') === k || sv.coins < P.WING_DYE_PRICE) return;
-      sv.coins -= P.WING_DYE_PRICE; sv.wingColor = k; clearDyePreview(false); refreshCampPlayer(true);
+      if (!sv.equip.wing || !P.isWingDyeable(sv.equip.wing) || (sv.wingColor || 'ice') === k) return;
+      if (BETA) {
+        const pNow = P.wingDyePrice();
+        if (!P.isWingColorOwned(sv, k)) {
+          if ((sv.starCoins || 0) < pNow) return;
+          sv.starCoins = Math.max(0, Math.floor(Number(sv.starCoins) || 0)) - pNow;
+          P.ensureOwnedColors(sv).wing.push(k);
+        }
+      } else {
+        if (sv.coins < P.WING_DYE_PRICE) return;
+        sv.coins -= P.WING_DYE_PRICE;
+      }
+      sv.wingColor = k; clearDyePreview(false); refreshCampPlayer(true);
       toast(`🪽 翅膀染成「${col.name}」了！`);
       rise(new THREE.Vector3(0, 1.0, 0), col.swatch, 22, 1.1);
       finish();
@@ -9280,7 +9484,7 @@ function renderParent() {
   const ms = P.mainStatus(sv), wk = ['日', '一', '二', '三', '四', '五', '六'];
   $('pbody').innerHTML = `<div class="pstat">
     已通關 <b>${sv.cleared}</b> / ${P.STAGES} 關　可打到第 <b>${cap}</b> 關${lag ? `　<b style="color:#e0335a">還有 ${lag} 關可以補</b>` : ''}<br>
-    Lv.${sv.level} ${P.advName(sv)}　🪙${sv.coins}　💎${sv.stones}　無盡最高 ${sv.bestWave || 0} 波<br>
+    Lv.${sv.level} ${P.advName(sv)}　🪙${sv.coins}　💎${sv.stones}${BETA ? `　✨${sv.starCoins || 0}` : ''}　無盡最高 ${sv.bestWave || 0} 波<br>
     今天（${sv.day}）戰鬥剩 ${mmss(P.battleLeft(sv))}、營地剩 ${mmss(P.campLeft(sv))}${sv.bossTry === sv.day ? '　Boss 今天挑戰過了' : ''}
     ${P.trial(sv) ? '<br><small>現在是試玩期（開學前從建立存檔那天算）。開學那天建議回標題「重新開始」。</small>' : ''}
     ${sv.dateWarn ? `<br><b style="color:#e0335a">⚠️ iPad 日期（${sv.dateWarn}）比上次玩的日期（${sv.day}）還早，主線已鎖住</b>` : ''}</div>
@@ -9295,7 +9499,7 @@ function renderParent() {
   <div class="prow"><span>更改家長密碼</span><button class="mini" data-p="pin">更改</button></div>
   <div class="prow" style="flex-wrap:wrap;gap:6px"><span style="flex:1 1 220px">離線快取資源<small id="p-cache-info">${swCacheSummary()}</small><div style="height:6px;border-radius:4px;background:rgba(120,130,170,0.22);margin-top:4px;overflow:hidden"><div id="p-cache-bar" style="height:100%;width:${swState.pct}%;background:linear-gradient(90deg,#5bd4ff,#9a7aff);transition:width .2s"></div></div></span><button class="mini" data-p="cacheAll" id="p-cache-btn" ${swState.running ? 'disabled' : ''}>${swState.running ? `下載中 ${swState.pct}%` : '📦 下載全部遊戲資源（建議 Wi-Fi）'}</button></div>
   <div class="prow"><span>🧪 試玩新功能（特殊關卡、星光通行證、營地家園；只在這台裝置開啟）：<b>${BETA ? '開啟中' : '關閉'}</b></span><button class="mini" data-p="beta">${BETA ? '關閉' : '開啟'}</button></div>
-  ${BETA ? `<div class="prow"><span>🌟 通行證／家園測試工具<small>僅改通行證與家園進度，不動孩子等級、裝備與主線關卡</small></span><span style="display:flex;flex-wrap:wrap;gap:6px;justify-content:flex-end"><button class="mini" data-p="betaPass10">通行證 +10 階（測試）</button><button class="mini alt" data-p="betaHomeAll">解鎖全部家園裝飾（測試）</button><button class="mini gray" data-p="betaReset">重置通行證／家園（測試）</button></span></div>` : ''}
+  ${BETA ? `<div class="prow"><span>🌟 BETA 測試工具<small>僅改星彩幣、今日特殊關、通行證與家園進度，不動孩子等級、裝備與主線關卡</small></span><span style="display:flex;flex-wrap:wrap;gap:6px;justify-content:flex-end"><button class="mini" data-p="betaStar100">＋100 星彩幣</button><button class="mini alt" data-p="betaResetDailySp">重置今日特殊關卡</button><button class="mini" data-p="betaPass10">通行證 +10 階（測試）</button><button class="mini alt" data-p="betaHomeAll">解鎖全部家園裝飾（測試）</button><button class="mini gray" data-p="betaReset">重置通行證／家園（測試）</button></span></div>` : ''}
   ${demoHtml()}
   <small>今天是星期${wk[new Date().getDay()]}。主線狀態：${ms.ok ? '可以打' : MAIN_WHY[ms.why]}</small>`;
 }
@@ -9324,9 +9528,11 @@ $('pbody').addEventListener('click', (ev) => {
   if (k === 'cap+') sv.capAdj = (sv.capAdj || 0) + 1;
   if (k === 'bonus' && confirm('今天加開一次補課（多 10 分鐘戰鬥＋5 分鐘營地）？')) { sv.battleUsed = Math.min(sv.battleUsed || 0, P.DAY.battle); sv.campUsed = Math.min(sv.campUsed || 0, P.DAY.camp); sv.bonus = { day: sv.day, battle: P.DAY.battle, camp: P.DAY.camp }; }
   if (k === 'boss') sv.bossTry = '';
-  if (k === 'date' && confirm(`以現在 iPad 的日期（${P.today()}）繼續？`)) { sv.day = P.today(); sv.dateWarn = ''; if (sv.bossTry > sv.day) sv.bossTry = ''; if (sv.helpDay > sv.day) sv.helpDay = ''; if (sv.helpWeek && sv.helpWeek > P.weekKey(sv.day)) { sv.helpWeek = ''; sv.helpWeekCount = 0; } if (sv.endless && sv.endless.day > sv.day) sv.endless = null; if (sv.bonus && sv.bonus.day > sv.day) sv.bonus = null; }
+  if (k === 'date' && confirm(`以現在 iPad 的日期（${P.today()}）繼續？`)) { sv.day = P.today(); sv.dateWarn = ''; if (sv.bossTry > sv.day) sv.bossTry = ''; if (sv.helpDay > sv.day) sv.helpDay = ''; if (sv.helpWeek && sv.helpWeek > P.weekKey(sv.day)) { sv.helpWeek = ''; sv.helpWeekCount = 0; } if (sv.endless && sv.endless.day > sv.day) sv.endless = null; if (sv.dailySpecial && sv.dailySpecial.day > sv.day) sv.dailySpecial = null; if (sv.bonus && sv.bonus.day > sv.day) sv.bonus = null; }
   if (k === 'beta') { if (confirm(BETA ? '關閉試玩新功能並重新載入？' : '開啟試玩新功能並重新載入？（只影響這台裝置）')) { try { localStorage.setItem('heroBeta', BETA ? '0' : '1'); } catch (_) {} location.reload(); } return; }
   if (k === 'cacheAll') { swDownloadAll({ silent: false, concurrency: 3 }); return; }
+  if (k === 'betaStar100' && BETA) { if (confirm('測試用：增加 100 星彩幣？（不動等級與裝備）')) { const tot = P.betaAddStarCoins(sv, 100); if (!TEST) P.save(sv); toast(`✨ 星彩幣 +100（目前 ✨${tot}）`); } renderParent(); return; }
+  if (k === 'betaResetDailySp' && BETA) { if (confirm('測試用：重置今日特殊關卡？（可重新挑戰領獎與跳出視窗）')) { P.resetDailySpecial(sv); if (!TEST) P.save(sv); toast('🌟 已重置今日特殊關卡'); } renderParent(); return; }
   if (k === 'betaPass10' && BETA) { if (confirm('測試用：星光通行證增加 10 階？（不動等級與裝備）')) { const t = P.passTestAddTiers(sv, 10); if (!TEST) P.save(sv); toast(`🌟 通行證已升至第 ${t} 階`); } renderParent(); return; }
   if (k === 'betaHomeAll' && BETA) { if (confirm('測試用：解鎖全部營地家園裝飾與 Boss 雕像？（不動等級與關卡）')) { P.homeTestUnlockAll(sv); if (!TEST) P.save(sv); toast('🏡 已解鎖全部家園裝飾與 Boss 雕像'); } renderParent(); return; }
   if (k === 'betaReset' && BETA) { if (confirm('測試用：重置星光通行證與營地家園資料？（不動等級、金幣與主線）')) { P.resetPassAndHome(sv); if (!TEST) P.save(sv); toast('🔄 已重置通行證與家園資料'); } renderParent(); return; }
@@ -9670,7 +9876,7 @@ document.addEventListener('visibilitychange', () => {
 });
 
 // 測試用：網址加 ?test 可用 window.__game 查狀態
-window.__game = { P, BETA, get special() { return SP; }, get homeWalk() { return HW; }, CAMP2, sbxStart: () => sbxStart(), sbxEnd: () => sbxEnd(), COOP, spawnEnemy: (t, x, z, el, bb) => spawnEnemy(t, new THREE.Vector3(x, 0, z), el, bb), forceMove: (e, m) => startMove(e, m), stageMon, CHAPTER_POOL, get hazards() { return hazards; }, setSave: (x) => { sv = x; }, get sv() { return sv; }, openCamp, openPetPick, selectPickPet, spawnPet, openWingCmpModal, chooseWingPending, get pet() { return petObj; }, get peerPet() { return peerPetObj; }, startStage, tab: (t) => { if (CAMP2) { if (!t) { camp2PanelOpen = false; } else { camp2Tab = t === 'char' ? 'stat' : t; camp2PanelOpen = true; camp2ShopOpen = false; } renderCamp(); } else { campTab = t; renderCamp(); } }, closeCamp2Panel: () => { camp2PanelOpen = false; camp2InspectId = null; if (CAMP2) renderCamp(); }, setCamp2Shop: (v) => { if (!v) { clearDyePreview(true); closeShopDetail(true); } else { camp2PanelOpen = false; } camp2ShopOpen = !!v; if (CAMP2) renderCamp(); }, openPassModal, closePassModal, openHomeEdit, closeHomeEdit, selectHomeSlot, openBossShelf, closeBossShelf, recordPassQuest: recordPassAndToast, get homeWorld() { return world && world.isHome ? world : null; }, get campHomeEdit() { return campHomeEdit; }, get camp2PassOpen() { return camp2PassOpen; }, openShopDetail, closeShopDetail, startDyePreview, clearDyePreview, get dyePreview() { return dyePreview; }, setCamp2Inspect: (id) => { camp2InspectId = id; if (CAMP2) renderCamp(); }, campAction, refreshCampPlayer, renderClassInfo, showTitle, updateTitlePreview, inheritHintText, teles, get projectiles() { return projectiles; }, get player() { return player; }, get players() { return players; }, get coopMode() { return coopMode; }, get isHelper() { return isHelper; }, get net() { return net; }, get coop() { return coopMod; }, openCoopModal, checkCoopStartEligible, updateCoopBot, addPeer, removePeer, makeCoopBotProfile, get ally() { return ally; }, castSummon, usePotion, startUltStorm, SUMMON_DUR, SUMMON_CD, get enemies() { return enemies; }, get lootDrops() { return lootDrops; }, get lootCollected() { return lootCollected; }, get timeLeft() { return timeLeft; }, get stageTime() { return stageTime; }, get curStage() { return curStage; }, get waveIdx() { return waveIdx; }, get graceLeft() { return graceLeft; }, setGraceLeft: (v) => { graceLeft = v; }, collectAllLoot, get state() { return state; }, get stats() { return stats; }, get lastRating() { return lastBattleRating; }, get lastCoopCards() { return lastCoopCards; }, get coopMatch() { return coopMatch; }, triggerStarResonance, get hitstop() { return hitstop; }, get bossSlow() { return bossSlow; }, get localHitstop() { return localHitstop; }, get localBossSlow() { return localBossSlow; }, triggerBossWarnFlash: () => bossParryFlash(player), triggerPerfectDodge: () => triggerPerfectDodge(player), triggerSkillReady, hurtPlayer, input, startGame, get wave() { return waveIdx; }, jump: (i) => { enemies.forEach(e => { disposeEnemy(e); e.bar && e.bar.remove(); }); enemies.length = 0; startWave(i); }, ENEMY, stageWaves, endGame, renderDaily };
+window.__game = { P, BETA, get special() { return SP; }, get homeWalk() { return HW; }, CAMP2, openDailySpecialModal, closeDailySpecialModal, maybeAutoDailySpecialPopup, sbxStart: () => sbxStart(), sbxEnd: () => sbxEnd(), COOP, spawnEnemy: (t, x, z, el, bb) => spawnEnemy(t, new THREE.Vector3(x, 0, z), el, bb), forceMove: (e, m) => startMove(e, m), stageMon, CHAPTER_POOL, get hazards() { return hazards; }, setSave: (x) => { sv = x; }, get sv() { return sv; }, openCamp, openPetPick, selectPickPet, spawnPet, openWingCmpModal, chooseWingPending, get pet() { return petObj; }, get peerPet() { return peerPetObj; }, startStage, tab: (t) => { if (CAMP2) { if (!t) { camp2PanelOpen = false; } else { camp2Tab = t === 'char' ? 'stat' : t; camp2PanelOpen = true; camp2ShopOpen = false; } renderCamp(); } else { campTab = t; renderCamp(); } }, closeCamp2Panel: () => { camp2PanelOpen = false; camp2InspectId = null; if (CAMP2) renderCamp(); }, setCamp2Shop: (v) => { if (!v) { clearDyePreview(true); closeShopDetail(true); } else { camp2PanelOpen = false; } camp2ShopOpen = !!v; if (CAMP2) renderCamp(); }, openPassModal, closePassModal, openHomeEdit, closeHomeEdit, selectHomeSlot, openBossShelf, closeBossShelf, recordPassQuest: recordPassAndToast, get homeWorld() { return world && world.isHome ? world : null; }, get campHomeEdit() { return campHomeEdit; }, get camp2PassOpen() { return camp2PassOpen; }, openShopDetail, closeShopDetail, startDyePreview, clearDyePreview, get dyePreview() { return dyePreview; }, setCamp2Inspect: (id) => { camp2InspectId = id; if (CAMP2) renderCamp(); }, campAction, refreshCampPlayer, renderClassInfo, showTitle, updateTitlePreview, inheritHintText, teles, get projectiles() { return projectiles; }, get player() { return player; }, get players() { return players; }, get coopMode() { return coopMode; }, get isHelper() { return isHelper; }, get net() { return net; }, get coop() { return coopMod; }, openCoopModal, checkCoopStartEligible, updateCoopBot, addPeer, removePeer, makeCoopBotProfile, get ally() { return ally; }, castSummon, usePotion, startUltStorm, SUMMON_DUR, SUMMON_CD, get enemies() { return enemies; }, get lootDrops() { return lootDrops; }, get lootCollected() { return lootCollected; }, get timeLeft() { return timeLeft; }, get stageTime() { return stageTime; }, get curStage() { return curStage; }, get waveIdx() { return waveIdx; }, get graceLeft() { return graceLeft; }, setGraceLeft: (v) => { graceLeft = v; }, collectAllLoot, get state() { return state; }, get stats() { return stats; }, get lastRating() { return lastBattleRating; }, get lastCoopCards() { return lastCoopCards; }, get coopMatch() { return coopMatch; }, triggerStarResonance, get hitstop() { return hitstop; }, get bossSlow() { return bossSlow; }, get localHitstop() { return localHitstop; }, get localBossSlow() { return localBossSlow; }, triggerBossWarnFlash: () => bossParryFlash(player), triggerPerfectDodge: () => triggerPerfectDodge(player), triggerSkillReady, hurtPlayer, input, startGame, get wave() { return waveIdx; }, jump: (i) => { enemies.forEach(e => { disposeEnemy(e); e.bar && e.bar.remove(); }); enemies.length = 0; startWave(i); }, ENEMY, stageWaves, endGame, renderDaily };
 
 function syncStudyReview() {
   if (!sv) return;
@@ -11746,7 +11952,7 @@ function renderHomeTray() {
 
   let html = `<div class="c2-htray-hd">
     <span>${slot.icon} ${escHtml(slot.name)} <small>點選樣式切換或購買</small></span>
-    ${slot.id === 'statue' ? `<button class="mini" data-hact="openShelf">🏛️ 管理 Boss 雕像架</button>` : `<small>🪙 ${fmtNum(sv.coins)}</small>`}
+    <span class="c2-htray-r">${slot.id === 'statue' ? `<button class="mini" data-hact="openShelf">🏛️ 管理 Boss 雕像架</button>` : ''}<small class="c2-htray-star">✨ ${fmtNum(sv.starCoins || 0)}</small></span>
   </div>`;
   if (locked) {
     html += `<div class="c2-htray-lock-msg">⏰ 今天的營地 5 分鐘時間用完了，明天再來佈置或購買家園裝飾！</div>`;
@@ -11885,15 +12091,19 @@ $('c2-home-tray')?.addEventListener('click', (ev) => {
     toast(`🏡 已更換「${st.name}」`);
     return;
   }
-  if (st.source === 'coin') {
-    if ((sv.coins || 0) < st.price) { toast(`金幣不足（需要 🪙${st.price}）`); return; }
+  if (st.source === 'star' || st.source === 'coin') {
+    const useStar = st.source === 'star';
+    const bal = useStar ? (sv.starCoins || 0) : (sv.coins || 0);
+    const ico = useStar ? '✨' : '🪙';
+    const curNm = useStar ? '星彩幣' : '金幣';
+    if (bal < st.price) { toast(`${curNm}不足（需要 ${ico}${st.price}）`); return; }
     openConfirmModal({
       badge: '🏡 家園裝飾',
       icon: slot.icon,
       title: `購買「${st.name}」`,
       itemHtml: `<b>${escHtml(slot.name)}・${escHtml(st.name)}</b>`,
       msg: st.desc,
-      costHtml: `花費 <b>🪙 ${fmtNum(st.price)}</b>（購買後剩餘 🪙 ${fmtNum(sv.coins - st.price)}）`,
+      costHtml: `<span class="cfm-cost-chip ${useStar ? 'star' : 'coin'}">花費 ${ico} <b>${fmtNum(st.price)}</b></span> <small>（購買後剩餘 ${ico} ${fmtNum(bal - st.price)}）</small>`,
       okText: '確認購買',
     }, () => {
       if (!TEST && P.campLeft(sv) <= 0) { toast('營地時間已結束'); return; }
