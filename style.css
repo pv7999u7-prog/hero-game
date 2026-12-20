@@ -5161,3 +5161,5 @@ html,body{margin:0;height:100%;overflow:hidden;-webkit-text-size-adjust:100%;tex
   .spi-rule{padding:6px 9px}
   .spi-start-btn{padding:9px 20px!important;font-size:18px!important}
 }
+.ebar.shadow-bar b{color:#ebd0ff!important;text-shadow:0 1px 4px rgba(22,6,48,.95)}
+.ebar.shadow-bar i{background:linear-gradient(90deg,#9b5cff,#ff66c4)!important}
