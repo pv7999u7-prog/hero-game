@@ -1,7 +1,7 @@
 // 星光勇者 · 場景：5 章各自的地面、天空、裝飾、環境粒子；同一章每關換時段與擺設，Boss 關與星龍挑戰有專屬競技場
 import * as THREE from 'three';
-import { preloadSpecial3d, cloneSpecialModel, getSpecialMesh, onSpecialGlbReady } from './special.js?v=20261220e';
-import { makeEnvSpriteInstanced, onSpriteReady } from './sprites3d.js?v=20261220e';
+import { preloadSpecial3d, cloneSpecialModel, getSpecialMesh, onSpecialGlbReady } from './special.js?v=20261220f';
+import { makeEnvSpriteInstanced, onSpriteReady } from './sprites3d.js?v=20261220f';
 
 // 章節主題
 export const THEMES = [

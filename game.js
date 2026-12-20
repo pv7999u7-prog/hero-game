@@ -1,23 +1,23 @@
 // 星光勇者 · 試玩版（第 1 章第 1 關）
 // 角色／骷髏模型：KayKit (Kay Lousberg) CC0；史萊姆、菇菇、場景為程式生成原創造型
 import * as THREE from 'three';
-import { GLTFLoader } from './lib/GLTFLoader.js?v=20261220e';
+import { GLTFLoader } from './lib/GLTFLoader.js?v=20261220f';
 import * as SkeletonUtils from './lib/SkeletonUtils.js';
-import * as P from './progress.js?v=20261220e';
+import * as P from './progress.js?v=20261220f';
 // 試玩新功能開關（家長專區開啟，只存在這台裝置；孩子的裝置預設關閉）：特殊關卡、星光通行證、營地家園
 const BETA = (() => { try { return localStorage.getItem('heroBeta') === '1' || /[?&]beta=1/.test(location.search); } catch (_) { return false; } })();
 P.setBeta(BETA);
-import { buildWorld as buildStageWorld, STAR_TEX } from './world.js?v=20261220e';
-import { BUILD } from './monsters.js?v=20261220e';
-import * as AU from './audio.js?v=20261220e';
-import * as Study from './study/study.js?v=20261220e';
-import * as NewHero from './newhero.js?v=20261220e';
-import * as WING3D from './wings3d.js?v=20261220e';
-import * as PETS3D from './pets3d.js?v=20261220e';
-import * as BOSS3D from './boss3d.js?v=20261220e';
-import { createSpecialManager, buildMimic } from './special.js?v=20261220e';
+import { buildWorld as buildStageWorld, STAR_TEX } from './world.js?v=20261220f';
+import { BUILD } from './monsters.js?v=20261220f';
+import * as AU from './audio.js?v=20261220f';
+import * as Study from './study/study.js?v=20261220f';
+import * as NewHero from './newhero.js?v=20261220f';
+import * as WING3D from './wings3d.js?v=20261220f';
+import * as PETS3D from './pets3d.js?v=20261220f';
+import * as BOSS3D from './boss3d.js?v=20261220f';
+import { createSpecialManager, buildMimic } from './special.js?v=20261220f';
 BUILD.mimic = buildMimic;
-import * as HOME3D from './home3d.js?v=20261220e';
+import * as HOME3D from './home3d.js?v=20261220f';
 
 // ================= 平衡數值（之後 100 關都從這裡調） =================
 const CLASSES = {
@@ -3791,7 +3791,7 @@ function tornado(follow, dur, rad = 1, gold = false) {
 const FX_SHEETS = {};
 const FX_N = { tornado_blue: 23, spin_gold: 24, spin_fire: 24, judge: 24, bash: 24, roar: 24, leap: 24, spin_lv1: 24, mage_fire: 24, mage_fire_blue: 24, mage_nova: 24, mage_heal: 24, mage_heal_gold: 24, mage_blink: 24, mage_storm: 24, knight_crush: 24, knight_crush_aw: 24, knight_flame: 24, knight_flame_aw: 24, mage_chain: 24, mage_chain_aw: 24, mage_vortex: 24, mage_vortex_aw: 24, dodge: 24, perfect_dodge: 24, perfect_block: 24, block_shield: 24 };   // 每張序列圖的格數（6×4）
 function fxSheet(name, cols, rows, n) {
-  if (!FX_SHEETS[name]) { const t = new THREE.TextureLoader().load(`assets/fx/${name}.webp?v=20261220e`); t.colorSpace = THREE.SRGBColorSpace; FX_SHEETS[name] = { t, cols, rows, n }; }
+  if (!FX_SHEETS[name]) { const t = new THREE.TextureLoader().load(`assets/fx/${name}.webp?v=20261220f`); t.colorSpace = THREE.SRGBColorSpace; FX_SHEETS[name] = { t, cols, rows, n }; }
   return FX_SHEETS[name];
 }
 // 序列圖拆上下兩層：同一位置、同一大小。上層（split 以上）正常深度 → 在主角後面；
@@ -9211,12 +9211,13 @@ function renderParent() {
   ${sv.dateWarn ? '<div class="prow"><span>日期改回來了，用現在的日期繼續</span><button class="mini" data-p="date">確認</button></div>' : ''}
   <div class="prow"><span>今天學習複習：<b>${P.reviewInfo(sv) ? P.reviewInfo(sv).score + ' 分（小瑪莉 ' + P.reviewInfo(sv).used + '/' + P.reviewInfo(sv).spins + ' 次）' : '尚未完成'}</b><small>每日學習 5 科完成自動發放 1 次，達 ${P.SLOT.pass} 分發放 2 次</small></span></div>
   <div class="prow"><span>更改家長密碼</span><button class="mini" data-p="pin">更改</button></div>
+  <div class="prow" style="flex-wrap:wrap;gap:6px"><span style="flex:1 1 220px">離線快取資源<small id="p-cache-info">${swCacheSummary()}</small><div style="height:6px;border-radius:4px;background:rgba(120,130,170,0.22);margin-top:4px;overflow:hidden"><div id="p-cache-bar" style="height:100%;width:${swState.pct}%;background:linear-gradient(90deg,#5bd4ff,#9a7aff);transition:width .2s"></div></div></span><button class="mini" data-p="cacheAll" id="p-cache-btn" ${swState.running ? 'disabled' : ''}>${swState.running ? `下載中 ${swState.pct}%` : '📦 下載全部遊戲資源（建議 Wi-Fi）'}</button></div>
   <div class="prow"><span>🧪 試玩新功能（特殊關卡、星光通行證、營地家園；只在這台裝置開啟）：<b>${BETA ? '開啟中' : '關閉'}</b></span><button class="mini" data-p="beta">${BETA ? '關閉' : '開啟'}</button></div>
   ${BETA ? `<div class="prow"><span>🌟 通行證／家園測試工具<small>僅改通行證與家園進度，不動孩子等級、裝備與主線關卡</small></span><span style="display:flex;flex-wrap:wrap;gap:6px;justify-content:flex-end"><button class="mini" data-p="betaPass10">通行證 +10 階（測試）</button><button class="mini alt" data-p="betaHomeAll">解鎖全部家園裝飾（測試）</button><button class="mini gray" data-p="betaReset">重置通行證／家園（測試）</button></span></div>` : ''}
   ${demoHtml()}
   <small>今天是星期${wk[new Date().getDay()]}。主線狀態：${ms.ok ? '可以打' : MAIN_WHY[ms.why]}</small>`;
 }
-$('b-parent').addEventListener('click', () => { if (!parentLogin()) return; renderParent(); $('parent').classList.remove('hidden'); });
+$('b-parent').addEventListener('click', () => { if (!parentLogin()) return; renderParent(); swRefreshStatus(); $('parent').classList.remove('hidden'); });
 $('p-close').addEventListener('click', () => { $('parent').classList.add('hidden'); if (!TEST) P.save(sv); showTitle(); });
 $('pbody').addEventListener('change', (ev) => {
   if (parentTab !== 'game') return;
@@ -9243,6 +9244,7 @@ $('pbody').addEventListener('click', (ev) => {
   if (k === 'boss') sv.bossTry = '';
   if (k === 'date' && confirm(`以現在 iPad 的日期（${P.today()}）繼續？`)) { sv.day = P.today(); sv.dateWarn = ''; if (sv.bossTry > sv.day) sv.bossTry = ''; if (sv.helpDay > sv.day) sv.helpDay = ''; if (sv.helpWeek && sv.helpWeek > P.weekKey(sv.day)) { sv.helpWeek = ''; sv.helpWeekCount = 0; } if (sv.endless && sv.endless.day > sv.day) sv.endless = null; if (sv.bonus && sv.bonus.day > sv.day) sv.bonus = null; }
   if (k === 'beta') { if (confirm(BETA ? '關閉試玩新功能並重新載入？' : '開啟試玩新功能並重新載入？（只影響這台裝置）')) { try { localStorage.setItem('heroBeta', BETA ? '0' : '1'); } catch (_) {} location.reload(); } return; }
+  if (k === 'cacheAll') { swDownloadAll({ silent: false, concurrency: 3 }); return; }
   if (k === 'betaPass10' && BETA) { if (confirm('測試用：星光通行證增加 10 階？（不動等級與裝備）')) { const t = P.passTestAddTiers(sv, 10); if (!TEST) P.save(sv); toast(`🌟 通行證已升至第 ${t} 階`); } renderParent(); return; }
   if (k === 'betaHomeAll' && BETA) { if (confirm('測試用：解鎖全部營地家園裝飾與 Boss 雕像？（不動等級與關卡）')) { P.homeTestUnlockAll(sv); if (!TEST) P.save(sv); toast('🏡 已解鎖全部家園裝飾與 Boss 雕像'); } renderParent(); return; }
   if (k === 'betaReset' && BETA) { if (confirm('測試用：重置星光通行證與營地家園資料？（不動等級、金幣與主線）')) { P.resetPassAndHome(sv); if (!TEST) P.save(sv); toast('🔄 已重置通行證與家園資料'); } renderParent(); return; }
@@ -9645,9 +9647,175 @@ Study.initStudy({
 
 setWorld(sv ? sv.stage : 1, false);
 loop();
+
+// ================= Service Worker 離線快取與背景預先下載 =================
+const SW_APP_VER = '20261220f';
+const SW_CORE_CACHE = `hero-core-${SW_APP_VER}`;
+const SW_ASSET_CACHE = `hero-assets-${SW_APP_VER}`;
+const SW_META_CACHE = 'hero-meta-v1';
+const swState = {
+  supported: typeof caches !== 'undefined' && 'serviceWorker' in navigator,
+  running: false, done: false, failed: 0,
+  cachedCount: 0, totalCount: 0, cachedBytes: 0, totalBytes: 0, pct: 0,
+  msg: '',
+};
+let swManifestCache = null;
+
+function fmtMB(bytes) {
+  return (Math.max(0, bytes || 0) / 1048576).toFixed(1);
+}
+
+function swCacheSummary() {
+  if (!swState.supported) return '此瀏覽器不支援離線快取';
+  if (swState.running) return `正在下載：${fmtMB(swState.cachedBytes)} / ${fmtMB(swState.totalBytes)} MB（${swState.pct}%，${swState.cachedCount}/${swState.totalCount} 檔）`;
+  if (swState.totalCount > 0) {
+    if (swState.done) return `✅ 已全部下載到本機：${fmtMB(swState.cachedBytes)} MB（沒網路也能玩）`;
+    return `已下載 ${fmtMB(swState.cachedBytes)} / ${fmtMB(swState.totalBytes)} MB（${swState.pct}%）${swState.failed ? `・${swState.failed} 檔失敗可重試` : ''}`;
+  }
+  return swState.msg || '尚未檢查本機快取（建議連上 Wi-Fi 下載）';
+}
+
+function swUpdateUI() {
+  const info = $('p-cache-info'), bar = $('p-cache-bar'), btn = $('p-cache-btn');
+  if (info) info.textContent = swCacheSummary();
+  if (bar) bar.style.width = `${swState.pct}%`;
+  if (btn) {
+    btn.disabled = swState.running;
+    btn.textContent = swState.running ? `下載中 ${swState.pct}%` : '📦 下載全部遊戲資源（建議 Wi-Fi）';
+  }
+}
+
+async function swLoadManifest() {
+  if (swManifestCache) return swManifestCache;
+  const r = await fetch(`assets/manifest.json?v=${SW_APP_VER}`, { cache: 'no-store' });
+  if (!r.ok) throw new Error('manifest ' + r.status);
+  swManifestCache = await r.json();
+  return swManifestCache;
+}
+
+async function swRefreshStatus() {
+  if (!swState.supported) { swUpdateUI(); return swState; }
+  try {
+    const mf = await swLoadManifest();
+    const [coreC, assetC] = await Promise.all([caches.open(SW_CORE_CACHE), caches.open(SW_ASSET_CACHE)]);
+    const base = new URL('./', location.href).href;
+    let cCnt = 0, cBytes = 0;
+    const allItems = [
+      ...(mf.core || []).map(x => ({ ...x, cache: coreC })),
+      ...(mf.assets || []).map(x => ({ ...x, cache: assetC })),
+    ];
+    for (const it of allItems) {
+      const hit = await it.cache.match(new URL(it.p, base).href);
+      if (hit) { cCnt++; cBytes += it.b || 0; }
+    }
+    swState.totalCount = allItems.length;
+    swState.totalBytes = mf.totalBytes || allItems.reduce((a, x) => a + (x.b || 0), 0);
+    swState.cachedCount = cCnt;
+    swState.cachedBytes = cBytes;
+    swState.pct = swState.totalBytes > 0 ? Math.min(100, Math.round((cBytes / swState.totalBytes) * 100)) : 0;
+    swState.done = swState.totalCount > 0 && cCnt >= swState.totalCount;
+    swUpdateUI();
+  } catch (_) {
+    swState.msg = '離線或尚未連線，無法讀取資源清單';
+    swUpdateUI();
+  }
+  return swState;
+}
+
+async function swDownloadAll(opts = {}) {
+  if (!swState.supported) {
+    if (!opts.silent) toast('此瀏覽器不支援離線快取');
+    return swState;
+  }
+  if (swState.running) return swState;
+  swState.running = true;
+  swState.failed = 0;
+  swUpdateUI();
+  try {
+    const mf = await swLoadManifest();
+    const [coreC, assetC, metaC] = await Promise.all([
+      caches.open(SW_CORE_CACHE),
+      caches.open(SW_ASSET_CACHE),
+      caches.open(SW_META_CACHE),
+    ]);
+    const base = new URL('./', location.href).href;
+    const allItems = [
+      ...(mf.core || []).map(x => ({ ...x, cache: coreC, isAsset: false })),
+      ...(mf.assets || []).map(x => ({ ...x, cache: assetC, isAsset: true })),
+    ];
+    swState.totalCount = allItems.length;
+    swState.totalBytes = mf.totalBytes || allItems.reduce((a, x) => a + (x.b || 0), 0);
+
+    const missing = [];
+    let cCnt = 0, cBytes = 0;
+    const hashes = {};
+    for (const it of allItems) {
+      const url = new URL(it.p, base).href;
+      const hit = await it.cache.match(url);
+      if (hit) {
+        cCnt++; cBytes += it.b || 0;
+        if (it.isAsset && it.h) hashes[it.p] = it.h;
+      } else {
+        missing.push(it);
+      }
+    }
+    swState.cachedCount = cCnt;
+    swState.cachedBytes = cBytes;
+    swState.pct = swState.totalBytes > 0 ? Math.min(100, Math.round((cBytes / swState.totalBytes) * 100)) : 100;
+    swUpdateUI();
+
+    const conc = Math.max(1, Math.min(4, opts.concurrency || 3));
+    let cursor = 0, uiTick = 0;
+    async function worker() {
+      while (cursor < missing.length) {
+        if (typeof navigator !== 'undefined' && navigator.onLine === false) break;
+        const it = missing[cursor++];
+        const canonUrl = new URL(it.p, base).href;
+        try {
+          const fetchUrl = it.isAsset ? canonUrl : `${canonUrl}?v=${SW_APP_VER}`;
+          const res = await fetch(fetchUrl);
+          if (res && res.ok && res.status === 200) {
+            await it.cache.put(canonUrl, res.clone());
+            swState.cachedCount++;
+            swState.cachedBytes += it.b || 0;
+            if (it.isAsset && it.h) hashes[it.p] = it.h;
+          } else {
+            swState.failed++;
+          }
+        } catch (_) {
+          swState.failed++;
+        }
+        swState.pct = swState.totalBytes > 0 ? Math.min(100, Math.round((swState.cachedBytes / swState.totalBytes) * 100)) : 100;
+        if (++uiTick % 3 === 0 || cursor >= missing.length) swUpdateUI();
+      }
+    }
+    await Promise.all(Array.from({ length: conc }, worker));
+    await metaC.put(new URL('./__asset_hashes.json', base).href, new Response(JSON.stringify(hashes), {
+      headers: { 'Content-Type': 'application/json' },
+    })).catch(() => {});
+    swState.done = swState.totalCount > 0 && swState.cachedCount >= swState.totalCount;
+    if (!opts.silent) {
+      toast(swState.done ? `📦 已下載全部遊戲資源（${fmtMB(swState.cachedBytes)} MB）` : `📦 下載完成 ${swState.pct}%（${swState.failed} 檔失敗，連上 Wi-Fi 後可重試）`);
+    }
+  } catch (e) {
+    swState.msg = '下載失敗，請確認網路連線';
+    if (!opts.silent) toast('下載失敗，請確認網路連線');
+  } finally {
+    swState.running = false;
+    swUpdateUI();
+  }
+  return swState;
+}
+
+if (swState.supported && (location.protocol === 'https:' || location.hostname === 'localhost' || location.hostname === '127.0.0.1')) {
+  navigator.serviceWorker.register(`./sw.js?v=${SW_APP_VER}`, { scope: './' }).catch(() => {});
+}
+window.__swCache = { getState: () => ({ ...swState }), refreshStatus: swRefreshStatus, downloadAll: swDownloadAll };
+
 loadAll().then(() => {
   clearTimeout(window.__bootT); window.__bootDone = true;
   BOSS3D.preloadBoss3d(); setTimeout(() => Object.keys(FX_N).forEach(n => fxSheet(n, 6, 4, FX_N[n])), 4000);   // 3D Boss、招式序列圖先在背景下載
+  if (!TEST && swState.supported) setTimeout(() => swDownloadAll({ silent: true, concurrency: 2 }), 6500);
   $('loading').classList.add('hidden'); showTitle();
   if (!STUDY_BYPASS && (Study.needsGrade() || Study.isLocked())) {
     Study.openStudy();
@@ -10728,7 +10896,7 @@ function handleCoopMessage(type, data) {
 async function loadCoopMod() {
   if (coopMod) return coopMod;
   if (!coopModPromise) {
-    coopModPromise = import('./coop.js?v=20261220e').then((m) => {
+    coopModPromise = import('./coop.js?v=20261220f').then((m) => {
       coopMod = m;
       if (!coopMsgWired) {
         coopMsgWired = true;
