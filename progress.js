@@ -240,27 +240,35 @@ export const activePetOf = (sv) => (sv && sv.activePet && PETS[sv.activePet] ? P
 export const HAIR_DYE_PRICE = 300;
 export const WING_DYE_PRICE = 500;
 export const HAIR_COLORS = {
-  sky:      { id: 'sky',      name: '天空藍', swatch: '#4ea2f2', pal: ['#1c4f9c', '#4ea2f2', '#bfe4ff'] },
-  lavender: { id: 'lavender', name: '薰衣紫', swatch: '#9872e8', pal: ['#4c2f96', '#9872e8', '#e2d1ff'] },
-  sakura:   { id: 'sakura',   name: '櫻花粉', swatch: '#ff9ac2', pal: ['#b84a7c', '#ff9ac2', '#ffe4f0'] },
-  honey:    { id: 'honey',    name: '蜂蜜金', swatch: '#f7be45', pal: ['#b37416', '#f7be45', '#fff2b8'] },
-  mint:     { id: 'mint',     name: '薄荷綠', swatch: '#5cd9ae', pal: ['#1f7a5e', '#5cd9ae', '#d4fff0'] },
-  coral:    { id: 'coral',    name: '蜜桃橘', swatch: '#ff8e66', pal: ['#b54524', '#ff8e66', '#ffdfd0'] },
-  cocoa:    { id: 'cocoa',    name: '可可棕', swatch: '#9e6b4f', pal: ['#4f2d1c', '#9e6b4f', '#e8c4ab'] },
-  midnight: { id: 'midnight', name: '星空黑', swatch: '#495270', pal: ['#1a1e2e', '#495270', '#a6b2d6'] },
+  sky:         { id: 'sky',         name: '天空藍', swatch: '#4ea2f2', pal: ['#1c4f9c', '#4ea2f2', '#bfe4ff'] },
+  lavender:    { id: 'lavender',    name: '薰衣紫', swatch: '#9872e8', pal: ['#4c2f96', '#9872e8', '#e2d1ff'] },
+  sakura:      { id: 'sakura',      name: '櫻花粉', swatch: '#ff9ac2', pal: ['#b84a7c', '#ff9ac2', '#ffe4f0'] },
+  honey:       { id: 'honey',       name: '蜂蜜金', swatch: '#f7be45', pal: ['#b37416', '#f7be45', '#fff2b8'] },
+  mint:        { id: 'mint',        name: '薄荷綠', swatch: '#5cd9ae', pal: ['#1f7a5e', '#5cd9ae', '#d4fff0'] },
+  coral:       { id: 'coral',       name: '蜜桃橘', swatch: '#ff8e66', pal: ['#b54524', '#ff8e66', '#ffdfd0'] },
+  cocoa:       { id: 'cocoa',       name: '可可棕', swatch: '#9e6b4f', pal: ['#4f2d1c', '#9e6b4f', '#e8c4ab'] },
+  midnight:    { id: 'midnight',    name: '星空黑', swatch: '#495270', pal: ['#1a1e2e', '#495270', '#a6b2d6'] },
+  // 通行證限定髮色（BETA 專用，不進入商店清單）
+  star_silver: { id: 'star_silver', name: '星霜銀', swatch: '#d6e4ff', pal: ['#6e7ea8', '#d6e4ff', '#ffffff'], passOnly: true },
+  aurora_teal: { id: 'aurora_teal', name: '極光碧', swatch: '#42e6d6', pal: ['#147882', '#42e6d6', '#d8fffb'], passOnly: true },
+  crimson_ruby:{ id: 'crimson_ruby',name: '緋紅星焰', swatch: '#f24b72', pal: ['#8c1438', '#f24b72', '#ffd1de'], passOnly: true },
 };
-export const HAIR_COLOR_LIST = Object.values(HAIR_COLORS);
+export const HAIR_COLOR_LIST = Object.values(HAIR_COLORS).filter(c => !c.passOnly);
 export const defaultHairColor = (cls) => (cls === 'mage' ? 'lavender' : 'sky');
 
 export const WING_COLORS = {
-  ice:      { id: 'ice',      name: '冰藍', swatch: '#6ecbff', pane: '#a8ecff', paneEm: '#38b6ff', deep: '#6ecbff', deepEm: '#1e8cff', frame: '#e4f8ff', frameEm: '#7ad8ff', vein: '#c8f4ff', shard: '#dff8ff', shardEm: '#5ac8ff', glow: '#78dcff' },
-  sakura:   { id: 'sakura',   name: '粉櫻', swatch: '#ff8ec4', pane: '#ffc4e2', paneEm: '#ff5ca8', deep: '#ff84bd', deepEm: '#e03888', frame: '#fff0f7', frameEm: '#ffa6d2', vein: '#ffe0f0', shard: '#ffe8f4', shardEm: '#ff72b8', glow: '#ff8ec8' },
-  emerald:  { id: 'emerald',  name: '翠綠', swatch: '#5ae09a', pane: '#a8ffd0', paneEm: '#28cc78', deep: '#5ae09a', deepEm: '#16a35e', frame: '#e6fff2', frameEm: '#78f0b2', vein: '#ccffe6', shard: '#e0fff0', shardEm: '#42df8e', glow: '#68eba6' },
-  amethyst: { id: 'amethyst', name: '紫晶', swatch: '#b57aff', pane: '#dec2ff', paneEm: '#8f48ff', deep: '#b070ff', deepEm: '#6c2be0', frame: '#f5ecff', frameEm: '#c79aff', vein: '#ebd9ff', shard: '#f0e4ff', shardEm: '#a460ff', glow: '#ba80ff' },
-  gold:     { id: 'gold',     name: '金陽', swatch: '#ffc947', pane: '#ffea9c', paneEm: '#ff9d1c', deep: '#ffc445', deepEm: '#e07800', frame: '#fff9e0', frameEm: '#ffd875', vein: '#fff2bf', shard: '#fff6d6', shardEm: '#ffb52e', glow: '#ffd05c' },
-  night:    { id: 'night',    name: '暗夜', swatch: '#4b3d8f', pane: '#52429c', paneEm: '#3b2085', deep: '#281f54', deepEm: '#5a28b8', frame: '#a698e6', frameEm: '#7552d9', vein: '#b49cff', shard: '#7c63d6', shardEm: '#6a3be0', glow: '#7a52ff' },
+  ice:         { id: 'ice',         name: '冰藍', swatch: '#6ecbff', pane: '#a8ecff', paneEm: '#38b6ff', deep: '#6ecbff', deepEm: '#1e8cff', frame: '#e4f8ff', frameEm: '#7ad8ff', vein: '#c8f4ff', shard: '#dff8ff', shardEm: '#5ac8ff', glow: '#78dcff' },
+  sakura:      { id: 'sakura',      name: '粉櫻', swatch: '#ff8ec4', pane: '#ffc4e2', paneEm: '#ff5ca8', deep: '#ff84bd', deepEm: '#e03888', frame: '#fff0f7', frameEm: '#ffa6d2', vein: '#ffe0f0', shard: '#ffe8f4', shardEm: '#ff72b8', glow: '#ff8ec8' },
+  emerald:     { id: 'emerald',     name: '翠綠', swatch: '#5ae09a', pane: '#a8ffd0', paneEm: '#28cc78', deep: '#5ae09a', deepEm: '#16a35e', frame: '#e6fff2', frameEm: '#78f0b2', vein: '#ccffe6', shard: '#e0fff0', shardEm: '#42df8e', glow: '#68eba6' },
+  amethyst:    { id: 'amethyst',    name: '紫晶', swatch: '#b57aff', pane: '#dec2ff', paneEm: '#8f48ff', deep: '#b070ff', deepEm: '#6c2be0', frame: '#f5ecff', frameEm: '#c79aff', vein: '#ebd9ff', shard: '#f0e4ff', shardEm: '#a460ff', glow: '#ba80ff' },
+  gold:        { id: 'gold',        name: '金陽', swatch: '#ffc947', pane: '#ffea9c', paneEm: '#ff9d1c', deep: '#ffc445', deepEm: '#e07800', frame: '#fff9e0', frameEm: '#ffd875', vein: '#fff2bf', shard: '#fff6d6', shardEm: '#ffb52e', glow: '#ffd05c' },
+  night:       { id: 'night',       name: '暗夜', swatch: '#4b3d8f', pane: '#52429c', paneEm: '#3b2085', deep: '#281f54', deepEm: '#5a28b8', frame: '#a698e6', frameEm: '#7552d9', vein: '#b49cff', shard: '#7c63d6', shardEm: '#6a3be0', glow: '#7a52ff' },
+  // 通行證限定翅膀色（BETA 專用）
+  aurora_mint: { id: 'aurora_mint', name: '極光薄荷', swatch: '#52f0d8', pane: '#b0fff2', paneEm: '#26d6c2', deep: '#46e0cc', deepEm: '#149e96', frame: '#ebfffc', frameEm: '#84fae8', vein: '#d4fff8', shard: '#e8fffb', shardEm: '#3ce8d0', glow: '#6cf7e2', passOnly: true },
+  rose_nebula: { id: 'rose_nebula', name: '玫瑰星雲', swatch: '#ff6ba8', pane: '#ffb8dc', paneEm: '#e63e96', deep: '#d6489a', deepEm: '#8f1e78', frame: '#fff0f8', frameEm: '#ff96cc', vein: '#ffd8ee', shard: '#ffe8f5', shardEm: '#f054a8', glow: '#ff7ec0', passOnly: true },
+  dawn_prism:  { id: 'dawn_prism',  name: '晨曦琉璃', swatch: '#ffb07c', pane: '#ffe2b8', paneEm: '#ff8a5c', deep: '#f59272', deepEm: '#c85068', frame: '#fff8ec', frameEm: '#ffc69c', vein: '#ffecd6', shard: '#fff4e6', shardEm: '#ff9e72', glow: '#ffc296', passOnly: true },
 };
-export const WING_COLOR_LIST = Object.values(WING_COLORS);
+export const WING_COLOR_LIST = Object.values(WING_COLORS).filter(c => !c.passOnly);
 function rollOneWingAffix(k, awakened = false) {
   const tbl = awakened ? WING_AFFIXES_AWAKENED : WING_AFFIXES;
   const a = tbl[k], steps = Math.round((a.max - a.min) / a.step);
@@ -994,6 +1002,8 @@ export function load() {
       farm: s.farm && typeof s.farm === 'object' && !Array.isArray(s.farm) ? { ...s.farm } : {},
       seenSpecial: s.seenSpecial && typeof s.seenSpecial === 'object' && !Array.isArray(s.seenSpecial) ? { ...s.seenSpecial } : {},
       endDate: typeof s.endDate === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(s.endDate) ? s.endDate : SEMESTER_END,
+      pass: sanitizePassData(s.pass),
+      home: sanitizeHomeData(s.home),
     };
     sv.wingPending = sanitizeWingPending(s.wingPending, sv.equip && sv.equip.wing);
     // 物品編號接續最大值，避免撞號
@@ -1316,8 +1326,33 @@ export const AURA_STYLES = {
     swatch: 'linear-gradient(135deg,#ffe27a,#ff6836 55%,#8f160c)',
     desc: '武器與身上綻放熾熱金紅烈焰（純外觀）',
   },
+  // 通行證限定光效（BETA 專用，不影響原成就清單）
+  moon_silver: {
+    id: 'moon_silver', name: '月華銀輝', passOnly: true,
+    col: '#cfe2ff', accent: '#ffffff', dark: '#2d3b66',
+    swatch: 'linear-gradient(135deg,#ffffff,#b8d4ff 55%,#445994)',
+    desc: '皎潔月光般的銀白流芒（通行證外觀）',
+  },
+  aurora_mint: {
+    id: 'aurora_mint', name: '極光薄荷', passOnly: true,
+    col: '#4ef0d4', accent: '#d8fff8', dark: '#0e4f54',
+    swatch: 'linear-gradient(135deg,#d8fff8,#3de6c8 55%,#125e68)',
+    desc: '清新極光微芒輕舞環繞（通行證外觀）',
+  },
+  sakura_petal: {
+    id: 'sakura_petal', name: '櫻瓣流光', passOnly: true,
+    col: '#ff8ec4', accent: '#ffe6f3', dark: '#6b1e48',
+    swatch: 'linear-gradient(135deg,#ffe8f4,#ff84be 55%,#7c2254)',
+    desc: '浪漫櫻粉星輝柔美綻放（通行證外觀）',
+  },
+  galaxy_halo: {
+    id: 'galaxy_halo', name: '星河輝芒', passOnly: true,
+    col: '#c87cff', accent: '#ffe88c', dark: '#2c1464',
+    swatch: 'linear-gradient(135deg,#fff0a8,#b872ff 52%,#2a1868)',
+    desc: '璀璨星河金紫光輝交織（通行證終章外觀）',
+  },
 };
-export const AURA_STYLE_LIST = Object.values(AURA_STYLES);
+export const AURA_STYLE_LIST = Object.values(AURA_STYLES).filter(s => !s.passOnly);
 
 // ---- 讀取學習區累計完成天數（從 hero-study-v1 讀取；沒資料時回傳 0 忽略） ----
 const STUDY_SUBJ_IDS = ['chi', 'mat', 'soc', 'sci', 'eng'];
@@ -1386,14 +1421,20 @@ export function isAchvUnlocked(sv, id) {
 }
 export function isAuraUnlocked(sv, auraId) {
   const st = AURA_STYLES[auraId];
-  return Boolean(st && isAchvUnlocked(sv, st.achv));
+  if (!st) return false;
+  if (st.passOnly) return Boolean(BETA && isPassCosmeticUnlocked(sv, 'aura', auraId));
+  return Boolean(isAchvUnlocked(sv, st.achv));
 }
 export function titleNameById(id) {
-  return (id && ACHV_MAP[id] && ACHV_MAP[id].title) || '';
+  if (id && ACHV_MAP[id] && ACHV_MAP[id].title) return ACHV_MAP[id].title;
+  if (BETA && id && PASS_TITLES[id]) return PASS_TITLES[id].name;
+  return '';
 }
 export function titleText(sv) {
-  if (!sv || !sv.title || !isAchvUnlocked(sv, sv.title)) return '';
-  return titleNameById(sv.title);
+  if (!sv || !sv.title) return '';
+  if (isAchvUnlocked(sv, sv.title)) return titleNameById(sv.title);
+  if (BETA && PASS_TITLES[sv.title] && isPassCosmeticUnlocked(sv, 'title', sv.title)) return PASS_TITLES[sv.title].name;
+  return '';
 }
 
 // 同步並檢查新解鎖成就（絕不改動任何金幣、強化石、裝備、經驗或時間）
@@ -1484,4 +1525,651 @@ export function pickCoopHighlightCards(s0 = {}, s1 = {}, resonance = 0) {
     { ...COOP_CARDS[bestPair[0]] },
     { ...COOP_CARDS[bestPair[1]] },
   ];
+}
+
+
+// ================= BETA：星光通行證（免費・一學期 50 階）與營地家園裝飾 =================
+export const PASS_MAX_TIER = 50;
+export const PASS_TIER_XP = 300;   // 滿階 15,000 點；每日 3 任務約 100~175 點，約 2~3 天升 1 階，140 天學期認真玩剛好拿完
+
+export const PASS_TITLES = {
+  pass_novice:   { id: 'pass_novice',   name: '星光見習生',   icon: '🌟' },
+  pass_explorer: { id: 'pass_explorer', name: '逐星冒險家',   icon: '🧭' },
+  pass_galaxy:   { id: 'pass_galaxy',   name: '銀河騎士團',   icon: '🌌' },
+  pass_star:     { id: 'pass_star',     name: '星海初探',     icon: '✨' },
+  pass_legend:   { id: 'pass_legend',   name: '星光傳奇勇者', icon: '👑' },
+};
+
+export const AVATAR_FRAMES = {
+  starlight: { id: 'starlight', name: '晨星微光', icon: '⭐', cls: 'frm-starlight', desc: '金藍微星點綴頭像外框' },
+  sakura:    { id: 'sakura',    name: '櫻雲金邊', icon: '🌸', cls: 'frm-sakura',    desc: '粉櫻與鎏金交織的華美頭像框' },
+  frost:     { id: 'frost',     name: '霜晶星環', icon: '❄️', cls: 'frm-frost',     desc: '晶瑩雪鑽環繞的冰藍頭像框' },
+  crown:     { id: 'crown',     name: '星冠秘紋', icon: '👑', cls: 'frm-crown',     desc: '皇冠徽記與極光流輝頭像框' },
+};
+export const AVATAR_FRAME_LIST = Object.values(AVATAR_FRAMES);
+
+export const PET_ACCESSORIES = {
+  ribbon:   { id: 'ribbon',   name: '星星蝴蝶結', icon: '🎀', color: '#ff8ec4', desc: '寵物頭頂戴上可愛粉櫻蝴蝶結' },
+  crown:    { id: 'crown',    name: '小金皇冠',   icon: '👑', color: '#ffd95a', desc: '寵物頭頂戴上閃亮迷你皇冠' },
+  star_hat: { id: 'star_hat', name: '魔法星帽',   icon: '🎩', color: '#8f6eff', desc: '寵物戴上星光尖頂魔法帽' },
+  halo:     { id: 'halo',     name: '天使星環',   icon: '😇', color: '#fff1a6', desc: '寵物頭頂懸浮金色光環' },
+  scarf:    { id: 'scarf',    name: '星辰圍巾',   icon: '🧣', color: '#6ecbff', desc: '寵物戴上飄逸星藍小圍巾' },
+};
+export const PET_ACCESSORY_LIST = Object.values(PET_ACCESSORIES);
+
+export const WIN_POSES = {
+  confetti:    { id: 'confetti',    name: '星光彩帶', icon: '🎊', color: '#ff9ac2', desc: '過關歡呼時綻放繽紛彩帶星屑' },
+  starburst:   { id: 'starburst',   name: '耀星爆發', icon: '🌟', color: '#ffe066', desc: '過關時綻放金色星芒衝擊環' },
+  fireworks:   { id: 'fireworks',   name: '慶典煙火', icon: '🎆', color: '#78d8ff', desc: '過關時於身旁綻放雙色星火' },
+  aurora_ring: { id: 'aurora_ring', name: '極光凱旋', icon: '🌌', color: '#b884ff', desc: '過關時升起極光旋環與星塵雨' },
+};
+export const WIN_POSE_LIST = Object.values(WIN_POSES);
+
+export const SKILL_FX_COLORS = {
+  sakura: { id: 'sakura', name: '櫻粉星芒', icon: '🌸', color: '#ff8cc8', desc: '技能命中與星環附加粉櫻光彩（純外觀）' },
+  aurora: { id: 'aurora', name: '極光青藍', icon: '💠', color: '#4ef0e0', desc: '技能命中與星環附加極光青芒（純外觀）' },
+  gold:   { id: 'gold',   name: '輝耀金星', icon: '✨', color: '#ffd85c', desc: '技能命中與星環附加聖金輝光（純外觀）' },
+  cosmic: { id: 'cosmic', name: '星雲紫光', icon: '🔮', color: '#c480ff', desc: '技能命中與星環附加星雲紫霞（純外觀）' },
+};
+export const SKILL_FX_COLOR_LIST = Object.values(SKILL_FX_COLORS);
+
+// 50 階星光通行證獎勵表（全部外觀／收藏＋極少量金幣 1,100 與強化石 8，低於現有經濟 5%；神秘寶箱內容公開保證必得）
+export const PASS_TIERS = [
+  { tier: 1,  kind: 'title',     id: 'pass_novice',       icon: '🌟', name: '稱號：星光見習生' },
+  { tier: 2,  kind: 'coins',     amt: 80,                 icon: '🪙', name: '金幣 ×80' },
+  { tier: 3,  kind: 'frame',     id: 'starlight',         icon: '⭐', name: '頭像框：晨星微光' },
+  { tier: 4,  kind: 'petAcc',    id: 'ribbon',            icon: '🎀', name: '寵物配件：星星蝴蝶結' },
+  { tier: 5,  kind: 'homeDeco',  id: 'tent:starry',       icon: '⛺', name: '家園：星空帳篷' },
+  { tier: 6,  kind: 'coins',     amt: 80,                 icon: '🪙', name: '金幣 ×80' },
+  { tier: 7,  kind: 'hairColor', id: 'star_silver',       icon: '💇', name: '髮色：星霜銀' },
+  { tier: 8,  kind: 'stones',    amt: 1,                  icon: '💎', name: '強化石 ×1' },
+  { tier: 9,  kind: 'skillFx',   id: 'sakura',            icon: '🌸', name: '技能色：櫻粉星芒' },
+  { tier: 10, kind: 'chest',     icon: '🎁', name: '神秘寶箱・初章',
+    desc: '公開必得（無抽獎）：光環「月華銀輝」＋稱號「星海初探」＋🪙100',
+    items: [
+      { kind: 'aura',  id: 'moon_silver', name: '光環：月華銀輝' },
+      { kind: 'title', id: 'pass_star',   name: '稱號：星海初探' },
+      { kind: 'coins', amt: 100,          name: '金幣 ×100' },
+    ] },
+  { tier: 11, kind: 'coins',     amt: 80,                 icon: '🪙', name: '金幣 ×80' },
+  { tier: 12, kind: 'homeDeco',  id: 'tent:igloo',        icon: '🧊', name: '家園：冰晶雪屋' },
+  { tier: 13, kind: 'winPose',   id: 'confetti',          icon: '🎊', name: '勝利動作：星光彩帶' },
+  { tier: 14, kind: 'wingColor', id: 'aurora_mint',       icon: '🪽', name: '翅膀色：極光薄荷' },
+  { tier: 15, kind: 'homeDeco',  id: 'garden:star_flower',icon: '🌼', name: '家園：星光花圃' },
+  { tier: 16, kind: 'stones',    amt: 1,                  icon: '💎', name: '強化石 ×1' },
+  { tier: 17, kind: 'title',     id: 'pass_explorer',     icon: '🧭', name: '稱號：逐星冒險家' },
+  { tier: 18, kind: 'homeDeco',  id: 'campfire:starlight',icon: '🔥', name: '家園：星光火' },
+  { tier: 19, kind: 'coins',     amt: 80,                 icon: '🪙', name: '金幣 ×80' },
+  { tier: 20, kind: 'chest',     icon: '🎁', name: '神秘寶箱・星彩',
+    desc: '公開必得（無抽獎）：頭像框「櫻雲金邊」＋寵物配件「小金皇冠」＋🪙100',
+    items: [
+      { kind: 'frame',  id: 'sakura', name: '頭像框：櫻雲金邊' },
+      { kind: 'petAcc', id: 'crown',  name: '寵物配件：小金皇冠' },
+      { kind: 'coins',  amt: 100,     name: '金幣 ×100' },
+    ] },
+  { tier: 21, kind: 'hairColor', id: 'aurora_teal',       icon: '💇', name: '髮色：極光碧' },
+  { tier: 22, kind: 'homeDeco',  id: 'flag:moon',         icon: '🌙', name: '家園：月亮旗' },
+  { tier: 23, kind: 'coins',     amt: 80,                 icon: '🪙', name: '金幣 ×80' },
+  { tier: 24, kind: 'aura',      id: 'aurora_mint',       icon: '✨', name: '光環：極光薄荷' },
+  { tier: 25, kind: 'homeDeco',  id: 'petbed:star_cushion',icon: '⭐', name: '家園：星星墊' },
+  { tier: 26, kind: 'stones',    amt: 1,                  icon: '💎', name: '強化石 ×1' },
+  { tier: 27, kind: 'skillFx',   id: 'aurora',            icon: '💠', name: '技能色：極光青藍' },
+  { tier: 28, kind: 'homeDeco',  id: 'tent:candy',        icon: '🍭', name: '家園：糖果屋' },
+  { tier: 29, kind: 'coins',     amt: 80,                 icon: '🪙', name: '金幣 ×80' },
+  { tier: 30, kind: 'chest',     icon: '🎁', name: '神秘寶箱・星耀',
+    desc: '公開必得（無抽獎）：翅膀色「玫瑰星雲」＋勝利動作「耀星爆發」＋🪙100',
+    items: [
+      { kind: 'wingColor', id: 'rose_nebula', name: '翅膀色：玫瑰星雲' },
+      { kind: 'winPose',   id: 'starburst',   name: '勝利動作：耀星爆發' },
+      { kind: 'coins',     amt: 100,          name: '金幣 ×100' },
+    ] },
+  { tier: 31, kind: 'title',     id: 'pass_galaxy',       icon: '🌌', name: '稱號：銀河騎士團' },
+  { tier: 32, kind: 'homeDeco',  id: 'light:firefly',     icon: '🫙', name: '家園：螢火蟲罐' },
+  { tier: 33, kind: 'stones',    amt: 1,                  icon: '💎', name: '強化石 ×1' },
+  { tier: 34, kind: 'petAcc',    id: 'star_hat',          icon: '🎩', name: '寵物配件：魔法星帽' },
+  { tier: 35, kind: 'homeDeco',  id: 'rug:sakura_rug',    icon: '🌸', name: '家園：櫻花地毯' },
+  { tier: 36, kind: 'coins',     amt: 80,                 icon: '🪙', name: '金幣 ×80' },
+  { tier: 37, kind: 'frame',     id: 'frost',             icon: '❄️', name: '頭像框：霜晶星環' },
+  { tier: 38, kind: 'homeDeco',  id: 'rack:star_rack',    icon: '⚔️', name: '家園：星光榮耀架' },
+  { tier: 39, kind: 'hairColor', id: 'crimson_ruby',      icon: '💇', name: '髮色：緋紅星焰' },
+  { tier: 40, kind: 'chest',     icon: '🎁', name: '神秘寶箱・璀璨',
+    desc: '公開必得（無抽獎）：光環「櫻瓣流光」＋寵物配件「天使星環」＋💎1',
+    items: [
+      { kind: 'aura',   id: 'sakura_petal', name: '光環：櫻瓣流光' },
+      { kind: 'petAcc', id: 'halo',         name: '寵物配件：天使星環' },
+      { kind: 'stones', amt: 1,             name: '強化石 ×1' },
+    ] },
+  { tier: 41, kind: 'coins',     amt: 80,                 icon: '🪙', name: '金幣 ×80' },
+  { tier: 42, kind: 'skillFx',   id: 'gold',              icon: '✨', name: '技能色：輝耀金星' },
+  { tier: 43, kind: 'stones',    amt: 1,                  icon: '💎', name: '強化石 ×1' },
+  { tier: 44, kind: 'wingColor', id: 'dawn_prism',        icon: '🪽', name: '翅膀色：晨曦琉璃' },
+  { tier: 45, kind: 'homeDeco',  id: 'tent:castle',       icon: '🏰', name: '家園：小城堡帳篷' },
+  { tier: 46, kind: 'coins',     amt: 80,                 icon: '🪙', name: '金幣 ×80' },
+  { tier: 47, kind: 'winPose',   id: 'fireworks',         icon: '🎆', name: '勝利動作：慶典煙火' },
+  { tier: 48, kind: 'homeDeco',  id: 'crystal:golden',    icon: '💎', name: '家園：聖輝金晶' },
+  { tier: 49, kind: 'frame',     id: 'crown',             icon: '👑', name: '頭像框：星冠秘紋' },
+  { tier: 50, kind: 'chest',     icon: '👑', name: '神秘寶箱・星光終章',
+    desc: '公開必得（無抽獎）：光環「星河輝芒」＋稱號「星光傳奇勇者」＋技能色「星雲紫光」＋勝利動作「極光凱旋」＋寵物配件「星辰圍巾」＋💎2＋🪙80',
+    items: [
+      { kind: 'aura',    id: 'galaxy_halo',  name: '光環：星河輝芒' },
+      { kind: 'title',   id: 'pass_legend',  name: '稱號：星光傳奇勇者' },
+      { kind: 'skillFx', id: 'cosmic',       name: '技能色：星雲紫光' },
+      { kind: 'winPose', id: 'aurora_ring',  name: '勝利動作：極光凱旋' },
+      { kind: 'petAcc',  id: 'scarf',        name: '寵物配件：星辰圍巾' },
+      { kind: 'stones',  amt: 2,             name: '強化石 ×2' },
+      { kind: 'coins',   amt: 80,            name: '金幣 ×80' },
+    ] },
+];
+
+export const PASS_QUEST_POOL = [
+  { id: 'study',      ev: 'study',      icon: '📚', name: '完成今日學習',         desc: '完成今日學習 5 科測驗',       target: 1,  pts: 80, studyBonus: true },
+  { id: 'clear_main', ev: 'clear_main', icon: '🏁', name: '勇闖主線關卡',         desc: '成功通關 1 次主線或挑戰關卡', target: 1,  pts: 50 },
+  { id: 'kills',      ev: 'kill',       icon: '⚔️', name: '星光討伐',             desc: '戰鬥中累計擊倒 25 隻怪物',   target: 25, pts: 45 },
+  { id: 'pblock',     ev: 'pblock',     icon: '🛡️', name: '銅牆鐵壁',             desc: '戰鬥中達成 3 次完美格擋',     target: 3,  pts: 45 },
+  { id: 'pdodge',     ev: 'pdodge',     icon: '💨', name: '靈巧幻步',             desc: '戰鬥中達成 3 次完美閃避',     target: 3,  pts: 45 },
+  { id: 'skill_atk',  ev: 'skill_atk',  icon: '⚡', name: '星輝技擊',             desc: '使用攻擊技能命中敵人 12 次', target: 12, pts: 45 },
+  { id: 'skill_ctrl', ev: 'skill_ctrl', icon: '✨', name: '奧義釋放',             desc: '施放輔助、位移或大招 4 次',   target: 4,  pts: 45 },
+  { id: 'endless',    ev: 'endless',    icon: '♾️', name: '無盡試煉',             desc: '無盡練功達到第 5 波',         target: 5,  pts: 50, mode: 'max' },
+  { id: 'special',    ev: 'special',    icon: '🎁', name: '奇遇冒險',             desc: '完成救援或擊倒寶箱怪 1 次',   target: 1,  pts: 55, requiresSpecial: true },
+];
+const PASS_QUEST_MAP = Object.fromEntries(PASS_QUEST_POOL.map(q => [q.id, q]));
+
+function hasBetaSpecialStages() {
+  try {
+    return Boolean(typeof globalThis !== 'undefined' && globalThis.__specialStagesEnabled);
+  } catch { return false; }
+}
+
+function hashStr32(str) {
+  let h = 2166136261 >>> 0;
+  for (let i = 0; i < str.length; i++) {
+    h ^= str.charCodeAt(i);
+    h = Math.imul(h, 16777619) >>> 0;
+  }
+  return h >>> 0;
+}
+
+function defaultPassData() {
+  return {
+    xp: 0,
+    claimed: [],
+    seed: Math.floor(Math.random() * 1e9) + 1,
+    day: '',
+    quests: [],
+    unlocked: { title: [], frame: [], aura: [], hairColor: [], wingColor: [], petAcc: [], winPose: [], skillFx: [] },
+    eq: { frame: '', petAcc: '', winPose: '', skillFx: '' },
+  };
+}
+
+export function sanitizePassData(raw) {
+  const d = defaultPassData();
+  if (!raw || typeof raw !== 'object') return d;
+  const unl = { ...d.unlocked };
+  if (raw.unlocked && typeof raw.unlocked === 'object') {
+    for (const k of Object.keys(unl)) {
+      if (Array.isArray(raw.unlocked[k])) unl[k] = [...new Set(raw.unlocked[k].filter(x => typeof x === 'string'))];
+    }
+  }
+  const eq = { ...d.eq };
+  if (raw.eq && typeof raw.eq === 'object') {
+    for (const k of Object.keys(eq)) {
+      if (typeof raw.eq[k] === 'string') eq[k] = raw.eq[k];
+    }
+  }
+  const quests = Array.isArray(raw.quests)
+    ? raw.quests.filter(q => q && typeof q.id === 'string' && PASS_QUEST_MAP[q.id]).map(q => ({
+        id: q.id,
+        cur: Math.max(0, Number(q.cur) || 0),
+        done: Boolean(q.done),
+      }))
+    : [];
+  return {
+    xp: Math.max(0, Math.min(PASS_MAX_TIER * PASS_TIER_XP, Math.floor(Number(raw.xp) || 0))),
+    claimed: Array.isArray(raw.claimed) ? [...new Set(raw.claimed.map(Number).filter(n => n >= 1 && n <= PASS_MAX_TIER))] : [],
+    seed: Number(raw.seed) > 0 ? Math.floor(Number(raw.seed)) : d.seed,
+    day: typeof raw.day === 'string' ? raw.day : '',
+    quests,
+    unlocked: unl,
+    eq,
+  };
+}
+
+export function ensurePass(sv) {
+  if (!sv) return defaultPassData();
+  if (!sv.pass || typeof sv.pass !== 'object') sv.pass = defaultPassData();
+  else {
+    const p = sv.pass;
+    if (!Number.isFinite(p.xp)) p.xp = 0;
+    if (!Array.isArray(p.claimed)) p.claimed = [];
+    if (!p.seed) p.seed = Math.floor(Math.random() * 1e9) + 1;
+    if (typeof p.day !== 'string') p.day = '';
+    if (!Array.isArray(p.quests)) p.quests = [];
+    if (!p.unlocked || typeof p.unlocked !== 'object') p.unlocked = defaultPassData().unlocked;
+    if (!p.eq || typeof p.eq !== 'object') p.eq = defaultPassData().eq;
+  }
+  const d = sv.day || today();
+  if (sv.pass.day !== d || sv.pass.quests.length !== 3) {
+    sv.pass.day = d;
+    sv.pass.quests = drawDailyQuests(d, sv.pass.seed, sv.cls || 'knight');
+  }
+  return sv.pass;
+}
+
+function drawDailyQuests(dateStr, seed, cls) {
+  const allowSpecial = hasBetaSpecialStages();
+  const pool = PASS_QUEST_POOL.filter(q => !q.requiresSpecial || allowSpecial);
+  // 兩兄弟依各自存檔 seed＋日期抽不同 3 個任務；學習任務高機率出現以鼓勵讀書
+  let h = hashStr32(`${dateStr}:${seed}:${cls}`);
+  const nextRand = () => { h = (Math.imul(h, 1664525) + 1013904223) >>> 0; return h / 4294967296; };
+  const picked = [];
+  const studyQ = pool.find(q => q.id === 'study');
+  if (studyQ && nextRand() < 0.72) picked.push(studyQ);
+  const others = pool.filter(q => !picked.includes(q));
+  for (let i = others.length - 1; i > 0; i--) {
+    const j = Math.floor(nextRand() * (i + 1));
+    [others[i], others[j]] = [others[j], others[i]];
+  }
+  while (picked.length < 3 && others.length) picked.push(others.shift());
+  return picked.map(q => ({ id: q.id, cur: 0, done: false }));
+}
+
+export function passTierOf(xp) {
+  return Math.max(0, Math.min(PASS_MAX_TIER, Math.floor((Number(xp) || 0) / PASS_TIER_XP)));
+}
+
+export function getPassState(sv) {
+  const p = ensurePass(sv);
+  const tier = passTierOf(p.xp);
+  const inTierXp = tier >= PASS_MAX_TIER ? PASS_TIER_XP : (p.xp % PASS_TIER_XP);
+  const quests = p.quests.map(q => {
+    const def = PASS_QUEST_MAP[q.id];
+    return def ? { ...def, cur: Math.min(def.target, q.cur), done: q.done } : null;
+  }).filter(Boolean);
+  let unclaimed = 0;
+  for (let t = 1; t <= tier; t++) {
+    if (!p.claimed.includes(t)) unclaimed++;
+  }
+  return { xp: p.xp, tier, inTierXp, needXp: PASS_TIER_XP, maxTier: PASS_MAX_TIER, claimed: p.claimed, unclaimed, quests, unlocked: p.unlocked, eq: p.eq };
+}
+
+export function isPassCosmeticUnlocked(sv, cat, id) {
+  if (!sv || !cat || !id) return false;
+  const p = sv.pass;
+  return Boolean(p && p.unlocked && Array.isArray(p.unlocked[cat]) && p.unlocked[cat].includes(id));
+}
+
+export function recordPassQuest(sv, evType, amount = 1) {
+  if (!BETA || !sv || !evType) return { completed: [], tierUp: false, prevTier: 0, newTier: 0 };
+  const p = ensurePass(sv);
+  const prevTier = passTierOf(p.xp);
+  const completed = [];
+  const val = Math.max(0, Number(amount) || 0);
+  if (val <= 0) return { completed, tierUp: false, prevTier, newTier: prevTier };
+  for (const q of p.quests) {
+    if (q.done) continue;
+    const def = PASS_QUEST_MAP[q.id];
+    if (!def || def.ev !== evType) continue;
+    q.cur = def.mode === 'max' ? Math.max(q.cur, val) : (q.cur + val);
+    if (q.cur >= def.target) {
+      q.cur = def.target;
+      q.done = true;
+      p.xp = Math.min(PASS_MAX_TIER * PASS_TIER_XP, p.xp + def.pts);
+      completed.push(def);
+    }
+  }
+  const newTier = passTierOf(p.xp);
+  return { completed, tierUp: newTier > prevTier, prevTier, newTier };
+}
+
+function grantPassAtom(sv, item) {
+  const p = ensurePass(sv);
+  if (item.kind === 'coins') { sv.coins = (sv.coins || 0) + (item.amt || 0); return `🪙 金幣 +${item.amt}`; }
+  if (item.kind === 'stones') { sv.stones = (sv.stones || 0) + (item.amt || 0); return `💎 強化石 +${item.amt}`; }
+  if (item.kind === 'homeDeco') {
+    const h = ensureHome(sv);
+    if (item.id && !h.owned.includes(item.id)) h.owned.push(item.id);
+    return item.name || '家園裝飾';
+  }
+  if (p.unlocked[item.kind] && item.id) {
+    if (!p.unlocked[item.kind].includes(item.id)) p.unlocked[item.kind].push(item.id);
+    return item.name || item.id;
+  }
+  return item.name || '';
+}
+
+export function claimPassTier(sv, tierNum) {
+  if (!BETA || !sv) return null;
+  const p = ensurePass(sv);
+  const curTier = passTierOf(p.xp);
+  const t = PASS_TIERS.find(x => x.tier === tierNum);
+  if (!t || tierNum > curTier || p.claimed.includes(tierNum)) return null;
+  p.claimed.push(tierNum);
+  const got = [];
+  if (t.kind === 'chest' && Array.isArray(t.items)) {
+    for (const sub of t.items) got.push(grantPassAtom(sv, sub));
+  } else {
+    got.push(grantPassAtom(sv, t));
+  }
+  return { tier: tierNum, name: t.name, got };
+}
+
+export function claimAllPassTiers(sv) {
+  if (!BETA || !sv) return [];
+  const p = ensurePass(sv);
+  const curTier = passTierOf(p.xp);
+  const out = [];
+  for (let t = 1; t <= curTier; t++) {
+    if (!p.claimed.includes(t)) {
+      const r = claimPassTier(sv, t);
+      if (r) out.push(r);
+    }
+  }
+  return out;
+}
+
+export function equipPassCosmetic(sv, cat, id) {
+  if (!BETA || !sv) return false;
+  const p = ensurePass(sv);
+  if (cat === 'title') {
+    if (!id) { sv.title = ''; return true; }
+    if (isAchvUnlocked(sv, id) || isPassCosmeticUnlocked(sv, 'title', id)) { sv.title = id; return true; }
+    return false;
+  }
+  if (cat === 'aura') {
+    if (!id) { sv.auraStyle = ''; return true; }
+    if (isAuraUnlocked(sv, id)) { sv.auraStyle = id; return true; }
+    return false;
+  }
+  if (cat === 'hairColor') {
+    if (!id || !HAIR_COLORS[id]) return false;
+    if (!HAIR_COLORS[id].passOnly || isPassCosmeticUnlocked(sv, 'hairColor', id)) { sv.hairColor = id; return true; }
+    return false;
+  }
+  if (cat === 'wingColor') {
+    if (!id || !WING_COLORS[id]) return false;
+    if (!WING_COLORS[id].passOnly || isPassCosmeticUnlocked(sv, 'wingColor', id)) { sv.wingColor = id; return true; }
+    return false;
+  }
+  if (['frame', 'petAcc', 'winPose', 'skillFx'].includes(cat)) {
+    if (!id) { p.eq[cat] = ''; return true; }
+    if (isPassCosmeticUnlocked(sv, cat, id)) { p.eq[cat] = id; return true; }
+    return false;
+  }
+  return false;
+}
+
+export function passEconSummary() {
+  let coins = 0, stones = 0;
+  for (const t of PASS_TIERS) {
+    if (t.kind === 'coins') coins += t.amt || 0;
+    else if (t.kind === 'stones') stones += t.amt || 0;
+    else if (t.kind === 'chest' && Array.isArray(t.items)) {
+      for (const s of t.items) {
+        if (s.kind === 'coins') coins += s.amt || 0;
+        else if (s.kind === 'stones') stones += s.amt || 0;
+      }
+    }
+  }
+  return { coins, stones };
+}
+
+// ================= BETA：營地家園裝飾（10 固定擺放位＋Boss 雕像展示架） =================
+export const HOME_BOSS_STATUES = [
+  { id: 'slimeKing',     name: '史萊姆國王', stage: 16,  ch: 1, icon: '👑', color: '#7cc8ff', label: '第 1 章・中 Boss' },
+  { id: 'grassKing',     name: '草冠王',     stage: 24,  ch: 1, icon: '🍄', color: '#ff7a5c', label: '第 1 章・章 Boss' },
+  { id: 'beeCaptain',    name: '毒刺蜂隊長', stage: 32,  ch: 2, icon: '🐝', color: '#ffd84d', label: '第 2 章・中 Boss' },
+  { id: 'treeGuard',     name: '古樹守衛',   stage: 40,  ch: 2, icon: '🌳', color: '#6fd47e', label: '第 2 章・中 Boss' },
+  { id: 'hourglassLord', name: '砂漏領主',   stage: 72,  ch: 3, icon: '⏳', color: '#f0c060', label: '第 3 章・章 Boss' },
+  { id: 'iceWolf',       name: '冰晶狼',     stage: 80,  ch: 4, icon: '🐺', color: '#8fd8ff', label: '第 4 章・中 Boss' },
+  { id: 'frostColossus', name: '霜角巨像',   stage: 96,  ch: 4, icon: '❄️', color: '#a8d8ff', label: '第 4 章・章 Boss' },
+  { id: 'darkLord',      name: '暗影騎士長', stage: 104, ch: 5, icon: '⚔️', color: '#a86bff', label: '第 5 章・中 Boss' },
+  { id: 'dragon',        name: '三頭炎龍',   stage: 120, ch: 5, icon: '🐉', color: '#ff7250', label: '第 5 章・最終 Boss' },
+];
+
+export const HOME_SLOTS = [
+  {
+    id: 'tent', name: '帳篷小屋', icon: '⛺', pos: [-5.4, 0, -4.4], rotY: 0.52, defaultStyle: 'purple_star',
+    styles: [
+      { id: 'purple_star', name: '紫色星光帳篷', icon: '⛺', source: 'free', color: '#8f64d8', desc: '夢幻紫帳篷與金星紋飾，旁有冒險寶箱' },
+      { id: 'starry',      name: '星空帳篷',     icon: '🌌', source: 'pass', passTier: 5,  color: '#3e54b8', desc: '深藍夜幕織滿金色星月的尖頂帳篷' },
+      { id: 'mushroom',    name: '蘑菇小屋',     icon: '🍄', source: 'coin', price: 600,   color: '#e65c4f', desc: '紅頂白點的童話蘑菇小屋與暖黃窗燈' },
+      { id: 'igloo',       name: '冰晶雪屋',     icon: '🧊', source: 'pass', passTier: 12, color: '#7fd4ff', desc: '晶透冰磚砌成、透出溫暖金光的雪屋' },
+      { id: 'treehouse',   name: '樹屋',         icon: '🌳', source: 'coin', price: 900,   color: '#5eb86c', desc: '綠蔭大樹上的木造觀景小樹屋' },
+      { id: 'candy',       name: '糖果屋',       icon: '🍭', source: 'pass', passTier: 28, color: '#ff8ec4', desc: '餅乾屋頂與糖霜彩珠點綴的甜蜜小屋' },
+      { id: 'castle',      name: '小城堡帳篷',   icon: '🏰', source: 'pass', passTier: 45, color: '#c4a8ff', desc: '三座紫頂尖塔與金旗飄揚的迷你城堡' },
+    ],
+  },
+  {
+    id: 'campfire', name: '營火', icon: '🔥', pos: [-6.4, 0, 1.3], rotY: 0.4, defaultStyle: 'normal',
+    styles: [
+      { id: 'normal',    name: '普通火',   icon: '🔥', source: 'free', color: '#ff8c3a', desc: '石圈木柴與溫暖橘紅營火' },
+      { id: 'blue',      name: '藍色火焰', icon: '💧', source: 'coin', price: 400, color: '#42ccff', desc: '清澈晶藍的魔法靈火' },
+      { id: 'starlight', name: '星光火',   icon: '✨', source: 'pass', passTier: 18, color: '#d484ff', desc: '綻放星塵微粒的紫金星光火焰' },
+    ],
+  },
+  {
+    id: 'flag', name: '旗幟', icon: '🚩', pos: [-0.2, 0, -8.2], rotY: 0, defaultStyle: 'bunting',
+    styles: [
+      { id: 'bunting', name: '彩色串旗', icon: '🎏', source: 'free', color: '#ff8aa8', desc: '營地慶典必備的繽紛三角串旗' },
+      { id: 'star',    name: '星星旗',   icon: '⭐', source: 'coin', price: 350, color: '#ffd85c', desc: '紫金星徽迎風飄揚的勇者旗幟' },
+      { id: 'lion',    name: '獅子旗',   icon: '🦁', source: 'achv', achvId: 'boss_ch1', color: '#e85a48', desc: '紅金獅紋象徵草原勇氣（成就「草原破陣」）' },
+      { id: 'moon',    name: '月亮旗',   icon: '🌙', source: 'pass', passTier: 22, color: '#7ea2ff', desc: '深藍夜幕鑲嵌新月的星光旗' },
+    ],
+  },
+  {
+    id: 'light', name: '燈飾', icon: '🏮', pos: [5.9, 0, -4.1], rotY: -0.5, defaultStyle: 'lantern',
+    styles: [
+      { id: 'lantern', name: '燈籠',     icon: '🏮', source: 'free', color: '#ffd068', desc: '木架垂掛溫暖柔光的復古燈籠' },
+      { id: 'crystal', name: '水晶燈',   icon: '💎', source: 'coin', price: 450, color: '#82d8ff', desc: '藍紫晶柱散發夢幻星輝' },
+      { id: 'firefly', name: '螢火蟲罐', icon: '🫙', source: 'pass', passTier: 32, color: '#b4ff78', desc: '玻璃瓶裡閃閃發亮的可愛螢火蟲' },
+    ],
+  },
+  {
+    id: 'garden', name: '花圃', icon: '🌷', pos: [4.7, 0, -4.8], rotY: -0.5, defaultStyle: 'meadow',
+    styles: [
+      { id: 'meadow',       name: '彩色花圃', icon: '🌷', source: 'free', color: '#ff96b8', desc: '木柵欄圍著五彩小花與可愛小菇' },
+      { id: 'mushroom_bed', name: '蘑菇花圃', icon: '🍄', source: 'coin', price: 400, color: '#ff7a66', desc: '發光小蘑菇與森林蕨葉花圃' },
+      { id: 'star_flower',  name: '星光花圃', icon: '🌼', source: 'pass', passTier: 15, color: '#9ee8ff', desc: '夜裡會散發柔和星輝的星光花叢' },
+    ],
+  },
+  {
+    id: 'petbed', name: '寵物窩', icon: '🐾', pos: [6.8, 0, -0.3], rotY: -0.6, defaultStyle: 'basket',
+    styles: [
+      { id: 'basket',       name: '編織籃子', icon: '🧺', source: 'free', color: '#c88c54', desc: '鋪著柔軟星月抱枕的舒適圓窩' },
+      { id: 'cloud',        name: '雲朵床',   icon: '☁️', source: 'coin', price: 500, color: '#e6e8ff', desc: '像雲朵般蓬鬆軟綿的夢幻寵物床' },
+      { id: 'star_cushion', name: '星星墊',   icon: '⭐', source: 'pass', passTier: 25, color: '#ffe078', desc: '暖黃大星星造型的毛絨軟墊' },
+    ],
+  },
+  {
+    id: 'rack', name: '獎盃架', icon: '🏆', pos: [5.5, 0, 4.4], rotY: -0.58, defaultStyle: 'wood',
+    styles: [
+      { id: 'wood',        name: '武器木架',   icon: '⚔️', source: 'free', color: '#a87448', desc: '展示勇者劍盾的經典原木武器架' },
+      { id: 'gold_trophy', name: '金色獎盃架', icon: '🏆', source: 'achv', achvId: 'splus_1', color: '#ffd24d', desc: '擺滿金光獎盃的榮耀木架（成就「首次 S+」）' },
+      { id: 'star_rack',   name: '星光榮耀架', icon: '🌟', source: 'pass', passTier: 38, color: '#c48eff', desc: '鑲嵌星晶的華麗聖劍獎盃台' },
+    ],
+  },
+  {
+    id: 'statue', name: 'Boss 雕像台', icon: '🗿', pos: [0, 0, 6.4], rotY: 0, defaultStyle: 'stone_podium',
+    styles: [
+      { id: 'stone_podium', name: '符文石雕台', icon: '🗿', source: 'free', color: '#9aa8c4', desc: '展示打倒的 Boss 小雕像（最多擺放 3 隻）' },
+      { id: 'wood_shelf',   name: '典藏木展台', icon: '🪵', source: 'coin', price: 500, color: '#b57b45', desc: '溫潤木雕底座與金邊名牌展台' },
+      { id: 'star_altar',   name: '星輝祭壇',   icon: '✨', source: 'achv', achvId: 'boss_ch5', color: '#d49eff', desc: '星塵光環映照的傳奇雕像台（成就「星塵凱旋」）' },
+    ],
+  },
+  {
+    id: 'rug', name: '地毯', icon: '🧶', pos: [-4.5, 0, 4.8], rotY: 0.62, defaultStyle: 'tribal',
+    styles: [
+      { id: 'tribal',     name: '冒險織毯', icon: '🧶', source: 'free', color: '#d98862', desc: '暖色幾何圖騰與流蘇邊的露營織毯' },
+      { id: 'star_rug',   name: '星空地毯', icon: '🌌', source: 'coin', price: 350, color: '#5868c8', desc: '印著金色星月陣紋的深藍圓毯' },
+      { id: 'sakura_rug', name: '櫻花地毯', icon: '🌸', source: 'pass', passTier: 35, color: '#ff9cc4', desc: '柔粉櫻瓣花紋的夢幻野餐毯' },
+    ],
+  },
+  {
+    id: 'crystal', name: '背景水晶', icon: '💎', pos: [2.2, 0, -7.2], rotY: -0.25, defaultStyle: 'amethyst',
+    styles: [
+      { id: 'amethyst', name: '紫藍星晶', icon: '💎', source: 'free', color: '#8f8cff', desc: '浮空島中央能量泉源的巨大藍紫水晶' },
+      { id: 'aurora',   name: '極光冰晶', icon: '❄️', source: 'achv', achvId: 'boss_ch4', color: '#68f0e8', desc: '散發冰藍極光波紋的巨型雪晶（成就「雪嶺破冰」）' },
+      { id: 'golden',   name: '聖輝金晶', icon: '🌟', source: 'pass', passTier: 48, color: '#ffe066', desc: '金耀光芒照亮夜空的傳說星晶' },
+    ],
+  },
+];
+export const HOME_SLOT_MAP = Object.fromEntries(HOME_SLOTS.map(s => [s.id, s]));
+
+function defaultHomeData() {
+  const placed = {};
+  for (const s of HOME_SLOTS) placed[s.id] = s.defaultStyle;
+  return {
+    placed,
+    owned: [],          // 額外解鎖的 'slotId:styleId'（免費預設款式自動擁有）
+    statueDisplay: [],  // 擺在島上前台的 Boss ID（最多 3 隻）
+    bossUnlocked: [],   // 測試解鎖或額外記錄的 Boss ID（正式遊玩亦會依 sv.cleared 自動解鎖）
+    timeMode: 'night',  // 'night' | 'day' | 'auto'
+  };
+}
+
+export function sanitizeHomeData(raw) {
+  const d = defaultHomeData();
+  if (!raw || typeof raw !== 'object') return d;
+  const placed = { ...d.placed };
+  if (raw.placed && typeof raw.placed === 'object') {
+    for (const s of HOME_SLOTS) {
+      const v = raw.placed[s.id];
+      if (typeof v === 'string' && s.styles.some(st => st.id === v)) placed[s.id] = v;
+    }
+  }
+  const owned = Array.isArray(raw.owned) ? [...new Set(raw.owned.filter(x => typeof x === 'string'))] : [];
+  const validBoss = new Set(HOME_BOSS_STATUES.map(b => b.id));
+  const statueDisplay = Array.isArray(raw.statueDisplay)
+    ? [...new Set(raw.statueDisplay.filter(id => validBoss.has(id)))].slice(0, 3)
+    : [];
+  const bossUnlocked = Array.isArray(raw.bossUnlocked)
+    ? [...new Set(raw.bossUnlocked.filter(id => validBoss.has(id)))]
+    : [];
+  const timeMode = ['night', 'day', 'auto'].includes(raw.timeMode) ? raw.timeMode : 'night';
+  return { placed, owned, statueDisplay, bossUnlocked, timeMode };
+}
+
+export function ensureHome(sv) {
+  if (!sv) return defaultHomeData();
+  if (!sv.home || typeof sv.home !== 'object') sv.home = defaultHomeData();
+  else {
+    sv.home = sanitizeHomeData(sv.home);
+  }
+  return sv.home;
+}
+
+export function isBossStatueUnlocked(sv, bossId) {
+  const b = HOME_BOSS_STATUES.find(x => x.id === bossId);
+  if (!b || !sv) return false;
+  if ((sv.cleared || 0) >= b.stage) return true;
+  return Boolean(sv.home && Array.isArray(sv.home.bossUnlocked) && sv.home.bossUnlocked.includes(bossId));
+}
+
+export function getHomeStatueDisplay(sv) {
+  const h = ensureHome(sv);
+  const valid = h.statueDisplay.filter(id => isBossStatueUnlocked(sv, id));
+  if (valid.length > 0) return valid.slice(0, 3);
+  return HOME_BOSS_STATUES.filter(b => isBossStatueUnlocked(sv, b.id)).slice(0, 3).map(b => b.id);
+}
+
+export function toggleHomeBossStatue(sv, bossId) {
+  if (!BETA || !sv || !isBossStatueUnlocked(sv, bossId)) return false;
+  const h = ensureHome(sv);
+  const cur = getHomeStatueDisplay(sv);
+  const idx = cur.indexOf(bossId);
+  if (idx >= 0) {
+    cur.splice(idx, 1);
+  } else {
+    if (cur.length >= 3) cur.shift();
+    cur.push(bossId);
+  }
+  h.statueDisplay = cur;
+  return true;
+}
+
+export function isHomeStyleUnlocked(sv, slotId, styleId) {
+  const slot = HOME_SLOT_MAP[slotId];
+  if (!slot) return false;
+  const st = slot.styles.find(x => x.id === styleId);
+  if (!st) return false;
+  if (st.source === 'free') return true;
+  const key = `${slotId}:${styleId}`;
+  const h = sv && sv.home;
+  if (h && Array.isArray(h.owned) && h.owned.includes(key)) return true;
+  if (st.source === 'achv' && st.achvId && isAchvUnlocked(sv, st.achvId)) return true;
+  return false;
+}
+
+export function homeStyleLockText(st) {
+  if (!st || st.source === 'free') return '';
+  if (st.source === 'pass') return `通行證 ${st.passTier} 階解鎖`;
+  if (st.source === 'achv') {
+    const a = ACHV_MAP[st.achvId];
+    return `成就「${a ? a.name : st.achvId}」解鎖`;
+  }
+  if (st.source === 'coin') return `🪙 ${st.price}`;
+  return '未解鎖';
+}
+
+export function buyHomeStyle(sv, slotId, styleId) {
+  if (!BETA || !sv) return false;
+  const slot = HOME_SLOT_MAP[slotId];
+  const st = slot && slot.styles.find(x => x.id === styleId);
+  if (!st || st.source !== 'coin') return false;
+  if (isHomeStyleUnlocked(sv, slotId, styleId)) return false;
+  if ((sv.coins || 0) < st.price) return false;
+  sv.coins -= st.price;
+  const h = ensureHome(sv);
+  const key = `${slotId}:${styleId}`;
+  if (!h.owned.includes(key)) h.owned.push(key);
+  h.placed[slotId] = styleId;
+  return true;
+}
+
+export function equipHomeStyle(sv, slotId, styleId) {
+  if (!BETA || !sv) return false;
+  if (!isHomeStyleUnlocked(sv, slotId, styleId)) return false;
+  const h = ensureHome(sv);
+  h.placed[slotId] = styleId;
+  return true;
+}
+
+// ---- 家長測試入口輔助（僅在 BETA 作用，不動孩子正式等級／裝備／關卡） ----
+export function passTestAddTiers(sv, tiers = 10) {
+  if (!BETA || !sv) return 0;
+  const p = ensurePass(sv);
+  const add = Math.max(1, Math.floor(tiers)) * PASS_TIER_XP;
+  p.xp = Math.min(PASS_MAX_TIER * PASS_TIER_XP, p.xp + add);
+  return passTierOf(p.xp);
+}
+
+export function homeTestUnlockAll(sv) {
+  if (!BETA || !sv) return 0;
+  const h = ensureHome(sv);
+  let cnt = 0;
+  for (const s of HOME_SLOTS) {
+    for (const st of s.styles) {
+      if (st.source === 'free') continue;
+      const key = `${s.id}:${st.id}`;
+      if (!h.owned.includes(key)) { h.owned.push(key); cnt++; }
+    }
+  }
+  for (const b of HOME_BOSS_STATUES) {
+    if (!h.bossUnlocked.includes(b.id)) h.bossUnlocked.push(b.id);
+  }
+  if (!h.statueDisplay.length) h.statueDisplay = ['slimeKing', 'grassKing', 'iceWolf'];
+  return cnt;
+}
+
+export function resetPassAndHome(sv) {
+  if (!BETA || !sv) return false;
+  // 若目前裝備的是通行證限定稱號／光環，一併清除回預設
+  if (sv.title && PASS_TITLES[sv.title]) sv.title = '';
+  if (sv.auraStyle && AURA_STYLES[sv.auraStyle] && AURA_STYLES[sv.auraStyle].passOnly) sv.auraStyle = '';
+  if (sv.hairColor && HAIR_COLORS[sv.hairColor] && HAIR_COLORS[sv.hairColor].passOnly) sv.hairColor = defaultHairColor(sv.cls);
+  if (sv.wingColor && WING_COLORS[sv.wingColor] && WING_COLORS[sv.wingColor].passOnly) sv.wingColor = 'ice';
+  sv.pass = defaultPassData();
+  sv.home = defaultHomeData();
+  ensurePass(sv);
+  return true;
 }

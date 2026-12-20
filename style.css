@@ -4175,3 +4175,370 @@ html,body{margin:0;height:100%;overflow:hidden;-webkit-text-size-adjust:100%;tex
 .sp-res-stars{font-size:20px;letter-spacing:3px;color:#f5a014}
 .demo-sp-row{flex-wrap:wrap;gap:6px}
 .demo-sp-row .demo-btns{flex-wrap:wrap}
+
+/* ================= BETA：星光通行證、營地家園與外觀頭像框 ================= */
+#camp.camp2.pass-open #c2-head,
+#camp.camp2.pass-open #c2-top,
+#camp.camp2.pass-open #cside,
+#camp.camp2.pass-open #c2-dock,
+#camp.camp2.pass-open #c2-rot-hint,
+#camp.camp2.home-editing #c2-head,
+#camp.camp2.home-editing #c2-top,
+#camp.camp2.home-editing #cside,
+#camp.camp2.home-editing #c2-dock,
+#camp.camp2.home-editing #c2-rot-hint{
+  opacity:0;
+  pointer-events:none;
+}
+
+/* BETA 開啟時底部 Dock 容納 8 顆按鈕，保持 iPad 橫／直式不爆版 */
+#camp.camp2.beta-on #c2-dock{
+  gap:clamp(6px,2vw,24px);
+  padding:16px 12px calc(12px + env(safe-area-inset-bottom));
+}
+#camp.camp2.beta-on #c2-dock .c2-dock-btn,
+#camp.camp2.beta-on #c2-dock #c2-study.c2-dock-btn,
+#camp.camp2.beta-on #c2-dock #c2-shop-btn.c2-dock-btn{
+  min-width:64px;
+  padding:4px 5px 2px;
+}
+#camp.camp2.beta-on #c2-dock .c2-dock-ic{width:56px;height:56px}
+#camp.camp2.beta-on #c2-dock .c2-dock-lb{font-size:14px}
+
+/* 頭像框外觀（通行證解鎖） */
+#camp.camp2 .c2-av-ring.frm-starlight{
+  background:linear-gradient(135deg,#fff8c4,#4ec8ff 50%,#ffd460);
+  box-shadow:0 0 0 2px #fff8c4,0 0 16px rgba(96,214,255,.78);
+}
+#camp.camp2 .c2-av-ring.frm-sakura{
+  background:linear-gradient(135deg,#fff0f7,#ff8ec4 48%,#ffd878);
+  box-shadow:0 0 0 2px #ffd8ec,0 0 18px rgba(255,142,196,.85);
+}
+#camp.camp2 .c2-av-ring.frm-frost{
+  background:linear-gradient(135deg,#ffffff,#82e6ff 50%,#4d96ff);
+  box-shadow:0 0 0 2px #d8f8ff,0 0 18px rgba(114,224,255,.88);
+}
+#camp.camp2 .c2-av-ring.frm-crown{
+  background:conic-gradient(from 0deg,#ffe478,#c480ff,#72e0ff,#ff98cc,#ffe478);
+  box-shadow:0 0 0 2.5px #fff2a8,0 0 22px rgba(255,216,102,.92);
+}
+
+/* ---- 星光通行證彈窗 ---- */
+#camp.camp2 #c2-pass-modal{
+  position:fixed;inset:0;z-index:26;pointer-events:auto;
+  background:rgba(20,14,44,.62);backdrop-filter:blur(4px);
+  display:flex;align-items:center;justify-content:center;
+  padding:max(12px,env(safe-area-inset-top)) 14px max(12px,env(safe-area-inset-bottom));
+}
+.c2-pass-wrap{
+  width:min(960px,96vw);
+  max-height:min(860px,92vh);
+  display:flex;flex-direction:column;gap:8px;
+}
+#c2-pass-head{
+  display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;
+  padding:4px 6px;
+}
+.c2-pass-hl{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.c2-pass-title{
+  font-size:24px;font-weight:900;color:#ffe99c;letter-spacing:1px;
+  text-shadow:0 2px 8px rgba(20,10,48,.85);
+}
+.c2-pass-tier-pill{
+  padding:4px 12px;border-radius:99px;font-size:13.5px;font-weight:900;
+  background:linear-gradient(180deg,#fff2a8,#f0b034);color:#5c2c00;
+  border:2px solid #fff8d4;box-shadow:0 3px 10px rgba(0,0,0,.3);
+}
+.c2-pass-tabs{display:flex;gap:6px}
+.c2-pass-tabs button{
+  border:2px solid rgba(246,214,132,.65);border-radius:99px;padding:6px 14px;
+  background:rgba(56,42,108,.85);color:#efe6ff;font:inherit;font-size:13.5px;font-weight:900;cursor:pointer;
+}
+.c2-pass-tabs button.on{
+  background:linear-gradient(180deg,#ff94bd,#e64c85);color:#fff;border-color:#ffe7a0;
+  box-shadow:0 3px 12px rgba(236,80,140,.45);
+}
+.c2-pass-hr{display:flex;align-items:center;gap:8px}
+.c2-pass-claimall{
+  border:2px solid #fff4b8;border-radius:99px;padding:7px 14px;
+  background:linear-gradient(180deg,#7cf0a2,#2ab864);color:#fff;font:inherit;font-size:13.5px;font-weight:900;
+  cursor:pointer;box-shadow:0 3px 0 #1b7d42;
+}
+.c2-pass-claimall:disabled{opacity:.45;cursor:default;box-shadow:none}
+.c2-pass-box{
+  flex:1;min-height:0;display:flex;flex-direction:column;overflow:hidden;
+  padding:16px 18px 18px;
+}
+#c2-pass-body{
+  position:relative;z-index:3;flex:1;min-height:0;overflow-y:auto;
+  touch-action:pan-y;-webkit-overflow-scrolling:touch;
+  display:flex;flex-direction:column;gap:14px;padding-right:2px;
+}
+.c2-pass-prog{
+  flex-shrink:0;
+  background:rgba(36,24,78,.68);border:1.5px solid rgba(246,214,132,.52);
+  border-radius:16px;padding:10px 14px;display:flex;align-items:center;gap:12px;flex-wrap:wrap;
+}
+.c2-pass-prog-info{min-width:140px}
+.c2-pass-prog-info b{font-size:16px;color:#ffe99c;display:block}
+.c2-pass-prog-info small{font-size:12px;color:#d6cbff}
+.c2-pass-bar-wrap{flex:1;min-width:180px}
+.c2-pass-bar{
+  height:14px;border-radius:99px;background:rgba(20,12,48,.75);
+  border:1.5px solid rgba(246,214,132,.65);overflow:hidden;
+}
+.c2-pass-bar i{
+  display:block;height:100%;border-radius:99px;
+  background:linear-gradient(90deg,#ffd85c,#ff8ac2 55%,#7ce4ff);
+  box-shadow:0 0 12px rgba(255,216,92,.7);transition:width .25s;
+}
+.c2-pass-sec-hd{
+  flex-shrink:0;
+  display:flex;align-items:center;justify-content:space-between;gap:8px;
+  font-size:15px;font-weight:900;color:#ffe99c;letter-spacing:.4px;
+}
+.c2-pass-sec-hd small{font-size:12px;color:#d9ceff;font-weight:700}
+
+/* 今日 3 任務卡片 */
+.c2-pq-grid{flex-shrink:0;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+.c2-pq-card{
+  background:linear-gradient(160deg,rgba(60,44,112,.88),rgba(44,32,88,.92));
+  border:2px solid rgba(244,210,126,.48);border-radius:16px;padding:10px 12px;
+  display:flex;flex-direction:column;gap:6px;
+}
+.c2-pq-card.study{border-color:#7ce4ff;background:linear-gradient(160deg,rgba(52,66,136,.92),rgba(38,44,98,.94))}
+.c2-pq-card.done{border-color:#7cf0a2;background:linear-gradient(160deg,rgba(40,94,82,.85),rgba(30,68,62,.9))}
+.c2-pq-top{display:flex;align-items:center;gap:8px}
+.c2-pq-ic{font-size:24px;line-height:1}
+.c2-pq-name{flex:1;min-width:0}
+.c2-pq-name b{display:block;font-size:14.5px;color:#fff}
+.c2-pq-name small{display:block;font-size:11.5px;color:#d8ceff;line-height:1.3}
+.c2-pq-pts{
+  padding:2px 8px;border-radius:99px;font-size:12px;font-weight:900;
+  background:rgba(255,218,100,.22);color:#ffe994;border:1px solid rgba(255,222,126,.6);white-space:nowrap;
+}
+.c2-pq-card.study .c2-pq-pts{background:rgba(104,228,255,.24);color:#b8f4ff;border-color:#7ce4ff}
+.c2-pq-foot{display:flex;align-items:center;gap:8px}
+.c2-pq-trk{flex:1;height:8px;border-radius:99px;background:rgba(20,12,48,.7);overflow:hidden}
+.c2-pq-trk i{display:block;height:100%;background:linear-gradient(90deg,#ffd85c,#ff8ab8);border-radius:99px}
+.c2-pq-card.done .c2-pq-trk i{background:linear-gradient(90deg,#7cf0a2,#3ee082)}
+.c2-pq-st{font-size:12px;font-weight:900;color:#ffe694;white-space:nowrap}
+.c2-pq-card.done .c2-pq-st{color:#8effb8}
+
+/* 50 階橫向捲動獎勵軌道 */
+.c2-pt-track{
+  flex-shrink:0;
+  display:flex;gap:10px;overflow-x:auto;padding:4px 2px 12px;
+  touch-action:pan-x;-webkit-overflow-scrolling:touch;
+}
+.c2-pt-card{
+  flex:0 0 132px;border-radius:16px;padding:10px 8px;text-align:center;
+  background:linear-gradient(180deg,rgba(66,50,122,.9),rgba(44,32,88,.94));
+  border:2px solid rgba(244,210,126,.42);
+  display:flex;flex-direction:column;align-items:center;gap:5px;position:relative;
+}
+.c2-pt-card.chest{
+  flex-basis:156px;
+  background:linear-gradient(180deg,rgba(116,74,168,.94),rgba(76,44,126,.96));
+  border-color:#ffd866;box-shadow:0 0 16px rgba(255,216,102,.32);
+}
+.c2-pt-card.ready{border-color:#7cf0a2;box-shadow:0 0 16px rgba(124,240,162,.48)}
+.c2-pt-card.claimed{opacity:.76;border-color:rgba(160,180,220,.45)}
+.c2-pt-card.locked{opacity:.82}
+.c2-pt-num{
+  font-size:11.5px;font-weight:900;color:#ffe99c;
+  background:rgba(28,18,64,.72);padding:2px 9px;border-radius:99px;border:1px solid rgba(244,210,126,.5);
+}
+.c2-pt-ic{font-size:32px;line-height:1.1;margin:2px 0}
+.c2-pt-nm{font-size:12.5px;font-weight:900;color:#fff;line-height:1.25;min-height:30px;display:flex;align-items:center;justify-content:center}
+.c2-pt-desc{font-size:10.5px;color:#e6dcff;line-height:1.3;background:rgba(24,14,54,.45);padding:4px 6px;border-radius:8px}
+.c2-pt-btn{
+  margin-top:auto;width:100%;border:0;border-radius:99px;padding:5px 8px;
+  font:inherit;font-size:12px;font-weight:900;cursor:pointer;
+}
+.c2-pt-btn.claim{background:linear-gradient(180deg,#7cf0a2,#2ab864);color:#fff;box-shadow:0 3px 0 #1b7d42}
+.c2-pt-btn.done{background:rgba(255,255,255,.16);color:#b8f4d0;cursor:default}
+.c2-pt-btn.lock{background:rgba(20,12,48,.55);color:#bdb0dc;cursor:default}
+
+/* 通行證外觀穿戴衣櫃 */
+.c2-wardrobe-sec{
+  background:rgba(38,26,80,.62);border:1.5px solid rgba(244,210,126,.4);
+  border-radius:16px;padding:10px 12px;
+}
+.c2-wardrobe-hd{font-size:14px;font-weight:900;color:#ffe99c;margin-bottom:8px}
+.c2-wardrobe-list{display:flex;flex-wrap:wrap;gap:7px}
+.c2-w-pill{
+  border:2px solid rgba(244,210,126,.45);border-radius:99px;padding:6px 12px;
+  background:rgba(62,48,116,.85);color:#f4eeff;font:inherit;font-size:12.5px;font-weight:800;
+  cursor:pointer;display:inline-flex;align-items:center;gap:5px;
+}
+.c2-w-pill.on{background:linear-gradient(180deg,#ff94bd,#e44c84);border-color:#ffe7a0;color:#fff}
+.c2-w-pill:disabled{opacity:.42;cursor:default}
+.c2-w-sw{width:14px;height:14px;border-radius:50%;border:1.5px solid #fff;display:inline-block}
+
+/* ---- 家園編輯模式 HUD（對齊 home_edit.jpg） ---- */
+#camp.camp2 #c2-home-ui{
+  position:fixed;inset:0;z-index:20;pointer-events:none;
+}
+#c2-home-topbar{
+  position:absolute;top:calc(14px + env(safe-area-inset-top));
+  left:calc(16px + env(safe-area-inset-left));
+  right:calc(16px + env(safe-area-inset-right));
+  display:flex;align-items:center;justify-content:space-between;gap:10px;
+  pointer-events:none;z-index:5;
+}
+.c2-home-tl{display:flex;align-items:center;gap:8px;flex-wrap:wrap;pointer-events:auto}
+#c2-home-timer{
+  padding:8px 18px;border-radius:99px;
+  background:rgba(68,62,114,.78);border:2px solid rgba(240,224,255,.68);
+  color:#fff;font-size:17px;font-weight:900;letter-spacing:.5px;
+  box-shadow:0 4px 16px rgba(18,12,44,.42);backdrop-filter:blur(4px);
+}
+#c2-home-timer.warn{border-color:#ff8ca8;color:#ffd0de}
+.c2-home-pill{
+  padding:8px 14px;border-radius:99px;cursor:pointer;font:inherit;font-size:14.5px;font-weight:900;
+  background:rgba(56,44,104,.82);border:2px solid rgba(246,214,132,.75);color:#fff6dc;
+  box-shadow:0 4px 14px rgba(18,12,44,.38);
+}
+#c2-home-done{
+  pointer-events:auto;cursor:pointer;font:inherit;
+  padding:9px 32px;border-radius:99px;font-size:20px;font-weight:900;letter-spacing:2px;
+  background:linear-gradient(180deg,#fff3b2,#eab246 58%,#c9821e);
+  color:#5c2f00;border:2.5px solid #fff8d6;
+  box-shadow:0 4px 0 #94560c,0 8px 20px rgba(18,12,44,.45);
+}
+#c2-home-done:active{transform:translateY(2px)}
+
+/* 浮動槌子圓圈擺放位圖示（對齊 home_edit.jpg） */
+#c2-home-pins{position:absolute;inset:0;pointer-events:none;z-index:3}
+.c2-hpin{
+  position:absolute;transform:translate(-50%,-100%);
+  width:46px;height:46px;border-radius:50%;pointer-events:auto;cursor:pointer;
+  background:radial-gradient(circle at 32% 28%,#ffffff,#e8effc 65%,#c4d2ea);
+  border:3px solid #f5c85c;
+  box-shadow:0 4px 14px rgba(16,10,44,.52),0 0 0 2px rgba(255,248,204,.45);
+  display:flex;align-items:center;justify-content:center;font-size:21px;padding:0;
+  transition:transform .14s,box-shadow .14s;
+}
+.c2-hpin::after{
+  content:"";position:absolute;bottom:-9px;left:50%;transform:translateX(-50%);
+  border:6px solid transparent;border-top:8px solid #f5c85c;
+}
+.c2-hpin .c2-hpin-lb{
+  position:absolute;top:-22px;left:50%;transform:translateX(-50%);
+  background:rgba(36,24,72,.86);color:#fff6d6;border:1px solid rgba(246,214,132,.65);
+  border-radius:99px;padding:1px 7px;font-size:10.5px;font-weight:900;white-space:nowrap;
+  pointer-events:none;
+}
+.c2-hpin.sel{
+  transform:translate(-50%,-100%) scale(1.16);
+  background:radial-gradient(circle at 32% 28%,#fffbe0,#ffe078 65%,#e6a024);
+  border-color:#fff8d0;
+  box-shadow:0 0 20px rgba(255,224,102,.95),0 6px 16px rgba(16,10,44,.55);
+}
+
+/* 底部樣式選擇卡列（對齊 home_edit.jpg） */
+#c2-home-tray{
+  position:absolute;left:50%;transform:translateX(-50%);
+  bottom:calc(12px + env(safe-area-inset-bottom));
+  width:min(860px,95vw);pointer-events:auto;z-index:6;
+  background:rgba(36,28,74,.74);backdrop-filter:blur(8px);
+  border:2.5px solid rgba(246,214,132,.72);border-radius:22px;
+  padding:10px 14px 12px;
+  box-shadow:0 12px 32px rgba(12,8,34,.55);
+}
+.c2-htray-hd{
+  display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:8px;
+  color:#fff6dc;font-size:15px;font-weight:900;
+}
+.c2-htray-hd small{font-size:12px;color:#d8ceff;font-weight:700}
+.c2-htray-lock-msg{
+  background:rgba(255,104,148,.25);border:1.5px solid #ff94b4;color:#ffe6ee;
+  border-radius:12px;padding:6px 10px;font-size:12.5px;font-weight:800;margin-bottom:8px;text-align:center;
+}
+.c2-htray-cards{
+  display:flex;gap:10px;overflow-x:auto;padding:2px 2px 4px;
+  touch-action:pan-x;-webkit-overflow-scrolling:touch;
+}
+.c2-hcard{
+  flex:0 0 126px;border-radius:16px;padding:8px 7px;text-align:center;cursor:pointer;
+  background:linear-gradient(180deg,#fffaf0,#f3e8d2);
+  border:3px solid #d9bf8e;color:#4a3520;font:inherit;
+  display:flex;flex-direction:column;align-items:center;gap:4px;position:relative;
+  box-shadow:0 4px 12px rgba(16,10,40,.32);transition:transform .12s;
+}
+.c2-hcard:active{transform:scale(.96)}
+.c2-hcard.on{
+  border-color:#ffd858;
+  box-shadow:0 0 0 3px rgba(255,224,102,.75),0 6px 16px rgba(255,200,60,.45);
+  background:linear-gradient(180deg,#fffef6,#fff0c8);
+}
+.c2-hcard.locked{background:linear-gradient(180deg,#dfd7ca,#c8bfb2);color:#5c524a;border-color:#a89b88}
+.c2-hcard-ic{
+  width:56px;height:56px;border-radius:14px;display:flex;align-items:center;justify-content:center;
+  font-size:32px;background:radial-gradient(circle at 40% 35%,rgba(255,255,255,.9),var(--hc,#c8b4f0) 130%);
+  border:1.5px solid rgba(160,124,72,.35);position:relative;
+}
+.c2-hcard-lk{
+  position:absolute;right:-5px;bottom:-5px;width:22px;height:22px;border-radius:50%;
+  background:#5c4e68;color:#fff;font-size:12px;display:flex;align-items:center;justify-content:center;
+  border:2px solid #fff;
+}
+.c2-hcard-nm{font-size:13px;font-weight:900;line-height:1.2}
+.c2-hcard-sub{font-size:11px;font-weight:800;color:#8a5618;line-height:1.2}
+.c2-hcard.on .c2-hcard-sub{color:#1f8f4e}
+.c2-hcard.locked .c2-hcard-sub{color:#6a5a6e}
+#camp.camp2.locked #c2-home-tray .c2-hcard{opacity:.55;pointer-events:none}
+
+/* ---- Boss 小雕像三層木架（對齊 home_boss_statues.jpg） ---- */
+#camp.camp2 #c2-boss-shelf-modal{
+  position:fixed;inset:0;z-index:28;pointer-events:auto;
+  background:rgba(18,12,42,.68);backdrop-filter:blur(4px);
+  display:flex;align-items:center;justify-content:center;padding:14px;
+}
+.c2-shelf-wrap{width:min(760px,95vw);max-height:90vh;display:flex;flex-direction:column;gap:8px}
+#c2-shelf-head{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:0 4px}
+.c2-shelf-wood{
+  background:linear-gradient(180deg,#8d5b34,#6c4222 50%,#5a351a);
+  border:4px solid #e4b45c;border-radius:24px;padding:14px 16px 16px;
+  box-shadow:inset 0 0 0 3px #4a2a12,0 18px 44px rgba(10,6,28,.65);
+  overflow-y:auto;display:flex;flex-direction:column;gap:12px;
+}
+.c2-shelf-row{
+  display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;
+  padding:12px 10px 14px;border-radius:14px;
+  background:linear-gradient(180deg,rgba(48,26,12,.52),rgba(88,52,24,.35) 75%,#b87e46 76%,#8a562c 100%);
+  border-bottom:4px solid #4e2c14;
+}
+.c2-boss-ped{
+  background:none;border:0;padding:4px;display:flex;flex-direction:column;align-items:center;gap:4px;
+  cursor:pointer;font:inherit;color:#fff;
+}
+.c2-boss-fig{
+  width:72px;height:72px;border-radius:50%;display:flex;align-items:center;justify-content:center;
+  font-size:38px;background:radial-gradient(circle at 40% 30%,rgba(255,255,255,.35),var(--bc,#888) 95%);
+  border:3px solid #ffe494;box-shadow:0 6px 14px rgba(0,0,0,.42);position:relative;
+}
+.c2-boss-ped.locked .c2-boss-fig{
+  background:radial-gradient(circle at 50% 60%,rgba(255,232,126,.48),rgba(84,56,28,.75));
+  border-color:rgba(255,222,126,.65);color:#fff6b8;font-size:34px;font-weight:900;
+  text-shadow:0 0 12px #ffe066;
+}
+.c2-boss-ped.shown .c2-boss-fig{box-shadow:0 0 0 3px #7cf0a2,0 0 18px rgba(124,240,162,.85)}
+.c2-boss-plate{
+  padding:3px 10px;border-radius:99px;font-size:12px;font-weight:900;
+  background:linear-gradient(180deg,#f5d688,#c99438);color:#4a2606;
+  border:1.5px solid #fff2be;box-shadow:0 2px 6px rgba(0,0,0,.35);white-space:nowrap;
+}
+.c2-boss-ped.locked .c2-boss-plate{background:rgba(48,30,18,.75);color:#d8c4a8;border-color:rgba(220,180,120,.4)}
+.c2-boss-sub{font-size:10.5px;color:#ffeab8;font-weight:800}
+
+@media (max-width:780px){
+  .c2-pq-grid{grid-template-columns:1fr}
+  #camp.camp2.beta-on #c2-dock{gap:4px;padding:12px 6px calc(10px + env(safe-area-inset-bottom))}
+  #camp.camp2.beta-on #c2-dock .c2-dock-btn,
+  #camp.camp2.beta-on #c2-dock #c2-study.c2-dock-btn,
+  #camp.camp2.beta-on #c2-dock #c2-shop-btn.c2-dock-btn{min-width:44px;padding:2px}
+  #camp.camp2.beta-on #c2-dock .c2-dock-ic{width:42px;height:42px}
+  #camp.camp2.beta-on #c2-dock .c2-dock-lb{font-size:11px}
+}

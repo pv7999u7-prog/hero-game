@@ -90,6 +90,8 @@
       <button class="c2-dock-btn" data-dock="stat"><span class="c2-dock-ic"></span><span class="c2-dock-lb">數值</span></button>
       <button class="c2-dock-btn" data-dock="achv"><span class="c2-dock-ic"></span><span class="c2-dock-lb">成就</span></button>
       <button class="c2-dock-btn" id="c2-shop-btn" data-dock="shop"><span class="c2-dock-ic"></span><span class="c2-dock-lb">商城</span></button>
+      <button class="c2-dock-btn hidden" id="c2-pass-btn" data-dock="pass"><span class="c2-dock-ic"></span><span class="c2-dock-lb">通行證</span></button>
+      <button class="c2-dock-btn hidden" id="c2-home-btn" data-dock="home"><span class="c2-dock-ic"></span><span class="c2-dock-lb">家園</span></button>
       <button class="c2-dock-btn" id="c2-study" data-dock="study"><span class="c2-dock-ic"></span><span class="c2-dock-lb">今日學習</span></button>
     </div>
     <div id="c2-left" class="hidden">
@@ -126,6 +128,32 @@
           <div id="c2-shop-tabs"></div>
           <div id="c2-shop-body"></div>
         </div>
+      </div>
+    </div>
+    <div id="c2-pass-modal" class="hidden">
+      <div class="c2-pass-wrap">
+        <div id="c2-pass-head"></div>
+        <div class="c2-pass-box c2-ornate">
+          <div id="c2-pass-body"></div>
+        </div>
+      </div>
+    </div>
+    <div id="c2-home-ui" class="hidden">
+      <div id="c2-home-topbar">
+        <div class="c2-home-tl">
+          <div id="c2-home-timer">營地時間 5:00</div>
+          <button id="c2-home-time-btn" class="c2-home-pill" title="切換日夜場景">🌙 夜晚</button>
+          <button id="c2-home-shelf-btn" class="c2-home-pill" title="查看 Boss 小雕像展示架">🏛️ 雕像架</button>
+        </div>
+        <button id="c2-home-done">完成</button>
+      </div>
+      <div id="c2-home-pins"></div>
+      <div id="c2-home-tray" class="hidden"></div>
+    </div>
+    <div id="c2-boss-shelf-modal" class="hidden">
+      <div class="c2-shelf-wrap">
+        <div id="c2-shelf-head"></div>
+        <div id="c2-shelf-body" class="c2-shelf-wood"></div>
       </div>
     </div>
     <div id="c2-drag-ghost" class="hidden"></div>
