@@ -103,6 +103,10 @@ export function createHomeWalkManager(ctx) {
   const camTarget = new THREE.Vector3();
   const camWant = new THREE.Vector3();
 
+  // 空手待機／走路動畫（優先使用 KayKit Unarmed_Idle / Walking_A）
+  const unarmedIdleAnim = (pl) => (pl && pl.a && pl.a.clips && pl.a.clips.Unarmed_Idle) ? 'Unarmed_Idle' : pl.c.anim.idle;
+  const unarmedWalkAnim = (pl) => (pl && pl.a && pl.a.clips && pl.a.clips.Walking_A) ? 'Walking_A' : pl.c.anim.run;
+
   // DOM 參照（懶建立於 #camp2-ui）
   let uiRoot = null;
   let timerEl = null;
@@ -461,7 +465,7 @@ export function createHomeWalkManager(ctx) {
         pl.a.root.position.set(nx, -0.26, nz);
         pl.a.root.rotation.y = pl.facing;
         pl.state = 'idle';
-        pl.a.play(pl.c.anim.idle);
+        pl.a.play(unarmedIdleAnim(pl));
         ctx.ring(new THREE.Vector3(fx, 0.05, fz), '#ffb84d', 2.4, 0.6);
         ctx.AU.sfx('click');
         ctx.toast('🔥 坐下烤烤火，好溫暖…');
@@ -653,12 +657,13 @@ export function createHomeWalkManager(ctx) {
     if (hw && hw.setLobbyView) hw.setLobbyView(false);
     const pl = ctx.getPlayer();
     if (pl) {
+      if (pl.a.setWeaponsVisible) pl.a.setWeaponsVisible(false);
       pl.pos.set(0, 0, 0.8);
       pl.facing = 0;
       pl.a.root.position.set(0, 0, 0.8);
       pl.a.root.rotation.y = 0;
       pl.state = 'idle';
-      pl.a.play(pl.c.anim.idle);
+      pl.a.play(unarmedIdleAnim(pl));
     }
     const campEl = document.getElementById('camp');
     if (campEl) campEl.classList.add('home-walking');
@@ -688,6 +693,7 @@ export function createHomeWalkManager(ctx) {
     if (actBarEl) { actBarEl.classList.add('hidden'); actBarEl.innerHTML = ''; }
     const pl = ctx.getPlayer();
     if (pl) {
+      if (pl.a.setWeaponsVisible) pl.a.setWeaponsVisible(true);
       pl.pos.set(0, 0, 0);
       pl.facing = 0;
       pl.a.root.position.set(0, 0, 0);
@@ -745,11 +751,11 @@ export function createHomeWalkManager(ctx) {
           pl.facing = Math.atan2(nx, nz);
           if (pl.state !== 'run') {
             pl.state = 'run';
-            pl.a.play(pl.c.anim.run);
+            pl.a.play(unarmedWalkAnim(pl), { speed: 1.25 });
           }
         } else if (pl.state !== 'idle') {
           pl.state = 'idle';
-          pl.a.play(pl.c.anim.idle);
+          pl.a.play(unarmedIdleAnim(pl));
         }
         pl.a.root.position.set(pl.pos.x, 0, pl.pos.z);
       }

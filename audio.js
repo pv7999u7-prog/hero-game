@@ -134,6 +134,35 @@ export function runeNote(idx = 0) {
     tone(sfxBus, { f: mtof(m + 12), type: 'triangle', vol: 0.06, a: 0.01, dur: 0.14, rel: 0.25, t: t + 0.015 });
   } catch (_) {}
 }
+// 節奏格擋專用背景節拍音效（固定拍點，含低音鼓＋和弦＋清脆拍子）
+const RHYTHM_CHORDS = [
+  [60, 64, 67],
+  [57, 60, 64],
+  [53, 57, 60],
+  [55, 59, 62],
+];
+export function rhythmBeat(beatIdx = 0) {
+  if (!ctx || ctx.state !== 'running') return;
+  const out = musicOn ? musicBus : (sfxOn ? sfxBus : null);
+  if (!out) return;
+  const t = ctx.currentTime;
+  const inBar = ((beatIdx | 0) % 4 + 4) % 4;
+  const barIdx = (Math.floor((beatIdx | 0) / 4) % RHYTHM_CHORDS.length + RHYTHM_CHORDS.length) % RHYTHM_CHORDS.length;
+  const chord = RHYTHM_CHORDS[barIdx];
+  try {
+    if (inBar === 0 || inBar === 2) {
+      tone(out, { f: inBar === 0 ? 155 : 138, to: 46, type: 'sine', vol: inBar === 0 ? 0.42 : 0.34, dur: 0.13, rel: 0.06, t });
+      tone(out, { f: mtof(chord[0] - 12), type: 'triangle', vol: 0.18, dur: 0.16, lp: 650, t });
+    } else {
+      noise(out, { type: 'bandpass', f: 1950, q: 1.0, vol: 0.19, dur: 0.08, t });
+      tone(out, { f: 560, to: 340, type: 'triangle', vol: 0.11, dur: 0.06, t });
+    }
+    if (inBar === 0) {
+      chord.forEach(m => tone(out, { f: mtof(m + 12), type: 'triangle', vol: 0.06, a: 0.01, dur: 0.24, rel: 0.16, t }));
+    }
+    noise(out, { type: 'highpass', f: 7200, vol: inBar === 0 ? 0.065 : 0.04, dur: 0.025, rel: 0.02, t });
+  } catch (_) {}
+}
 // 同一個聲音 50ms 內最多 2 次（一招打到一群怪不會爆音）
 export function sfx(name, delay = 0) {
   if (!sfxOn || !ctx || ctx.state !== 'running' || !S[name]) return;

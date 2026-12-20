@@ -15,20 +15,39 @@ export const isBossStage = (stage) => !!BOSS_STAGES[relOf(stage)];
 // ---- 特殊關卡（僅 BETA 開啟時生效；改為每日額外獎勵關，主線不再被取代）----
 export const SPECIAL_STAGES = {};
 export const SPECIAL_META = {
-  crystal: { id: 'crystal', name: '守護水晶',   icon: '💎', demoStage: 4,  intro: '守護中央水晶！撐過所有波次，別讓怪物打破水晶！' },
-  escort:  { id: 'escort',  name: '護送小精靈', icon: '🧚', demoStage: 30, intro: '護送小精靈安全走到終點傳送門！' },
-  rescue:  { id: 'rescue',  name: '救援籠子',   icon: '🐾', demoStage: 7,  intro: '躲開守衛、站在籠子旁 2 秒救出小動物，帶回傳送門！' },
-  puzzle:  { id: 'puzzle',  name: '機關開門',   icon: '🗝️', demoStage: 39, intro: '解開機關打開大門，開啟門後的星彩大寶箱！' },
-  survive: { id: 'survive', name: '閃避生存',   icon: '⚡', demoStage: 43, intro: '攻擊封印中！走位、閃避、格擋，撐過 60 秒！' },
-  mimic:   { id: 'mimic',   name: '寶箱怪追逐', icon: '📦', demoStage: 11, intro: '快追上逃跑的寶箱怪，在時間內打倒牠！' },
+  crystal:  { id: 'crystal',  name: '守護水晶',   icon: '💎', demoStage: 4,  intro: '守護中央水晶！撐過所有波次，別讓怪物打破水晶！' },
+  escort:   { id: 'escort',   name: '護送小精靈', icon: '🧚', demoStage: 30, intro: '護送小精靈安全走到終點傳送門！' },
+  rescue:   { id: 'rescue',   name: '救援籠子',   icon: '🐾', demoStage: 7,  intro: '躲開守衛、站在籠子旁 2 秒救出小動物，帶回傳送門！' },
+  puzzle:   { id: 'puzzle',   name: '機關開門',   icon: '🗝️', demoStage: 39, intro: '解開機關打開大門，開啟門後的星彩大寶箱！' },
+  survive:  { id: 'survive',  name: '閃避生存',   icon: '⚡', demoStage: 43, intro: '攻擊封印中！走位、閃避、格擋，撐過 60 秒！' },
+  mimic:    { id: 'mimic',    name: '寶箱怪追逐', icon: '📦', demoStage: 11, intro: '快追上逃跑的寶箱怪，在時間內打倒牠！' },
+  starfall: { id: 'starfall', name: '流星收集賽', icon: '⭐', demoStage: 6,  intro: '60 秒快跑接星星（小／中／大＝1／3／5 分），躲開影子預警的落石！' },
+  whack:    { id: 'whack',    name: '敲敲菇菇樂', icon: '🍄', demoStage: 9,  intro: '3×3 九個洞冒出笑臉菇（+1）和炸彈菇（-2），走到洞旁敲出高分！' },
+  shadow:   { id: 'shadow',   name: '影子對決',   icon: '👤', demoStage: 32, intro: '迎戰與你同職業與招式的黑影分身！打倒影子贏得勝利，血量越高星級越高！' },
+  rhythm:   { id: 'rhythm',   name: '節奏格擋',   icon: '🎵', demoStage: 35, intro: '跟著節拍抓準時機格擋或閃避砲台光球！連擊越高分數越高！' },
+  icerink:  { id: 'icerink',  name: '冰湖滑行',   icon: '⛸️', demoStage: 41, intro: '在滑溜溜的冰湖慣性滑行撿寶石，小心外圈裂開掉落的冰面！' },
 };
 export const SPECIAL_LIST = Object.values(SPECIAL_META);
 // 主線不再被特殊關卡取代（不論 BETA 開關，主線一律照一般關卡打）
 export const specialStageOf = () => null;
 
 // ---- 每日額外特殊關卡（僅 BETA 生效）----
-export const DAILY_SPECIAL_CH1 = ['crystal', 'rescue', 'mimic'];
-export const DAILY_SPECIAL_CH2 = ['crystal', 'escort', 'rescue', 'puzzle', 'survive', 'mimic'];
+export const DAILY_SPECIAL_CH1 = ['crystal', 'rescue', 'mimic', 'starfall', 'whack'];
+export const DAILY_SPECIAL_CH2 = ['crystal', 'escort', 'rescue', 'puzzle', 'survive', 'mimic', 'starfall', 'whack', 'shadow', 'rhythm', 'icerink'];
+export const OPTIONAL_SPECIAL_IDS = new Set(['starfall', 'whack', 'shadow', 'rhythm', 'icerink']);
+const LOADED_SPECIALS = new Set();
+export function registerSpecialModule(id) {
+  if (id && SPECIAL_META[id]) LOADED_SPECIALS.add(id);
+}
+export function isSpecialLoaded(id) {
+  if (!SPECIAL_META[id]) return false;
+  return !OPTIONAL_SPECIAL_IDS.has(id) || LOADED_SPECIALS.has(id);
+}
+export function dailySpecialPool(ch) {
+  const raw = ch <= 1 ? DAILY_SPECIAL_CH1 : DAILY_SPECIAL_CH2;
+  const avail = raw.filter(isSpecialLoaded);
+  return avail.length ? avail : raw;
+}
 export const DAILY_EXTRA_STONE_CAP = 2;
 export const DAILY_SPECIAL_EXP_WIN = 0.35;
 export const DAILY_SPECIAL_EXP_FAIL = 0.15;
@@ -44,7 +63,7 @@ export const dailySpecialStage = (sv) => Math.max(1, Math.min(STAGES, (sv && sv.
 export function dailySpecialType(sv, dateStr = null) {
   const dStr = dateStr || (sv && sv.day) || today();
   const ch = chapterOf(dailySpecialStage(sv));
-  const pool = ch <= 1 ? DAILY_SPECIAL_CH1 : DAILY_SPECIAL_CH2;
+  const pool = dailySpecialPool(ch);
   const idx = ((dayIndexOf(dStr) % pool.length) + pool.length) % pool.length;
   return pool[idx];
 }
