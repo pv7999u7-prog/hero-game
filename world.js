@@ -1279,8 +1279,9 @@ export function buildWorld(scene, stage, ARENA, isBoss, opts = {}) {
   let outSun, outHemi, outTint, pConf;
 
   if (isSpecialForest) {
+    const scaleR = ARENA / 20;
     scene.background = new THREE.Color('#a6d8e4');
-    scene.fog = new THREE.Fog(new THREE.Color('#bce0cc'), 46, 114);
+    scene.fog = new THREE.Fog(new THREE.Color('#bce0cc'), Math.round(46 * scaleR), Math.round(114 * scaleR));
     outSun = 2.48; outHemi = 2.42; outTint = '#fff7de';
     pConf = { color: '#fff288', size: 0.26, vy: 0.34, vx: 0.14, count: 165 };
   } else if (isDragonArena) {
@@ -1337,7 +1338,7 @@ export function buildWorld(scene, stage, ARENA, isBoss, opts = {}) {
       g.globalAlpha = 1;
     }, 10);
     const ground = add(new THREE.Mesh(
-      new THREE.CircleGeometry(90, 48),
+      new THREE.CircleGeometry(Math.max(90, ARENA * 2.8), 48),
       new THREE.MeshLambertMaterial({ map: outerTex, color: '#ffffff' })
     ));
     ground.rotation.x = -Math.PI / 2;
@@ -1644,6 +1645,7 @@ export function buildWorld(scene, stage, ARENA, isBoss, opts = {}) {
   if (isSpecialForest) {
     // ---- 特殊關卡共用：紫色與綠色樹林圍成的森林空地（stage_bg_forest.jpg） ----
     preloadSpecial3d();
+    const scaleR = ARENA / 20;
     const spLam = (c, o = {}) => new THREE.MeshLambertMaterial({ color: c, flatShading: true, ...o });
 
     // 1) 石拱門（優先用 sp_arch.glb，未載入或失敗退回程式造型）
@@ -1651,7 +1653,7 @@ export function buildWorld(scene, stage, ARENA, isBoss, opts = {}) {
     const archCfg = specialType === 'puzzle' ? [-11.2, -10.8, 0.55, 0.92]
       : specialType === 'escort' ? [-9.5, -13.5, 0.38, 0.95]
       : specialType === 'crystal' ? [0, -15.4, 0, 1.08]
-      : [0, -16.8, 0, 1.05];
+      : [0, -16.8 * scaleR, 0, 1.05];
     archHost.position.set(archCfg[0], 0, archCfg[1]);
     archHost.rotation.y = archCfg[2];
     archHost.scale.setScalar(archCfg[3]);
@@ -1702,9 +1704,9 @@ export function buildWorld(scene, stage, ARENA, isBoss, opts = {}) {
     const pilBases = [], pilShafts = [], pilCaps = [], pilVines = [];
     pillarAngles.forEach((a, i) => {
       if (specialType === 'puzzle' && (a > -2.3 && a < -0.85)) return;
-      const r = 15.6 + (i % 2) * 1.3;
+      const r = (15.6 + (i % 2) * 1.3) * scaleR;
       const x = Math.cos(a) * r, z = Math.sin(a) * r;
-      const isSouth = z > 10;
+      const isSouth = z > 10 * scaleR;
       const h = isSouth ? 2.0 : rr(2.5, 3.3);
       const tilt = (i % 3 === 0 ? 0.08 : i % 3 === 1 ? -0.07 : 0);
       const ry = -a + Math.PI / 2;
@@ -1763,7 +1765,7 @@ export function buildWorld(scene, stage, ARENA, isBoss, opts = {}) {
       { a: 1.92, n: 2 }, { a: 1.22, n: 2 },
     ];
     const fenceItems = fenceSegs.map(seg => {
-      const r = 15.8;
+      const r = 15.8 * scaleR;
       return { x: Math.cos(seg.a) * r, y: 0, z: Math.sin(seg.a) * r, ry: -seg.a + Math.PI / 2, sx: seg.n === 2 ? 0.68 : 1.0, sy: 1.0, sz: 1.0 };
     });
     const fenceHost = new THREE.Group();
@@ -1782,7 +1784,7 @@ export function buildWorld(scene, stage, ARENA, isBoss, opts = {}) {
       if (fenceHost.children.length) return;
       const fPosts = [], fRails = [];
       fenceSegs.forEach(seg => {
-        const r = 15.8;
+        const r = 15.8 * scaleR;
         for (let k = 0; k < seg.n; k++) {
           const a = seg.a + (k - (seg.n - 1) / 2) * 0.085;
           const x = Math.cos(a) * r, z = Math.sin(a) * r;
@@ -1805,12 +1807,12 @@ export function buildWorld(scene, stage, ARENA, isBoss, opts = {}) {
     // 4) 紫色與綠色奇幻森林樹群（優先使用 sp_tree_purple / sp_tree_green GLB＋InstancedMesh，未載入或失敗退回程式樹群）
     const purpTreeItems = [], grnTreeItems = [];
     const trunks = [], purp1 = [], purp2 = [], grn1 = [], grn2 = [];
-    const treeCount = 58;
+    const treeCount = scaleR > 1.3 ? 84 : 58;
     for (let i = 0; i < treeCount; i++) {
       const a = (i / treeCount) * Math.PI * 2 + rr(-0.04, 0.04);
       const isSouth = Math.sin(a) > 0.62;
       const isNorthGate = Math.abs(a + Math.PI / 2) < 0.20 || Math.abs(a - Math.PI * 1.5) < 0.20;
-      const r = isSouth ? rr(21.5, 29.0) : (isNorthGate ? rr(21.5, 28.5) : rr(17.2, 26.5));
+      const r = (isSouth ? rr(21.5, 29.0) : (isNorthGate ? rr(21.5, 28.5) : rr(17.2, 26.5))) * scaleR;
       const x = Math.cos(a) * r, z = Math.sin(a) * r;
       const sc = isSouth ? rr(0.85, 1.15) : rr(1.1, 1.65);
       const ry = R() * Math.PI * 2;
@@ -1859,14 +1861,14 @@ export function buildWorld(scene, stage, ARENA, isBoss, opts = {}) {
     const bushPurp = [], bushGrn = [];
     for (let i = 0; i < 34; i++) {
       const a = (i / 34) * Math.PI * 2 + rr(-0.06, 0.06);
-      const r = rr(16.0, 19.5);
+      const r = rr(16.0, 19.5) * scaleR;
       const item = { x: Math.cos(a) * r, y: 0.45, z: Math.sin(a) * r, sx: rr(1.0, 1.55), sy: rr(0.68, 1.0), sz: rr(1.0, 1.55), ry: R() * 3 };
       if (i % 2 === 0) bushPurp.push(item); else bushGrn.push(item);
     }
     add(inst(new THREE.IcosahedronGeometry(0.75, 1), spLam('#a872d2'), bushPurp));
     add(inst(new THREE.IcosahedronGeometry(0.75, 1), spLam('#4e9842'), bushGrn));
 
-    const rockSpots = ringSpots(16, -3.6, 0.5, 0.25);
+    const rockSpots = ringSpots(16, -3.6 * scaleR, 0.5 * scaleR, 0.25);
     add(inst(new THREE.DodecahedronGeometry(0.85, 0), spLam('#9ca4ac'), rockSpots.map(p => ({ x: p.x, y: 0.36, z: p.z, sx: rr(0.85, 1.4), sy: rr(0.6, 0.95), sz: rr(0.85, 1.35), ry: R() * 3 }))));
     add(inst(new THREE.DodecahedronGeometry(0.62, 0), spLam('#64ae48'), rockSpots.map(p => ({ x: p.x, y: 0.68, z: p.z, sx: rr(0.75, 1.15), sy: 0.34, sz: rr(0.75, 1.15), ry: R() * 3 }))));
 
@@ -1875,7 +1877,7 @@ export function buildWorld(scene, stage, ARENA, isBoss, opts = {}) {
     const mushCols = Object.keys(mushByCol);
     for (let i = 0; i < 28; i++) {
       const a = (i / 28) * Math.PI * 2 + rr(-0.08, 0.08);
-      const r = rr(13.8, 17.5);
+      const r = rr(13.8, 17.5) * scaleR;
       const bx = Math.cos(a) * r, bz = Math.sin(a) * r;
       const col = mushCols[i % mushCols.length];
       const cnt = (i % 2) + 1;
@@ -1901,7 +1903,7 @@ export function buildWorld(scene, stage, ARENA, isBoss, opts = {}) {
 
     // 6) 彩色小花（黃、粉、天藍、白小花叢點綴空地周圍）
     ['#ffe052', '#ff8ec8', '#74d4ff', '#fffdf4'].forEach(col => {
-      const fl = inSpots(42, 11.5, 18.2).map(p => ({ x: p.x, y: 0.12, z: p.z, s: rr(0.85, 1.38) }));
+      const fl = inSpots(42, 11.5 * scaleR, 18.2 * scaleR).map(p => ({ x: p.x, y: 0.12, z: p.z, s: rr(0.85, 1.38) }));
       add(inst(new THREE.SphereGeometry(0.14, 6, 5), spLam(col, { emissive: col, emissiveIntensity: 0.18 }), fl));
     });
 

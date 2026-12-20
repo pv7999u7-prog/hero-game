@@ -473,6 +473,52 @@ function getWoodPlankTex() {
   });
 }
 
+function getRuneNumTex(num) {
+  return cachedTex('runeNum_' + num, 256, (g, S) => {
+    const c = S / 2;
+    g.clearRect(0, 0, S, S);
+    const rg = g.createRadialGradient(c, c, 12, c, c, S * 0.46);
+    rg.addColorStop(0, 'rgba(255,250,196,0.96)');
+    rg.addColorStop(0.55, 'rgba(92,222,255,0.82)');
+    rg.addColorStop(0.84, 'rgba(66,136,255,0.35)');
+    rg.addColorStop(1, 'rgba(66,136,255,0)');
+    g.fillStyle = rg;
+    g.beginPath(); g.arc(c, c, S * 0.46, 0, Math.PI * 2); g.fill();
+    g.strokeStyle = '#fff5b8'; g.lineWidth = 8;
+    g.beginPath(); g.arc(c, c, S * 0.34, 0, Math.PI * 2); g.stroke();
+    g.font = '900 132px -apple-system, BlinkMacSystemFont, "PingFang TC", sans-serif';
+    g.textAlign = 'center'; g.textBaseline = 'middle';
+    g.lineJoin = 'round';
+    g.strokeStyle = '#1b1444'; g.lineWidth = 18;
+    g.strokeText(String(num), c, c + 6);
+    g.fillStyle = '#fffbe0';
+    g.fillText(String(num), c, c + 6);
+  });
+}
+
+function getStunStarTex() {
+  return cachedTex('stunStarSpr', 128, (g, S) => {
+    const c = S / 2;
+    g.clearRect(0, 0, S, S);
+    const rg = g.createRadialGradient(c, c, 6, c, c, S * 0.48);
+    rg.addColorStop(0, 'rgba(255,244,148,0.95)');
+    rg.addColorStop(0.55, 'rgba(255,204,48,0.48)');
+    rg.addColorStop(1, 'rgba(255,190,32,0)');
+    g.fillStyle = rg;
+    g.beginPath(); g.arc(c, c, S * 0.48, 0, Math.PI * 2); g.fill();
+    g.fillStyle = '#ffe852';
+    g.strokeStyle = '#8f4d00'; g.lineWidth = 7; g.lineJoin = 'round';
+    g.beginPath();
+    for (let i = 0; i < 10; i++) {
+      const a = -Math.PI / 2 + (i / 10) * Math.PI * 2;
+      const r = i % 2 === 0 ? S * 0.38 : S * 0.17;
+      const x = c + Math.cos(a) * r, y = c + Math.sin(a) * r;
+      if (i === 0) g.moveTo(x, y); else g.lineTo(x, y);
+    }
+    g.closePath(); g.fill(); g.stroke();
+  });
+}
+
 // ================= 程式產生 3D 造型（對照概念圖：可愛、乾淨、高辨識度） =================
 
 // 1) 寶箱怪（stage_mimic.jpg：木頭金邊寶箱、大眼睛、上下尖牙、粉紅吐舌頭、小短腿；有 GLB 時自動啟用並保留奔跑＋張嘴動畫）
@@ -1285,7 +1331,13 @@ function buildCageMesh(timed = false, animalIdx = 0) {
   const ringM = new THREE.Mesh(new THREE.RingGeometry(1.25, 1.55, 24), glowMat(timed ? '#ff8844' : '#ffe066', 0.45));
   ringM.rotation.x = -Math.PI / 2; ringM.position.y = 0.04; g.add(ringM);
 
-  g.userData = { animal, ringM, doorPivot, openGlow };
+  const progRing = new THREE.Mesh(new THREE.RingGeometry(1.58, 1.98, 28), glowMat('#78f5a8', 0.85, true));
+  progRing.rotation.x = -Math.PI / 2; progRing.position.y = 0.06;
+  progRing.scale.setScalar(0.01);
+  progRing.visible = false;
+  g.add(progRing);
+
+  g.userData = { animal, ringM, doorPivot, openGlow, progRing };
   return g;
 }
 
@@ -1407,7 +1459,16 @@ function buildRunePadMesh(color) {
     })
   );
   innerBeam.position.y = 1.56; g.add(innerBeam);
-  g.userData = { disc: litTop, beam, innerBeam, col: color };
+  // 浮動大數字 1～8（記憶階段亮起與踩對後保持顯示）
+  const numSpr = new THREE.Sprite(new THREE.SpriteMaterial({
+    map: getRuneNumTex(1), transparent: true, opacity: 1, depthWrite: false, depthTest: false,
+  }));
+  numSpr.scale.set(1.85, 1.85, 1);
+  numSpr.position.set(0, 2.25, 0);
+  numSpr.renderOrder = 8;
+  numSpr.visible = false;
+  g.add(numSpr);
+  g.userData = { disc: litTop, beam, innerBeam, numSpr, col: color };
   return g;
 }
 
@@ -1619,6 +1680,26 @@ export function createSpecialManager(ctx) {
   let introTimer1 = null, introTimer2 = null;
 
   const $id = (id) => document.getElementById(id);
+  const arenaR = () => (ctx.getArena ? ctx.getArena() : ctx.ARENA);
+
+  // ---------- 符文記憶階段中央大字（倒數／亮燈／開始／踩錯） ----------
+  function showRuneMsg(mainHtml, subText = '', cls = '') {
+    const hud = $id('hud');
+    if (!hud) return;
+    let el = $id('sp-rune-msg');
+    if (!el) {
+      el = document.createElement('div');
+      el.id = 'sp-rune-msg';
+      el.className = 'hidden';
+      hud.appendChild(el);
+    }
+    el.className = cls ? cls : '';
+    el.innerHTML = `<div class="srm-main">${mainHtml}</div>` + (subText ? `<div class="srm-sub">${subText}</div>` : '');
+  }
+  function clearRuneMsg() {
+    const el = $id('sp-rune-msg');
+    if (el) el.className = 'hidden';
+  }
 
   // ---------- 統一上方任務列（半透明圓角深紫框＋白字標題＋藍色進度條） ----------
   function setHud(titleHtml, frac = 0, subHtml = '', show = true) {
@@ -1858,13 +1939,16 @@ export function createSpecialManager(ctx) {
 
   function cleanupSpecial() {
     clearIntro();
+    clearRuneMsg();
     if (active) {
       if (active.meshes) active.meshes.forEach(m => { ctx.scene.remove(m); disposeObj(m); });
       if (active.bars) active.bars.forEach(b => b && b.remove());
       if (active.coins) active.coins.forEach(c => { ctx.scene.remove(c.g); disposeObj(c.g); });
       if (active.fxItems) active.fxItems.forEach(f => { ctx.scene.remove(f.obj); disposeObj(f.obj); });
+      if (active.spBolts) active.spBolts.forEach(b => { ctx.scene.remove(b.mesh); disposeObj(b.mesh); });
       if (active.beamMesh) { ctx.scene.remove(active.beamMesh); disposeObj(active.beamMesh); }
       if (active.hintBeacon) { ctx.scene.remove(active.hintBeacon); disposeObj(active.hintBeacon); }
+      if (active.mimicStealthHint) { ctx.scene.remove(active.mimicStealthHint); disposeObj(active.mimicStealthHint); }
       if (active.curPuzzle) {
         if (active.curPuzzle.meshes) active.curPuzzle.meshes.forEach(m => { ctx.scene.remove(m); disposeObj(m); });
         if (active.curPuzzle.bars) active.curPuzzle.bars.forEach(b => b && b.remove());
@@ -1910,6 +1994,7 @@ export function createSpecialManager(ctx) {
       bars: [],
       coins: [],
       fxItems: [],
+      spBolts: [],
       extraCoins: 0,
       extraStones: 0,
       respawnT: 0,
@@ -1936,11 +2021,178 @@ export function createSpecialManager(ctx) {
   }
 
   // ---------- 1. 守護水晶 crystal ----------
+  // 依章節成長曲線（Ch2 寵物／Ch3 翅膀＋一轉／Ch4 召喚夥伴＋雙水晶／Ch5 覺醒）微調血量、護盾層數與攻城傷
+  const SP_CRYSTAL_CH = [
+    { hp: 1.02, dmg: 1.02, shHits: 0,   extraSh: 0 }, // Ch1（Lv3 尚未解鎖大招與覺醒範圍技，不掛抗遠盾）
+    { hp: 1.08, dmg: 1.04, shHits: 2.8, extraSh: 0 }, // Ch2
+    { hp: 1.35, dmg: 1.00, shHits: 2.8, extraSh: 1 }, // Ch3
+    { hp: 1.36, dmg: 1.02, shHits: 3.0, extraSh: 1 }, // Ch4（雙水晶）
+    { hp: 1.45, dmg: 1.03, shHits: 3.0, extraSh: 1 }, // Ch5（雙水晶）
+  ];
+  const SP_ESCORT_CH = [
+    { hp: 0.90, dmg: 0.94, shields: 1, shHits: 1.5, rangedSh: 1.5, rangeMin: 5.9, rangeMax: 6.4 }, // Ch1
+    { hp: 0.90, dmg: 0.94, shields: 1, shHits: 1.5, rangedSh: 1.5, rangeMin: 5.9, rangeMax: 6.4 }, // Ch2
+    { hp: 1.14, dmg: 0.94, shields: 2, shHits: 1.8, rangedSh: 1.5, rangeMin: 6.0, rangeMax: 6.6 }, // Ch3
+    { hp: 1.42, dmg: 1.03, shields: 3, shHits: 3.0, rangedSh: 2.5, rangeMin: 6.1, rangeMax: 6.7 }, // Ch4
+    { hp: 1.46, dmg: 1.03, shields: 3, shHits: 2.3, rangedSh: 1.8, rangeMin: 6.1, rangeMax: 6.7 }, // Ch5
+  ];
+
+  function pickNonSplitMob(stage, idx = 0) {
+    const sm = ctx.stageMon(stage);
+    const arr = [sm.A, sm.B, sm.C, sm.D].filter(k => k && ctx.ENEMY[k] && !ctx.ENEMY[k].split && !ctx.ENEMY[k].guardFront);
+    return arr[idx % arr.length] || 'slime';
+  }
+  function normalizeSpMobHp(e, baseHp, chMul) {
+    const sc = ctx.getStageScale();
+    const hp = Math.max(40, Math.round(baseHp * sc.hp * chMul * 1.03));
+    e.hp = e.maxHp = hp;
+  }
+  function attachSpShield(e, hits = 2) {
+    e.shieldT = 24;
+    e.spShieldHits = hits;
+    if (!e.bubble) {
+      const r = Math.max(0.95, (e.radius || 0.8) * 1.45);
+      const b = new THREE.Mesh(
+        new THREE.SphereGeometry(r, 14, 10),
+        new THREE.MeshBasicMaterial({ color: '#6ee8ff', transparent: true, opacity: 0.30, depthWrite: false })
+      );
+      b.position.y = 0.9;
+      e.root.add(b);
+      e.bubble = b;
+    }
+  }
+  function attachRangedMark(e, color = '#d678ff') {
+    const ring = new THREE.Mesh(
+      new THREE.RingGeometry(0.68, 0.96, 20),
+      glowMat(color, 0.72, false)
+    );
+    ring.rotation.x = -Math.PI / 2;
+    ring.position.y = 0.08;
+    e.root.add(ring);
+    e.spRangedRing = ring;
+  }
+  function spawnSpBolt(fromPos, targetType, targetRef, dmg, color = '#d678ff') {
+    if (!active || active.ended) return;
+    const m = new THREE.Mesh(
+      new THREE.SphereGeometry(0.24, 8, 6),
+      new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.95 })
+    );
+    m.position.set(fromPos.x, 1.15, fromPos.z);
+    ctx.scene.add(m);
+    active.spBolts.push({ mesh: m, targetType, targetRef, dmg, color, speed: 9.5, life: 2.2 });
+  }
+  function activeGuardMul(hpFrac, mode) {
+    if (!active) return 1.0;
+    // 後半段若目標仍保持高血量（>25%），怪物略微加緊攻勢，避免單場過度輕鬆
+    const lateProg = mode === 'crystal'
+      ? (active.waveCur >= 3)
+      : (active.fairy && (active.fairy.dist / Math.max(1, active.totalLen)) >= 0.45);
+    if (hpFrac >= 0.25) {
+      return lateProg ? (1.0 + clamp((hpFrac - 0.25) * 0.65, 0, 0.32)) : 1.0;
+    }
+    // 玩家持續積極作戰（投入度 fightAct >= 0.72、近 3.5 秒有輸出且未被大量漏怪淹沒）時，低血啟動守護共鳴平滑承傷；不專心／半掛機無減傷
+    if ((active.fightAct ?? 0) < 0.72) return 1.0;
+    if (active.lastActiveFightT == null || (active.elapsed - active.lastActiveFightT) >= 3.5) return 1.0;
+    const aliveCnt = ctx.getEnemies().filter(e => e.alive && !e.hidden && e.spMode === mode).length;
+    if (aliveCnt >= (mode === 'crystal' ? 10 : 8)) return 1.0;
+    return clamp(0.34 + 0.66 * (hpFrac / 0.25), 0.34, 1.0);
+  }
+  function applyCrystalHit(best, dmg) {
+    if (!best || !best.alive) return;
+    const sumHp = active.crystals.reduce((a, c) => a + (c.alive ? Math.max(0, c.hp) : 0), 0);
+    const sumMax = active.crystals.reduce((a, c) => a + c.maxHp, 0) || 1;
+    const realDmg = Math.max(1, Math.round(dmg * activeGuardMul(sumHp / sumMax, 'crystal')));
+    best.hp = Math.max(0, best.hp - realDmg);
+    best.hitFlash = 0.2;
+    ctx.burst(new THREE.Vector3(best.x, 1.6, best.z), '#ff6688', 8, 4);
+    ctx.floatText(`-${realDmg}`, new THREE.Vector3(best.x, 2.7, best.z), 'hurt');
+    ctx.AU.sfx('hurt');
+    if (best.hp > 0 && best.hp < best.maxHp * 0.16 && !(best.pulseCd > 0)) {
+      best.pulseCd = 14;
+      ctx.ring(new THREE.Vector3(best.x, 0.1, best.z), '#78e4ff', 6.2, 0.55);
+      ctx.floatText('💎 水晶共振擊退！', new THREE.Vector3(best.x, 3.2, best.z), 'info');
+      for (const m of ctx.getEnemies()) {
+        if (!m.alive || m.spMode !== 'crystal') continue;
+        const mdx = m.pos.x - best.x, mdz = m.pos.z - best.z, md = Math.hypot(mdx, mdz) || 1;
+        if (md < 6.0) {
+          m.pos.x += (mdx / md) * 3.8;
+          m.pos.z += (mdz / md) * 3.8;
+          m.stun = Math.max(m.stun || 0, 1.0);
+          m.slow = Math.max(m.slow || 0, 1.6);
+        }
+      }
+    }
+    if (best.hp <= 0) {
+      best.alive = false;
+      ctx.burst(new THREE.Vector3(best.x, 1.8, best.z), '#8cb4ff', 32, 8, 1.6);
+      ctx.ring(new THREE.Vector3(best.x, 0, best.z), '#ff4466', 5, 0.6);
+    }
+  }
+  function applyFairyHit(f, dmg) {
+    if (!f || f.hp <= 0) return;
+    const realDmg = Math.max(1, Math.round(dmg * activeGuardMul(f.hp / Math.max(1, f.maxHp), 'escort')));
+    f.hp = Math.max(0, f.hp - realDmg);
+    f.hitFlash = 0.25;
+    f.exclaimT = 2.0;
+    ctx.burst(f.pos.clone().setY(1.2), '#ff6688', 8, 4);
+    ctx.AU.sfx('hurt');
+    if (f.hp > 0 && f.hp < f.maxHp * 0.16 && !(f.flutterCd > 0)) {
+      f.flutterCd = 14;
+      ctx.ring(f.pos, '#ffd8ff', 5.0, 0.5);
+      ctx.floatText('✨ 精靈閃光擊退！', f.pos.clone().setY(2.6), 'info');
+      for (const m of ctx.getEnemies()) {
+        if (!m.alive || m.spMode !== 'escort') continue;
+        const mdx = m.pos.x - f.pos.x, mdz = m.pos.z - f.pos.z, md = Math.hypot(mdx, mdz) || 1;
+        if (md < 5.2) {
+          m.pos.x += (mdx / md) * 3.2;
+          m.pos.z += (mdz / md) * 3.2;
+          m.stun = Math.max(m.stun || 0, 0.8);
+          m.slow = Math.max(m.slow || 0, 1.4);
+        }
+      }
+    }
+    if (f.warnCd <= 0) {
+      f.warnCd = 1.8;
+      ctx.floatText('❗ 小精靈被打！', f.pos.clone().setY(2.2), 'hurt');
+    }
+  }
+  function updateSpBolts(dt) {
+    if (!active || !active.spBolts || !active.spBolts.length) return;
+    for (let i = active.spBolts.length - 1; i >= 0; i--) {
+      const b = active.spBolts[i];
+      b.life -= dt;
+      let tx = 0, tz = 0, ty = 1.2, hitR = 1.2, valid = false;
+      if (b.targetType === 'crystal' && b.targetRef && b.targetRef.alive) {
+        tx = b.targetRef.x; tz = b.targetRef.z; ty = 1.5; hitR = b.targetRef.r + 0.35; valid = true;
+      } else if (b.targetType === 'fairy' && b.targetRef && b.targetRef.hp > 0) {
+        tx = b.targetRef.pos.x; tz = b.targetRef.pos.z; ty = 1.1; hitR = 0.95; valid = true;
+      }
+      if (!valid || b.life <= 0) {
+        ctx.scene.remove(b.mesh); disposeObj(b.mesh);
+        active.spBolts.splice(i, 1);
+        continue;
+      }
+      const dx = tx - b.mesh.position.x, dy = ty - b.mesh.position.y, dz = tz - b.mesh.position.z;
+      const d = Math.hypot(dx, dy, dz) || 1;
+      const step = b.speed * dt;
+      if (d <= hitR || step >= d) {
+        if (b.targetType === 'crystal') applyCrystalHit(b.targetRef, b.dmg);
+        else if (b.targetType === 'fairy') applyFairyHit(b.targetRef, b.dmg);
+        ctx.scene.remove(b.mesh); disposeObj(b.mesh);
+        active.spBolts.splice(i, 1);
+      } else {
+        b.mesh.position.x += (dx / d) * step;
+        b.mesh.position.y += (dy / d) * step;
+        b.mesh.position.z += (dz / d) * step;
+      }
+    }
+  }
+
   function initCrystal(stage, ch, sc) {
-    ctx.setTimeLeft(90); ctx.setStageTime(90);
+    ctx.setTimeLeft(120); ctx.setStageTime(120);
     const two = ch >= 4;
-    const spots = two ? [[-5.5, -0.5], [5.5, -0.5]] : [[0, -0.5]];
-    const hpEach = Math.round((two ? 34 : 46) * 25 * sc.atk);
+    const spots = two ? [[-4.8, -0.5], [4.8, -0.5]] : [[0, -0.5]];
+    const hpEach = Math.round((two ? 74 : 100) * 25 * sc.atk);
     const gemSvg = `<svg class="cr-gem" viewBox="0 0 24 32" width="16" height="21" aria-hidden="true"><polygon points="12,1 22,11 19,25 12,31 5,25 2,11" fill="#78c4ff" stroke="#e8f8ff" stroke-width="1.6"/><polygon points="12,1 17,12 12,31 7,12" fill="#a89cff" opacity="0.72"/><polygon points="12,3 15,11 12,18 9,11" fill="#ffffff" opacity="0.65"/></svg>`;
     active.crystals = spots.map(([x, z], idx) => {
       const m = buildCrystalMesh(two ? 0.80 : 1.08);
@@ -1951,68 +2203,108 @@ export function createSpecialManager(ctx) {
       active.bars.push(bar);
       return { x, z, r: 1.5, hp: hpEach, maxHp: hpEach, mesh: m, bar, alive: true, hitFlash: 0, barY: two ? 3.95 : 5.05 };
     });
-    active.totalWaves = ch <= 2 ? 3 : 4;
+    active.totalWaves = 4;
     active.waveCur = 0;
     active.waveState = 'warn';   // 'warn' | 'fight'
-    active.waveTimer = 1.8;
-    active.warnDirs = pickWaveDirs(2);
+    active.waveTimer = 1.6;
+    active.spawnQueue = [];
+    active.warnDirs = pickWaveDirs(two ? 6 : 5, 0);
     showCrystalWarnRings();
     const pl = ctx.getPlayer();
     if (pl) {
       if (two) pl.pos.set(0, 0, 4.4);
       else pl.pos.set(2.4, 0, 2.2);
     }
-    setHud(`守護水晶 <b>100%</b>｜剩 90 秒`, 1);
+    setHud(`守護水晶 <b>100%</b>｜剩 120 秒`, 1);
   }
 
-  function pickWaveDirs(n) {
-    // 對應森林空地四周小路方向（西北、西、西南、南、東南、東、東北、北拱門）
-    const dirs = [
-      { ang: -2.6, x: -12.6, z: -6.8, lbl: '西北' },
-      { ang: 3.14, x: -14.8, z: 0.4,  lbl: '西' },
-      { ang: 2.5,  x: -11.4, z: 8.6,  lbl: '西南' },
-      { ang: 1.57, x: 0.0,   z: 14.4, lbl: '南' },
-      { ang: 0.64, x: 11.4,  z: 8.6,  lbl: '東南' },
-      { ang: 0.0,  x: 14.8,  z: 0.4,  lbl: '東' },
-      { ang: -0.54, x: 12.6, z: -6.8, lbl: '東北' },
-    ];
-    for (let i = dirs.length - 1; i > 0; i--) { const j = (Math.random() * (i + 1)) | 0; [dirs[i], dirs[j]] = [dirs[j], dirs[i]]; }
-    // 盡量挑選分散在不同象限的方向，讓怪物從四周小路包夾而來
+  function pickWaveDirs(n, waveIdx = 0) {
+    // 均勻分散 360° 的 5～6 個外圍方向，避免怪全擠同一側被單發範圍技清光，並收斂隨機落差
+    const cnt = clamp(n || 5, 4, 6);
+    const base = ((waveIdx * 0.75 + 0.35) % (Math.PI * 2)) + rand(-0.15, 0.15);
     const chosen = [];
-    for (const d of dirs) {
-      if (chosen.length >= Math.min(4, n)) break;
-      if (chosen.every(c => Math.hypot(c.x - d.x, c.z - d.z) > 10.5)) chosen.push(d);
-    }
-    for (const d of dirs) {
-      if (chosen.length >= Math.min(4, n)) break;
-      if (!chosen.includes(d)) chosen.push(d);
+    for (let i = 0; i < cnt; i++) {
+      const ang = base + (i / cnt) * Math.PI * 2 + rand(-0.07, 0.07);
+      const r = rand(14.6, 15.2);
+      chosen.push({
+        ang,
+        x: clamp(Math.cos(ang) * r, -16.0, 16.0),
+        z: clamp(Math.sin(ang) * r, -16.0, 16.0),
+      });
     }
     return chosen;
   }
   function showCrystalWarnRings() {
     if (!active || active.type !== 'crystal') return;
     active.warnDirs.forEach(d => {
-      const t = ctx.telegraph(new THREE.Vector3(d.x, 0, d.z), 2.1, 1.8);
+      const t = ctx.telegraph(new THREE.Vector3(d.x, 0, d.z), 2.1, 1.6);
       t.subtle = true;
     });
+  }
+  function spawnCrystalMobOne(item) {
+    const cfg = SP_CRYSTAL_CH[clamp(active.ch - 1, 0, 4)];
+    const chMul = cfg.hp;
+    const d = item.dir;
+    const ang = d.ang + rand(-0.06, 0.06);
+    const rr = rand(14.8, 15.5);
+    const px = clamp(Math.cos(ang) * rr, -16.2, 16.2);
+    const pz = clamp(Math.sin(ang) * rr, -16.2, 16.2);
+    const monType = item.fast ? pickFastOrFlyMob(active.stage) : pickNonSplitMob(active.stage, item.seed);
+    const e = ctx.spawnEnemy(monType, new THREE.Vector3(px, 0, pz), false, false);
+    e.spMode = 'crystal';
+    e.spAtkCd = item.ranged ? rand(1.0, 1.2) : rand(0.65, 0.85);
+    e.spPlAtkCd = rand(0.6, 1.0);
+    if (item.ranged) {
+      e.spRanged = true;
+      e.spRange = rand(7.0, 7.8);
+      e.speed = 2.85;
+      normalizeSpMobHp(e, 94, chMul);
+      attachRangedMark(e, '#d678ff');
+    } else if (item.shielded) {
+      e.speed = 2.75;
+      normalizeSpMobHp(e, 128, chMul);
+      if (cfg.shHits > 0) attachSpShield(e, cfg.shHits);
+    } else {
+      e.speed = item.fast ? 3.15 : 2.90;
+      normalizeSpMobHp(e, 115, chMul);
+    }
   }
   function spawnCrystalWave() {
     active.waveCur++;
     active.waveState = 'fight';
     active.waveTimer = 24;
     const ch = active.ch, w = active.waveCur;
-    const countPerDir = 2 + (w >= 3 ? 1 : 0);
-    active.warnDirs.forEach((d, di) => {
-      for (let k = 0; k < countPerDir; k++) {
-        const useFast = ch >= 2 && k === countPerDir - 1;
-        const monType = useFast ? pickFastOrFlyMob(active.stage) : pickStageMob(active.stage, di + k + w);
-        const px = clamp(d.x + rand(-2.0, 2.0), -16, 16);
-        const pz = clamp(d.z + rand(-2.0, 2.0), -16, 16);
-        const e = ctx.spawnEnemy(monType, new THREE.Vector3(px, 0, pz), false, false);
-        e.spMode = 'crystal';
-        e.spAtkCd = rand(0.6, 1.4);
-      }
+    const cfg = SP_CRYSTAL_CH[clamp(ch - 1, 0, 4)];
+    const dirs = active.warnDirs;
+    const dn = dirs.length;
+    // 分 3 批錯開抵達（0s / 3.4s / 6.8s），每批從不同方向進攻＋含抗遠護盾怪與遠程打水晶怪
+    const pulses = [
+      { delay: 0.0, roles: ['melee', 'shield', 'ranged', cfg.extraSh ? 'shield' : 'melee'] },
+      { delay: 3.4, roles: ['ranged', 'melee', 'shield', 'melee'] },
+      { delay: 6.8, roles: w === 1 ? ['melee', 'shield', 'ranged'] : ['melee', 'shield', 'ranged', 'melee'] },
+    ];
+    if (ch >= 4 && w >= 2) pulses[2].roles.push('shield');
+    pulses.forEach((pl, pi) => {
+      pl.roles.forEach((role, ri) => {
+        // 讓同批怪分散在不同象限（步長 2）
+        const di = (pi * 2 + ri * 2 + w) % dn;
+        active.spawnQueue.push({
+          t: pl.delay + ri * 0.12,
+          dir: dirs[di],
+          ranged: role === 'ranged',
+          shielded: role === 'shield',
+          fast: role === 'melee' && ri === 3 && ch >= 2,
+          seed: w * 13 + pi * 5 + ri,
+        });
+      });
     });
+    // 立刻生出 t=0 的第一批，確保開場不空場
+    for (let i = active.spawnQueue.length - 1; i >= 0; i--) {
+      if (active.spawnQueue[i].t <= 0.001) {
+        spawnCrystalMobOne(active.spawnQueue[i]);
+        active.spawnQueue.splice(i, 1);
+      }
+    }
     ctx.AU.sfx('wave');
   }
 
@@ -2057,6 +2349,7 @@ export function createSpecialManager(ctx) {
           c.hitFlash -= dt;
           u.mainMat.emissive.set(c.hitFlash > 0 ? '#ff4466' : '#625cff');
         }
+        if (c.pulseCd > 0) c.pulseCd -= dt;
         updateBarPos(c.bar, c.x, c.barY || 4.7, c.z, c.hp / c.maxHp);
       } else {
         c.mesh.visible = false;
@@ -2080,24 +2373,41 @@ export function createSpecialManager(ctx) {
       return;
     }
 
+    // 處理錯開進場佇列
+    if (active.spawnQueue && active.spawnQueue.length > 0) {
+      for (let i = active.spawnQueue.length - 1; i >= 0; i--) {
+        active.spawnQueue[i].t -= dt;
+        if (active.spawnQueue[i].t <= 0) {
+          spawnCrystalMobOne(active.spawnQueue[i]);
+          active.spawnQueue.splice(i, 1);
+        }
+      }
+    }
+
+    // 確保任何額外分裂怪也專注打水晶
+    const aliveEnemies = ctx.getEnemies().filter(e => e.alive && !e.hidden);
+    for (const e of aliveEnemies) {
+      if (!e.spMode) { e.spMode = 'crystal'; e.spAtkCd = 0.9; e.spPlAtkCd = 1.0; }
+    }
+
     // 組合畫面邊緣半透明紅色來襲方向箭頭（預警方向＋正在從外圍走近的敵怪方向）
     const arrowSources = [];
     if (active.waveState === 'warn') {
       active.warnDirs.forEach(d => arrowSources.push({ x: d.x, z: d.z, weight: 2.5 }));
     }
-    const aliveEnemies = ctx.getEnemies().filter(e => e.alive && !e.hidden);
     for (const e of aliveEnemies) {
       const distC = Math.hypot(e.pos.x, e.pos.z + 0.5);
       if (distC > 4.6) arrowSources.push({ x: e.pos.x, z: e.pos.z, weight: distC > 9 ? 1.4 : 1.0 });
     }
     renderCrystalEdgeArrows(arrowSources);
 
+    const queueEmpty = !active.spawnQueue || active.spawnQueue.length === 0;
     if (active.waveState === 'warn') {
       active.waveTimer -= dt;
       if (active.waveTimer <= 0) {
         spawnCrystalWave();
       }
-    } else {
+    } else if (queueEmpty) {
       active.waveTimer -= dt;
       if (aliveEnemies.length === 0) {
         if (active.waveCur >= active.totalWaves) {
@@ -2105,13 +2415,13 @@ export function createSpecialManager(ctx) {
           return;
         }
         active.waveState = 'warn';
-        active.waveTimer = 2.4;
-        active.warnDirs = pickWaveDirs(Math.min(4, 2 + active.waveCur));
+        active.waveTimer = 1.7;
+        active.warnDirs = pickWaveDirs(active.ch >= 4 ? 6 : 5, active.waveCur);
         showCrystalWarnRings();
-      } else if (active.waveTimer <= 0 && active.waveCur < active.totalWaves) {
+      } else if (active.waveTimer <= 0 && active.waveCur < active.totalWaves && aliveEnemies.length <= 2) {
         active.waveState = 'warn';
-        active.waveTimer = 2.4;
-        active.warnDirs = pickWaveDirs(Math.min(4, 2 + active.waveCur));
+        active.waveTimer = 1.7;
+        active.warnDirs = pickWaveDirs(active.ch >= 4 ? 6 : 5, active.waveCur);
         showCrystalWarnRings();
       }
     }
@@ -2121,7 +2431,8 @@ export function createSpecialManager(ctx) {
     if (active.ended) return;
     active.ended = true;
     active.won = true;
-    active.resultStars = pct >= 75 ? 3 : pct >= 40 ? 2 : 1;
+    active.finalCrystalPct = pct;
+    active.resultStars = pct >= 20 ? 3 : pct >= 10 ? 2 : 1;
     active.resultNote = `水晶剩餘血量 ${pct}%`;
     ctx.endGame(true, false);
   }
@@ -2172,18 +2483,19 @@ export function createSpecialManager(ctx) {
     const fMesh = buildFairyMesh();
     fMesh.position.copy(pts[0]);
     ctx.scene.add(fMesh); active.meshes.push(fMesh);
-    const fHp = Math.round(36 * 25 * sc.atk);
+    const fHp = Math.round(44 * 25 * sc.atk);
     const bar = makeBar('🧚 小精靈公主', 'fairy-bar');
     active.bars.push(bar);
     active.fairy = {
       pos: pts[0].clone(),
       hp: fHp, maxHp: fHp,
-      dist: 0, speed: 0.34,
+      dist: 0, speed: 0.48,
       mesh: fMesh, bar,
-      stopped: false, warnCd: 0, hitFlash: 0, exclaimT: 0,
+      stopped: false, warnCd: 0, hitFlash: 0, exclaimT: 0, flutterCd: 0,
     };
-    active.ambushMarks = [0.14, 0.38, 0.64, 0.86];
+    active.ambushMarks = [0.10, 0.28, 0.48, 0.68, 0.85];
     active.ambushIdx = 0;
+    active.ambushQueue = [];
     const pl = ctx.getPlayer();
     if (pl) pl.pos.set(1.8, 0, 12.2);
     setHud('護送小精靈 前進 0%', 0);
@@ -2203,18 +2515,107 @@ export function createSpecialManager(ctx) {
     return active.path[active.path.length - 1].clone();
   }
 
+  function computeEscortFlankPos(f, fx, fz, sideSign, aheadDist, latDist) {
+    const sx = -fz, sz = fx;
+    let px = clamp(f.pos.x + fx * aheadDist + sx * sideSign * latDist, -15.8, 15.8);
+    let pz = clamp(f.pos.z + fz * aheadDist + sz * sideSign * latDist, -15.8, 15.8);
+    const dx = px - f.pos.x, dz = pz - f.pos.z, d = Math.hypot(dx, dz);
+    if (d < 6.4) {
+      // 邊界夾住時改沿前方兩側外推，避免緊貼精靈瞬間冒出
+      const ux = d > 0.1 ? dx / d : fx * 0.7 + sx * sideSign * 0.7;
+      const uz = d > 0.1 ? dz / d : fz * 0.7 + sz * sideSign * 0.7;
+      px = clamp(f.pos.x + ux * 7.2, -15.8, 15.8);
+      pz = clamp(f.pos.z + uz * 7.2, -15.8, 15.8);
+    }
+    return new THREE.Vector3(px, 0, pz);
+  }
+  function spawnEscortMobOne(item) {
+    const f = active.fairy;
+    if (!f || f.hp <= 0) return;
+    const cfg = SP_ESCORT_CH[clamp(active.ch - 1, 0, 4)];
+    const chMul = cfg.hp;
+    const pos = computeEscortFlankPos(f, item.fx, item.fz, item.side, item.ahead, item.lat);
+    const e = ctx.spawnEnemy(pickNonSplitMob(active.stage, item.seed), pos, false, false);
+    e.spMode = 'escort';
+    e.spRole = 'fairy';
+    e.spAtkCd = item.ranged ? rand(0.85, 1.15) : rand(0.45, 0.8);
+    e.spPlAtkCd = rand(1.4, 2.2);
+    if (item.ranged) {
+      e.spRanged = true;
+      e.spRange = rand(cfg.rangeMin, cfg.rangeMax);
+      e.speed = 3.05;
+      normalizeSpMobHp(e, 90, chMul);
+      attachRangedMark(e, '#ff7ab8');
+      if (cfg.rangedSh > 0) attachSpShield(e, cfg.rangedSh);
+    } else if (item.shielded) {
+      e.speed = 3.00;
+      normalizeSpMobHp(e, 124, chMul);
+      attachSpShield(e, cfg.shHits || 2);
+    } else {
+      e.speed = 3.22;
+      normalizeSpMobHp(e, 114, chMul);
+    }
+  }
   function spawnEscortAmbush(idx) {
     const f = active.fairy;
-    const cnt = active.ch >= 4 ? 5 : 4;
-    for (let k = 0; k < cnt; k++) {
-      const a = (k / cnt) * Math.PI * 2 + rand(-0.3, 0.3);
-      const r = rand(8.0, 10.5);
-      const px = clamp(f.pos.x + Math.cos(a) * r, -16, 16);
-      const pz = clamp(f.pos.z + Math.sin(a) * r, -16, 16);
-      const e = ctx.spawnEnemy(pickStageMob(active.stage, idx + k), new THREE.Vector3(px, 0, pz), false, false);
-      e.spMode = 'escort';
-      e.spRole = k % 2 === 0 ? 'fairy' : 'player';
-      e.spAtkCd = rand(0.6, 1.3);
+    const cfg = SP_ESCORT_CH[clamp(active.ch - 1, 0, 4)];
+    const prog = clamp(f.dist / active.totalLen, 0, 1);
+    const aheadP = sampleEscortPath(Math.min(1, prog + 0.12));
+    let fx = aheadP.x - f.pos.x, fz = aheadP.z - f.pos.z;
+    const fL = Math.hypot(fx, fz) || 1;
+    fx /= fL; fz /= fL;
+    const latBase = 6.5;
+    // 在小精靈前方路線左右兩側顯示埋伏預警圈
+    for (const sgn of [-1, 1]) {
+      const wp = computeEscortFlankPos(f, fx, fz, sgn, 5.0, latBase);
+      const t = ctx.telegraph(wp, 2.0, 1.2);
+      t.subtle = true;
+    }
+    const flip = idx % 2 === 0 ? 1 : -1;
+    const shCnt = active.ch <= 2 ? (idx >= 1 ? cfg.shields : 1) : cfg.shields;
+    // 從前方路線左右兩側分批埋伏夾擊，專注攻擊精靈（中後期分 3 批＋多層護盾避免範圍技一次清光）
+    const specs = active.ch >= 3 ? [
+      // 第 1 批（0s）
+      { t: 0.0, side: -1 * flip, ahead: 4.8, lat: latBase,       ranged: false, shielded: shCnt >= 1 },
+      { t: 0.0, side: -1 * flip, ahead: 6.2, lat: latBase + 0.9, ranged: true,  shielded: false },
+      { t: 0.0, side:  1 * flip, ahead: 4.4, lat: latBase,       ranged: false, shielded: shCnt >= 4 },
+      // 第 2 批（2.4s）
+      { t: 2.4, side:  1 * flip, ahead: 4.2, lat: latBase + 0.9, ranged: true,  shielded: false },
+      { t: 2.4, side:  1 * flip, ahead: 5.4, lat: latBase,       ranged: false, shielded: shCnt >= 2 },
+      { t: 2.4, side: -1 * flip, ahead: 3.6, lat: latBase + 0.4, ranged: false, shielded: false },
+      // 第 3 批（4.8s）
+      { t: 4.8, side: -1 * flip, ahead: 5.0, lat: latBase + 0.4, ranged: false, shielded: shCnt >= 3 },
+      { t: 4.8, side:  1 * flip, ahead: 3.8, lat: latBase + 0.5, ranged: false, shielded: false },
+    ] : [
+      // Ch2：2 批左右兩側埋伏
+      { t: 0.0, side: -1 * flip, ahead: 4.8, lat: latBase,       ranged: false, shielded: shCnt >= 1 },
+      { t: 0.0, side: -1 * flip, ahead: 6.2, lat: latBase + 0.8, ranged: true,  shielded: false },
+      { t: 0.0, side:  1 * flip, ahead: 4.2, lat: latBase,       ranged: false, shielded: false },
+      { t: 0.0, side:  1 * flip, ahead: 5.8, lat: latBase + 0.6, ranged: false, shielded: false },
+      { t: 2.5, side:  1 * flip, ahead: 3.8, lat: latBase + 0.8, ranged: true,  shielded: false },
+      { t: 2.5, side:  1 * flip, ahead: 5.2, lat: latBase,       ranged: false, shielded: shCnt >= 2 },
+      { t: 2.5, side: -1 * flip, ahead: 3.4, lat: latBase + 0.4, ranged: false, shielded: false },
+    ];
+    if (active.ch <= 2 && idx >= 1) {
+      specs.push({ t: 2.6, side: -1 * flip, ahead: 5.2, lat: latBase + 0.6, ranged: false, shielded: false });
+    }
+    specs.forEach((sp, k) => {
+      active.ambushQueue.push({
+        t: sp.t,
+        fx, fz,
+        side: sp.side,
+        ahead: sp.ahead + rand(-0.25, 0.25),
+        lat: sp.lat + rand(-0.22, 0.22),
+        ranged: sp.ranged,
+        shielded: sp.shielded,
+        seed: idx * 11 + k,
+      });
+    });
+    for (let i = active.ambushQueue.length - 1; i >= 0; i--) {
+      if (active.ambushQueue[i].t <= 0.001) {
+        spawnEscortMobOne(active.ambushQueue[i]);
+        active.ambushQueue.splice(i, 1);
+      }
     }
     f.exclaimT = Math.max(f.exclaimT, 1.8);
     ctx.AU.sfx('wave');
@@ -2223,8 +2624,23 @@ export function createSpecialManager(ctx) {
   function updateEscort(dt) {
     const f = active.fairy;
     const prog = clamp(f.dist / active.totalLen, 0, 1);
+    if (active.ambushQueue && active.ambushQueue.length > 0) {
+      for (let i = active.ambushQueue.length - 1; i >= 0; i--) {
+        active.ambushQueue[i].t -= dt;
+        if (active.ambushQueue[i].t <= 0) {
+          spawnEscortMobOne(active.ambushQueue[i]);
+          active.ambushQueue.splice(i, 1);
+        }
+      }
+    }
     const enemies = ctx.getEnemies();
-    const nearMob = enemies.some(e => e.alive && Math.hypot(e.pos.x - f.pos.x, e.pos.z - f.pos.z) < 6.5);
+    for (const e of enemies) {
+      if (e.alive && !e.hidden && !e.spMode) {
+        e.spMode = 'escort'; e.spRole = 'fairy'; e.spAtkCd = 0.8; e.spPlAtkCd = 1.8;
+      }
+    }
+    const nearMob = enemies.some(e => e.alive && Math.hypot(e.pos.x - f.pos.x, e.pos.z - f.pos.z) < 7.2)
+      || (active.ambushQueue && active.ambushQueue.length > 0);
     f.stopped = nearMob;
 
     if (!f.stopped) {
@@ -2266,6 +2682,7 @@ export function createSpecialManager(ctx) {
       }
     }
     if (f.warnCd > 0) f.warnCd -= dt;
+    if (f.flutterCd > 0) f.flutterCd -= dt;
     updateBarPos(f.bar, f.pos.x, 2.75, f.pos.z, f.hp / f.maxHp);
 
     if (active.ambushIdx < active.ambushMarks.length && prog >= active.ambushMarks[active.ambushIdx]) {
@@ -2292,7 +2709,8 @@ export function createSpecialManager(ctx) {
     if (prog >= 0.995) {
       active.ended = true;
       active.won = true;
-      active.resultStars = hpPct >= 75 ? 3 : hpPct >= 40 ? 2 : 1;
+      active.finalFairyPct = hpPct;
+      active.resultStars = hpPct >= 20 ? 3 : hpPct >= 10 ? 2 : 1;
       active.resultNote = `小精靈剩餘血量 ${hpPct}%`;
       ctx.ring(f.pos, '#c898ff', 5, 0.8);
       ctx.endGame(true, false);
@@ -2301,10 +2719,11 @@ export function createSpecialManager(ctx) {
 
   // ---------- 3. 救援籠子 rescue ----------
   function initRescue(stage, ch, sc) {
-    ctx.setTimeLeft(150); ctx.setStageTime(150);
-    const portalPos = new THREE.Vector3(0, 0, 11.2);
+    ctx.setTimeLeft(180); ctx.setStageTime(180);
+    const maxR = arenaR() - 3;
+    const portalPos = new THREE.Vector3(0, 0, 14);
     const portal = buildPortalMesh('#8a9cff', true);
-    portal.scale.setScalar(0.82);
+    portal.scale.setScalar(0.88);
     portal.position.copy(portalPos);
     ctx.scene.add(portal); active.meshes.push(portal);
     active.portalPos = portalPos;
@@ -2317,16 +2736,18 @@ export function createSpecialManager(ctx) {
     const timedCnt = ch >= 4 ? 2 : ch === 3 ? 1 : 0;
     active.cages = [];
     active.followers = [];
+    active.pendingHits = [];
     active.rescued = 0;
     active.totalCages = count;
-    // 環繞空地的籠子位置（讓多座籠子與小鹿、松鼠、狐狸、小鳥、兔子同框可見）
+    // 大地圖（半徑 42）遠距離分散籠子，靠邊緣箭頭指引
     const presetSpots = count === 4
-      ? [[-8.2, -4.8], [-5.2, 2.2], [5.8, -5.2], [8.2, 1.8]]
+      ? [[-26, -15], [26, -14], [-22, 19], [24, 17]]
       : count === 5
-        ? [[-8.8, -1.2], [-4.8, -7.2], [4.8, -7.2], [8.8, -1.2], [-1.8, 3.6]]
-        : [[-9.2, -1.0], [-5.5, -7.4], [0, -8.5], [5.5, -7.4], [9.2, -1.0], [-2.5, 3.6]];
-    // 預設第 1 隻是小兔子（0），其餘為小鹿(1)、松鼠(2)、狐狸(3)、小鳥(4)
+        ? [[-28, -11], [-14, -29], [16, -28], [28, -10], [23, 19]]
+        : [[-30, -9], [-16, -29], [0, -33], [16, -29], [30, -9], [-23, 21]];
     const animalOrder = [0, 1, 2, 3, 4, 0];
+    const guardRoles = ['slow', 'stun', 'push'];
+    const guardsPerCage = ch >= 4 ? 4 : 3;
     for (let i = 0; i < count; i++) {
       const [x, z] = presetSpots[i];
       const timed = i < timedCnt;
@@ -2335,56 +2756,71 @@ export function createSpecialManager(ctx) {
       mesh.position.set(x, 0, z);
       mesh.rotation.y = Math.atan2(-x, 4 - z) * 0.45;
       ctx.scene.add(mesh); active.meshes.push(mesh);
-      const bar = makeBar(timed ? '⏳ 定時籠' : '🐾 動物籠', timed ? 'timed-bar' : 'cage-bar');
+      const bar = makeBar(timed ? '⏳ 定時籠（站旁2秒）' : '🐾 站旁 2 秒開籠', timed ? 'timed-bar' : 'cage-bar');
       active.bars.push(bar);
       const cage = {
-        id: i, animalKind: aKind, x, z, r: 1.45, hp: 5, maxHp: 5, hitCd: 0,
-        opened: false, openAnim: 0, expired: false, timed, timer: timed ? 75 : 0,
+        id: i, animalKind: aKind, x, z, r: 1.55,
+        openProg: 0, openNeed: 2.0,
+        opened: false, openAnim: 0, expired: false, timed, timer: timed ? 115 : 0,
         mesh, bar,
       };
       active.cages.push(cage);
-      // 每個籠子旁安排 2 隻守衛怪
-      for (let m = 0; m < 2; m++) {
-        const ma = rand(0, Math.PI * 2);
-        const mx = clamp(x + Math.cos(ma) * 2.6, -16, 16);
-        const mz = clamp(z + Math.sin(ma) * 2.6, -16, 16);
+      for (let m = 0; m < guardsPerCage; m++) {
+        const ma = (m / guardsPerCage) * Math.PI * 2 + rand(-0.3, 0.3);
+        const mx = clamp(x + Math.cos(ma) * 3.4, -maxR, maxR);
+        const mz = clamp(z + Math.sin(ma) * 3.4, -maxR, maxR);
         const e = ctx.spawnEnemy(pickStageMob(stage, i + m), new THREE.Vector3(mx, 0, mz), false, false);
         e.spMode = 'guard';
+        e.spCageId = i;
+        e.spGuardRole = guardRoles[(i + m) % guardRoles.length];
+        e.spSkillCd = rand(2.2, 3.8);
         e.spHome = new THREE.Vector3(x, 0, z);
         e.spAwake = false;
       }
     }
+    // 場地中間巡邏攔截怪（阻擋主角往返傳送門）
+    [[-12, -3], [12, -3]].forEach(([rx, rz], idx) => {
+      const e = ctx.spawnEnemy(pickStageMob(stage, idx + 2), new THREE.Vector3(rx, 0, rz), false, false);
+      e.spMode = 'guard';
+      e.spCageId = -1;
+      e.spGuardRole = idx === 0 ? 'slow' : 'push';
+      e.spSkillCd = rand(2.5, 4.0);
+      e.spHome = new THREE.Vector3(rx, 0, rz);
+      e.spAwake = false;
+    });
     const pl = ctx.getPlayer();
-    if (pl) pl.pos.set(0, 0, 6.2);
-    setHud(`救援 0/${count}｜剩 ${fmtMMSS(150)}`, 0);
+    if (pl) pl.pos.set(0, 0, 8.5);
+    setHud(`救援 0/${count}｜剩 ${fmtMMSS(180)}`, 0, '走到籠子旁停留 2 秒開啟（被打會中斷）');
   }
 
-  function hitCage(cage, dmg = 1) {
-    if (!cage || cage.opened || cage.expired || cage.hitCd > 0) return;
-    cage.hitCd = 0.14;
-    cage.hp -= dmg;
-    ctx.burst(new THREE.Vector3(cage.x, 1.0, cage.z), '#ffe066', 8, 4);
-    ctx.AU.sfx('hit');
-    for (const e of ctx.getEnemies()) {
-      if (e.alive && e.spMode === 'guard' && Math.hypot(e.pos.x - cage.x, e.pos.z - cage.z) < 7) e.spAwake = true;
-    }
-    if (cage.hp <= 0) {
-      cage.opened = true;
-      cage.openAnim = 0.01;
-      // 保留籠子在場並敞開籠門＋內部金光（對照 stage_rescue.jpg）
-      cage.mesh.userData.animal.visible = false;
-      cage.mesh.userData.openGlow.visible = true;
-      cage.mesh.userData.ringM.visible = false;
-      if (cage.bar) cage.bar.style.display = 'none';
-      ctx.burst(new THREE.Vector3(cage.x, 1.0, cage.z), '#fff2a8', 18, 6, 1.3);
-      ctx.ring(new THREE.Vector3(cage.x, 0, cage.z), '#ffe688', 2.8, 0.45);
-      ctx.AU.sfx('perfect');
-      ctx.floatText('🐾 救出來了！帶回傳送門', new THREE.Vector3(cage.x, 1.4, cage.z), 'heal');
-      // 生成跟隨主角的小動物（會冒愛心）
-      const animal = buildAnimalMesh(cage.animalKind);
-      animal.position.set(cage.x, 0, cage.z);
-      ctx.scene.add(animal); active.meshes.push(animal);
-      active.followers.push({ mesh: animal, pos: animal.position, hopPh: rand(0, 6.28), heartCd: 0.15 });
+  function openRescueCage(cage) {
+    if (!cage || cage.opened || cage.expired) return;
+    cage.opened = true;
+    cage.openProg = cage.openNeed;
+    cage.openAnim = 0.01;
+    cage.mesh.userData.animal.visible = false;
+    cage.mesh.userData.openGlow.visible = true;
+    cage.mesh.userData.ringM.visible = false;
+    if (cage.mesh.userData.progRing) cage.mesh.userData.progRing.visible = false;
+    if (cage.bar) cage.bar.style.display = 'none';
+    ctx.burst(new THREE.Vector3(cage.x, 1.0, cage.z), '#fff2a8', 18, 6, 1.3);
+    ctx.ring(new THREE.Vector3(cage.x, 0, cage.z), '#ffe688', 2.8, 0.45);
+    ctx.AU.sfx('perfect');
+    ctx.floatText('🐾 救出來了！帶回傳送門', new THREE.Vector3(cage.x, 1.4, cage.z), 'heal');
+    const animal = buildAnimalMesh(cage.animalKind);
+    animal.position.set(cage.x, 0, cage.z);
+    ctx.scene.add(animal); active.meshes.push(animal);
+    active.followers.push({ mesh: animal, pos: animal.position, hopPh: rand(0, 6.28), heartCd: 0.15 });
+  }
+
+  function interruptRescueChannel() {
+    if (!active || active.type !== 'rescue') return;
+    for (const c of active.cages) {
+      if (!c.opened && !c.expired && c.openProg > 0.08) {
+        c.openProg = 0;
+        if (c.mesh.userData.progRing) c.mesh.userData.progRing.visible = false;
+        ctx.floatText('⚠️ 被打斷！重新開籠', new THREE.Vector3(c.x, 1.6, c.z), 'hurt');
+      }
     }
   }
 
@@ -2393,22 +2829,31 @@ export function createSpecialManager(ctx) {
     if (active.portalMesh) active.portalMesh.userData.arch.rotation.z -= dt * 1.4;
     updateBarPos(active.portalBar, active.portalPos.x, 4.2, active.portalPos.z, 1);
 
+    // 執行守衛怪的預警技能結算
+    if (active.pendingHits) {
+      for (let i = active.pendingHits.length - 1; i >= 0; i--) {
+        active.pendingHits[i].t -= dt;
+        if (active.pendingHits[i].t <= 0) {
+          const fn = active.pendingHits[i].fn;
+          active.pendingHits.splice(i, 1);
+          fn();
+        }
+      }
+    }
+
     const arrows = [];
     let unopened = 0;
+    let channelingCage = null;
     for (const c of active.cages) {
-      // 打開的籠子門平滑敞開到 112°
       if (c.opened && c.openAnim < 1) {
         c.openAnim = Math.min(1, c.openAnim + dt * 3.8);
         c.mesh.userData.doorPivot.rotation.y = c.openAnim * 1.95;
       }
       if (c.opened || c.expired) continue;
       unopened++;
-      if (c.hitCd > 0) c.hitCd -= dt;
       c.mesh.userData.animal.position.y = 0.18 + Math.abs(Math.sin(active.elapsed * 4 + c.id)) * 0.14;
       if (c.timed) {
         c.timer -= dt;
-        const bEl = c.bar.querySelector('b');
-        if (bEl) bEl.textContent = `⏳ 定時籠 ${Math.max(0, Math.ceil(c.timer))}s`;
         if (c.timer <= 0) {
           c.expired = true;
           c.mesh.visible = false;
@@ -2417,19 +2862,46 @@ export function createSpecialManager(ctx) {
           continue;
         }
       }
-      updateBarPos(c.bar, c.x, 2.45, c.z, c.hp / c.maxHp);
-      // 邊緣紅色箭頭指向剩下的籠子（對照 stage_rescue.jpg）
+      // 站在籠子旁 2 秒開啟（被打會中斷；暈眩時不進度）
+      const distP = pl ? Math.hypot(pl.pos.x - c.x, pl.pos.z - c.z) : 99;
+      const canChannel = pl && pl.hp > 0 && pl.state !== 'hit' && pl.state !== 'dead' && distP < 2.85;
+      if (canChannel) {
+        c.openProg = Math.min(c.openNeed, c.openProg + dt);
+        channelingCage = c;
+        // 喚醒附近守衛趕來攔截
+        for (const e of ctx.getEnemies()) {
+          if (e.alive && e.spMode === 'guard' && Math.hypot(e.pos.x - c.x, e.pos.z - c.z) < 12) e.spAwake = true;
+        }
+        if (c.openProg >= c.openNeed) {
+          openRescueCage(c);
+          continue;
+        }
+      } else if (c.openProg > 0) {
+        c.openProg = Math.max(0, c.openProg - dt * 1.8);
+      }
+      const frac = c.openProg / c.openNeed;
+      const pr = c.mesh.userData.progRing;
+      if (pr) {
+        pr.visible = frac > 0.02;
+        if (pr.visible) pr.scale.setScalar(0.35 + frac * 0.75);
+      }
+      const bEl = c.bar.querySelector('b');
+      if (bEl) {
+        if (frac > 0.02) bEl.textContent = `🔓 開籠中 ${Math.round(frac * 100)}%`;
+        else bEl.textContent = c.timed ? `⏳ 定時籠 ${Math.max(0, Math.ceil(c.timer))}s` : '🐾 站旁 2 秒開籠';
+      }
+      updateBarPos(c.bar, c.x, 2.55, c.z, frac > 0.01 ? frac : (c.timed ? c.timer / 115 : 0.06));
       arrows.push({ x: c.x, z: c.z, color: c.timed ? '#ff8833' : '#ff5548', label: c.timed ? '定時籠' : '籠子', force: true });
     }
 
     // 救出的小動物排隊跟隨主角並冒愛心
     if (pl && active.followers.length) {
-      arrows.push({ x: active.portalPos.x, z: active.portalPos.z, color: '#78d8ff', label: '傳送門' });
+      arrows.push({ x: active.portalPos.x, z: active.portalPos.z, color: '#78d8ff', label: '傳送門', force: true });
       let lead = pl.pos;
       for (const fl of active.followers) {
         const dx = lead.x - fl.pos.x, dz = lead.z - fl.pos.z, d = Math.hypot(dx, dz);
         if (d > 1.25) {
-          const sp = Math.min(8.5, Math.max(4.5, d * 3.2));
+          const sp = Math.min(9.5, Math.max(5.0, d * 3.4));
           fl.pos.x += dx / d * sp * dt;
           fl.pos.z += dz / d * sp * dt;
           fl.mesh.rotation.y = Math.atan2(dx, dz);
@@ -2442,7 +2914,7 @@ export function createSpecialManager(ctx) {
         }
         lead = fl.pos;
       }
-      if (Math.hypot(pl.pos.x - active.portalPos.x, pl.pos.z - active.portalPos.z) < 3.2) {
+      if (Math.hypot(pl.pos.x - active.portalPos.x, pl.pos.z - active.portalPos.z) < 3.4) {
         const n = active.followers.length;
         active.rescued += n;
         active.followers.forEach(fl => {
@@ -2457,15 +2929,20 @@ export function createSpecialManager(ctx) {
 
     renderArrows(arrows);
     const rem = Math.max(0, ctx.getTimeLeft());
-    const sub = active.followers.length ? `跟隨中 ${active.followers.length} 隻，快帶回傳送門` : '';
+    const sub = channelingCage
+      ? `🔓 正在開籠… ${Math.round((channelingCage.openProg / channelingCage.openNeed) * 100)}%（被打會中斷！）`
+      : active.followers.length
+        ? `跟隨中 ${active.followers.length} 隻，快帶回傳送門`
+        : '跟著邊緣箭頭找遠處籠子・站旁 2 秒開籠';
     setHud(`救援 <b>${active.rescued}/${active.totalCages}</b>｜剩 ${fmtMMSS(rem)}`, active.rescued / Math.max(1, active.totalCages), sub);
 
     if (unopened === 0 && active.followers.length === 0) {
       active.ended = true;
       if (active.rescued >= 1) {
         active.won = true;
+        active.finalRescueTime = Math.round(active.elapsed);
         active.resultStars = active.rescued >= active.totalCages ? 3 : active.rescued >= active.totalCages - 1 ? 2 : 1;
-        active.resultNote = `救出 ${active.rescued} / ${active.totalCages} 隻小動物`;
+        active.resultNote = `救出 ${active.rescued} / ${active.totalCages} 隻（用時 ${active.finalRescueTime} 秒）`;
         ctx.endGame(true, false);
       } else {
         ctx.banner('💫 沒有救到任何小動物…', 1.6);
@@ -2539,6 +3016,7 @@ export function createSpecialManager(ctx) {
   }
 
   function clearCurPuzzleMeshes() {
+    clearRuneMsg();
     if (!active || !active.curPuzzle) return;
     if (active.curPuzzle.meshes) active.curPuzzle.meshes.forEach(m => { ctx.scene.remove(m); disposeObj(m); });
     if (active.curPuzzle.bars) active.curPuzzle.bars.forEach(b => b && b.remove());
@@ -2560,8 +3038,7 @@ export function createSpecialManager(ctx) {
     active.curPuzzle = pz;
 
     if (kind === 'runes') {
-      // 8 塊方形符文石板在石門前空地；踩的順序每關打亂（難度提高）
-      // 圍成一圈（半徑 6.2），直線走去下一塊時不會誤踩中間其他符文
+      // 8 塊方形符文石板在石門前空地；踩的順序每關打亂
       const pts = Array.from({ length: 8 }, (_, k) => { const a = Math.PI / 8 + k * Math.PI / 4; return [+(Math.sin(a) * 6.2).toFixed(2), +(-1.2 + Math.cos(a) * 6.2).toFixed(2)]; });
       const order = pts.map((_, i) => i);
       let seed = (active.puzSeed || 1) >>> 0;
@@ -2569,15 +3046,23 @@ export function createSpecialManager(ctx) {
       pz.pads = pts.map(([x, z], i) => {
         const m = buildRunePadMesh('#70dcff');
         m.position.set(x, 0, z);
+        const seq = order.indexOf(i);
+        // 設定該符文的專屬大數字 1～8 貼圖
+        if (m.userData.numSpr) m.userData.numSpr.material.map = getRuneNumTex(seq + 1);
         ctx.scene.add(m); pz.meshes.push(m);
         const bar = makeBar('符文', 'rune-bar');
         pz.bars.push(bar);
-        return { i, seq: order.indexOf(i), x, z, col: '#70dcff', mesh: m, bar, lit: false, stepCd: 0 };
+        return { i, seq, x, z, col: '#70dcff', mesh: m, bar, lit: false, stepCd: 0 };
       });
       pz.nextStep = 0;
-      pz.demoT = 0;
-      pz.demoCycle = 8 * 0.75 + 2.2;
-      pz.label = '記住符文亮起的順序，照順序踩完 8 個';
+      // 記憶階段狀態機：intro_wait(開場大字縮完) → countdown(3秒) → show(8個各1秒) → play(開始踩) / wrong(踩錯重播)
+      pz.phase = (idx === 0 && silent) ? 'intro_wait' : 'countdown';
+      pz.phaseT = pz.phase === 'intro_wait' ? 1.65 : 3.0;
+      pz.lastSec = 4;
+      pz.showIdx = -1;
+      pz.goBannerT = 0;
+      pz.replayCount = 0;
+      pz.label = '記住順序後，照順序踩完 8 個符文';
     } else if (kind === 'push') {
       const blk = buildPushBlockMesh();
       blk.position.set(-4.2, 0, 0.5);
@@ -2643,10 +3128,11 @@ export function createSpecialManager(ctx) {
       active.overtime = true;
       ctx.banner('⏰ 超時！更多怪物湧來了，快解開機關！', 1.5);
     }
-    active.harassCd -= dt;
+    const inRuneMemorize = Boolean(active.curPuzzle && active.curPuzzle.kind === 'runes' && active.curPuzzle.phase !== 'play');
+    if (!inRuneMemorize) active.harassCd -= dt;
     const aliveMobs = ctx.getEnemies().filter(e => e.alive).length;
     const maxMobs = active.overtime ? 6 : 3;
-    if (active.harassCd <= 0 && aliveMobs < maxMobs && !active.doorOpen) {
+    if (!inRuneMemorize && active.harassCd <= 0 && aliveMobs < maxMobs && !active.doorOpen) {
       active.harassCd = active.overtime ? 11 : 22;
       const n = active.overtime ? 3 : 2;
       for (let k = 0; k < n; k++) {
@@ -2683,44 +3169,120 @@ export function createSpecialManager(ctx) {
 
     const pz = active.curPuzzle;
     if (!pz) return;
-    active.stuckT += dt;
+    if (!inRuneMemorize) active.stuckT += dt;
     let hintTarget = null;
     let subDone = 0, subTotal = 1;
 
     if (pz.kind === 'runes') {
       subTotal = pz.pads.length;
       subDone = pz.nextStep;
-      pz.demoT = (pz.demoT + dt) % pz.demoCycle;
-      const demoIdx = Math.floor(pz.demoT / 0.75);   // 對應 pad.seq
+      let showSeq = -1;
+      if (pz.phase === 'intro_wait') {
+        pz.phaseT -= dt;
+        if (pz.phaseT <= 0) {
+          pz.phase = 'countdown';
+          pz.phaseT = 3.0;
+          pz.lastSec = 4;
+        }
+      } else if (pz.phase === 'countdown') {
+        pz.phaseT -= dt;
+        const sec = Math.max(1, Math.ceil(pz.phaseT));
+        if (sec !== pz.lastSec) {
+          pz.lastSec = sec;
+          ctx.AU.sfx('click');
+        }
+        showRuneMsg(`👀 記住順序！<span class="srm-num">${sec}</span>`, '符文即將依序亮起，先別急著踩');
+        if (pz.phaseT <= 0) {
+          pz.phase = 'show';
+          pz.phaseT = 0;
+          pz.showIdx = -1;
+        }
+      } else if (pz.phase === 'show') {
+        pz.phaseT += dt;
+        const idx = Math.floor(pz.phaseT / 1.0);
+        if (idx >= pz.pads.length) {
+          pz.phase = 'play';
+          pz.goBannerT = 1.5;
+          showRuneMsg('✨ 開始！照順序踩', '照剛才亮起的 1～8 順序踩亮符文', 'go');
+          ctx.AU.sfx('wave');
+        } else {
+          showSeq = idx;
+          if (idx !== pz.showIdx) {
+            pz.showIdx = idx;
+            if (ctx.AU.runeNote) ctx.AU.runeNote(idx);
+            else ctx.AU.sfx('perfect');
+            const litPad = pz.pads.find(p => p.seq === idx);
+            if (litPad) ctx.burst(new THREE.Vector3(litPad.x, 0.7, litPad.z), '#8ceeff', 10, 3.5);
+          }
+          showRuneMsg(`👀 記住順序！（${idx + 1}/8）`, '看清楚數字順序，目前踩符文沒反應', 'top');
+        }
+      } else if (pz.phase === 'wrong') {
+        pz.phaseT -= dt;
+        showRuneMsg('❌ 順序不對！', '即將重新播放記憶順序…', 'wrong');
+        if (pz.phaseT <= 0) {
+          pz.phase = 'countdown';
+          pz.phaseT = 3.0;
+          pz.lastSec = 4;
+          pz.replayCount = (pz.replayCount || 0) + 1;
+        }
+      } else if (pz.phase === 'play') {
+        if (pz.goBannerT > 0) {
+          pz.goBannerT -= dt;
+          if (pz.goBannerT <= 0) clearRuneMsg();
+        }
+      }
+
       for (const pad of pz.pads) {
         if (pad.stepCd > 0) pad.stepCd -= dt;
-        const isDemoLit = !pad.lit && demoIdx === pad.seq;
+        const isShowLit = pz.phase === 'show' && showSeq === pad.seq;
         const u = pad.mesh.userData;
-        u.disc.material.opacity = pad.lit ? 0.98 : isDemoLit ? 0.82 : 0;
-        u.beam.material.opacity = pad.lit ? 0.72 : isDemoLit ? 0.55 : 0;
-        u.innerBeam.material.opacity = pad.lit ? 0.38 : isDemoLit ? 0.24 : 0;
-        updateBarPos(pad.bar, pad.x, 1.5, pad.z, pad.lit ? 1 : (isDemoLit ? 0.8 : 0.1));
-        if (pl && !pad.lit && pad.stepCd <= 0 && Math.hypot(pl.pos.x - pad.x, pl.pos.z - pad.z) < 1.65) {
-          pad.stepCd = 0.8;
+        u.disc.material.opacity = pad.lit ? 0.98 : isShowLit ? 0.92 : 0;
+        u.beam.material.opacity = pad.lit ? 0.76 : isShowLit ? 0.80 : 0;
+        u.innerBeam.material.opacity = pad.lit ? 0.42 : isShowLit ? 0.45 : 0;
+        if (u.numSpr) {
+          const showNum = pad.lit || isShowLit;
+          u.numSpr.visible = showNum;
+          if (showNum) {
+            u.numSpr.position.y = (isShowLit ? 2.45 : 2.1) + Math.sin(active.elapsed * 5 + pad.seq) * 0.12;
+            const sc = isShowLit ? 2.15 : 1.55;
+            u.numSpr.scale.set(sc, sc, 1);
+          }
+        }
+        if (pad.bar && pad.bar.firstChild) {
+          pad.bar.firstChild.textContent = (pad.lit || isShowLit) ? `符文 ${pad.seq + 1}` : '符文';
+        }
+        updateBarPos(pad.bar, pad.x, 1.5, pad.z, pad.lit ? 1 : (isShowLit ? 1 : 0.08));
+        // 只有在 'play' 階段踩符文才有反應；記憶階段完全忽略（1.32 貼齊方形石板尺寸，避免擦邊誤觸）
+        if (pz.phase === 'play' && pl && !pad.lit && pad.stepCd <= 0 && Math.hypot(pl.pos.x - pad.x, pl.pos.z - pad.z) < 1.32) {
+          pad.stepCd = 0.7;
           if (pad.seq === pz.nextStep) {
             pad.lit = true;
-            if (pad.bar && pad.bar.firstChild) pad.bar.firstChild.textContent = `符文 ${pad.seq + 1}`;
             pz.nextStep++;
             active.stuckT = 0;
-            ctx.AU.sfx('perfect');
+            if (ctx.AU.runeNote) ctx.AU.runeNote(pad.seq);
+            else ctx.AU.sfx('perfect');
             ctx.burst(new THREE.Vector3(pad.x, 0.5, pad.z), '#88e8ff', 14, 4);
-            if (pz.nextStep >= pz.pads.length) { solveCurrentPuzzle(); return; }
+            if (pz.nextStep >= pz.pads.length) {
+              clearRuneMsg();
+              solveCurrentPuzzle();
+              return;
+            }
           } else {
-            ctx.AU.sfx('block');
-            ctx.floatText('順序不對！重來一次', new THREE.Vector3(pad.x, 1.2, pad.z), 'hurt');
-            pz.pads.forEach(p => { p.lit = false; if (p.bar && p.bar.firstChild) p.bar.firstChild.textContent = '符文'; });
+            ctx.AU.sfx('cancel');
+            ctx.floatText('❌ 順序不對！', new THREE.Vector3(pad.x, 1.3, pad.z), 'hurt');
+            pz.pads.forEach(p => { p.lit = false; p.stepCd = 0.6; });
             pz.nextStep = 0;
-            pz.demoT = 0;
+            pz.phase = 'wrong';
+            pz.phaseT = 1.15;
+            showRuneMsg('❌ 順序不對！', '即將重新播放記憶順序…', 'wrong');
+            break;
           }
         }
       }
-      const nxt = pz.pads.find(p => p.seq === pz.nextStep);
-      if (nxt) hintTarget = { x: nxt.x, z: nxt.z, label: `踩第 ${pz.nextStep + 1} 個符文` };
+      if (pz.phase === 'play') {
+        const nxt = pz.pads.find(p => p.seq === pz.nextStep);
+        if (nxt) hintTarget = { x: nxt.x, z: nxt.z, label: `踩第 ${pz.nextStep + 1} 個符文` };
+      }
     } else if (pz.kind === 'push') {
       const b = pz.block;
       if (b.hitCd > 0) b.hitCd -= dt;
@@ -2869,117 +3431,138 @@ export function createSpecialManager(ctx) {
     proj.position.set(0, 0, -2.5);
     ctx.scene.add(proj); active.meshes.push(proj);
     active.proj = { pos: proj.position, mesh: proj };
-    active.atkCd = 0.55;
+    active.atkCd = 0.5;
     active.patternIdx = 0;
     active.finalAnnounced = false;
     active.spHits = 0;
     active.spPerfect = 0;
     active.pendingHits = [];
     active.rotBeam = null;
-    active.fakeSrc = { atk: Math.round(28 * sc.atk), type: 'survive' };
+    // 調整單發傷害，讓認真閃避被打中 5～10 次左右仍可撐過（過多失誤會倒）
     const pl = ctx.getPlayer();
+    const scaledAtk = pl ? Math.round((pl.maxHp * 0.082 + pl.def * 0.5)) : Math.round(22 * sc.atk);
+    active.fakeSrc = { atk: Math.max(14, scaledAtk), type: 'survive' };
     if (pl) pl.pos.set(0, 0, 2.5);
     setHud('閃避生存！撐過 60 秒｜1:00', 0);
+  }
+
+  function spawnSurviveCircles(count, dur, centerX, centerZ, spread = 7.2) {
+    const src = active.fakeSrc;
+    for (let i = 0; i < count; i++) {
+      const pt = i === 0
+        ? new THREE.Vector3(clamp(centerX, -11.5, 11.5), 0, clamp(centerZ, -10.5, 10.5))
+        : new THREE.Vector3(clamp(centerX + rand(-spread, spread), -12, 12), 0, clamp(centerZ + rand(-spread * 0.9, spread * 0.9), -11, 11));
+      const r = 2.1;
+      const tl = ctx.telegraph(pt, r, dur);
+      decorateSurviveTelegraph(tl, 'circle', { r });
+      active.pendingHits.push({
+        t: dur,
+        fn: () => {
+          ctx.burst(pt.clone().setY(0.4), '#ff7c5c', 12, 5.5, 1.2);
+          ctx.ring(pt, '#ff6852', r + 0.45, 0.32);
+          ctx.AU.sfx('boom');
+          for (const p of ctx.alivePlayers()) {
+            if (Math.hypot(p.pos.x - pt.x, p.pos.z - pt.z) < r + 0.15) ctx.hurtPlayer(src, 1.0, p);
+          }
+        },
+      });
+    }
+  }
+
+  function spawnSurviveLine(ox, oz, ang, len, w, dur) {
+    const src = active.fakeSrc;
+    const ltl = ctx.telegraph(new THREE.Vector3(ox, 0, oz), 1.1, dur, { rect: [len, w], angle: ang });
+    decorateSurviveTelegraph(ltl, 'rect', { len, w });
+    active.pendingHits.push({
+      t: dur,
+      fn: () => {
+        const fx = Math.sin(ang), fz = Math.cos(ang);
+        for (let s = 2; s < len; s += 4.5) ctx.burst(new THREE.Vector3(ox + fx * s, 0.7, oz + fz * s), '#ffaa58', 4, 3);
+        ctx.AU.sfx('thunder');
+        for (const p of ctx.alivePlayers()) {
+          const dx = p.pos.x - ox, dz = p.pos.z - oz;
+          const along = dx * fx + dz * fz, side = Math.abs(dx * fz - dz * fx);
+          if (along > 0 && along < len && side < w * 0.5 + 0.3) ctx.hurtPlayer(src, 1.0, p);
+        }
+      },
+    });
   }
 
   function fireSurvivePattern(finalPhase) {
     const pl = ctx.getPlayer();
     if (!pl) return;
-    const pIdx = active.patternIdx % 4;
+    const backHalf = active.elapsed >= 24;
+    const pIdx = active.patternIdx % 5;
     active.patternIdx++;
     const src = active.fakeSrc;
 
-    // 每次同時搭配可愛砲台的「紅色圓形符文圈＋直線預警／扇形預警」，畫面更有層次（傷害與節奏維持公平）
     if (pIdx === 0) {
-      // 紅色圓形符文預警圈（追蹤玩家＋周圍）
-      const n = finalPhase ? 6 : (active.elapsed > 25 ? 4 : 3);
-      for (let i = 0; i < n; i++) {
-        const pt = i === 0
-          ? pl.pos.clone()
-          : new THREE.Vector3(clamp(pl.pos.x + rand(-7.5, 7.5), -11, 11), 0, clamp(pl.pos.z + rand(-6.5, 6.5), -10, 10));
-        const r = 2.4, dur = finalPhase ? 0.95 : 1.25;
-        const tl = ctx.telegraph(pt, r, dur);
-        decorateSurviveTelegraph(tl, 'circle', { r });
-        active.pendingHits.push({
-          t: dur,
-          fn: () => {
-            ctx.burst(pt.clone().setY(0.4), '#ff7c5c', 14, 6, 1.3);
-            ctx.ring(pt, '#ff6852', r + 0.5, 0.35);
-            ctx.AU.sfx('boom');
-            for (const p of ctx.alivePlayers()) {
-              if (Math.hypot(p.pos.x - pt.x, p.pos.z - pt.z) < r + 0.2) ctx.hurtPlayer(src, 1.05, p);
-            }
-          },
-        });
-      }
-      // 順便由一座砲台射出單條直線預警（呼應 stage_survive.jpg 複合閃避畫面）
+      // 密集紅色符文圈（約 1.5 倍數量）＋ 一條砲台直線
+      const n = finalPhase ? 7 : (backHalf ? 6 : 4);
+      const dur = finalPhase ? 1.06 : 1.25;
+      spawnSurviveCircles(n, dur, pl.pos.x, pl.pos.z, 8.0);
       const t = active.turrets[(active.patternIdx + 1) % active.turrets.length];
-      const ang = Math.atan2(-t.x + rand(-2.5, 2.5), -t.z + rand(-2.5, 2.5));
-      const len = 21, w = 2.0, dur = 1.35;
-      t.mesh.rotation.y = ang;
-      const ltl = ctx.telegraph(new THREE.Vector3(t.x, 0, t.z), 1.1, dur, { rect: [len, w], angle: ang });
-      decorateSurviveTelegraph(ltl, 'rect', { len, w });
-      active.pendingHits.push({
-        t: dur,
-        fn: () => {
-          const fx = Math.sin(ang), fz = Math.cos(ang);
-          for (let s = 2; s < len; s += 4) ctx.burst(new THREE.Vector3(t.x + fx * s, 0.7, t.z + fz * s), '#ffaa58', 5, 3);
-          ctx.AU.sfx('thunder');
-          for (const p of ctx.alivePlayers()) {
-            const dx = p.pos.x - t.x, dz = p.pos.z - t.z;
-            const along = dx * fx + dz * fz, side = Math.abs(dx * fz - dz * fx);
-            if (along > 0 && along < len && side < w * 0.5 + 0.3) ctx.hurtPlayer(src, 1.0, p);
-          }
-        },
-      });
-    } else if (pIdx === 1) {
-      // 直線光束預警（從砲台射向玩家）＋ 旁邊一顆符文圈
-      const t = active.turrets[Math.floor(Math.random() * active.turrets.length)];
       const ang = Math.atan2(pl.pos.x - t.x, pl.pos.z - t.z);
-      const len = 23, w = 2.3, dur = finalPhase ? 0.95 : 1.2;
       t.mesh.rotation.y = ang;
-      const tl = ctx.telegraph(new THREE.Vector3(t.x, 0, t.z), 1.2, dur, { rect: [len, w], angle: ang });
-      decorateSurviveTelegraph(tl, 'rect', { len, w });
-      active.pendingHits.push({
-        t: dur,
-        fn: () => {
-          const fx = Math.sin(ang), fz = Math.cos(ang);
-          for (let s = 2; s < len; s += 4) ctx.burst(new THREE.Vector3(t.x + fx * s, 0.7, t.z + fz * s), '#ff9955', 5, 3);
-          ctx.AU.sfx('thunder');
-          for (const p of ctx.alivePlayers()) {
-            const dx = p.pos.x - t.x, dz = p.pos.z - t.z;
-            const along = dx * fx + dz * fz, side = Math.abs(dx * fz - dz * fx);
-            if (along > 0 && along < len && side < w * 0.5 + 0.35) ctx.hurtPlayer(src, 1.1, p);
-          }
-        },
-      });
+      spawnSurviveLine(t.x, t.z, ang, 22, 1.9, dur + 0.14);
+    } else if (pIdx === 1) {
+      // 交叉直線（中後段 2 條交叉 X/十 字直線，最後階段 3 條交錯）
+      const dur = finalPhase ? 1.10 : 1.28;
+      const lineCnt = finalPhase ? 3 : (backHalf ? 2 : 1);
+      const baseIdx = active.patternIdx % active.turrets.length;
+      for (let k = 0; k < lineCnt; k++) {
+        const t = active.turrets[(baseIdx + k * 2) % active.turrets.length];
+        const aimX = pl.pos.x + (k === 0 ? 0 : rand(-1.8, 1.8));
+        const aimZ = pl.pos.z + (k === 0 ? 0 : rand(-1.8, 1.8));
+        const ang = Math.atan2(aimX - t.x, aimZ - t.z);
+        t.mesh.rotation.y = ang;
+        spawnSurviveLine(t.x, t.z, ang, 23, 1.9, dur);
+      }
+      spawnSurviveCircles(backHalf ? 3 : 2, dur + 0.08, pl.pos.x, pl.pos.z, 7.4);
     } else if (pIdx === 2) {
-      // 扇形預警波動（從一側魔法砲台朝場內展開，對照 stage_survive.jpg 右下砲台扇形）
+      // 扇形波動＋周圍符文圈
       const t = active.turrets[(active.patternIdx * 2) % active.turrets.length];
       const origin = new THREE.Vector3(t.x, 0, t.z);
       const ang = Math.atan2(pl.pos.x - t.x, pl.pos.z - t.z);
-      const R = 11.5, arc = 1.25, dur = finalPhase ? 0.95 : 1.25;
+      const R = 11.5, arc = 1.22, dur = finalPhase ? 1.08 : 1.28;
       t.mesh.rotation.y = ang;
       const tl = ctx.telegraph(origin, R, dur, { arc, angle: ang });
       decorateSurviveTelegraph(tl, 'arc', { R, arc });
       active.pendingHits.push({
         t: dur,
         fn: () => {
-          ctx.ring(origin, '#ff8866', R * 0.65, 0.45);
+          ctx.ring(origin, '#ff8866', R * 0.65, 0.42);
           ctx.AU.sfx('boom');
           for (const p of ctx.alivePlayers()) {
             const dx = p.pos.x - t.x, dz = p.pos.z - t.z, d = Math.hypot(dx, dz);
             const da = Math.atan2(Math.sin(Math.atan2(dx, dz) - ang), Math.cos(Math.atan2(dx, dz) - ang));
-            if (d < R && Math.abs(da) < arc * 0.5) ctx.hurtPlayer(src, 1.05, p);
+            if (d < R && Math.abs(da) < arc * 0.5) ctx.hurtPlayer(src, 1.0, p);
           }
         },
       });
+      spawnSurviveCircles(finalPhase ? 4 : 3, dur + 0.08, pl.pos.x, pl.pos.z, 7.6);
+    } else if (pIdx === 3) {
+      // 連續兩波符文圈（後段節奏更緊湊，第 2 波 0.72 秒後銜接）
+      const dur = finalPhase ? 1.08 : 1.25;
+      const n1 = finalPhase ? 5 : 4;
+      spawnSurviveCircles(n1, dur, pl.pos.x, pl.pos.z, 7.6);
+      if (backHalf || finalPhase) {
+        active.pendingHits.push({
+          t: 0.72,
+          fn: () => {
+            if (!active || active.type !== 'survive' || active.ended) return;
+            const curPl = ctx.getPlayer();
+            if (!curPl) return;
+            spawnSurviveCircles(finalPhase ? 5 : 4, dur, curPl.pos.x, curPl.pos.z, 7.6);
+          },
+        });
+      }
     } else {
-      // 旋轉光束（先預警再緩慢橫掃 3.2 秒）
+      // 旋轉光束＋補 2 顆符文圈
       if (!active.rotBeam) {
         const pr = active.proj.pos;
         const startAng = Math.atan2(pl.pos.x - pr.x, pl.pos.z - pr.z) + 0.65;
-        const dur = 1.05;
+        const dur = 1.15;
         const tl = ctx.telegraph(pr.clone(), 1.0, dur, { rect: [14.5, 1.4], angle: startAng });
         decorateSurviveTelegraph(tl, 'rect', { len: 14.5, w: 1.4 });
         active.pendingHits.push({
@@ -2993,26 +3576,21 @@ export function createSpecialManager(ctx) {
             beam.position.set(pr.x, 0.85, pr.z);
             ctx.scene.add(beam);
             active.beamMesh = beam;
-            active.rotBeam = { ox: pr.x, oz: pr.z, ang: startAng, speed: finalPhase ? 1.55 : 1.15, dur: 3.2, t: 0, hitCd: 0 };
+            active.rotBeam = { ox: pr.x, oz: pr.z, ang: startAng, speed: finalPhase ? 1.42 : 1.12, dur: 2.7, t: 0, hitCd: 0 };
             ctx.AU.sfx('thunder');
           },
         });
       }
-    }
-
-    if (finalPhase) {
-      const t = active.turrets[active.patternIdx % active.turrets.length];
-      const fakeE = { pos: new THREE.Vector3(t.x, 0, t.z), atk: src.atk, radius: 0.8, big: false, d: { shot: 'star' } };
-      for (let i = 0; i < 6; i++) ctx.eShoot(fakeE, (i / 6) * Math.PI * 2 + active.elapsed, 6.2, 0.75);
+      spawnSurviveCircles(finalPhase ? 3 : 2, 1.22, pl.pos.x, pl.pos.z, 7.8);
     }
   }
 
   function updateSurvive(dt) {
     const rem = Math.max(0, ctx.getTimeLeft());
-    const finalPhase = rem <= 10;
+    const finalPhase = rem <= 12;
     if (finalPhase && !active.finalAnnounced) {
       active.finalAnnounced = true;
-      ctx.banner('🔥 最後 10 秒！最終彈幕來了！', 1.4);
+      ctx.banner('🔥 最後 12 秒！雙波＋交叉光束來了！', 1.4);
       ctx.edgeFlash('#ff5577');
     }
 
@@ -3064,34 +3642,210 @@ export function createSpecialManager(ctx) {
     active.atkCd -= dt;
     if (active.atkCd <= 0) {
       fireSurvivePattern(finalPhase);
-      active.atkCd = finalPhase ? 1.15 : Math.max(1.35, 2.25 - active.elapsed * 0.018);
+      active.atkCd = finalPhase ? 1.24 : Math.max(1.48, 2.02 - active.elapsed * 0.010);
     }
 
     const prog = clamp((60 - rem) / 60, 0, 1);
-    setHud(`閃避生存！撐過 60 秒｜<b>${fmtMMSS(rem)}</b>`, prog);
+    setHud(`閃避生存！撐過 60 秒｜<b>${fmtMMSS(rem)}</b>`, prog, `已被打中 ${active.spHits} 次`);
 
     if (rem <= 0.15) {
       active.ended = true;
       active.won = true;
-      active.resultStars = (active.spHits <= 1 || (active.spHits <= 3 && active.spPerfect >= 3)) ? 3 : active.spHits <= 5 ? 2 : 1;
+      active.resultStars = active.spHits <= 4 ? 3 : active.spHits <= 9 ? 2 : 1;
       active.resultNote = `受傷 ${active.spHits} 次・完美閃避/格擋 ${active.spPerfect} 次`;
       ctx.endGame(true, false);
     }
   }
 
   // ---------- 6. 寶箱怪追逐 mimic ----------
+  function setMimicOpacity(e, alpha) {
+    const a = clamp(alpha, 0, 1);
+    if (e.body) {
+      e.body.traverse(o => {
+        if (!o.isMesh || !o.material) return;
+        const mats = Array.isArray(o.material) ? o.material : [o.material];
+        for (const m of mats) {
+          if (m.userData._origTrans === undefined) {
+            m.userData._origTrans = !!m.transparent;
+            m.userData._origOp = m.opacity ?? 1;
+            m.userData._origDW = m.depthWrite !== false;
+          }
+          const wantTrans = a < 0.999 ? true : m.userData._origTrans;
+          if (m.transparent !== wantTrans) {
+            m.transparent = wantTrans;
+            m.needsUpdate = true;
+          }
+          m.opacity = a < 0.999 ? m.userData._origOp * a : m.userData._origOp;
+          m.depthWrite = a < 0.999 ? (a > 0.45 ? m.userData._origDW : false) : m.userData._origDW;
+        }
+      });
+    }
+    if (e.root) {
+      for (const ch of e.root.children) {
+        if (ch === e.body || ch === e.mimicShellMesh) continue;
+        if (ch.isMesh && ch.material) {
+          if (ch.material.userData._origOp === undefined) ch.material.userData._origOp = ch.material.opacity ?? 0.35;
+          ch.material.opacity = ch.material.userData._origOp * a;
+          ch.visible = a > 0.02;
+        }
+      }
+    }
+    if (e.bar) e.bar.style.opacity = a < 0.999 ? a.toFixed(2) : '';
+  }
+
+  function spawnStealthSmokePuff(pos, rad = 0.44) {
+    if (!active) return;
+    const cols = ['#f0e8ff', '#dcd0f2', '#ece4f8'];
+    const m = new THREE.Mesh(
+      new THREE.SphereGeometry(rad, 8, 7),
+      new THREE.MeshBasicMaterial({ color: cols[(Math.random() * cols.length) | 0], transparent: true, opacity: 0.72, depthWrite: false })
+    );
+    m.position.set(pos.x + rand(-0.65, 0.65), rand(0.35, 1.05), pos.z + rand(-0.65, 0.65));
+    ctx.scene.add(m);
+    active.fxItems.push({ obj: m, vy: rand(0.65, 1.25), vx: rand(-0.7, 0.7), vz: rand(-0.7, 0.7), t: 0, life: rand(0.65, 0.95), s0: 1, grow: 1.55, isMesh: true });
+  }
+
+  function spawnStealthSmoke(pos, ringCol = '#dccbff') {
+    for (let i = 0; i < 7; i++) spawnStealthSmokePuff(pos, rand(0.36, 0.56));
+    ctx.burst(pos.clone().setY(0.9), '#e9dff8', 22, 5.5, 1.3);
+    ctx.ring(pos, ringCol, 2.6, 0.42);
+  }
+
+  function pickStealthDest(e, pl, limR) {
+    const maxR = Math.max(8, limR - 1.4);
+    const minR = Math.min(maxR - 1, 9.2);
+    const pDist = pl ? Math.hypot(pl.pos.x, pl.pos.z) : 0;
+    const baseAng = pDist > 2.2
+      ? Math.atan2(-pl.pos.x, -pl.pos.z)
+      : Math.atan2(-e.pos.x, -e.pos.z) + (Math.random() < 0.5 ? 0.8 : -0.8);
+    let best = null, bestScore = -1;
+    for (let i = 0; i < 8; i++) {
+      const a = baseAng + rand(-0.82, 0.82);
+      const r = rand(minR, maxR);
+      const nx = Math.sin(a) * r;
+      const nz = Math.cos(a) * r;
+      const dp = pl ? Math.hypot(nx - pl.pos.x, nz - pl.pos.z) : r;
+      const de = Math.hypot(nx - e.pos.x, nz - e.pos.z);
+      const score = dp + de * 0.35;
+      if (score > bestScore) { bestScore = score; best = new THREE.Vector3(nx, 0, nz); }
+    }
+    return best || new THREE.Vector3(-e.pos.x * 0.85, 0, -e.pos.z * 0.85);
+  }
+
+  function createStealthHint(dest, faceAng) {
+    const g = new THREE.Group();
+    g.position.set(dest.x, 0.03, dest.z);
+    g.rotation.y = faceAng;
+    const mats = [];
+    // 小腳印（3 枚交錯爪印，平貼地面）
+    const fpGeo = new THREE.CircleGeometry(0.16, 10);
+    fpGeo.rotateX(-Math.PI / 2);
+    const toeGeo = new THREE.CircleGeometry(0.055, 7);
+    toeGeo.rotateX(-Math.PI / 2);
+    const fpSpecs = [[-0.24, -0.42], [0.22, -0.02], [-0.18, 0.38]];
+    fpSpecs.forEach(([fx, fz], idx) => {
+      const m = new THREE.MeshBasicMaterial({ color: '#ffd978', transparent: true, opacity: 0.01, depthWrite: false });
+      mats.push({ m, maxOp: 0.72, delay: idx * 0.16 });
+      const pad = new THREE.Mesh(fpGeo, m);
+      pad.scale.set(0.85, 1, 1.25);
+      pad.position.set(fx, 0.01, fz);
+      g.add(pad);
+      [-0.08, 0.08].forEach(tx => {
+        const toe = new THREE.Mesh(toeGeo, m);
+        toe.position.set(fx + tx, 0.012, fz + 0.21);
+        g.add(toe);
+      });
+    });
+    // 小閃光圈＋十字星光
+    const ringMat = new THREE.MeshBasicMaterial({ color: '#fff2a6', transparent: true, opacity: 0.01, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending });
+    mats.push({ m: ringMat, maxOp: 0.62, delay: 0 });
+    const ringM = new THREE.Mesh(new THREE.RingGeometry(0.42, 0.74, 24), ringMat);
+    ringM.rotation.x = -Math.PI / 2;
+    ringM.position.y = 0.02;
+    g.add(ringM);
+
+    const starG = new THREE.Group();
+    starG.position.y = 0.34;
+    const starMat = new THREE.MeshBasicMaterial({ color: '#fffbe0', transparent: true, opacity: 0.01, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending });
+    mats.push({ m: starMat, maxOp: 0.92, delay: 0 });
+    const sGeo = new THREE.OctahedronGeometry(0.24, 0);
+    const s1 = new THREE.Mesh(sGeo, starMat);
+    s1.scale.set(0.28, 1.45, 0.28);
+    const s2 = new THREE.Mesh(sGeo, starMat);
+    s2.scale.set(1.45, 0.28, 0.28);
+    const s3 = new THREE.Mesh(sGeo, starMat);
+    s3.scale.set(0.28, 0.28, 1.45);
+    starG.add(s1, s2, s3);
+    g.add(starG);
+
+    g.userData = { mats, ringM, starG };
+    ctx.scene.add(g);
+    return g;
+  }
+
+  function updateStealthHint(hint, hk, dt) {
+    if (!hint || !hint.userData) return;
+    const { mats, ringM, starG } = hint.userData;
+    const pulse = 0.78 + 0.22 * Math.sin(hk * Math.PI * 5);
+    for (const item of mats) {
+      const localK = clamp((hk - item.delay) / Math.max(0.15, 1 - item.delay), 0, 1);
+      item.m.opacity = item.maxOp * localK * pulse;
+    }
+    if (ringM) ringM.scale.setScalar(0.72 + hk * 0.48);
+    if (starG) {
+      starG.rotation.y += dt * 5.2;
+      const sc = 0.55 + Math.sin(hk * Math.PI) * 0.65;
+      starG.scale.setScalar(sc);
+      starG.position.y = 0.28 + hk * 0.22;
+    }
+  }
+
+  function clearStealthHint(st) {
+    if (!st || !st.hint) return;
+    ctx.scene.remove(st.hint);
+    disposeObj(st.hint);
+    if (active && active.mimicStealthHint === st.hint) active.mimicStealthHint = null;
+    st.hint = null;
+  }
+
   function initMimicStage(stage, ch, sc) {
-    ctx.setTimeLeft(75); ctx.setStageTime(75);
+    ctx.setTimeLeft(110); ctx.setStageTime(110);
     const e = ctx.spawnEnemy('mimic', new THREE.Vector3(0, 0, -5.5), false, false);
+    e.hp = e.maxHp = Math.round(e.maxHp * 1.72);
+    e.speed = 5.55;
+    e.radius = 1.28;
     e.isMimic = true;
     e.stageMimic = true;
+    e.invuln = false;
+    e.mimicPauseT = 0;
+    e.mimicShellT = 0;
+    e.mimicShellCd = rand(10.5, 13.5);
+    e.mimicBlinkCd = rand(9.0, 12.0);
+    e.mimicStealth = null;
+    e.mimicStealthCd = rand(12.0, 15.0);
+    e.mimicStealthMaxT = e.mimicStealthCd + rand(2.5, 3.5);
+    e.mimicStealthCheckT = 0;
+    e.mimicStealthCount = 0;
+    e.mimicFadeInT = 0;
+    e.mimicJukeCd = rand(3.0, 4.5);
     e.mimicNextDrop = 0.85;
     e.mimicStoneDone = false;
-    e.mimicTrickCd = 3.8;
+    e.mimicTrickCd = 4.2;
     e.mimicTurnAng = 0;
     e.mimicTurnT = 0;
+    e.mimicDashT = 0;
     e.mimicDustCd = 0.12;
-    e.mimicTrailDropCd = 0.65;
+    e.mimicTrailDropCd = 0.75;
+    // 關蓋無敵金色防護罩
+    const shell = new THREE.Mesh(
+      new THREE.SphereGeometry(1.45, 16, 12),
+      new THREE.MeshBasicMaterial({ color: '#ffe678', transparent: true, opacity: 0.38, depthWrite: false, wireframe: false })
+    );
+    shell.position.y = 1.05;
+    shell.visible = false;
+    e.root.add(shell);
+    e.mimicShellMesh = shell;
+
     active.mimic = e;
     const pl = ctx.getPlayer();
     if (pl) pl.pos.set(0, 0, 4.8);
@@ -3099,7 +3853,7 @@ export function createSpecialManager(ctx) {
     for (let k = 0; k < 4; k++) {
       spawnMimicCoin(new THREE.Vector3(rand(-2.5, 2.5), 0, -3.5 + k * 0.9), 4 + ch, false, k % 2 === 1);
     }
-    setHud(`抓住寶箱怪！剩 ${fmtMMSS(75)}`, 1);
+    setHud(`抓住寶箱怪！剩 ${fmtMMSS(110)}`, 1);
   }
 
   function spawnMimicCoin(pos, coinVal = 8, isStone = false, isGemVisual = false) {
@@ -3163,15 +3917,17 @@ export function createSpecialManager(ctx) {
 
     const hpFrac = m && m.alive ? clamp(m.hp / Math.max(1, m.maxHp), 0, 1) : 0;
     const rem = Math.max(0, ctx.getTimeLeft());
+    const stateTag = m && m.invuln ? '｜🛡️ 關蓋無敵！' : (m && m.hidden ? '｜💨 隱身中…找閃光！' : '');
     setHud(
       `抓住寶箱怪！剩 <b>${fmtMMSS(rem)}</b>`,
-      clamp(rem / 75, 0, 1),
-      `寶箱怪血量 ${Math.round(hpFrac * 100)}%｜已撿 🪙${active.extraCoins}${active.extraStones ? ` 💎${active.extraStones}` : ''}`
+      clamp(rem / 110, 0, 1),
+      `寶箱怪血量 ${Math.round(hpFrac * 100)}%${stateTag}｜已撿 🪙${active.extraCoins}${active.extraStones ? ` 💎${active.extraStones}` : ''}`
     );
-    if (m && m.alive) renderArrows([{ x: m.pos.x, z: m.pos.z, color: '#ffd24d', label: '寶箱怪' }]);
+    if (m && m.alive && !m.hidden) renderArrows([{ x: m.pos.x, z: m.pos.z, color: '#ffd24d', label: '寶箱怪' }]);
     else renderArrows([]);
 
     if (ctx.getTimeLeft() <= 0.15 && m && m.alive) {
+      if (m.mimicStealth) clearStealthHint(m.mimicStealth);
       active.ended = true;
       ctx.burst(m.pos.clone().setY(0.8), '#c58cff', 28, 7, 1.5);
       ctx.banner(`💨 寶箱怪逃走了！帶走了路上撿到的 🪙${active.extraCoins}`, 1.6);
@@ -3188,9 +3944,103 @@ export function createSpecialManager(ctx) {
     if (e.isMimic) {
       const pl = ctx.getPlayer();
       const parts = e.body && e.body.children[0] && e.body.children[0].userData.mimicParts;
+      // 隱身瞬移狀態（消失期間打不到、絕不與關蓋無敵同時發生）
+      if (e.mimicStealth) {
+        const st = e.mimicStealth;
+        st.t += dt;
+        e.invuln = false;
+        e.hidden = true;
+        if (e.mimicShellMesh) e.mimicShellMesh.visible = false;
+        if (st.phase === 'fadeout') {
+          const k = clamp(st.t / st.fadeDur, 0, 1);
+          setMimicOpacity(e, 1 - k);
+          if (st.t >= st.nextPuff) {
+            st.nextPuff += 0.12;
+            spawnStealthSmokePuff(e.pos, 0.36);
+          }
+          if (st.t >= st.fadeDur) {
+            st.phase = 'hidden';
+            st.t = 0;
+            setMimicOpacity(e, 0);
+            if (e.body) e.body.visible = false;
+            if (e.bar) e.bar.style.visibility = 'hidden';
+          }
+        } else if (st.phase === 'hidden') {
+          const rem = st.hideDur - st.t;
+          if (rem <= 0.5 && !st.hint) {
+            st.hint = createStealthHint(st.dest, st.faceAng);
+            if (active) active.mimicStealthHint = st.hint;
+            ctx.burst(st.dest.clone().setY(0.25), '#fff2a6', 6, 2.2, 0.7);
+          }
+          if (st.hint) {
+            const hk = clamp((0.5 - Math.max(0, rem)) / 0.5, 0, 1);
+            updateStealthHint(st.hint, hk, dt);
+            if (!st.hintPulse2 && rem <= 0.24) {
+              st.hintPulse2 = true;
+              ctx.burst(st.dest.clone().setY(0.25), '#ffe878', 5, 2.0, 0.65);
+            }
+          }
+          if (st.t >= st.hideDur) {
+            clearStealthHint(st);
+            e.pos.set(st.dest.x, 0, st.dest.z);
+            e.root.rotation.y = st.faceAng;
+            e.hidden = false;
+            if (e.body) e.body.visible = true;
+            if (e.bar) e.bar.style.visibility = '';
+            setMimicOpacity(e, 0.35);
+            e.mimicFadeInT = 0.25;
+            e.mimicPauseT = 0.45;
+            e.mimicStealth = null;
+            e.mimicStealthCd = rand(12.0, 15.0);
+            e.mimicStealthMaxT = e.mimicStealthCd + rand(2.5, 3.5);
+            e.mimicStealthCheckT = 0;
+            e.mimicShellCd = Math.max(e.mimicShellCd || 0, 4.5);
+            e.mimicBlinkCd = Math.max(e.mimicBlinkCd || 0, 4.5);
+            spawnStealthSmoke(e.pos, '#ffe680');
+            ctx.floatText('✨ 寶箱怪現身了！', e.pos, 'info');
+            ctx.AU.sfx('cast_blink');
+          }
+        }
+        e.slow = Math.max(0, (e.slow || 0) - dt);
+        return true;
+      }
+      if (e.mimicFadeInT > 0) {
+        e.mimicFadeInT = Math.max(0, e.mimicFadeInT - dt);
+        setMimicOpacity(e, 1 - (e.mimicFadeInT / 0.25) * 0.65);
+      }
+      // 關蓋無敵 1.5 秒狀態
+      if (e.mimicShellT > 0) {
+        e.mimicShellT -= dt;
+        e.invuln = true;
+        if (parts) {
+          if (parts.lidPivot) parts.lidPivot.rotation.x = 0.02;
+          if (parts.legs) parts.legs.forEach(l => { l.rotation.x = 0; });
+          if (parts.tongue) parts.tongue.rotation.z = 0;
+        }
+        if (e.mimicShellMesh) {
+          e.mimicShellMesh.visible = true;
+          e.mimicShellMesh.scale.setScalar(1 + Math.sin(e.age * 14) * 0.06);
+        }
+        e.lift = Math.abs(Math.sin(e.age * 10)) * 0.06;
+        if (e.mimicShellT <= 0) {
+          e.invuln = false;
+          if (e.mimicShellMesh) e.mimicShellMesh.visible = false;
+          ctx.burst(e.pos.clone().setY(1.0), '#ffe680', 18, 6);
+          ctx.ring(e.pos, '#ffe066', 2.8, 0.35);
+          ctx.AU.sfx('dodge');
+          e.mimicTurnAng = pl ? Math.atan2(e.pos.x - pl.pos.x, e.pos.z - pl.pos.z) + (Math.random() < 0.5 ? 0.9 : -0.9) : rand(0, 6.28);
+          e.mimicTurnT = 1.0;
+          e.mimicDashT = 1.1;
+        }
+        e.slow = Math.max(0, (e.slow || 0) - dt);
+        return true;
+      }
+      e.invuln = false;
+      if (e.mimicShellMesh) e.mimicShellMesh.visible = false;
+
       if (parts) {
-        const s = Math.sin(e.age * 16);
-        if (parts.legs) parts.legs.forEach((l, i) => { l.rotation.x = (i % 2 ? s : -s) * 0.65; });
+        const s = Math.sin(e.age * 18);
+        if (parts.legs) parts.legs.forEach((l, i) => { l.rotation.x = (i % 2 ? s : -s) * 0.72; });
         if (parts.lidPivot) parts.lidPivot.rotation.x = -0.35 - Math.abs(Math.sin(e.age * 7.5)) * 0.36;
         if (parts.tongue) parts.tongue.rotation.z = Math.sin(e.age * 12) * 0.18;
       }
@@ -3198,12 +4048,12 @@ export function createSpecialManager(ctx) {
       if (active && active.type === 'mimic') {
         e.mimicDustCd = (e.mimicDustCd || 0.2) - dt;
         if (e.mimicDustCd <= 0) {
-          e.mimicDustCd = 0.22;
+          e.mimicDustCd = 0.2;
           spawnDustPuff(e.pos);
         }
         e.mimicTrailDropCd = (e.mimicTrailDropCd || 1.2) - dt;
-        if (e.mimicTrailDropCd <= 0 && active.coins.length < 14) {
-          e.mimicTrailDropCd = 1.6;
+        if (e.mimicTrailDropCd <= 0 && active.coins.length < 16) {
+          e.mimicTrailDropCd = 1.8;
           spawnMimicCoin(e.pos, 4 + ctx.P.chapterOf(ctx.getStage()), false, Math.random() < 0.45);
         }
       }
@@ -3218,45 +4068,129 @@ export function createSpecialManager(ctx) {
           return true;
         }
       }
+      const limR = arenaR() - 2.0;
       if (pl) {
         let dx = e.pos.x - pl.pos.x, dz = e.pos.z - pl.pos.z;
         const d = Math.hypot(dx, dz) || 1;
         dx /= d; dz /= d;
         const rCenter = Math.hypot(e.pos.x, e.pos.z);
-        if (rCenter > ctx.ARENA - 5.5) {
+        if (rCenter > arenaR() - 5.2) {
           const tx = -e.pos.z / (rCenter || 1), tz = e.pos.x / (rCenter || 1);
-          dx = dx * 0.25 + tx * 0.65 - (e.pos.x / rCenter) * 0.35;
-          dz = dz * 0.25 + tz * 0.65 - (e.pos.z / rCenter) * 0.35;
+          dx = dx * 0.22 + tx * 0.68 - (e.pos.x / rCenter) * 0.38;
+          dz = dz * 0.22 + tz * 0.68 - (e.pos.z / rCenter) * 0.38;
         }
         if (e.mimicTurnT > 0) {
           e.mimicTurnT -= dt;
           dx = Math.sin(e.mimicTurnAng); dz = Math.cos(e.mimicTurnAng);
         }
+        if (e.mimicDashT > 0) e.mimicDashT -= dt;
+        if (e.mimicPauseT > 0) e.mimicPauseT -= dt;
         const L = Math.hypot(dx, dz) || 1;
-        const sp = e.speed * (e.slow > 0 ? 0.45 : 1) * (d < 5 ? 1.12 : 0.92);
+        const dashMul = e.mimicPauseT > 0 ? 0.22 : (e.mimicDashT > 0 ? 1.15 : 1);
+        const sp = e.speed * (e.slow > 0 ? 0.48 : 1) * (d < 4.5 ? 1.04 : 0.94) * dashMul;
         e.pos.x += (dx / L) * sp * dt;
         e.pos.z += (dz / L) * sp * dt;
         e.root.rotation.y = Math.atan2(dx, dz);
-        e.lift = Math.abs(Math.sin(e.age * 14)) * 0.24;
+        e.lift = Math.abs(Math.sin(e.age * 15)) * 0.26;
         const cl = Math.hypot(e.pos.x, e.pos.z);
-        if (cl > ctx.ARENA - 2.0) { e.pos.x *= (ctx.ARENA - 2.0) / cl; e.pos.z *= (ctx.ARENA - 2.0) / cl; }
+        if (cl > limR) { e.pos.x *= limR / cl; e.pos.z *= limR / cl; }
+
+        // 專關寶箱怪：急轉彎、短距離瞬移／跳開、隱身瞬移（每 12～18 秒、被追近機率較高）、蓋子關起來無敵 1.5 秒、金幣誘餌
+        if (e.stageMimic) {
+          e.mimicJukeCd = (e.mimicJukeCd ?? 3.5) - dt;
+          if (e.mimicJukeCd <= 0) {
+            e.mimicJukeCd = rand(3.2, 4.8);
+            const sign = Math.random() < 0.5 ? 1 : -1;
+            e.mimicTurnAng = e.root.rotation.y + sign * rand(1.45, 2.2);
+            e.mimicTurnT = 0.78;
+            e.mimicDashT = 0.65;
+            ctx.burst(e.pos.clone().setY(0.5), '#ece2cc', 14, 4);
+          }
+          // 隱身瞬移（與關蓋無敵互斥）
+          e.mimicStealthCd = (e.mimicStealthCd ?? 13.5) - dt;
+          e.mimicStealthMaxT = (e.mimicStealthMaxT ?? 17.0) - dt;
+          if (e.mimicStealthCd <= 0 && e.mimicShellT <= 0) {
+            e.mimicStealthCheckT = (e.mimicStealthCheckT || 0) - dt;
+            if (e.mimicStealthCheckT <= 0) {
+              e.mimicStealthCheckT = 0.55;
+              const prob = d < 6.5 ? 0.78 : 0.24;
+              if (e.mimicStealthMaxT <= 0 || Math.random() < prob) {
+                const dest = pickStealthDest(e, pl, limR);
+                const faceAng = Math.atan2(dest.x - pl.pos.x, dest.z - pl.pos.z);
+                e.mimicStealth = {
+                  phase: 'fadeout',
+                  t: 0,
+                  fadeDur: 0.32,
+                  hideDur: rand(0.88, 1.18),
+                  nextPuff: 0.1,
+                  dest,
+                  faceAng,
+                  hint: null,
+                  hintPulse2: false,
+                };
+                e.mimicStealthCount = (e.mimicStealthCount || 0) + 1;
+                e.hidden = true;
+                e.invuln = false;
+                e.stun = 0;
+                e.mimicFadeInT = 0;
+                e.mimicShellCd = Math.max(e.mimicShellCd || 0, 5.0);
+                e.mimicBlinkCd = Math.max(e.mimicBlinkCd || 0, 5.0);
+                spawnStealthSmoke(e.pos, '#dccbff');
+                ctx.floatText('💨 隱身瞬移！', e.pos, 'info');
+                ctx.AU.sfx('cast_blink');
+                e.slow = Math.max(0, (e.slow || 0) - dt);
+                return true;
+              }
+            }
+          }
+          e.mimicBlinkCd = (e.mimicBlinkCd ?? 10) - dt;
+          if (e.mimicBlinkCd <= 0 && d < 6.2) {
+            e.mimicBlinkCd = rand(9.5, 12.5);
+            ctx.burst(e.pos.clone().setY(0.8), '#d4a6ff', 18, 5);
+            ctx.ring(e.pos, '#c894ff', 2.4, 0.35);
+            const awayA = Math.atan2(e.pos.x - pl.pos.x, e.pos.z - pl.pos.z) + rand(-0.85, 0.85);
+            const hopD = rand(5.2, 6.8);
+            let nx = e.pos.x + Math.sin(awayA) * hopD;
+            let nz = e.pos.z + Math.cos(awayA) * hopD;
+            const nL = Math.hypot(nx, nz);
+            if (nL > limR) { nx = (nx / nL) * (limR - 1.0); nz = (nz / nL) * (limR - 1.0); }
+            e.pos.set(nx, 0, nz);
+            e.mimicPauseT = 0.45;
+            ctx.burst(e.pos.clone().setY(0.8), '#ffe680', 18, 5);
+            ctx.ring(e.pos, '#ffe066', 2.4, 0.35);
+            ctx.floatText('💨 跳開了！', e.pos, 'info');
+            ctx.AU.sfx('cast_blink');
+          }
+          e.mimicShellCd = (e.mimicShellCd ?? 12) - dt;
+          if (e.mimicShellCd <= 0 && !e.mimicStealth && d < 8.0) {
+            e.mimicShellCd = rand(13.0, 16.5);
+            e.mimicShellT = 1.5;
+            e.invuln = true;
+            e.mimicStealthCd = Math.max(e.mimicStealthCd || 0, 4.5);
+            e.mimicStealthMaxT = Math.max(e.mimicStealthMaxT || 0, 7.5);
+            ctx.ring(e.pos, '#ffe678', 2.5, 0.45);
+            ctx.floatText('🛡️ 關蓋無敵 1.5 秒！', e.pos, 'info');
+            ctx.AU.sfx('block');
+          }
+        }
       }
       e.mimicTrickCd = (e.mimicTrickCd || 5) - dt;
       if (e.mimicTrickCd <= 0) {
-        e.mimicTrickCd = rand(5.5, 7.5);
-        const trick = (Math.random() * 4) | 0;
-        if (trick === 0) {
-          ctx.floatText('🪙 甩出金幣寶石！', e.pos, 'info');
-          for (let k = 0; k < 3; k++) spawnMimicCoin(e.pos, 6 + ctx.P.chapterOf(ctx.getStage()) * 2, false, k === 1);
-        } else if (trick === 1) {
-          ctx.burst(e.pos.clone().setY(0.8), '#ece2cc', 22, 4, 2.2, -1);
-          ctx.floatText('💨 煙霧轉向！', e.pos, 'info');
-          e.mimicTurnAng = e.root.rotation.y + (Math.random() < 0.5 ? 1.5 : -1.5);
-          e.mimicTurnT = 1.4;
-        } else if (trick === 2) {
-          e.mimicTurnAng = Math.atan2(-e.pos.x, -e.pos.z) + rand(-0.7, 0.7);
-          e.mimicTurnT = 1.2;
-          ctx.burst(e.pos.clone().setY(0.3), '#ffe088', 10, 4);
+        e.mimicTrickCd = rand(5.2, 7.2);
+        const trick = (Math.random() * 3) | 0;
+        if (trick === 0 || trick === 1) {
+          // 丟出金幣當誘餌（往側邊拋出，吸引主角繞路分心）
+          ctx.floatText('🪙 金幣誘餌！', e.pos, 'info');
+          e.mimicPauseT = 0.55;
+          const perpA = e.root.rotation.y + (Math.random() < 0.5 ? Math.PI / 2 : -Math.PI / 2);
+          const baitCenter = new THREE.Vector3(
+            clamp(e.pos.x + Math.sin(perpA) * 5.0, -15.5, 15.5),
+            0,
+            clamp(e.pos.z + Math.cos(perpA) * 5.0, -15.5, 15.5)
+          );
+          for (let k = 0; k < 4; k++) {
+            spawnMimicCoin(baitCenter, 6 + ctx.P.chapterOf(ctx.getStage()) * 2, false, k % 2 === 1);
+          }
         } else if (!e.bonusMimic) {
           const minions = ctx.getEnemies().filter(o => o.alive && !o.isMimic).length;
           if (minions < 4) {
@@ -3272,12 +4206,8 @@ export function createSpecialManager(ctx) {
       return true;
     }
 
-    // 2. 守護水晶的怪
+    // 2. 守護水晶的怪（全部以水晶為目標認真圍攻；遠程怪停在外圍射水晶，主角擋在路上才會順手打）
     if (active && active.type === 'crystal' && e.spMode === 'crystal') {
-      if (e.spAggroT > 0) {
-        e.spAggroT -= dt;
-        return false;
-      }
       const aliveC = active.crystals.filter(c => c.alive);
       if (!aliveC.length) return false;
       let best = aliveC[0], bd = Infinity;
@@ -3285,81 +4215,216 @@ export function createSpecialManager(ctx) {
         const d = Math.hypot(c.x - e.pos.x, c.z - e.pos.z);
         if (d < bd) { bd = d; best = c; }
       }
-      const sp = e.speed * (e.slow > 0 ? 0.5 : 1);
+      const sp = e.speed * (e.slow > 0 ? 0.72 : 1);
       e.slow = Math.max(0, (e.slow || 0) - dt);
-      e.root.rotation.y = Math.atan2(best.x - e.pos.x, best.z - e.pos.z);
-      if (bd > best.r + e.radius + 0.55) {
-        e.pos.x += ((best.x - e.pos.x) / bd) * sp * dt;
-        e.pos.z += ((best.z - e.pos.z) / bd) * sp * dt;
-        e.lift = Math.abs(Math.sin(e.age * 8)) * 0.14;
+      const dirX = (best.x - e.pos.x) / (bd || 1), dirZ = (best.z - e.pos.z) / (bd || 1);
+      e.root.rotation.y = Math.atan2(dirX, dirZ);
+
+      // 主角正好擋在怪物前往水晶的路上時才順手揮打一下
+      const pl = ctx.getPlayer();
+      e.spPlAtkCd = Math.max(0, (e.spPlAtkCd || 0) - dt);
+      if (pl && pl.hp > 0 && e.spPlAtkCd <= 0 && !e.spRanged) {
+        const pdx = pl.pos.x - e.pos.x, pdz = pl.pos.z - e.pos.z, pd = Math.hypot(pdx, pdz);
+        const inFront = pd > 0.01 ? ((pdx / pd) * dirX + (pdz / pd) * dirZ) > 0.35 : true;
+        if (pd < e.radius + 1.0 && inFront) {
+          e.spPlAtkCd = 1.75;
+          ctx.hurtPlayer(e, 0.72, pl);
+        }
+      }
+
+      const stopDist = e.spRanged ? (e.spRange || 7.4) : (best.r + e.radius + 0.55);
+      if (bd > stopDist) {
+        e.pos.x += dirX * sp * dt;
+        e.pos.z += dirZ * sp * dt;
+        e.lift = Math.abs(Math.sin(e.age * 8.5)) * 0.14;
       } else {
-        e.spAtkCd = (e.spAtkCd || 1.2) - dt;
+        e.spAtkCd = (e.spAtkCd || 1.0) - dt;
         if (e.spAtkCd <= 0) {
-          e.spAtkCd = 1.8;
-          const dmg = Math.max(8, Math.round(e.atk * 0.45));
-          best.hp = Math.max(0, best.hp - dmg);
-          best.hitFlash = 0.2;
-          ctx.burst(new THREE.Vector3(best.x, 1.6, best.z), '#ff6688', 8, 4);
-          ctx.floatText(`-${dmg}`, new THREE.Vector3(best.x, 2.7, best.z), 'hurt');
-          ctx.AU.sfx('hurt');
-          if (best.hp <= 0) {
-            best.alive = false;
-            ctx.burst(new THREE.Vector3(best.x, 1.8, best.z), '#8cb4ff', 32, 8, 1.6);
-            ctx.ring(new THREE.Vector3(best.x, 0, best.z), '#ff4466', 5, 0.6);
+          const sc = ctx.getStageScale();
+          const cMul = SP_CRYSTAL_CH[clamp(active.ch - 1, 0, 4)].dmg;
+          if (e.spRanged) {
+            e.spAtkCd = 2.00;
+            const dmg = Math.max(10, Math.round(25 * sc.atk * 0.62 * cMul));
+            spawnSpBolt(e.pos, 'crystal', best, dmg, '#d678ff');
+            ctx.burst(e.pos.clone().setY(1.1), '#d678ff', 6, 3.2);
+          } else {
+            e.spAtkCd = 1.32;
+            const dmg = Math.max(10, Math.round(25 * sc.atk * 0.56 * cMul));
+            applyCrystalHit(best, dmg);
           }
         }
       }
       return true;
     }
 
-    // 3. 護送小精靈的怪
+    // 3. 護送小精靈的怪（全部專注衝向／遠程攻擊小精靈，不追主角）
     if (active && active.type === 'escort' && e.spRole === 'fairy') {
       const f = active.fairy;
       if (!f || f.hp <= 0) return false;
       const dx = f.pos.x - e.pos.x, dz = f.pos.z - e.pos.z, d = Math.hypot(dx, dz) || 1;
-      const sp = e.speed * (e.slow > 0 ? 0.5 : 1);
+      const dirX = dx / d, dirZ = dz / d;
+      const sp = e.speed * (e.slow > 0 ? 0.78 : 1);
       e.slow = Math.max(0, (e.slow || 0) - dt);
-      e.root.rotation.y = Math.atan2(dx, dz);
-      if (d > 1.35 + e.radius) {
-        e.pos.x += (dx / d) * sp * dt;
-        e.pos.z += (dz / d) * sp * dt;
-        e.lift = Math.abs(Math.sin(e.age * 8)) * 0.14;
+      e.root.rotation.y = Math.atan2(dirX, dirZ);
+
+      // 絕不追主角，僅在主角緊貼路徑阻擋時極輕微擦傷
+      const pl = ctx.getPlayer();
+      e.spPlAtkCd = Math.max(0, (e.spPlAtkCd || 0) - dt);
+      if (pl && pl.hp > 0 && e.spPlAtkCd <= 0 && !e.spRanged) {
+        const pdx = pl.pos.x - e.pos.x, pdz = pl.pos.z - e.pos.z, pd = Math.hypot(pdx, pdz);
+        const inFront = pd > 0.01 ? ((pdx / pd) * dirX + (pdz / pd) * dirZ) > 0.5 : true;
+        if (pd < e.radius + 0.72 && inFront) {
+          e.spPlAtkCd = 2.4;
+          ctx.hurtPlayer(e, 0.55, pl);
+        }
+      }
+
+      const stopDist = e.spRanged ? (e.spRange || 5.9) : (1.35 + e.radius);
+      if (d > stopDist) {
+        e.pos.x += dirX * sp * dt;
+        e.pos.z += dirZ * sp * dt;
+        e.lift = Math.abs(Math.sin(e.age * 8.5)) * 0.14;
       } else {
-        e.spAtkCd = (e.spAtkCd || 1.2) - dt;
+        e.spAtkCd = (e.spAtkCd || 1.0) - dt;
         if (e.spAtkCd <= 0) {
-          e.spAtkCd = 1.8;
-          const dmg = Math.max(8, Math.round(e.atk * 0.45));
-          f.hp = Math.max(0, f.hp - dmg);
-          f.hitFlash = 0.25;
-          f.exclaimT = 2.0;
-          ctx.burst(f.pos.clone().setY(1.2), '#ff6688', 8, 4);
-          ctx.AU.sfx('hurt');
-          if (f.warnCd <= 0) {
-            f.warnCd = 1.8;
-            ctx.floatText('❗ 小精靈被打！', f.pos.clone().setY(2.2), 'hurt');
+          const sc = ctx.getStageScale();
+          const eMul = SP_ESCORT_CH[clamp(active.ch - 1, 0, 4)].dmg;
+          if (e.spRanged) {
+            e.spAtkCd = 1.95;
+            const dmg = Math.max(10, Math.round(25 * sc.atk * 0.58 * eMul));
+            spawnSpBolt(e.pos, 'fairy', f, dmg, '#ff7ab8');
+            ctx.burst(e.pos.clone().setY(1.1), '#ff7ab8', 6, 3.2);
+          } else {
+            e.spAtkCd = 1.22;
+            const dmg = Math.max(10, Math.round(25 * sc.atk * 0.54 * eMul));
+            applyFairyHit(f, dmg);
           }
         }
       }
       return true;
     }
 
-    // 4. 救援籠子的守衛怪
-    if (active && active.type === 'rescue' && e.spMode === 'guard' && !e.spAwake) {
+    // 4. 救援籠子的守衛怪（巡邏 + 醒來主動攔截 + 緩速藍圈 / 暈眩黃星 / 擊退攔截技能）
+    if (active && active.type === 'rescue' && e.spMode === 'guard') {
       const pl = ctx.getPlayer();
-      if (pl && Math.hypot(pl.pos.x - e.pos.x, pl.pos.z - e.pos.z) < 8.5) {
-        e.spAwake = true;
-        return false;
+      const distP = pl ? Math.hypot(pl.pos.x - e.pos.x, pl.pos.z - e.pos.z) : 99;
+      if (!e.spAwake) {
+        if (distP < 13.5) {
+          e.spAwake = true;
+        } else {
+          const a = e.age * 0.75 + (e.spHome ? e.spHome.x : 0);
+          const tx = (e.spHome ? e.spHome.x : 0) + Math.cos(a) * 3.1;
+          const tz = (e.spHome ? e.spHome.z : 0) + Math.sin(a) * 3.1;
+          const dx = tx - e.pos.x, dz = tz - e.pos.z, d = Math.hypot(dx, dz);
+          if (d > 0.2) {
+            e.pos.x += (dx / d) * e.speed * 0.55 * dt;
+            e.pos.z += (dz / d) * e.speed * 0.55 * dt;
+            e.root.rotation.y = Math.atan2(dx, dz);
+          }
+          return true;
+        }
       }
-      const a = e.age * 0.7 + (e.spHome ? e.spHome.x : 0);
-      const tx = (e.spHome ? e.spHome.x : 0) + Math.cos(a) * 2.4;
-      const tz = (e.spHome ? e.spHome.z : 0) + Math.sin(a) * 2.4;
-      const dx = tx - e.pos.x, dz = tz - e.pos.z, d = Math.hypot(dx, dz);
-      if (d > 0.2) {
-        e.pos.x += (dx / d) * e.speed * 0.45 * dt;
-        e.pos.z += (dz / d) * e.speed * 0.45 * dt;
-        e.root.rotation.y = Math.atan2(dx, dz);
+      // 醒來後：施放有預警的緩速／暈眩／擊退攔截技能
+      if (pl && pl.hp > 0 && distP < 14.5) {
+        e.spSkillCd = (e.spSkillCd ?? 3.5) - dt;
+        if (e.spSkillCd <= 0 && e.state === 'chase') {
+          const role = e.spGuardRole || 'slow';
+          if (role === 'slow' && distP < 11.5) {
+            e.spSkillCd = rand(4.8, 6.4);
+            const pt = pl.pos.clone();
+            const r = 3.1, dur = 1.05;
+            ctx.telegraph(pt, r, dur, { color: '#38b6ff', op: 0.28, fillOp: 0.45 });
+            ctx.floatText('❄️ 緩速陣！', e.pos.clone().setY(1.8), 'info');
+            active.pendingHits.push({
+              t: dur,
+              fn: () => {
+                if (!active || active.type !== 'rescue' || active.ended) return;
+                ctx.burst(pt.clone().setY(0.5), '#5ce0ff', 14, 4.5, 1.2);
+                ctx.ring(pt, '#38b6ff', r + 0.4, 0.35);
+                for (const p of ctx.alivePlayers()) {
+                  if (Math.hypot(p.pos.x - pt.x, p.pos.z - pt.z) < r + 0.2) {
+                    if (ctx.slowPlayer) ctx.slowPlayer(p, 2.8);
+                    ctx.hurtPlayer(e, 0.45, p);
+                  }
+                }
+              },
+            });
+          } else if (role === 'stun' && distP < 10.5) {
+            e.spSkillCd = rand(5.2, 6.8);
+            const pt = pl.pos.clone();
+            const r = 2.65, dur = 1.1;
+            ctx.telegraph(pt, r, dur, { color: '#ffe044', op: 0.3, fillOp: 0.48 });
+            spawnSpriteFx(getStunStarTex(), new THREE.Vector3(pt.x, 1.5, pt.z), 0.35, dur, 1.15);
+            ctx.floatText('⭐ 暈眩預警！', e.pos.clone().setY(1.8), 'info');
+            active.pendingHits.push({
+              t: dur,
+              fn: () => {
+                if (!active || active.type !== 'rescue' || active.ended) return;
+                ctx.burst(pt.clone().setY(0.7), '#ffe855', 16, 5, 1.3);
+                ctx.ring(pt, '#ffe044', r + 0.4, 0.35);
+                for (const p of ctx.alivePlayers()) {
+                  if (Math.hypot(p.pos.x - pt.x, p.pos.z - pt.z) < r + 0.2) {
+                    const stunned = ctx.stunPlayer && ctx.stunPlayer(p, 0.9);
+                    if (stunned) {
+                      spawnSpriteFx(getStunStarTex(), new THREE.Vector3(p.pos.x, 2.5, p.pos.z), 0.5, 0.9, 0.95);
+                      interruptRescueChannel();
+                    }
+                    ctx.hurtPlayer(e, 0.5, p);
+                  }
+                }
+              },
+            });
+          } else if (role === 'push' && distP < 7.5) {
+            e.spSkillCd = rand(4.5, 6.0);
+            const ang = Math.atan2(pl.pos.x - e.pos.x, pl.pos.z - e.pos.z);
+            const ox = e.pos.x, oz = e.pos.z;
+            const len = 5.6, w = 2.2, dur = 0.85;
+            e.root.rotation.y = ang;
+            ctx.telegraph(new THREE.Vector3(ox, 0, oz), 1.1, dur, { color: '#ff7a38', rect: [len, w], angle: ang, op: 0.3, fillOp: 0.48 });
+            ctx.floatText('🛡️ 攔截撞擊！', e.pos.clone().setY(1.8), 'info');
+            active.pendingHits.push({
+              t: dur,
+              fn: () => {
+                if (!active || active.type !== 'rescue' || active.ended || !e.alive) return;
+                const fx = Math.sin(ang), fz = Math.cos(ang);
+                e.pos.x += fx * 2.8; e.pos.z += fz * 2.8;
+                const lim = arenaR() - 1;
+                const rL = Math.hypot(e.pos.x, e.pos.z);
+                if (rL > lim) { e.pos.x *= lim / rL; e.pos.z *= lim / rL; }
+                ctx.burst(e.pos.clone().setY(0.8), '#ff9c54', 14, 5);
+                ctx.AU.sfx('cast_bash');
+                for (const p of ctx.alivePlayers()) {
+                  const dx = p.pos.x - ox, dz = p.pos.z - oz;
+                  const along = dx * fx + dz * fz, side = Math.abs(dx * fz - dz * fx);
+                  if (along > -0.4 && along < len + 0.5 && side < w * 0.5 + 0.4) {
+                    if (ctx.knockbackPlayer) ctx.knockbackPlayer(p, ox, oz, 4.4);
+                    interruptRescueChannel();
+                    ctx.hurtPlayer(e, 0.58, p);
+                  }
+                }
+              },
+            });
+          }
+        }
       }
-      return true;
+      // 若主角在接近未開的籠子，守衛主動卡在主角與籠子之間攔截
+      if (pl && e.spCageId >= 0 && e.state === 'chase') {
+        const cg = active.cages[e.spCageId];
+        if (cg && !cg.opened && !cg.expired && Math.hypot(pl.pos.x - cg.x, pl.pos.z - cg.z) < 9.5 && distP > 2.2) {
+          const ix = cg.x + (pl.pos.x - cg.x) * 0.45, iz = cg.z + (pl.pos.z - cg.z) * 0.45;
+          const dx = ix - e.pos.x, dz = iz - e.pos.z, d = Math.hypot(dx, dz);
+          if (d > 0.6) {
+            const sp = e.speed * (e.slow > 0 ? 0.5 : 1) * 1.08;
+            e.slow = Math.max(0, (e.slow || 0) - dt);
+            e.pos.x += (dx / d) * sp * dt;
+            e.pos.z += (dz / d) * sp * dt;
+            e.root.rotation.y = Math.atan2(pl.pos.x - e.pos.x, pl.pos.z - e.pos.z);
+            e.lift = Math.abs(Math.sin(e.age * 8)) * 0.14;
+            return true;
+          }
+        }
+      }
+      return false;
     }
 
     return false;
@@ -3369,14 +4434,48 @@ export function createSpecialManager(ctx) {
 
   function onEnemyDamaged(e, dmg, opts, pl) {
     if (!e) return;
+    if (active) active.lastActiveFightT = active.elapsed;
     if (e.spMode === 'guard') e.spAwake = true;
-    if (e.spMode === 'crystal') e.spAggroT = 2.5;
+    // 抗遠護盾怪（水晶／護送）：近距離（<=4.2m）受擊可快速破盾，遠距離轟炸僅削少量且有冷卻，避免遠程範圍技一次清光
+    if (e.spShieldHits > 0) {
+      const now = active ? active.elapsed : 0;
+      const dist = pl && pl.pos ? Math.hypot(pl.pos.x - e.pos.x, pl.pos.z - e.pos.z) : 0;
+      if (dist <= 4.2) {
+        e.spShieldHits -= 1.5;
+        ctx.burst(e.pos.clone().setY(1.0), '#7be8ff', 8, 4.2);
+      } else if (now >= (e.spShieldNextT || 0)) {
+        e.spShieldNextT = now + 0.55;
+        e.spShieldHits -= (e.spMode === 'escort' ? 0.28 : 0.35);
+        ctx.burst(e.pos.clone().setY(1.0), '#7be8ff', 5, 3.0);
+      }
+      if (e.spShieldHits <= 0) {
+        e.spShieldHits = 0;
+        e.shieldT = 0.01;
+        ctx.ring(e.pos, '#7be8ff', 2.2, 0.35);
+        ctx.floatText('💥 破盾！', e.pos.clone().setY(1.8), 'info');
+      }
+    }
+    // 護送埋伏怪專注衝向精靈：具控場韌性（擊退／暈眩／緩速皆受限）；水晶怪避免被單次大範圍冰凍定身過久
+    if (e.spMode === 'escort') {
+      if (e.kbVx) e.kbVx *= 0.62;
+      if (e.kbVz) e.kbVz *= 0.62;
+      if (e.stun > 0.65) e.stun = 0.65;
+      if (e.slow > 0.85) e.slow = 0.85;
+    } else if (e.spMode === 'crystal') {
+      if (e.stun > 1.0) e.stun = 1.0;
+      if (e.slow > 1.2) e.slow = 1.2;
+      if (e.spShieldHits > 0) {
+        if (e.kbVx) e.kbVx *= 0.65;
+        if (e.kbVz) e.kbVz *= 0.65;
+      }
+    }
+    // 守護水晶怪不轉頭追主角（專注攻水晶）
     if (e.isMimic) {
       if (opts && (opts.stun || opts.slow || opts.freeze)) {
-        if (opts.stun) e.stun = Math.max(e.stun, opts.stun * 1.3);
-        if (opts.slow) e.slow = Math.max(e.slow, opts.slow * 1.3);
+        if (opts.stun) e.stun = Math.max(e.stun, opts.stun * 1.1);
+        if (opts.slow) e.slow = Math.max(e.slow, opts.slow * 1.1);
         if ((e.mimicCcTxt || 0) < e.age) {
-          e.mimicCcTxt = e.age + 2.2;
+          e.mimicCcTxt = e.age + 2.4;
           ctx.floatText('⚡ 控住寶箱怪了！快打！', e.pos, 'info');
         }
       }
@@ -3415,8 +4514,9 @@ export function createSpecialManager(ctx) {
       ctx.ring(e.pos, '#ffe066', 6, 0.8);
       active.ended = true;
       active.won = true;
-      active.resultStars = active.elapsed <= 40 ? 3 : active.elapsed <= 60 ? 2 : 1;
-      active.resultNote = `用時 ${Math.round(active.elapsed)} 秒・寶箱怪額外掉落 🪙${active.extraCoins} 💎${active.extraStones}`;
+      active.finalMimicTime = Math.round(active.elapsed);
+      active.resultStars = active.elapsed <= 70 ? 3 : active.elapsed <= 92 ? 2 : 1;
+      active.resultNote = `用時 ${active.finalMimicTime} 秒・寶箱怪額外掉落 🪙${active.extraCoins} 💎${active.extraStones}`;
       ctx.endGame(true, false);
     }
   }
@@ -3424,15 +4524,7 @@ export function createSpecialManager(ctx) {
   function onPlayerHit(pos, radius, power = 1, dir = null, isSkill = false) {
     if (!active || active.ended) return false;
     let interacted = false;
-    if (active.type === 'rescue') {
-      for (const c of active.cages) {
-        if (c.opened || c.expired) continue;
-        if (Math.hypot(c.x - pos.x, c.z - pos.z) < radius + c.r) {
-          hitCage(c, isSkill ? 2 : 1);
-          interacted = true;
-        }
-      }
-    } else if (active.type === 'puzzle') {
+    if (active.type === 'puzzle') {
       if (active.doorOpen && !active.chestOpened) {
         if (Math.hypot(active.chestPos.x - pos.x, active.chestPos.z - pos.z) < radius + 1.8) {
           openPuzzleChest();
@@ -3481,17 +4573,13 @@ export function createSpecialManager(ctx) {
   }
 
   function onPlayerHealSkill(pl) {
-    if (!active || active.type !== 'escort' || !active.fairy || active.fairy.hp <= 0) return;
-    const f = active.fairy;
-    if (pl && Math.hypot(pl.pos.x - f.pos.x, pl.pos.z - f.pos.z) < 9) {
-      const gain = Math.round(f.maxHp * 0.08);
-      f.hp = Math.min(f.maxHp, f.hp + gain);
-      ctx.floatText(`+${gain} 🧚`, f.pos.clone().setY(1.8), 'heal');
-    }
+    // 護送小精靈：所有補血（技能、血瓶、聖光、寵物等）皆不可補到小精靈
   }
 
   function onPlayerHurt(p) {
-    if (active && active.type === 'survive') active.spHits++;
+    if (!active) return;
+    if (active.type === 'survive') active.spHits++;
+    if (active.type === 'rescue') interruptRescueChannel();
   }
 
   function onPlayerPerfect(p) {
@@ -3515,7 +4603,19 @@ export function createSpecialManager(ctx) {
   function update(dt) {
     if (!active || active.ended) return;
     active.elapsed += dt;
+    if (active.type === 'crystal' || active.type === 'escort') {
+      const pl = ctx.getPlayer();
+      const hasMob = ctx.getEnemies().some(e => e.alive && !e.hidden && e.spMode === active.type);
+      if (pl && hasMob) {
+        const moved = active.lastPlPos ? Math.hypot(pl.pos.x - active.lastPlPos.x, pl.pos.z - active.lastPlPos.z) > 0.35 * dt : false;
+        const acting = pl.state === 'attack' || pl.state === 'skill' || pl.state === 'dodge' || (active.lastActiveFightT != null && (active.elapsed - active.lastActiveFightT) < 0.85);
+        const engaged = moved || acting;
+        active.fightAct = clamp((active.fightAct ?? 0.9) + (engaged ? 0.45 : -0.75) * dt, 0, 1);
+      }
+      if (pl) active.lastPlPos = { x: pl.pos.x, z: pl.pos.z };
+    }
     updateFxItems(dt);
+    updateSpBolts(dt);
     if (active.respawnT > 0) {
       active.respawnT -= dt;
       if (active.respawnT <= 0) {

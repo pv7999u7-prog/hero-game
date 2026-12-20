@@ -1255,6 +1255,8 @@ export function buildHomeWorld(scene, homeData, bossIds = []) {
       if (slotGroups.statue) slotGroups.statue.visible = !curLobbyView;
     },
     getSlotAnchorPos,
+    islandRadius: R,
+    getSlotGroup(slotId) { return slotGroups[slotId] || null; },
     get isDay() { return curIsDay; },
     dispose() {
       homeGlbListeners.delete(onHomeGlbReady);

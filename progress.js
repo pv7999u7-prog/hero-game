@@ -29,7 +29,7 @@ export const SPECIAL_STAGES = {
 export const SPECIAL_META = {
   crystal: { id: 'crystal', name: '守護水晶',   icon: '💎', demoStage: 4,  intro: '守護中央水晶！撐過所有波次，別讓怪物打破水晶！' },
   escort:  { id: 'escort',  name: '護送小精靈', icon: '🧚', demoStage: 30, intro: '護送小精靈安全走到終點傳送門！' },
-  rescue:  { id: 'rescue',  name: '救援籠子',   icon: '🐾', demoStage: 7,  intro: '打破籠子救出小動物，把牠們帶回傳送門！' },
+  rescue:  { id: 'rescue',  name: '救援籠子',   icon: '🐾', demoStage: 7,  intro: '躲開守衛、站在籠子旁 2 秒救出小動物，帶回傳送門！' },
   puzzle:  { id: 'puzzle',  name: '機關開門',   icon: '🗝️', demoStage: 39, intro: '解開機關打開大門，奪取門後的稀有寶箱！' },
   survive: { id: 'survive', name: '閃避生存',   icon: '⚡', demoStage: 43, intro: '攻擊封印中！走位、閃避、格擋，撐過 60 秒！' },
   mimic:   { id: 'mimic',   name: '寶箱怪追逐', icon: '📦', demoStage: 11, intro: '快追上逃跑的寶箱怪，在時間內打倒牠！' },
@@ -1297,9 +1297,10 @@ export function recordStageBest(sv, key, grade, secs) {
   const s = Math.max(1, Math.round(Number(secs) || 0));
   let isNewGrade = false, isNewTime = false;
   if (!prev) {
-    sv.stageBest[key] = { grade, time: s };
+    sv.stageBest[key] = { grade, time: s, firstDate: today() };
     isNewGrade = true; isNewTime = true;
   } else {
+    if (!prev.firstDate) prev.firstDate = today();
     if ((GRADE_RANK[grade] || 0) > (GRADE_RANK[prev.grade] || 0)) { prev.grade = grade; isNewGrade = true; }
     if (!prev.time || s < prev.time) { prev.time = s; isNewTime = true; }
   }

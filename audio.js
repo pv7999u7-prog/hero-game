@@ -118,7 +118,22 @@ const S = {
   buy: (t) => { tone(sfxBus, { f: 1568, type: 'square', vol: 0.05, dur: 0.06, lp: 4000, t }); tone(sfxBus, { f: 2093, type: 'square', vol: 0.05, dur: 0.15, rel: 0.2, lp: 4000, t: t + 0.07 }); },
   enhanceOk: (t) => { tone(sfxBus, { f: 300, to: 1200, type: 'triangle', vol: 0.08, a: 0.1, dur: 0.3, t }); [76, 81, 84, 88].forEach((m, i) => tone(sfxBus, { f: mtof(m + 12), vol: 0.1, dur: 0.1, rel: 0.4, t: t + 0.3 + i * 0.06 })); },
   enhanceFail: (t) => { tone(sfxBus, { f: 300, to: 900, type: 'triangle', vol: 0.08, a: 0.1, dur: 0.3, t }); tone(sfxBus, { f: 220, to: 110, type: 'square', vol: 0.07, dur: 0.3, lp: 1000, t: t + 0.32 }); },
+  // 逛家園：大水晶柔和星光旋律、摸寵物、碰花草/燈飾
+  crystalChime: (t) => { [72, 76, 79, 84, 88, 91, 96].forEach((m, i) => { tone(sfxBus, { f: mtof(m), type: 'sine', vol: 0.11, a: 0.012, dur: 0.18, rel: 0.55, t: t + i * 0.095 }); tone(sfxBus, { f: mtof(m + 12), type: 'triangle', vol: 0.035, a: 0.015, dur: 0.14, rel: 0.4, t: t + i * 0.095 + 0.02 }); }); },
+  petHappy: (t) => { [79, 84, 88].forEach((m, i) => tone(sfxBus, { f: mtof(m), type: 'sine', vol: 0.1, a: 0.008, dur: 0.09, rel: 0.18, t: t + i * 0.065 })); },
+  rustle: (t) => { noise(sfxBus, { type: 'bandpass', f: 2400, to: 3600, q: 2.0, vol: 0.1, dur: 0.12, rel: 0.08, t }); tone(sfxBus, { f: 1046, to: 1318, type: 'sine', vol: 0.07, dur: 0.09, rel: 0.16, t: t + 0.03 }); },
 };
+// 符文記憶音階（1～8：C5～C6 明亮清脆鐘聲）
+const RUNE_SCALE = [72, 74, 76, 77, 79, 81, 83, 84];
+export function runeNote(idx = 0) {
+  if (!sfxOn || !ctx || ctx.state !== 'running') return;
+  const m = RUNE_SCALE[((idx | 0) % RUNE_SCALE.length + RUNE_SCALE.length) % RUNE_SCALE.length];
+  const t = ctx.currentTime;
+  try {
+    tone(sfxBus, { f: mtof(m), type: 'sine', vol: 0.15, a: 0.008, dur: 0.22, rel: 0.35, t });
+    tone(sfxBus, { f: mtof(m + 12), type: 'triangle', vol: 0.06, a: 0.01, dur: 0.14, rel: 0.25, t: t + 0.015 });
+  } catch (_) {}
+}
 // 同一個聲音 50ms 內最多 2 次（一招打到一群怪不會爆音）
 export function sfx(name, delay = 0) {
   if (!sfxOn || !ctx || ctx.state !== 'running' || !S[name]) return;
