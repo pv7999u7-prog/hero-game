@@ -78,6 +78,11 @@ html,body{margin:0;height:100%;overflow:hidden;-webkit-text-size-adjust:100%;tex
 #banner.show{opacity:1}
 #hud{--u:min(1vmin,6px)}
 #joy{position:absolute;width:calc(var(--u)*28);height:calc(var(--u)*28);border-radius:50%;background:rgba(255,255,255,.15);border:2px solid rgba(255,255,255,.5);display:none;transform:translate(-50%,-50%)}
+#joy.joy-invert{background:rgba(255,96,170,.22);border-color:#ffd45e;box-shadow:0 0 18px rgba(255,104,176,.65)}
+#joy.joy-invert::after{content:'🔄';position:absolute;right:calc(var(--u)*-5);top:calc(var(--u)*-5);width:calc(var(--u)*9.5);height:calc(var(--u)*9.5);border-radius:50%;background:rgba(56,20,84,.92);border:2px solid #ffd45e;display:flex;align-items:center;justify-content:center;font-size:calc(var(--u)*5.2);box-shadow:0 3px 10px rgba(0,0,0,.45);animation:sjiSpin 2.4s linear infinite}
+#sp-joy-invert{position:absolute;left:calc(var(--u)*3.5 + env(safe-area-inset-left));bottom:calc(var(--u)*3.5 + env(safe-area-inset-bottom));display:flex;align-items:center;gap:6px;padding:7px 14px;border-radius:999px;background:linear-gradient(135deg,rgba(128,28,88,.92),rgba(68,24,108,.94));border:2px solid #ffd45e;color:#fff8d6;font-size:clamp(14px,2.4vmin,18px);font-weight:900;box-shadow:0 6px 18px rgba(18,6,42,.55),0 0 16px rgba(255,112,176,.5);pointer-events:none;z-index:15}
+#sp-joy-invert .sji-ico{display:inline-block;font-size:1.25em;animation:sjiSpin 2.4s linear infinite}
+@keyframes sjiSpin{from{transform:rotate(0deg)}to{transform:rotate(360deg)}}
 #knob{position:absolute;left:50%;top:50%;width:calc(var(--u)*12);height:calc(var(--u)*12);transform-origin:center;margin:calc(var(--u)*-6) 0 0 calc(var(--u)*-6);border-radius:50%;background:rgba(255,255,255,.75)}
 #btns{position:absolute;right:calc(var(--u)*2 + env(safe-area-inset-right));bottom:calc(var(--u)*2 + env(safe-area-inset-bottom));width:calc(var(--u)*55);height:calc(var(--u)*54)}
 #btns button{position:absolute;border-radius:50%;border:2px solid rgba(255,255,255,.55);color:#fff;font:inherit;font-weight:900;overflow:hidden;box-shadow:inset 0 0 10px rgba(255,255,255,.25);padding:0;text-shadow:0 1px 3px rgba(0,0,0,.6)}

@@ -6,16 +6,25 @@ export const id = 'icerink';
 export const attackLocked = true;
 export const cameraConfig = { zoom: 1.30, centerBias: 0.48, zOff: 0 };
 
-const DURATION = 60;
+const TOTAL_ROUNDS = 3;
+const ROUND_DURATION = 42;
+const BETWEEN_DUR = 3.0;
 
-// 第 2～5 章難度曲線（1/2/3 星門檻、提早通關滿標、預警秒數）
+const RING_SPECS = [
+  { rIn: 11.4, rOut: 13.4, dropAt: 6.5 },
+  { rIn: 9.6,  rOut: 11.4, dropAt: 13.0 },
+  { rIn: 8.0,  rOut: 9.6,  dropAt: 20.0 },
+  { rIn: 6.4,  rOut: 8.0,  dropAt: 27.5 },
+  { rIn: 4.65, rOut: 6.4,  dropAt: 35.0 },
+];
+
+// 第 2～5 章難度曲線（3 局總寶石 1/2/3 星門檻、預警秒數）
 function cfgOf(ch) {
   const step = Math.max(0, (ch || 2) - 2);
   return {
-    star1: 9 + step,
-    star2: 15 + step,
-    star3: 23 + step,
-    goal: 28 + step,
+    star1: 12 + step,
+    star2: 20 + step,
+    star3: 28 + step,
     warnDur: Math.max(2.2, 2.9 - step * 0.22),
   };
 }
@@ -171,14 +180,21 @@ export function init(active, api) {
   const ch = active.ch || 2;
   const cfg = cfgOf(ch);
   const pl = ctx.getPlayer();
-  ctx.setTimeLeft(DURATION);
-  ctx.setStageTime(DURATION);
+  ctx.setTimeLeft(ROUND_DURATION);
+  ctx.setStageTime(ROUND_DURATION * TOTAL_ROUNDS);
   api.setButtonsLocked(true);
 
-  active.timeLimit = DURATION;
+  active.timeLimit = ROUND_DURATION;
+  active.irTotalRounds = TOTAL_ROUNDS;
+  active.irRound = 1;
+  active.irRoundElapsed = 0;
+  active.irPhase = 'play'; // 'play' | 'fall' | 'between'
+  active.irPhaseT = 0;
+  active.irBetweenReason = '';
+  active.irBetweenLastSec = 0;
+  active.irFallCount = 0;
   active.irCfg = cfg;
   active.irScore = 0;
-  active.goalGems = cfg.goal;
   active.star1 = cfg.star1;
   active.star2 = cfg.star2;
   active.star3 = cfg.star3;
@@ -187,7 +203,7 @@ export function init(active, api) {
   active.skateSprayT = 0;
   active.fallingWater = false;
   active.fallT = 0;
-  active.goldSpawnCd = 7.5;
+  active.goldSpawnCd = 7.0;
   active.gemRespawnT = 0;
   active.irGems = [];
   active.rings = [];
@@ -232,22 +248,16 @@ export function init(active, api) {
   ctx.scene.add(coreRim);
   active.meshes.push(coreRim);
 
-  // 3) 5 層更快速裂開掉落的外圈冰環（7.0s 起每 ~8s 裂一層）
-  const ringSpecs = [
-    { rIn: 11.4, rOut: 13.4, dropAt: 7.0 },
-    { rIn: 9.6,  rOut: 11.4, dropAt: 14.5 },
-    { rIn: 8.0,  rOut: 9.6,  dropAt: 22.5 },
-    { rIn: 6.4,  rOut: 8.0,  dropAt: 31.0 },
-    { rIn: 4.65, rOut: 6.4,  dropAt: 40.0 },
-  ];
+  // 3) 5 層裂開掉落的外圈冰環（每局重置）
   const warnDur = cfg.warnDur;
   const crackTex = getCrackRingTex(api);
   const segs = 12;
 
-  ringSpecs.forEach((sp, rIdx) => {
+  RING_SPECS.forEach((sp, rIdx) => {
+    const baseColor = rIdx % 2 === 0 ? '#bceeff' : '#cbeeff';
     const wedgeGeo = createWedgeGeometry(sp.rIn, sp.rOut, segs, 0.24);
     const baseMat = new THREE.MeshLambertMaterial({
-      color: rIdx % 2 === 0 ? '#bceeff' : '#cbeeff',
+      color: baseColor,
       map: iceTex,
       emissive: '#1e6694',
       emissiveIntensity: 0.2,
@@ -297,6 +307,7 @@ export function init(active, api) {
       warnAt: sp.dropAt - warnDur,
       dropAt: sp.dropAt,
       warnDur,
+      baseColor,
       state: 'solid',
       wedges,
       mat: baseMat,
@@ -305,7 +316,7 @@ export function init(active, api) {
     });
   });
 
-  active.safeRadius = ringSpecs[0].rOut;
+  active.safeRadius = RING_SPECS[0].rOut;
 
   // 4) 當前安全冰面邊界發光圈
   const borderRing = new THREE.Mesh(
@@ -332,28 +343,113 @@ export function init(active, api) {
   }
 
   api.setHud(
-    `⛸️ 冰湖滑行｜寶石 <b>0 / ${active.goalGems}</b>｜${api.fmtMMSS(DURATION)}`,
+    `⛸️ 冰湖滑行｜第 1/${TOTAL_ROUNDS} 局｜寶石 <b>0</b>｜${api.fmtMMSS(ROUND_DURATION)}`,
     0,
-    `★${active.star1} ★★${active.star2} ★★★${active.star3}｜冰面安全半徑 ${active.safeRadius.toFixed(1)}m`
+    `3 局總分 ★${active.star1} ★★${active.star2} ★★★${active.star3}｜冰面安全半徑 ${active.safeRadius.toFixed(1)}m`
   );
+}
+
+function clearAllGems(active, api) {
+  if (!active.irGems) return;
+  for (const gm of active.irGems) {
+    api.ctx.scene.remove(gm.mesh);
+    api.disposeObj(gm.mesh);
+  }
+  active.irGems = [];
+}
+
+function resetIceRound(active, api) {
+  const { ctx } = api;
+  const pl = ctx.getPlayer();
+
+  // 重置外圈所有冰環回到完整冰面
+  for (const rg of active.rings) {
+    rg.state = 'solid';
+    rg.fallT = 0;
+    rg.warnMesh.visible = false;
+    rg.warnMesh.material.opacity = 0;
+    rg.mat.color.set(rg.baseColor);
+    for (const w of rg.wedges) {
+      w.vy = 0;
+      w.mesh.visible = true;
+      w.mesh.position.set(0, w.baseY, 0);
+      w.mesh.rotation.set(0, w.ang, 0);
+    }
+  }
+  active.safeRadius = RING_SPECS[0].rOut;
+  if (active.borderRing) active.borderRing.scale.setScalar(active.safeRadius);
+
+  // 重置寶石與角色位置
+  clearAllGems(active, api);
+  active.vx = 0;
+  active.vz = 0;
+  active.fallingWater = false;
+  active.fallT = 0;
+  active.irRoundElapsed = 0;
+  active.goldSpawnCd = 7.0;
+  active.gemRespawnT = 0;
+
+  if (pl) {
+    pl.pos.set(0, 0, 2.2);
+    pl.facing = Math.PI;
+    pl.a.root.rotation.y = Math.PI;
+    pl.a.root.position.y = 0;
+    pl.state = 'idle';
+    pl.a.play(pl.c.anim.idle);
+  }
+
+  for (let i = 0; i < 2; i++) {
+    spawnGem(active, api, false);
+  }
+}
+
+function showBetweenMsg(active, api) {
+  const sec = Math.max(1, Math.ceil(active.irPhaseT));
+  if (sec === active.irBetweenLastSec) return;
+  active.irBetweenLastSec = sec;
+  const sub = active.irBetweenReason === 'fall'
+    ? `上局落水結束！冰面已重置（累計寶石 ${active.irScore} 顆）`
+    : `冰面已重置，準備繼續滑行！（累計寶石 ${active.irScore} 顆）`;
+  api.showCenterMsg(`⛸️ 第 ${active.irRound} 局 <span class="srm-num">${sec}</span>`, sub);
+}
+
+function enterBetweenRound(active, api, reason) {
+  active.irRound++;
+  active.irPhase = 'between';
+  active.irPhaseT = BETWEEN_DUR;
+  active.irBetweenReason = reason;
+  active.irBetweenLastSec = 0;
+  resetIceRound(active, api);
+  api.renderArrows([]);
+  api.ctx.setTimeLeft(ROUND_DURATION);
+  api.ctx.AU.sfx('wave');
+  showBetweenMsg(active, api);
 }
 
 export function overrideMove(active, pl, inp, dt, api) {
   if (!pl || active.ended) return true;
   const { ctx, clamp } = api;
 
-  // 落水下沉演出中
-  if (active.fallingWater) {
+  // 局間 3 秒重置提示：暫停滑行移動
+  if (active.irPhase === 'between') {
+    if (inp) inp.dodge = false;
+    return true;
+  }
+
+  // 落水下沉演出中（僅結束本局，非整場）
+  if (active.fallingWater || active.irPhase === 'fall') {
     active.fallT += dt;
     pl.pos.x += active.vx * 0.25 * dt;
     pl.pos.z += active.vz * 0.25 * dt;
     pl.a.root.position.y = -Math.min(2.6, active.fallT * 4.2);
     pl.a.root.rotation.y += dt * 7.5;
     if (active.fallT >= 0.72 && !active.ended) {
-      active.ended = true;
-      active.resultStars = 0;
-      active.resultNote = `滑出冰面落水了！本次收集 ${active.irScore} 顆寶石`;
-      ctx.endGame(false, false);
+      active.fallingWater = false;
+      if (active.irRound < TOTAL_ROUNDS) {
+        enterBetweenRound(active, api, 'fall');
+      } else {
+        finishIceWin(active, api);
+      }
     }
     return true;
   }
@@ -444,15 +540,17 @@ export function overrideMove(active, pl, inp, dt, api) {
   const diff = Math.atan2(Math.sin(pl.facing - curRot), Math.cos(pl.facing - curRot));
   pl.a.root.rotation.y = curRot + diff * Math.min(1, dt * 12);
 
-  // 滑出安全冰面 → 落水！
+  // 滑出安全冰面 → 本局落水結束！
   const rNow = Math.hypot(pl.pos.x, pl.pos.z);
   if (rNow > active.safeRadius + 0.34) {
     active.fallingWater = true;
+    active.irPhase = 'fall';
+    active.irFallCount++;
     active.fallT = 0;
     pl.a.play(pl.c.anim.hit, { loop: false, speed: 1.0 });
     ctx.burst(new THREE.Vector3(pl.pos.x, 0.35, pl.pos.z), '#c2f4ff', 24, 6.5, 1.3);
     ctx.ring(pl.pos, '#7ce8ff', 3.4, 0.55);
-    ctx.banner('💦 滑出冰面落水了！', 1.4);
+    ctx.banner(`💦 第 ${active.irRound} 局落水！本局結束`, 1.4);
     ctx.AU.sfx('ice');
   }
   return true;
@@ -467,22 +565,58 @@ export function update(active, dt, api) {
     active.waterMesh.rotation.z += dt * 0.05;
   }
 
-  // 1) 更新外圈冰環狀態
+  // 局與局之間 3 秒重置準備階段
+  if (active.irPhase === 'between') {
+    active.irPhaseT -= dt;
+    for (const gm of active.irGems) {
+      if (gm.mesh.userData.gem) {
+        gm.mesh.userData.gem.rotation.y += dt * (gm.gold ? 3.2 : 2.2);
+        gm.mesh.userData.gem.position.y = 0.88 + Math.sin(active.elapsed * 3.6 + gm.phase) * 0.16;
+      }
+      if (gm.mesh.userData.halo) {
+        gm.mesh.userData.halo.scale.setScalar(1 + 0.12 * Math.sin(active.elapsed * 5 + gm.phase));
+      }
+    }
+    ctx.setTimeLeft(ROUND_DURATION);
+    const frac = clamp(active.irScore / Math.max(1, active.star3), 0, 1);
+    api.setHud(
+      `⛸️ 冰湖滑行｜第 ${active.irRound}/${TOTAL_ROUNDS} 局｜寶石 <b>${active.irScore}</b>｜準備中`,
+      frac,
+      `3 局總分 ★${active.star1} ★★${active.star2} ★★★${active.star3}｜冰面已重置`
+    );
+    if (active.irPhaseT <= 0) {
+      api.clearCenterMsg();
+      active.irPhase = 'play';
+      active.irRoundElapsed = 0;
+      ctx.banner(`⛸️ 第 ${active.irRound}/${TOTAL_ROUNDS} 局開始！`, 1.2);
+      ctx.AU.sfx('wave');
+    } else {
+      showBetweenMsg(active, api);
+    }
+    return;
+  }
+
+  if (active.irPhase === 'play') {
+    active.irRoundElapsed += dt;
+  }
+  const rElapsed = active.irRoundElapsed;
+
+  // 1) 更新外圈冰環狀態（依本局時間 rElapsed）
   let nextDropIn = null;
   for (const rg of active.rings) {
     if (rg.state === 'solid') {
-      if (active.elapsed >= rg.warnAt) {
+      if (active.irPhase === 'play' && rElapsed >= rg.warnAt) {
         rg.state = 'warn';
         rg.warnMesh.visible = true;
         ctx.banner('⚠️ 外圈冰面出現裂紋！快往內圈滑！', 1.5);
         ctx.AU.sfx('ice');
       } else if (nextDropIn === null) {
-        nextDropIn = Math.max(0, rg.dropAt - active.elapsed);
+        nextDropIn = Math.max(0, rg.dropAt - rElapsed);
       }
     } else if (rg.state === 'warn') {
-      const remWarn = rg.dropAt - active.elapsed;
+      const remWarn = rg.dropAt - rElapsed;
       const frac = clamp(1 - remWarn / Math.max(0.1, rg.warnDur), 0, 1);
-      const pulse = 0.78 + 0.22 * Math.sin(active.elapsed * (11 + frac * 15));
+      const pulse = 0.78 + 0.22 * Math.sin(rElapsed * (11 + frac * 15));
       rg.warnMesh.material.opacity = (0.76 + frac * 0.24) * pulse;
       rg.mat.color.setRGB(
         0.82 + frac * 0.18,
@@ -491,11 +625,11 @@ export function update(active, dt, api) {
       );
       const jitter = frac > 0.5 ? (frac - 0.5) * 0.15 : 0.025;
       for (const w of rg.wedges) {
-        w.mesh.position.y = w.baseY + Math.sin(active.elapsed * 40 + w.ang * 5) * jitter;
+        w.mesh.position.y = w.baseY + Math.sin(rElapsed * 40 + w.ang * 5) * jitter;
       }
       nextDropIn = Math.max(0, remWarn);
 
-      if (active.elapsed >= rg.dropAt) {
+      if (active.irPhase === 'play' && rElapsed >= rg.dropAt) {
         rg.state = 'falling';
         rg.fallT = 0;
         rg.warnMesh.visible = false;
@@ -509,12 +643,14 @@ export function update(active, dt, api) {
           ctx.burst(new THREE.Vector3(Math.cos(a) * rr, 0.25, Math.sin(a) * rr), '#c8f6ff', 5, 4.5);
         }
         ctx.AU.sfx('boom');
-        if (pl && !active.fallingWater && Math.hypot(pl.pos.x, pl.pos.z) > active.safeRadius + 0.34) {
+        if (pl && !active.fallingWater && active.irPhase === 'play' && Math.hypot(pl.pos.x, pl.pos.z) > active.safeRadius + 0.34) {
           active.fallingWater = true;
+          active.irPhase = 'fall';
+          active.irFallCount++;
           active.fallT = 0;
           pl.a.play(pl.c.anim.hit, { loop: false, speed: 1.0 });
           ctx.burst(new THREE.Vector3(pl.pos.x, 0.35, pl.pos.z), '#c2f4ff', 24, 6.5, 1.3);
-          ctx.banner('💦 腳下冰面裂開落水了！', 1.4);
+          ctx.banner(`💦 第 ${active.irRound} 局落水！本局結束`, 1.4);
         }
       }
     } else if (rg.state === 'falling') {
@@ -535,11 +671,13 @@ export function update(active, dt, api) {
   }
 
   // 2) 金寶石定時出現（偏外圈、高風險 +2）
-  active.goldSpawnCd -= dt;
-  if (active.goldSpawnCd <= 0) {
-    active.goldSpawnCd = rand(12.0, 15.0);
-    if (!active.irGems.some((g) => g.gold)) {
-      spawnGem(active, api, true);
+  if (active.irPhase === 'play') {
+    active.goldSpawnCd -= dt;
+    if (active.goldSpawnCd <= 0) {
+      active.goldSpawnCd = rand(11.0, 14.0);
+      if (!active.irGems.some((g) => g.gold)) {
+        spawnGem(active, api, true);
+      }
     }
   }
 
@@ -566,7 +704,7 @@ export function update(active, dt, api) {
       continue;
     }
 
-    if (pl && !active.fallingWater && Math.hypot(pl.pos.x - gm.x, pl.pos.z - gm.z) <= 1.44) {
+    if (pl && !active.fallingWater && active.irPhase === 'play' && Math.hypot(pl.pos.x - gm.x, pl.pos.z - gm.z) <= 1.44) {
       active.irScore += gm.val;
       ctx.burst(new THREE.Vector3(gm.x, 0.9, gm.z), gm.gold ? '#ffe46b' : '#6ef6ff', gm.gold ? 16 : 10, 4.8);
       ctx.ring(new THREE.Vector3(gm.x, 0.12, gm.z), gm.gold ? '#ffd84d' : '#58f0ff', 1.8, 0.3);
@@ -575,11 +713,6 @@ export function update(active, dt, api) {
       ctx.scene.remove(gm.mesh);
       api.disposeObj(gm.mesh);
       active.irGems.splice(i, 1);
-
-      if (active.irScore >= active.goalGems && !active.ended) {
-        finishIceWin(active, api, true);
-        return;
-      }
       continue;
     }
 
@@ -589,45 +722,46 @@ export function update(active, dt, api) {
   }
 
   // 藍寶石維持最多 2 顆，分散補給（避免集中連撿）
-  const blueCnt = active.irGems.filter((g) => !g.gold).length;
-  if (blueCnt < 2) {
-    active.gemRespawnT -= dt;
-    if (active.gemRespawnT <= 0) {
-      spawnGem(active, api, false);
-      active.gemRespawnT = blueCnt === 0 ? 1.15 : 2.35;
+  if (active.irPhase === 'play') {
+    const blueCnt = active.irGems.filter((g) => !g.gold).length;
+    if (blueCnt < 2) {
+      active.gemRespawnT -= dt;
+      if (active.gemRespawnT <= 0) {
+        spawnGem(active, api, false);
+        active.gemRespawnT = blueCnt === 0 ? 1.05 : 2.15;
+      }
     }
   }
 
   api.renderArrows(arrows);
 
-  // 4) 60 秒計時結算
-  const rem = Math.max(0, active.timeLimit - active.elapsed);
+  // 4) 本局計時結束 → 切下一局，或 3 局皆完後結算
+  const rem = Math.max(0, ROUND_DURATION - rElapsed);
   ctx.setTimeLeft(rem);
-  if (rem <= 0 && !active.fallingWater && !active.ended) {
-    finishIceWin(active, api, false);
+  if (active.irPhase === 'play' && rem <= 0 && !active.fallingWater && !active.ended) {
+    if (active.irRound < TOTAL_ROUNDS) {
+      enterBetweenRound(active, api, 'time');
+    } else {
+      finishIceWin(active, api);
+    }
     return;
   }
 
   // 5) 更新 HUD
-  const frac = clamp(active.irScore / Math.max(1, active.goalGems), 0, 1);
+  const frac = clamp(active.irScore / Math.max(1, active.star3), 0, 1);
   const warnTxt = nextDropIn !== null
     ? (nextDropIn <= active.irCfg.warnDur + 0.4 ? `⚠️ 裂冰 ${Math.ceil(nextDropIn)}s` : `下波裂冰 ${Math.ceil(nextDropIn)}s`)
     : '核心冰島';
   api.setHud(
-    `⛸️ 冰湖滑行｜寶石 <b>${active.irScore} / ${active.goalGems}</b>｜${api.fmtMMSS(rem)}`,
+    `⛸️ 冰湖滑行｜第 ${active.irRound}/${TOTAL_ROUNDS} 局｜寶石 <b>${active.irScore}</b>｜${api.fmtMMSS(rem)}`,
     frac,
-    `★${active.star1} ★★${active.star2} ★★★${active.star3}｜冰面 ${active.safeRadius.toFixed(1)}m｜${warnTxt}`
+    `3 局總分 ★${active.star1} ★★${active.star2} ★★★${active.star3}｜冰面 ${active.safeRadius.toFixed(1)}m｜${warnTxt}`
   );
 }
 
 export function cleanup(active, api) {
-  if (active.irGems) {
-    for (const gm of active.irGems) {
-      api.ctx.scene.remove(gm.mesh);
-      api.disposeObj(gm.mesh);
-    }
-    active.irGems = [];
-  }
+  api.clearCenterMsg();
+  clearAllGems(active, api);
   const pl = api.ctx.getPlayer();
   if (pl && pl.a && pl.a.root) {
     pl.a.root.position.y = 0;
@@ -679,21 +813,21 @@ function spawnGem(active, api, isGold) {
   });
 }
 
-function finishIceWin(active, api, fullCollect) {
+function finishIceWin(active, api) {
   if (active.ended) return;
   active.ended = true;
+  api.clearCenterMsg();
   const g = active.irScore;
   const stars = g >= active.star3 ? 3 : g >= active.star2 ? 2 : g >= active.star1 ? 1 : 0;
   active.won = stars >= 1;
   active.resultStars = stars;
   if (!active.won) {
-    active.resultNote = `時間到！只收集 ${g} 顆寶石（需至少 ${active.star1} 顆過關）`;
-    api.ctx.endGame(false, true);
+    active.resultNote = `${TOTAL_ROUNDS} 局結束！共收集 ${g} 顆寶石（需至少 ${active.star1} 顆過關）`;
+    api.ctx.endGame(false, false);
     return;
   }
-  active.resultNote = fullCollect
-    ? `撿滿 ${g} 顆寶石提前通關！（用時 ${api.fmtMMSS(active.elapsed)}）`
-    : `平安滑行 60 秒！共收集 ${g} 顆寶石`;
+  const fallTxt = active.irFallCount > 0 ? `（落水 ${active.irFallCount} 局）` : '（3 局零落水！）';
+  active.resultNote = `完成 ${TOTAL_ROUNDS} 局滑行！共收集 ${g} 顆寶石${fallTxt}`;
   api.ctx.endGame(true);
 }
 
@@ -720,7 +854,7 @@ export function buildDiagramSvg() {
     <polygon points="218,54 225,61 218,68 211,61" fill="#46f0ff" stroke="#ffffff" stroke-width="1.5"/>
     <polygon points="252,62 260,70 252,78 244,70" fill="#ffd84d" stroke="#fff9d6" stroke-width="1.8"/>
     <polygon points="118,71 124,77 118,83 112,77" fill="#46f0ff" stroke="#ffffff" stroke-width="1.5"/>
-    <text x="180" y="20" text-anchor="middle" fill="#dcf8ff" font-size="11.5" font-weight="800">⚠️ 外圈紅紋裂冰會迅速掉落・慣性滑行要提早轉彎</text>
+    <text x="180" y="20" text-anchor="middle" fill="#dcf8ff" font-size="11.5" font-weight="800">⛸️ 共玩 3 局（每局 ${ROUND_DURATION} 秒）・落水只結束當局、寶石累計！</text>
     <text x="180" y="111" text-anchor="middle" fill="#b8f0ff" font-size="11" font-weight="800">💎 藍寶石 +1・✨ 金寶石 +2・按「閃避」可急煞變向！</text>
   </svg>`;
 }
@@ -728,8 +862,8 @@ export function buildDiagramSvg() {
 export function buildIntroGuide(active) {
   const cfg = cfgOf(active ? active.ch : 2);
   return {
-    win: `撐過 <b>60 秒</b>並收集至少 <b>${cfg.star1} 顆</b>寶石就過關（<b>${cfg.star2}</b> 顆 2 星、<b>${cfg.star3}</b> 顆 3 星、滿 <b>${cfg.goal}</b> 顆提前過關！）。`,
-    lose: `滑出安全邊界落水，或時間到未達 <b>${cfg.star1} 顆</b>寶石就算失敗。`,
+    win: `共滑 <b>${TOTAL_ROUNDS} 局</b>（每局 ${ROUND_DURATION} 秒，局間冰面重置），3 局累計至少 <b>${cfg.star1} 顆</b>寶石就過關（<b>${cfg.star2}</b> 顆 2 星、<b>${cfg.star3}</b> 顆 3 星！）。`,
+    lose: `某局落水只會結束該局，${TOTAL_ROUNDS} 局都打完後總寶石未達 <b>${cfg.star1} 顆</b>才算失敗。`,
     tip: '冰面超滑有慣性，轉彎要 <b>提早拉方向</b>；按 <b>「閃避」</b> 可急煞變向！看到外圈 <b>紅色裂紋</b> 快滑回內圈！',
   };
 }

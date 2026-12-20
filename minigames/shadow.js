@@ -157,7 +157,7 @@ export function init(active, api) {
 
   active.timeLimit = TIME_LIMIT;
   active.zones = [];
-  active.aiSmart = clamp(0.15 + (ch - 2) * 0.07, 0.12, 0.45);
+  active.aiSmart = clamp(0.08 + (ch - 2) * 0.04, 0.06, 0.24);
   active.shadowDodges = 0;
   active.shadowSkillsCast = 0;
   active.shadowSmartNotified = false;
@@ -186,20 +186,20 @@ export function init(active, api) {
   active.meshes.push(mirrorPlane);
   active.mirrorPlane = mirrorPlane;
 
-  // 分身數值（加強血量與攻勢：目標 9 成力機器人剩 30～60% 血過關）
+  // 分身數值（親子友善平衡：目標 9 成力機器人剩 55～75% 血過關、5 成力也有機會贏）
   const pHp = Math.max(400, pl ? pl.maxHp : 800);
   const pAtk = Math.max(25, pl ? pl.atk : 80);
   const pDef = Math.max(8, pl ? pl.def : 20);
   const pCdr = clamp(pl ? (pl.cdr || 0) : 0, 0, 40);
   const pCls = pl ? pl.key : 'knight';
 
-  const hpMul = 1.65 + ch * 0.14; // Ch2: 1.93x, Ch3: 2.07x, Ch4: 2.21x, Ch5: 2.35x
+  const hpMul = 1.38 + ch * 0.10; // Ch2: 1.58x, Ch3: 1.68x, Ch4: 1.78x, Ch5: 1.88x
   const cloneHp = Math.round(pHp * hpMul);
 
-  // 直接依玩家血量與防禦換算攻擊，確保劍士與法師都承受穩定壓力（普攻 ~6-7% 血、技能 ~10-14% 血）
-  const wantRawHit = pHp * (0.068 + (ch - 1) * 0.007) + pDef * 0.45;
-  const cloneAtk = Math.max(24, Math.round(wantRawHit));
-  const cloneDef = Math.round(pDef * 0.90);
+  // 直接依玩家血量與防禦換算攻擊（普攻 ~5.5% 血、技能 ~8-11% 血；9 成力剩 55~75% 血、5 成力也有機會贏）
+  const wantRawHit = pHp * (0.058 + (ch - 1) * 0.005) + pDef * 0.40;
+  const cloneAtk = Math.max(20, Math.round(wantRawHit));
+  const cloneDef = Math.round(pDef * 0.78);
 
   const estDps =
     pAtk *
@@ -207,8 +207,8 @@ export function init(active, api) {
     (1 + ((pl && pl.skillBonus) || 0) / 150) *
     (1 + ((pl && pl.dmgPct) || 0) / 100) *
     (1 + ((pl && pl.crit) || 10) * 0.0055);
-  const targetSec = 42 + ch * 2.5; // Ch2: ~47s, Ch5: ~54.5s
-  const dmgScale = clamp((cloneHp * 1.06) / Math.max(1, estDps * targetSec), 0.14, 0.65);
+  const targetSec = 34 + ch * 2.0; // Ch2: ~38s, Ch5: ~44s
+  const dmgScale = clamp((cloneHp * 1.05) / Math.max(1, estDps * targetSec), 0.18, 0.78);
 
   // 複製玩家已學會的技能（含冷卻）
   const learnedSkills = [];
@@ -217,12 +217,12 @@ export function init(active, api) {
     const sk = skillList[i];
     const lv = pl && pl.sl ? (pl.sl[sk.id] || 0) : 0;
     if (lv > 0) {
-      const realCd = Math.max(2.8, sk.cd * (1 - pCdr / 100));
+      const realCd = Math.max(3.2, sk.cd * (1 - pCdr / 100));
       learnedSkills.push({
         id: sk.id,
         name: SKILL_LABEL[sk.id] || sk.name.replace(/<br>/g, ''),
         cd: realCd,
-        rem: sk.ult ? 10.0 : rand(1.0 + i * 0.65, 2.0 + i * 0.85),
+        rem: sk.ult ? 12.0 : rand(1.6 + i * 0.8, 2.6 + i * 0.9),
         lv,
         ult: !!sk.ult,
         uses: 0,
@@ -236,7 +236,7 @@ export function init(active, api) {
     hp: cloneHp,
     atk: cloneAtk,
     def: cloneDef,
-    speed: (pl && pl.c ? pl.c.speed : 6.0) * (0.94 + ch * 0.03),
+    speed: (pl && pl.c ? pl.c.speed : 6.0) * (0.86 + ch * 0.02),
     dmgScale,
     label: '👤 暗影分身',
   });
@@ -249,10 +249,10 @@ export function init(active, api) {
     clone.shState = 'chase';
     clone.shT = 0;
     clone.shDur = 0;
-    clone.shDecideCd = 0.50;
-    clone.shBasicCd = 0.85;
-    clone.shDodgeCd = 1.6;
-    clone.shBlockCd = 3.5;
+    clone.shDecideCd = 0.75;
+    clone.shBasicCd = 1.1;
+    clone.shDodgeCd = 2.8;
+    clone.shBlockCd = 5.0;
     clone.shStrafeDir = Math.random() < 0.5 ? 1 : -1;
     clone.shStrafeT = rand(1.2, 2.2);
     clone.shAct = null;
@@ -309,8 +309,8 @@ export function updateEnemyAI(active, e, dt, api) {
     );
   }
 
-  // 技能冷卻加速（0.96x → 1.28x）
-  const cdSpeed = 0.96 + smart * 0.32;
+  // 技能冷卻速度放緩（0.82x → 0.96x），讓孩子有喘息與反擊空間
+  const cdSpeed = 0.82 + smart * 0.22;
   e.shDecideCd = Math.max(0, e.shDecideCd - dt);
   e.shBasicCd = Math.max(0, e.shBasicCd - dt);
   e.shDodgeCd = Math.max(0, e.shDodgeCd - dt);
@@ -324,8 +324,8 @@ export function updateEnemyAI(active, e, dt, api) {
   const dz = pl.pos.z - e.pos.z;
   const dist = Math.hypot(dx, dz) || 0.001;
   const ux = dx / dist, uz = dz / dist;
-  const moveSp = e.speed * (e.slow > 0 ? 0.62 : 1) * (1 + smart * 0.22);
-  const atkBuff = e.shBuffT > 0 ? 1.24 : 1.0;
+  const moveSp = e.speed * (e.slow > 0 ? 0.62 : 1) * (1 + smart * 0.15);
+  const atkBuff = e.shBuffT > 0 ? 1.18 : 1.0;
 
   e.shT += dt;
 
@@ -367,45 +367,41 @@ export function updateEnemyAI(active, e, dt, api) {
     if (act.kind === 'basic_melee') {
       if (!e.shHitDone && e.shT >= act.hitAt) {
         e.shHitDone = true;
-        e.actor && e.actor.play('1H_Melee_Attack_Slice_Horizontal', { loop: false, speed: 1.6 });
+        e.actor && e.actor.play('1H_Melee_Attack_Slice_Horizontal', { loop: false, speed: 1.4 });
         ctx.ring(act.pos, '#b86cff', act.r, 0.25);
         ctx.AU.sfx('swing');
-        if (Math.hypot(pl.pos.x - act.pos.x, pl.pos.z - act.pos.z) <= act.r + 0.55) {
-          ctx.hurtPlayer(e, 0.92 * atkBuff, pl);
+        if (Math.hypot(pl.pos.x - act.pos.x, pl.pos.z - act.pos.z) <= act.r + 0.50) {
+          ctx.hurtPlayer(e, 0.88 * atkBuff, pl);
         }
       }
     } else if (act.kind === 'basic_shot') {
       faceDir(e, pl.pos.x, pl.pos.z);
       if (!e.shHitDone && e.shT >= act.hitAt) {
         e.shHitDone = true;
-        const leadT = clamp(dist / 14, 0, 0.55) * (0.20 + smart * 0.75);
+        const leadT = clamp(dist / 14, 0, 0.48) * (0.16 + smart * 0.42);
         const tx = pl.pos.x + (active.plVel.x || 0) * leadT;
         const tz = pl.pos.z + (active.plVel.z || 0) * leadT;
         const ang = Math.atan2(tx - e.pos.x, tz - e.pos.z);
-        ctx.eShoot(e, ang, 12.2 + smart * 3.5, 0.85 * atkBuff);
-        if (smart > 0.62) {
-          ctx.eShoot(e, ang + 0.22, 11.6 + smart * 3.0, 0.65 * atkBuff);
-          ctx.eShoot(e, ang - 0.22, 11.6 + smart * 3.0, 0.65 * atkBuff);
-        }
+        ctx.eShoot(e, ang, 10.8 + smart * 2.8, 0.85 * atkBuff);
         ctx.AU.sfx('cast_fire');
       }
     } else if (act.kind === 'spin') {
       if (e.shT >= act.windup) {
         if (!act.started) {
           act.started = true;
-          e.actor && e.actor.play('2H_Melee_Attack_Spin', { loop: true, speed: 1.9 });
+          e.actor && e.actor.play('2H_Melee_Attack_Spin', { loop: true, speed: 1.7 });
         }
-        e.pos.x += ux * moveSp * 0.72 * dt;
-        e.pos.z += uz * moveSp * 0.72 * dt;
+        e.pos.x += ux * moveSp * 0.58 * dt;
+        e.pos.z += uz * moveSp * 0.58 * dt;
         clampArenaPos(e.pos, maxR);
         act.tickAcc = (act.tickAcc || 0) + dt;
-        if (act.tickAcc >= 0.42) {
+        if (act.tickAcc >= 0.48) {
           act.tickAcc = 0;
           ctx.ring(e.pos, '#b56cff', act.r, 0.28);
           ctx.burst(e.pos.clone().setY(1.0), '#d094ff', 10, 5);
           ctx.AU.sfx('swing3');
-          if (Math.hypot(pl.pos.x - e.pos.x, pl.pos.z - e.pos.z) <= act.r + 0.48) {
-            ctx.hurtPlayer(e, 0.68 * atkBuff, pl);
+          if (Math.hypot(pl.pos.x - e.pos.x, pl.pos.z - e.pos.z) <= act.r + 0.45) {
+            ctx.hurtPlayer(e, 0.62 * atkBuff, pl);
           }
         }
       }
@@ -413,16 +409,16 @@ export function updateEnemyAI(active, e, dt, api) {
       if (e.shT >= act.windup) {
         if (!act.started) {
           act.started = true;
-          e.actor && e.actor.play('Block_Attack', { loop: false, speed: 1.9 });
+          e.actor && e.actor.play('Block_Attack', { loop: false, speed: 1.8 });
           ctx.AU.sfx('cast_bash');
         }
-        e.pos.x += act.dirX * 16.5 * dt;
-        e.pos.z += act.dirZ * 16.5 * dt;
+        e.pos.x += act.dirX * 14.2 * dt;
+        e.pos.z += act.dirZ * 14.2 * dt;
         clampArenaPos(e.pos, maxR);
-        if (!e.shHitDone && Math.hypot(pl.pos.x - e.pos.x, pl.pos.z - e.pos.z) <= 2.3) {
+        if (!e.shHitDone && Math.hypot(pl.pos.x - e.pos.x, pl.pos.z - e.pos.z) <= 2.25) {
           e.shHitDone = true;
-          ctx.hurtPlayer(e, 1.42 * atkBuff, pl);
-          ctx.knockbackPlayer(pl, e.pos.x, e.pos.z, 3.4);
+          ctx.hurtPlayer(e, 1.25 * atkBuff, pl);
+          ctx.knockbackPlayer(pl, e.pos.x, e.pos.z, 3.0);
           ctx.ring(pl.pos, '#c882ff', 2.6, 0.35);
         }
       }
@@ -432,7 +428,7 @@ export function updateEnemyAI(active, e, dt, api) {
         if (!act.started) {
           act.started = true;
           e.invuln = true;
-          e.actor && e.actor.play(act.kind === 'judge' ? 'Jump_Full_Long' : 'Jump_Full_Short', { loop: false, speed: 1.6 });
+          e.actor && e.actor.play(act.kind === 'judge' ? 'Jump_Full_Long' : 'Jump_Full_Short', { loop: false, speed: 1.4 });
         }
         e.pos.x = act.fromX + (act.toX - act.fromX) * jumpT;
         e.pos.z = act.fromZ + (act.toZ - act.fromZ) * jumpT;
@@ -446,27 +442,27 @@ export function updateEnemyAI(active, e, dt, api) {
           ctx.ring(act.toPos, '#f0b8ff', act.r, 0.4);
           ctx.burst(act.toPos.clone().setY(0.6), col, act.kind === 'judge' ? 28 : 16, 7, 1.4);
           ctx.AU.sfx(act.kind === 'judge' ? 'bigBoom' : 'boom');
-          if (Math.hypot(pl.pos.x - act.toX, pl.pos.z - act.toZ) <= act.r + 0.55) {
-            ctx.hurtPlayer(e, (act.kind === 'judge' ? 1.95 : 1.42) * atkBuff, pl);
-            if (act.kind === 'judge') ctx.knockbackPlayer(pl, act.toX, act.toZ, 3.6);
+          if (Math.hypot(pl.pos.x - act.toX, pl.pos.z - act.toZ) <= act.r + 0.45) {
+            ctx.hurtPlayer(e, (act.kind === 'judge' ? 1.40 : 1.10) * atkBuff, pl);
+            if (act.kind === 'judge') ctx.knockbackPlayer(pl, act.toX, act.toZ, 3.0);
           }
         }
       }
     } else if (act.kind === 'crush') {
       if (!e.shHitDone && e.shT >= act.hitAt) {
         e.shHitDone = true;
-        e.actor && e.actor.play('1H_Melee_Attack_Chop', { loop: false, speed: 1.5 });
+        e.actor && e.actor.play('1H_Melee_Attack_Chop', { loop: false, speed: 1.4 });
         ctx.shockwave(act.pos, '#ff68c4', act.r, 1.2, 0.35);
         ctx.burst(act.pos.clone().setY(0.8), '#ff8ae0', 18, 6);
         ctx.AU.sfx('bigBoom');
-        if (Math.hypot(pl.pos.x - act.pos.x, pl.pos.z - act.pos.z) <= act.r + 0.55) {
-          ctx.hurtPlayer(e, 1.65 * atkBuff, pl);
+        if (Math.hypot(pl.pos.x - act.pos.x, pl.pos.z - act.pos.z) <= act.r + 0.45) {
+          ctx.hurtPlayer(e, 1.20 * atkBuff, pl);
         }
       }
     } else if (act.kind === 'flame') {
       if (!e.shHitDone && e.shT >= act.hitAt) {
         e.shHitDone = true;
-        e.actor && e.actor.play('1H_Melee_Attack_Slice_Diagonal', { loop: false, speed: 1.5 });
+        e.actor && e.actor.play('1H_Melee_Attack_Slice_Diagonal', { loop: false, speed: 1.4 });
         ctx.AU.sfx('cast_fire');
         for (let j = 1; j <= 3; j++) {
           const zp = new THREE.Vector3(
@@ -475,10 +471,10 @@ export function updateEnemyAI(active, e, dt, api) {
             e.pos.z + act.dirZ * (j * 2.2)
           );
           clampArenaPos(zp, maxR);
-          const zm = makeZoneMesh(1.75, '#c840ff', 0.38);
+          const zm = makeZoneMesh(1.65, '#c840ff', 0.38);
           zm.position.set(zp.x, 0, zp.z);
           ctx.scene.add(zm);
-          active.zones.push({ kind: 'burn', pos: zp, r: 1.75, mesh: zm, life: 3.0, tick: 0.12, dmg: 0.62 * atkBuff });
+          active.zones.push({ kind: 'burn', pos: zp, r: 1.65, mesh: zm, life: 2.6, tick: 0.25, dmg: 0.42 * atkBuff });
           ctx.burst(zp.clone().setY(0.5), '#d464ff', 8, 4);
         }
       }
@@ -489,8 +485,8 @@ export function updateEnemyAI(active, e, dt, api) {
         for (const tp of act.targets) {
           ctx.shockwave(tp, '#c848ff', act.r, 1.3, 0.38);
           ctx.burst(tp.clone().setY(0.8), '#ff78d4', 18, 6, 1.3);
-          if (Math.hypot(pl.pos.x - tp.x, pl.pos.z - tp.z) <= act.r + 0.5) {
-            ctx.hurtPlayer(e, 1.48 * atkBuff, pl);
+          if (Math.hypot(pl.pos.x - tp.x, pl.pos.z - tp.z) <= act.r + 0.4) {
+            ctx.hurtPlayer(e, 1.12 * atkBuff, pl);
           }
         }
       }
@@ -501,9 +497,9 @@ export function updateEnemyAI(active, e, dt, api) {
         ctx.ring(e.pos, '#c89eff', act.r, 0.38);
         ctx.burst(e.pos.clone().setY(0.8), '#a8e2ff', 22, 6);
         ctx.AU.sfx('ice');
-        if (Math.hypot(pl.pos.x - e.pos.x, pl.pos.z - e.pos.z) <= act.r + 0.5) {
-          ctx.hurtPlayer(e, 1.32 * atkBuff, pl);
-          ctx.slowPlayer(pl, 2.2);
+        if (Math.hypot(pl.pos.x - e.pos.x, pl.pos.z - e.pos.z) <= act.r + 0.4) {
+          ctx.hurtPlayer(e, 1.00 * atkBuff, pl);
+          ctx.slowPlayer(pl, 1.6);
         }
       }
     } else if (act.kind === 'chain') {
@@ -512,8 +508,8 @@ export function updateEnemyAI(active, e, dt, api) {
         ctx.ring(act.pos, '#d49eff', act.r, 0.32);
         ctx.burst(act.pos.clone().setY(1.0), '#e8c4ff', 16, 6);
         ctx.AU.sfx('cast_chain');
-        if (Math.hypot(pl.pos.x - act.pos.x, pl.pos.z - act.pos.z) <= act.r + 0.5) {
-          ctx.hurtPlayer(e, 1.38 * atkBuff, pl);
+        if (Math.hypot(pl.pos.x - act.pos.x, pl.pos.z - act.pos.z) <= act.r + 0.4) {
+          ctx.hurtPlayer(e, 1.05 * atkBuff, pl);
         }
       }
     } else if (act.kind === 'vortex') {
@@ -522,7 +518,7 @@ export function updateEnemyAI(active, e, dt, api) {
         const zm = makeZoneMesh(act.r, '#7c3aed', 0.34);
         zm.position.set(act.pos.x, 0, act.pos.z);
         ctx.scene.add(zm);
-        active.zones.push({ kind: 'vortex', pos: act.pos.clone(), r: act.r, mesh: zm, life: 3.2, tick: 0.2, dmg: 0.55 * atkBuff });
+        active.zones.push({ kind: 'vortex', pos: act.pos.clone(), r: act.r, mesh: zm, life: 2.8, tick: 0.30, dmg: 0.40 * atkBuff });
         ctx.ring(act.pos, '#c48aff', act.r, 0.4);
         ctx.AU.sfx('cast_vortex');
       }
@@ -532,23 +528,23 @@ export function updateEnemyAI(active, e, dt, api) {
         if (!d0.warned) {
           d0.warned = true;
           d0.pos = new THREE.Vector3(
-            pl.pos.x + rand(-1.9, 1.9),
+            pl.pos.x + rand(-2.2, 2.2),
             0,
-            pl.pos.z + rand(-1.9, 1.9)
+            pl.pos.z + rand(-2.2, 2.2)
           );
           clampArenaPos(d0.pos, maxR - 1.2);
-          ctx.telegraph(d0.pos, 2.95, 0.68, { color: '#d45eff' });
+          ctx.telegraph(d0.pos, 2.8, 1.00, { color: '#ff66d8' });
         }
         act.nextIdx++;
       }
       for (const d0 of act.drops) {
-        if (d0.warned && !d0.hit && e.shT >= d0.warnAt + 0.68) {
+        if (d0.warned && !d0.hit && e.shT >= d0.warnAt + 1.00) {
           d0.hit = true;
-          ctx.shockwave(d0.pos, '#c05cff', 3.1, 1.3, 0.38);
+          ctx.shockwave(d0.pos, '#c05cff', 2.9, 1.3, 0.38);
           ctx.burst(d0.pos.clone().setY(0.8), '#e6a8ff', 16, 6);
           ctx.AU.sfx('boom');
-          if (Math.hypot(pl.pos.x - d0.pos.x, pl.pos.z - d0.pos.z) <= 3.2) {
-            ctx.hurtPlayer(e, 1.28 * atkBuff, pl);
+          if (Math.hypot(pl.pos.x - d0.pos.x, pl.pos.z - d0.pos.z) <= 2.9) {
+            ctx.hurtPlayer(e, 0.95 * atkBuff, pl);
           }
         }
       }
@@ -564,8 +560,8 @@ export function updateEnemyAI(active, e, dt, api) {
     } else if (act.kind === 'roar') {
       if (!e.shHitDone && e.shT >= act.hitAt) {
         e.shHitDone = true;
-        e.shBuffT = 7.0;
-        const healAmt = Math.round(e.maxHp * 0.06);
+        e.shBuffT = 6.0;
+        const healAmt = Math.round(e.maxHp * 0.04);
         e.hp = Math.min(e.maxHp, e.hp + healAmt);
         ctx.ring(e.pos, '#d882ff', 3.4, 0.45);
         ctx.floatText('🔥 暗影強化！', e.pos, 'info');
@@ -574,7 +570,7 @@ export function updateEnemyAI(active, e, dt, api) {
     } else if (act.kind === 'heal') {
       if (!e.shHitDone && e.shT >= act.hitAt) {
         e.shHitDone = true;
-        const healAmt = Math.round(e.maxHp * 0.06);
+        const healAmt = Math.round(e.maxHp * 0.04);
         e.hp = Math.min(e.maxHp, e.hp + healAmt);
         ctx.ring(e.pos, '#b488ff', 2.8, 0.45);
         ctx.floatText(`+${healAmt}`, e.pos, 'info');
@@ -588,19 +584,19 @@ export function updateEnemyAI(active, e, dt, api) {
       e.shState = 'chase';
       e.shAct = null;
       e.shT = 0;
-      e.shDecideCd = Math.max(0.18, 0.54 - smart * 0.32);
+      e.shDecideCd = Math.max(0.38, 0.72 - smart * 0.30);
       e.actor && e.actor.play('Idle');
     }
     return true;
   }
 
-  // ---------- 感測玩家威脅並主動閃避／格擋（反應更快、更會閃） ----------
+  // ---------- 感測玩家威脅並偶爾閃避／格擋（降低頻率與反應，保留對決感） ----------
   let threat = false;
-  if (pl.state === 'skill' && (active.lastPlState !== 'skill' || dist < 6.5) && dist < 11.2) threat = true;
-  if (pl.state === 'attack' && active.lastPlState !== 'attack' && dist < (pl.key === 'mage' ? 10.5 : 4.6)) threat = true;
+  if (pl.state === 'skill' && active.lastPlState !== 'skill' && dist < 9.5) threat = true;
+  if (pl.state === 'attack' && active.lastPlState !== 'attack' && dist < (pl.key === 'mage' ? 8.5 : 3.8)) threat = true;
   if (!threat && ctx.getProjectiles) {
     for (const b of ctx.getProjectiles()) {
-      if (b.friendly && b.m && Math.hypot(b.m.position.x - e.pos.x, b.m.position.z - e.pos.z) < 3.6) {
+      if (b.friendly && b.m && Math.hypot(b.m.position.x - e.pos.x, b.m.position.z - e.pos.z) < 2.8) {
         threat = true;
         break;
       }
@@ -608,7 +604,7 @@ export function updateEnemyAI(active, e, dt, api) {
   }
 
   if (threat) {
-    const dodgeChance = 0.28 + smart * 0.42 + (ch - 2) * 0.04;
+    const dodgeChance = 0.14 + smart * 0.22 + (ch - 2) * 0.02;
     if (e.shDodgeCd <= 0 && Math.random() < dodgeChance) {
       const sgn = Math.random() < 0.5 ? 1 : -1;
       let sx = -uz * sgn - ux * 0.25;
@@ -625,28 +621,28 @@ export function updateEnemyAI(active, e, dt, api) {
       e.shT = 0;
       e.shDur = 0.35;
       e.invuln = true;
-      e.shDodgeCd = clamp(3.15 - smart * 1.65 - (ch - 2) * 0.15, 1.30, 3.25);
+      e.shDodgeCd = clamp(5.4 - smart * 1.8 - (ch - 2) * 0.2, 3.4, 5.6);
       active.shadowDodges++;
-      e.actor && e.actor.play('Dodge_Forward', { loop: false, speed: 2.2 });
+      e.actor && e.actor.play('Dodge_Forward', { loop: false, speed: 2.0 });
       ctx.ring(e.pos, '#b46cff', 2.0, 0.3);
       ctx.floatText('💨 暗影閃避', e.pos, 'info');
       ctx.AU.sfx('dodge');
       return true;
     }
-    if (smart >= 0.26 && e.shBlockCd <= 0 && Math.random() < 0.20 + smart * 0.24) {
+    if (smart >= 0.30 && e.shBlockCd <= 0 && Math.random() < 0.10 + smart * 0.14) {
       e.shState = 'block';
       e.shT = 0;
-      e.shDur = 0.50;
+      e.shDur = 0.45;
       e.shBlockShield = true;
-      e.shieldT = 0.54;
-      e.shBlockCd = Math.max(3.0, 5.0 - smart * 1.8);
+      e.shieldT = 0.48;
+      e.shBlockCd = Math.max(5.2, 7.2 - smart * 1.8);
       e.actor && e.actor.play('Blocking', { fade: 0.06 });
       ctx.ring(e.pos, '#9d64ff', 1.9, 0.35);
       return true;
     }
   }
 
-  // ---------- 選擇放技能或普攻 ----------
+  // ---------- 選擇放技能或普攻（前搖拉長＋明顯光圈提示） ----------
   if (e.shDecideCd <= 0) {
     const picked = pickShadowSkill(e, pl, dist, smart);
     if (picked) {
@@ -657,30 +653,33 @@ export function updateEnemyAI(active, e, dt, api) {
       if (e.shadowCls === 'knight' && dist <= 3.3) {
         faceDir(e, pl.pos.x, pl.pos.z);
         const hitPos = new THREE.Vector3(e.pos.x + ux * 1.4, 0, e.pos.z + uz * 1.4);
-        const windup = clamp(0.46 - smart * 0.11, 0.34, 0.48);
-        ctx.telegraph(hitPos, 2.45, windup, { color: '#a85cff' });
+        const windup = clamp(0.68 - smart * 0.10, 0.56, 0.70);
+        ctx.telegraph(hitPos, 2.45, windup, { color: '#ff68dc' });
+        ctx.ring(e.pos, '#e4a8ff', 2.1, 0.42);
         e.shState = 'cast';
         e.shT = 0;
-        e.shDur = windup + 0.28;
+        e.shDur = windup + 0.32;
         e.shHitDone = false;
-        e.shBasicCd = clamp(1.02 - smart * 0.38, 0.58, 1.05);
+        e.shBasicCd = clamp(1.25 - smart * 0.30, 0.90, 1.30);
         e.shAct = { kind: 'basic_melee', pos: hitPos, r: 2.45, hitAt: windup };
-        e.actor && e.actor.play('1H_Melee_Attack_Chop', { loop: false, speed: 1.15 });
+        e.actor && e.actor.play('1H_Melee_Attack_Chop', { loop: false, speed: 0.9 });
         return true;
       }
       if (e.shadowCls === 'mage' && dist <= 12.5) {
         faceDir(e, pl.pos.x, pl.pos.z);
+        ctx.ring(e.pos, '#e098ff', 2.0, 0.42);
+        ctx.burst(e.pos.clone().setY(1.2), '#f0b8ff', 8, 3.2);
         e.shState = 'cast';
         e.shT = 0;
-        e.shDur = 0.48;
+        e.shDur = 0.68;
         e.shHitDone = false;
-        e.shBasicCd = clamp(1.00 - smart * 0.40, 0.55, 1.02);
-        e.shAct = { kind: 'basic_shot', hitAt: 0.20 };
-        e.actor && e.actor.play('Spellcast_Shoot', { loop: false, speed: 1.65 });
+        e.shBasicCd = clamp(1.22 - smart * 0.30, 0.88, 1.25);
+        e.shAct = { kind: 'basic_shot', hitAt: 0.40 };
+        e.actor && e.actor.play('Spellcast_Shoot', { loop: false, speed: 1.2 });
         return true;
       }
     }
-    e.shDecideCd = clamp(0.32 - smart * 0.18, 0.12, 0.34);
+    e.shDecideCd = clamp(0.45 - smart * 0.18, 0.25, 0.48);
   }
 
   // ---------- 智慧走位（近戰繞側壓迫／法師拉距風箏） ----------
@@ -744,11 +743,11 @@ export function update(active, dt, api) {
     active.lastPlState = pl.state;
   }
 
-  // 暗影適應度加速成長（起點 15%+ → 38 秒內拉滿至 100%）
-  active.aiSmart = clamp(0.15 + active.elapsed / 38 + (ch - 2) * 0.07, 0, 1);
-  if (!active.shadowSmartNotified && active.aiSmart >= 0.65) {
+  // 暗影適應度溫和成長（起點 8%+ → 緩步升至上限 62%）
+  active.aiSmart = clamp(0.08 + active.elapsed / 75 + (ch - 2) * 0.04, 0, 0.62);
+  if (!active.shadowSmartNotified && active.aiSmart >= 0.48) {
     active.shadowSmartNotified = true;
-    ctx.banner('🧠 暗影分身看穿了你的動作，變得更快更聰明了！', 1.8);
+    ctx.banner('🧠 暗影分身開始適應你的招式了，注意紫色預警圈！', 1.8);
   }
 
   if (active.mirrorPlane) {
@@ -766,12 +765,12 @@ export function update(active, dt, api) {
       const d = Math.hypot(dx, dz);
       if (d < z.r + 0.35) {
         if (z.kind === 'vortex' && d > 0.35) {
-          pl.pos.x += (dx / d) * 2.5 * dt;
-          pl.pos.z += (dz / d) * 2.5 * dt;
+          pl.pos.x += (dx / d) * 1.8 * dt;
+          pl.pos.z += (dz / d) * 1.8 * dt;
         }
         z.tick -= dt;
         if (z.tick <= 0) {
-          z.tick = 0.58;
+          z.tick = 0.70;
           ctx.hurtPlayer(clone, z.dmg, pl);
         }
       }
@@ -886,18 +885,21 @@ function pickShadowSkill(e, pl, dist, smart) {
 
 function startShadowSkill(active, e, pl, sk, ux, uz, smart, maxR, api) {
   const { ctx, clamp } = api;
-  sk.rem = sk.cd * (1.04 - smart * 0.24);
+  const ch = active.ch || 2;
+  sk.rem = sk.cd * (1.16 - smart * 0.18);
   sk.uses++;
   active.shadowSkillsCast++;
   faceDir(e, pl.pos.x, pl.pos.z);
 
-  const windCut = 0.08 + smart * 0.16;
+  const windCut = smart * 0.14;
   e.shState = 'cast';
   e.shT = 0;
   e.shHitDone = false;
-  ctx.floatText(`⚡ ${sk.name}`, e.pos, 'info');
+  ctx.floatText(`⚠️ ${sk.name}`, e.pos, 'info');
+  ctx.ring(e.pos, '#f0a8ff', 2.7, 0.50);
+  ctx.burst(e.pos.clone().setY(1.1), '#e49eff', 10, 3.8);
 
-  const lead = clamp(0.16 + 0.28 * smart, 0, 0.40);
+  const lead = clamp(0.10 + 0.18 * smart, 0, 0.26);
   const pred = new THREE.Vector3(
     pl.pos.x + (active.plVel.x || 0) * lead,
     0,
@@ -907,101 +909,101 @@ function startShadowSkill(active, e, pl, sk, ux, uz, smart, maxR, api) {
 
   switch (sk.id) {
     case 'spin': {
-      const w = clamp(0.64 - windCut, 0.44, 0.66);
-      ctx.telegraph(e.pos.clone(), 3.7, w, { color: '#b45cff' });
-      e.shDur = w + 1.35;
-      e.shAct = { kind: 'spin', windup: w, r: 3.7, started: false, tickAcc: 0.26 };
+      const w = clamp(0.96 - windCut, 0.80, 1.00);
+      ctx.telegraph(e.pos.clone(), 3.6, w, { color: '#ff68dc' });
+      e.shDur = w + 1.30;
+      e.shAct = { kind: 'spin', windup: w, r: 3.6, started: false, tickAcc: 0.30 };
       e.actor && e.actor.play('Idle');
       break;
     }
     case 'bash': {
-      const w = clamp(0.68 - windCut, 0.46, 0.70);
+      const w = clamp(1.00 - windCut, 0.84, 1.04);
       const mid = new THREE.Vector3(e.pos.x + ux * 3.8, 0, e.pos.z + uz * 3.8);
       clampArenaPos(mid, maxR - 1);
       ctx.telegraph(mid, 2.35, w, { color: '#ff68c4' });
-      e.shDur = w + 0.46;
+      e.shDur = w + 0.50;
       e.shAct = { kind: 'bash', windup: w, dirX: ux, dirZ: uz, started: false };
       e.actor && e.actor.play('Blocking');
       break;
     }
     case 'leap': {
-      const w = clamp(0.62 - windCut, 0.44, 0.65);
-      const landAt = w + 0.42;
-      ctx.telegraph(pred.clone(), 3.45, landAt, { color: '#b85cff' });
-      e.shDur = landAt + 0.22;
-      e.shAct = { kind: 'leap', windup: w, landAt, fromX: e.pos.x, fromZ: e.pos.z, toX: pred.x, toZ: pred.z, toPos: pred.clone(), r: 3.45, started: false };
+      const w = clamp(0.92 - windCut, 0.78, 0.96);
+      const landAt = w + 0.52;
+      ctx.telegraph(pred.clone(), 3.35, landAt, { color: '#ff68dc' });
+      e.shDur = landAt + 0.30;
+      e.shAct = { kind: 'leap', windup: w, landAt, fromX: e.pos.x, fromZ: e.pos.z, toX: pred.x, toZ: pred.z, toPos: pred.clone(), r: 3.35, started: false };
       break;
     }
     case 'judge': {
-      const w = clamp(0.52 - windCut * 0.5, 0.38, 0.54);
-      const landAt = w + 0.60;
-      ctx.telegraph(pred.clone(), 4.35, landAt, { color: '#ff54c8' });
-      e.shDur = landAt + 0.32;
-      e.shAct = { kind: 'judge', windup: w, landAt, fromX: e.pos.x, fromZ: e.pos.z, toX: pred.x, toZ: pred.z, toPos: pred.clone(), r: 4.35, started: false };
+      const w = clamp(0.88 - windCut * 0.5, 0.75, 0.92);
+      const landAt = w + 0.68;
+      ctx.telegraph(pred.clone(), 4.1, landAt, { color: '#ff54c8' });
+      e.shDur = landAt + 0.42;
+      e.shAct = { kind: 'judge', windup: w, landAt, fromX: e.pos.x, fromZ: e.pos.z, toX: pred.x, toZ: pred.z, toPos: pred.clone(), r: 4.1, started: false };
       break;
     }
     case 'crush': {
-      const w = clamp(0.68 - windCut, 0.48, 0.70);
+      const w = clamp(1.00 - windCut, 0.84, 1.04);
       const hitPos = new THREE.Vector3(e.pos.x + ux * 2.1, 0, e.pos.z + uz * 2.1);
-      ctx.telegraph(hitPos, 3.15, w, { color: '#ff64b8' });
-      e.shDur = w + 0.28;
-      e.shAct = { kind: 'crush', pos: hitPos, r: 3.15, hitAt: w };
-      e.actor && e.actor.play('1H_Melee_Attack_Chop', { loop: false, speed: 0.85 });
+      ctx.telegraph(hitPos, 3.05, w, { color: '#ff64b8' });
+      e.shDur = w + 0.36;
+      e.shAct = { kind: 'crush', pos: hitPos, r: 3.05, hitAt: w };
+      e.actor && e.actor.play('1H_Melee_Attack_Chop', { loop: false, speed: 0.70 });
       break;
     }
     case 'flame': {
-      const w = clamp(0.62 - windCut, 0.44, 0.64);
+      const w = clamp(0.95 - windCut, 0.80, 0.98);
       const p2 = new THREE.Vector3(e.pos.x + ux * 4.4, 0, e.pos.z + uz * 4.4);
       clampArenaPos(p2, maxR - 1);
-      ctx.telegraph(p2, 2.35, w, { color: '#d45eff' });
-      e.shDur = w + 0.28;
+      ctx.telegraph(p2, 2.35, w, { color: '#ff68dc' });
+      e.shDur = w + 0.36;
       e.shAct = { kind: 'flame', dirX: ux, dirZ: uz, hitAt: w };
       break;
     }
     case 'fire': {
-      const w = clamp(0.70 - windCut, 0.50, 0.72);
+      const w = clamp(1.02 - windCut, 0.86, 1.06);
       const targets = [pred.clone()];
-      if (sk.lv >= 2 || smart > 0.4) {
+      if (ch >= 4 && smart > 0.45) {
         const side = new THREE.Vector3(-uz, 0, ux);
-        const t2 = pred.clone().addScaledVector(side, 2.5);
+        const t2 = pred.clone().addScaledVector(side, 2.8);
         clampArenaPos(t2, maxR - 1);
         targets.push(t2);
       }
-      targets.forEach((tp) => ctx.telegraph(tp, 2.85, w, { color: '#d45eff' }));
-      e.shDur = w + 0.24;
-      e.shAct = { kind: 'fire', targets, r: 2.85, hitAt: w };
-      e.actor && e.actor.play('Spellcast_Long', { loop: false, speed: 1.7 });
+      targets.forEach((tp) => ctx.telegraph(tp, 2.75, w, { color: '#ff68dc' }));
+      e.shDur = w + 0.34;
+      e.shAct = { kind: 'fire', targets, r: 2.75, hitAt: w };
+      e.actor && e.actor.play('Spellcast_Long', { loop: false, speed: 1.2 });
       break;
     }
     case 'nova': {
-      const w = clamp(0.62 - windCut, 0.44, 0.64);
-      ctx.telegraph(e.pos.clone(), 4.35, w, { color: '#78d0ff' });
-      e.shDur = w + 0.26;
-      e.shAct = { kind: 'nova', r: 4.35, hitAt: w };
-      e.actor && e.actor.play('Spellcast_Raise', { loop: false, speed: 1.6 });
+      const w = clamp(0.95 - windCut, 0.80, 0.98);
+      ctx.telegraph(e.pos.clone(), 4.15, w, { color: '#78d0ff' });
+      e.shDur = w + 0.34;
+      e.shAct = { kind: 'nova', r: 4.15, hitAt: w };
+      e.actor && e.actor.play('Spellcast_Raise', { loop: false, speed: 1.2 });
       break;
     }
     case 'chain': {
-      const w = clamp(0.60 - windCut, 0.42, 0.62);
-      ctx.telegraph(pred.clone(), 2.55, w, { color: '#c484ff' });
-      e.shDur = w + 0.22;
-      e.shAct = { kind: 'chain', pos: pred.clone(), r: 2.55, hitAt: w };
-      e.actor && e.actor.play('Spellcast_Shoot', { loop: false, speed: 1.6 });
+      const w = clamp(0.92 - windCut, 0.78, 0.96);
+      ctx.telegraph(pred.clone(), 2.45, w, { color: '#ff68dc' });
+      e.shDur = w + 0.32;
+      e.shAct = { kind: 'chain', pos: pred.clone(), r: 2.45, hitAt: w };
+      e.actor && e.actor.play('Spellcast_Shoot', { loop: false, speed: 1.2 });
       break;
     }
     case 'vortex': {
-      const w = clamp(0.64 - windCut, 0.46, 0.66);
-      ctx.telegraph(pred.clone(), 3.35, w, { color: '#8b5cf6' });
-      e.shDur = w + 0.24;
-      e.shAct = { kind: 'vortex', pos: pred.clone(), r: 3.35, hitAt: w };
-      e.actor && e.actor.play('Spellcast_Long', { loop: false, speed: 1.7 });
+      const w = clamp(0.96 - windCut, 0.80, 1.00);
+      ctx.telegraph(pred.clone(), 3.2, w, { color: '#a868ff' });
+      e.shDur = w + 0.32;
+      e.shAct = { kind: 'vortex', pos: pred.clone(), r: 3.2, hitAt: w };
+      e.actor && e.actor.play('Spellcast_Long', { loop: false, speed: 1.2 });
       break;
     }
     case 'storm': {
-      const drops = [0.05, 0.62, 1.19, 1.76].map((warnAt) => ({ warnAt, warned: false, hit: false, pos: null }));
-      e.shDur = 2.75;
+      const drops = [0.05, 0.90, 1.75].map((warnAt) => ({ warnAt, warned: false, hit: false, pos: null }));
+      e.shDur = 3.05;
       e.shAct = { kind: 'storm', drops, nextIdx: 0 };
-      e.actor && e.actor.play('Spellcasting', { loop: true, speed: 1.5 });
+      e.actor && e.actor.play('Spellcasting', { loop: true, speed: 1.3 });
       break;
     }
     case 'blink': {

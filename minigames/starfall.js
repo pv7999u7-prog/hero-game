@@ -7,19 +7,21 @@ export const attackLocked = true;
 export const cameraConfig = { zoom: 1.24, centerBias: 0.65, zOff: -0.4 };
 
 const DURATION = 60;
+const INVERT_AT = 30;
+const INVERT_WARN_AT = 28;
 const PLAY_R = 12.6;
 const MAX_STARS = 15;
 const MAX_ROCKS = 14;
 const MAX_BOMBS = 6;
 const BOMB_START_T = 18;
 
-// 第 1～5 章難度曲線（門檻、出星間隔、落石頻率、同時落石上限、預警時間、落石扣分、炸彈星間隔／扣分）
+// 第 1～5 章難度曲線（門檻、出星間隔、落石頻率約 -15%、同時落石上限、預警時間、落石扣分、炸彈星間隔／扣分）
 const CH_CFG = [
-  { stars: [40, 62, 90], starGap: 1.04, rockGap: 1.55, rockMax: 2, warnDur: 0.70, rockPen: 4, bombGap: 4.2, bombPen: 5 },
-  { stars: [42, 64, 92], starGap: 0.97, rockGap: 1.40, rockMax: 3, warnDur: 0.68, rockPen: 4, bombGap: 3.8, bombPen: 5 },
-  { stars: [44, 66, 94], starGap: 0.90, rockGap: 1.28, rockMax: 3, warnDur: 0.66, rockPen: 4, bombGap: 3.4, bombPen: 5 },
-  { stars: [46, 68, 96], starGap: 0.85, rockGap: 1.16, rockMax: 4, warnDur: 0.64, rockPen: 5, bombGap: 3.1, bombPen: 6 },
-  { stars: [48, 70, 98], starGap: 0.80, rockGap: 1.06, rockMax: 4, warnDur: 0.62, rockPen: 5, bombGap: 2.8, bombPen: 6 },
+  { stars: [40, 62, 90], starGap: 1.04, rockGap: 1.83, rockMax: 2, warnDur: 0.70, rockPen: 4, bombGap: 4.2, bombPen: 5 },
+  { stars: [42, 64, 92], starGap: 0.97, rockGap: 1.65, rockMax: 3, warnDur: 0.68, rockPen: 4, bombGap: 3.8, bombPen: 5 },
+  { stars: [44, 66, 94], starGap: 0.90, rockGap: 1.51, rockMax: 3, warnDur: 0.66, rockPen: 4, bombGap: 3.4, bombPen: 5 },
+  { stars: [46, 68, 96], starGap: 0.85, rockGap: 1.37, rockMax: 4, warnDur: 0.64, rockPen: 5, bombGap: 3.1, bombPen: 6 },
+  { stars: [48, 70, 98], starGap: 0.80, rockGap: 1.25, rockMax: 4, warnDur: 0.62, rockPen: 5, bombGap: 2.8, bombPen: 6 },
 ];
 
 const STAR_TIERS = [
@@ -275,6 +277,11 @@ export function init(active, api) {
   active.sfBombCd = 1.0;
   active.sfBombBanner = false;
   active.sfFeverDone = false;
+  active.invertMove = false;
+  active.sfInvertWarned = false;
+  active.sfInvertDone = false;
+  active.sfInvertMsgT = 0;
+  api.setInvertMoveUi(false);
 
   // 開場先鋪 3 顆分散的星星（1 大 1 中 1 小）讓玩家立刻看懂目標並起跑
   const initTiers = [STAR_TIERS[0], STAR_TIERS[1], STAR_TIERS[2]];
@@ -394,7 +401,9 @@ function refreshHud(active, api) {
   api.setHud(
     `⭐ 流星收集賽｜<b>${active.sfScore} 分</b> ${starMarks}｜${api.fmtMMSS(rem)}`,
     frac,
-    `目標 ★${s1} ★★${s2} ★★★${s3}｜小+1 中+3 大+5・閃落石與深紅炸彈星！`
+    active.invertMove
+      ? `🔄 操控顛倒中！目標 ★${s1} ★★${s2} ★★★${s3}｜小+1 中+3 大+5`
+      : `目標 ★${s1} ★★${s2} ★★★${s3}｜小+1 中+3 大+5・閃落石與深紅炸彈星！`
   );
 }
 
@@ -410,6 +419,25 @@ export function update(active, dt, api) {
     active.sfBombBanner = true;
     ctx.banner('💣 小心「炸彈星」！碰到會爆炸扣分！', 1.6);
     ctx.AU.sfx('wave');
+  }
+  if (active.elapsed >= INVERT_WARN_AT && !active.sfInvertWarned) {
+    active.sfInvertWarned = true;
+    api.showCenterMsg('🔄 注意！30 秒後操控會顛倒', '上下左右即將變成鏡像反方向！');
+    ctx.AU.sfx('wave');
+  }
+  if (active.elapsed >= INVERT_AT && !active.sfInvertDone) {
+    active.sfInvertDone = true;
+    active.invertMove = true;
+    active.sfInvertMsgT = 2.2;
+    api.showCenterMsg('🔄 操控顛倒！', '往左推會往右走、往上推會往下走！', 'wrong');
+    api.setInvertMoveUi(true);
+    ctx.AU.sfx('wave');
+  }
+  if (active.sfInvertMsgT > 0) {
+    active.sfInvertMsgT -= dt;
+    if (active.sfInvertMsgT <= 0) {
+      api.clearCenterMsg();
+    }
   }
   if (fever && !active.sfFeverDone) {
     active.sfFeverDone = true;
@@ -624,6 +652,9 @@ export function update(active, dt, api) {
   // 6) 時間到結算
   if (active.elapsed >= DURATION || ctx.getTimeLeft() <= 0) {
     active.ended = true;
+    active.invertMove = false;
+    api.setInvertMoveUi(false);
+    api.clearCenterMsg();
     const stars = currentStars(active.sfScore, cfg);
     active.won = stars >= 1;
     active.resultStars = stars;
@@ -640,6 +671,9 @@ export function onPlayerDown(active, p) {
 }
 
 export function cleanup(active, api) {
+  active.invertMove = false;
+  api.setInvertMoveUi(false);
+  api.clearCenterMsg();
   if (active.sfStars) {
     while (active.sfStars.length) removeStarAt(active, active.sfStars.length - 1, api);
   }
@@ -689,6 +723,6 @@ export function buildIntroGuide(active) {
   return {
     win: `60 秒內收集星星達 <b>${s1} 分</b> 就過關（<b>${s2} 分</b> 2 星、<b>${s3} 分</b> 3 星！）。`,
     lose: `時間結束時未達 <b>${s1} 分</b> 算失敗（落石扣 <b>${cfg.rockPen} 分</b> 並暈眩、後段 <b>深紅炸彈星扣 ${cfg.bombPen} 分</b>）。`,
-    tip: '星星落點分散，優先衝向 <b>粉金大星（+5）</b> 與 <b>藍星（+3）</b>；看到地上紅圈與 <b>深紅火花炸彈星</b> 立刻閃開！',
+    tip: '優先搶接 <b>粉金大星（+5）</b> 與 <b>藍星（+3）</b>！<b>30 秒後操控會變成上下左右鏡像顛倒（🔄）</b>，看到提示記得反方向推搖桿！',
   };
 }

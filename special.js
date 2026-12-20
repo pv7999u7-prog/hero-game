@@ -1,11 +1,11 @@
 // 星光勇者 · 特殊關卡（原有 6 種＋新小遊戲外掛）— 僅在試玩開關 BETA 開啟時運作
 import * as THREE from 'three';
-import { GLTFLoader } from './lib/GLTFLoader.js?v=20261220p';
-import * as mgStarfall from './minigames/starfall.js?v=20261220p';
-import * as mgWhack from './minigames/whack.js?v=20261220p';
-import * as mgRhythm from './minigames/rhythm.js?v=20261220p';
-import * as mgShadow from './minigames/shadow.js?v=20261220p';
-import * as mgIcerink from './minigames/icerink.js?v=20261220p';
+import { GLTFLoader } from './lib/GLTFLoader.js?v=20261221a';
+import * as mgStarfall from './minigames/starfall.js?v=20261221a';
+import * as mgWhack from './minigames/whack.js?v=20261221a';
+import * as mgRhythm from './minigames/rhythm.js?v=20261221a';
+import * as mgShadow from './minigames/shadow.js?v=20261221a';
+import * as mgIcerink from './minigames/icerink.js?v=20261221a';
 const MINIGAMES = {
   starfall: mgStarfall,
   whack: mgWhack,
@@ -49,7 +49,7 @@ function notifySpGlbReady() {
 function requestSpecialGlb(key) {
   if (!SP_GLB_KEY_SET.has(key) || spGlbCache.has(key)) return;
   spGlbCache.set(key, null);
-  spGlbLoader.loadAsync(`assets/special/${key}.glb?v=20261220p`).then(g => {
+  spGlbLoader.loadAsync(`assets/special/${key}.glb?v=20261221a`).then(g => {
     g.scene.traverse(o => {
       if (o.isMesh) {
         if (o.geometry && !o.geometry.attributes.normal) o.geometry.computeVertexNormals();
@@ -1751,6 +1751,24 @@ export function createSpecialManager(ctx) {
     if (el) el.className = 'hidden';
   }
 
+  function setInvertMoveUi(on) {
+    const joyEl = $id('joy');
+    if (joyEl) joyEl.classList.toggle('joy-invert', Boolean(on));
+    const hud = $id('hud');
+    let badge = $id('sp-joy-invert');
+    if (on) {
+      if (hud && !badge) {
+        badge = document.createElement('div');
+        badge.id = 'sp-joy-invert';
+        badge.innerHTML = '<span class="sji-ico">🔄</span><b>操控顛倒</b>';
+        hud.appendChild(badge);
+      }
+      if (badge) badge.classList.remove('hidden');
+    } else if (badge) {
+      badge.classList.add('hidden');
+    }
+  }
+
   // ---------- 統一上方任務列（半透明圓角深紫框＋白字標題＋藍色進度條） ----------
   function setHud(titleHtml, frac = 0, subHtml = '', show = true) {
     const el = $id('sp-hud');
@@ -2265,6 +2283,7 @@ export function createSpecialManager(ctx) {
   function cleanupSpecial() {
     clearIntro();
     clearRuneMsg();
+    setInvertMoveUi(false);
     if (active) {
       const mg = getMinigame(active.type);
       if (mg && mg.cleanup) mg.cleanup(active, mgApi);
@@ -2323,6 +2342,7 @@ export function createSpecialManager(ctx) {
     setButtonsLocked: setSurviveButtonsLocked,
     showCenterMsg: showRuneMsg,
     clearCenterMsg: clearRuneMsg,
+    setInvertMoveUi,
     makeBar,
     updateBarPos,
     spawnSpriteFx,
@@ -5822,6 +5842,7 @@ export function createSpecialManager(ctx) {
     clearIntroSkip,
     getState: () => active,
     isAttackLocked: () => Boolean(active && !active.ended && (active.type === 'survive' || getMinigame(active.type)?.attackLocked)),
+    isMoveInverted: () => Boolean(active && !active.ended && active.invertMove),
     getCameraConfig: () => (active ? (getMinigame(active.type)?.cameraConfig || null) : null),
     overrideMove,
     nearestInteractTarget,

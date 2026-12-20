@@ -1,24 +1,24 @@
 // 星光勇者 · 試玩版（第 1 章第 1 關）
 // 角色／骷髏模型：KayKit (Kay Lousberg) CC0；史萊姆、菇菇、場景為程式生成原創造型
 import * as THREE from 'three';
-import { GLTFLoader } from './lib/GLTFLoader.js?v=20261220p';
+import { GLTFLoader } from './lib/GLTFLoader.js?v=20261221a';
 import * as SkeletonUtils from './lib/SkeletonUtils.js';
-import * as P from './progress.js?v=20261220p';
+import * as P from './progress.js?v=20261221a';
 // 試玩新功能開關（家長專區開啟，只存在這台裝置；孩子的裝置預設關閉）：特殊關卡、星光通行證、營地家園
 const BETA = (() => { try { return localStorage.getItem('heroBeta') === '1' || /[?&]beta=1/.test(location.search); } catch (_) { return false; } })();
 P.setBeta(BETA);
-import { buildWorld as buildStageWorld, STAR_TEX } from './world.js?v=20261220p';
-import { BUILD } from './monsters.js?v=20261220p';
-import * as AU from './audio.js?v=20261220p';
-import * as Study from './study/study.js?v=20261220p';
-import * as NewHero from './newhero.js?v=20261220p';
-import * as WING3D from './wings3d.js?v=20261220p';
-import * as PETS3D from './pets3d.js?v=20261220p';
-import * as BOSS3D from './boss3d.js?v=20261220p';
-import { createSpecialManager, buildMimic } from './special.js?v=20261220p';
+import { buildWorld as buildStageWorld, STAR_TEX } from './world.js?v=20261221a';
+import { BUILD } from './monsters.js?v=20261221a';
+import * as AU from './audio.js?v=20261221a';
+import * as Study from './study/study.js?v=20261221a';
+import * as NewHero from './newhero.js?v=20261221a';
+import * as WING3D from './wings3d.js?v=20261221a';
+import * as PETS3D from './pets3d.js?v=20261221a';
+import * as BOSS3D from './boss3d.js?v=20261221a';
+import { createSpecialManager, buildMimic } from './special.js?v=20261221a';
 BUILD.mimic = buildMimic;
-import * as HOME3D from './home3d.js?v=20261220p';
-import { createHomeWalkManager } from './homewalk.js?v=20261220p';
+import * as HOME3D from './home3d.js?v=20261221a';
+import { createHomeWalkManager } from './homewalk.js?v=20261221a';
 
 // ================= 平衡數值（之後 100 關都從這裡調） =================
 const CLASSES = {
@@ -3860,7 +3860,7 @@ function tornado(follow, dur, rad = 1, gold = false) {
 const FX_SHEETS = {};
 const FX_N = { tornado_blue: 23, spin_gold: 24, spin_fire: 24, judge: 24, bash: 24, roar: 24, leap: 24, spin_lv1: 24, mage_fire: 24, mage_fire_blue: 24, mage_nova: 24, mage_heal: 24, mage_heal_gold: 24, mage_blink: 24, mage_storm: 24, knight_crush: 24, knight_crush_aw: 24, knight_flame: 24, knight_flame_aw: 24, mage_chain: 24, mage_chain_aw: 24, mage_vortex: 24, mage_vortex_aw: 24, dodge: 24, perfect_dodge: 24, perfect_block: 24, block_shield: 24 };   // 每張序列圖的格數（6×4）
 function fxSheet(name, cols, rows, n) {
-  if (!FX_SHEETS[name]) { const t = new THREE.TextureLoader().load(`assets/fx/${name}.webp?v=20261220p`); t.colorSpace = THREE.SRGBColorSpace; FX_SHEETS[name] = { t, cols, rows, n }; }
+  if (!FX_SHEETS[name]) { const t = new THREE.TextureLoader().load(`assets/fx/${name}.webp?v=20261221a`); t.colorSpace = THREE.SRGBColorSpace; FX_SHEETS[name] = { t, cols, rows, n }; }
   return FX_SHEETS[name];
 }
 // 序列圖拆上下兩層：同一位置、同一大小。上層（split 以上）正常深度 → 在主角後面；
@@ -4562,8 +4562,11 @@ function updatePlayer(pl, inp, dt) {
     return;
   }
 
-  const moving = Math.hypot(inp.mx, inp.mz) > 0.15;
   const inLoot = state === 'loot';
+  const invMove = !inLoot && BETA && isLocal(p) && SP.isMoveInverted && SP.isMoveInverted();
+  const inMx = invMove ? -inp.mx : inp.mx;
+  const inMz = invMove ? -inp.mz : inp.mz;
+  const moving = Math.hypot(inMx, inMz) > 0.15;
   if (!inLoot && BETA && SP.overrideMove && SP.overrideMove(p, inp, dt)) {
     inp.atkPressed = false;
     const L0 = Math.hypot(p.pos.x, p.pos.z);
@@ -4573,7 +4576,7 @@ function updatePlayer(pl, inp, dt) {
   // 閃避可以取消大部分動作（包含技能出手後搖 hitDone，戰利品停留期間只移動撿裝備，不誤觸技能）
   if (!inLoot && inp.dodge && p.dodgeCd <= 0 && (p.state !== 'skill' || p.hitDone)) {
     inp.dodge = false;
-    if (moving) p.facing = Math.atan2(inp.mx, inp.mz);
+    if (moving) p.facing = Math.atan2(inMx, inMz);
     AU.sfx('dodge'); setState(p, 'dodge'); p.dur = 0.42; p.iframe = 0.38; p.dodgeCd = 0.9;
     p.dodgeStart = p.pos.clone(); p.perfectDodged = false;
     p.a.play(p.c.anim.dodge, { loop: false, speed: 2.2, fade: 0.05 });
@@ -4607,11 +4610,11 @@ function updatePlayer(pl, inp, dt) {
       if (inp.block) { setState(p, 'block'); p.a.play(p.c.anim.block, { fade: 0.06 }); break; }
       if (inp.atkPressed || wantAtk) { p.combo = 0; doAttack(p, inp); break; }
       if (moving) {
-        p.facing = Math.atan2(inp.mx, inp.mz);
-        const mLen = Math.hypot(inp.mx, inp.mz);
+        p.facing = Math.atan2(inMx, inMz);
+        const mLen = Math.hypot(inMx, inMz);
         const sp = p.c.speed * Math.min(1, mLen) * moveMul(p);
-        p.pos.x += inp.mx / mLen * sp * dt;
-        p.pos.z += inp.mz / mLen * sp * dt;
+        p.pos.x += inMx / mLen * sp * dt;
+        p.pos.z += inMz / mLen * sp * dt;
         if (p.state !== 'run') { p.state = 'run'; p.a.play(p.c.anim.run); }
       } else if (p.state !== 'idle') { p.state = 'idle'; p.a.play(p.c.anim.idle); }
       break;
@@ -10870,7 +10873,7 @@ setWorld(sv ? sv.stage : 1, false);
 loop();
 
 // ================= Service Worker 離線快取與背景預先下載 =================
-const SW_APP_VER = '20261220p';
+const SW_APP_VER = '20261221a';
 const SW_CORE_CACHE = `hero-core-${SW_APP_VER}`;
 const SW_ASSET_CACHE = `hero-assets-${SW_APP_VER}`;
 const SW_META_CACHE = 'hero-meta-v1';
@@ -12118,7 +12121,7 @@ function handleCoopMessage(type, data) {
 async function loadCoopMod() {
   if (coopMod) return coopMod;
   if (!coopModPromise) {
-    coopModPromise = import('./coop.js?v=20261220p').then((m) => {
+    coopModPromise = import('./coop.js?v=20261221a').then((m) => {
       coopMod = m;
       if (!coopMsgWired) {
         coopMsgWired = true;
