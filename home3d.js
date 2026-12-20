@@ -1,9 +1,9 @@
 // 星光勇者 · BETA 空中浮島 3D 營地家園場景（對齊概念圖 home_overview / home_edit / home_styles_* / home_night_day）
 import * as THREE from 'three';
-import * as P from './progress.js?v=20261220a';
-import { BUILD } from './monsters.js?v=20261220a';
-import * as BOSS3D from './boss3d.js?v=20261220a';
-import { STAR_TEX } from './world.js?v=20261220a';
+import * as P from './progress.js?v=20261220b';
+import { BUILD } from './monsters.js?v=20261220b';
+import * as BOSS3D from './boss3d.js?v=20261220b';
+import { STAR_TEX } from './world.js?v=20261220b';
 
 function makeTex(size, drawFn) {
   const c = document.createElement('canvas');

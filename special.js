@@ -2299,9 +2299,15 @@ export function createSpecialManager(ctx) {
 
     const ALL_PUZ = ['runes', 'push', 'torches', 'switch'];
     let list = Array.isArray(opts.puzzleTypes) && opts.puzzleTypes.length
-      ? opts.puzzleTypes.slice(0, 2)
-      : [ALL_PUZ[stage % 4], ALL_PUZ[(stage + 1 + (ch % 2)) % 4]];
-    if (list.length === 2 && list[0] === list[1]) list[1] = ALL_PUZ[(ALL_PUZ.indexOf(list[0]) + 1) % 4];
+      ? opts.puzzleTypes.slice(0, 3)
+      : null;
+    if (!list) {
+      // 每關 3 道機關，一定有符文；另外 2 道依關卡輪替（不重複）
+      const rest = ['push', 'torches', 'switch'];
+      const drop = rest[(stage + ch) % 3];
+      list = ['runes', ...rest.filter(k => k !== drop)];
+      const r = stage % 3; list = list.slice(r).concat(list.slice(0, r));
+    }
 
     active.door = door;
     active.doorPos = doorPos;
@@ -2311,6 +2317,7 @@ export function createSpecialManager(ctx) {
     active.chestPos = chestPos;
     active.chestOpened = false;
     active.puzzleList = list;
+    active.puzSeed = (stage * 7919 + ch * 104729 + 17) >>> 0;
     active.puzzleIdx = 0;
     active.curPuzzle = null;
     active.stuckT = 0;
@@ -2345,21 +2352,24 @@ export function createSpecialManager(ctx) {
     active.curPuzzle = pz;
 
     if (kind === 'runes') {
-      const cols = ['#70dcff', '#70dcff', '#70dcff', '#70dcff'];
-      // 4 塊方形符文石板對稱排在石門前空地（對照 stage_puzzle.jpg）
-      const pts = [[-4.8, 1.8], [-4.2, -3.6], [4.2, -3.6], [4.8, 1.8]];
+      // 8 塊方形符文石板在石門前空地；踩的順序每關打亂（難度提高）
+      // 圍成一圈（半徑 6.2），直線走去下一塊時不會誤踩中間其他符文
+      const pts = Array.from({ length: 8 }, (_, k) => { const a = Math.PI / 8 + k * Math.PI / 4; return [+(Math.sin(a) * 6.2).toFixed(2), +(-1.2 + Math.cos(a) * 6.2).toFixed(2)]; });
+      const order = pts.map((_, i) => i);
+      let seed = (active.puzSeed || 1) >>> 0;
+      for (let i = order.length - 1; i > 0; i--) { seed = (seed * 1103515245 + 12345) >>> 0; const j = seed % (i + 1); [order[i], order[j]] = [order[j], order[i]]; }
       pz.pads = pts.map(([x, z], i) => {
-        const m = buildRunePadMesh(cols[i]);
+        const m = buildRunePadMesh('#70dcff');
         m.position.set(x, 0, z);
         ctx.scene.add(m); pz.meshes.push(m);
-        const bar = makeBar(`符文 ${i + 1}`, 'rune-bar');
+        const bar = makeBar('符文', 'rune-bar');
         pz.bars.push(bar);
-        return { i, x, z, col: cols[i], mesh: m, bar, lit: false, stepCd: 0 };
+        return { i, seq: order.indexOf(i), x, z, col: '#70dcff', mesh: m, bar, lit: false, stepCd: 0 };
       });
       pz.nextStep = 0;
       pz.demoT = 0;
-      pz.demoCycle = 5.0;
-      pz.label = '照亮起順序踩 4 個符文（1→2→3→4）';
+      pz.demoCycle = 8 * 0.75 + 2.2;
+      pz.label = '記住符文亮起的順序，照順序踩完 8 個';
     } else if (kind === 'push') {
       const blk = buildPushBlockMesh();
       blk.position.set(-4.2, 0, 0.5);
@@ -2386,7 +2396,7 @@ export function createSpecialManager(ctx) {
       pz.targetTile = targetTile;
       pz.label = '用攻擊或技能把石塊推到發光格';
     } else if (kind === 'torches') {
-      const pts = [[-4.8, 0.8], [4.8, 0.8], [0, -4.5]];
+      const pts = [[-5.6, 1.6], [5.6, 1.6], [-3.4, -4.6], [3.4, -4.6]];
       pz.torches = pts.map(([x, z], i) => {
         const m = buildTorchMesh();
         m.position.set(x, 0, z);
@@ -2395,9 +2405,9 @@ export function createSpecialManager(ctx) {
         pz.bars.push(bar);
         return { i, x, z, mesh: m, bar, litT: 0 };
       });
-      pz.label = '10 秒內點亮全部 3 座石座火炬';
+      pz.label = '10 秒內點亮全部 4 座石座火炬';
     } else if (kind === 'switch') {
-      const pts = [[-6.5, -2.5], [6.5, -2.5]];
+      const pts = [[-6.5, -2.5], [6.5, -2.5], [-6.5, 2.5], [6.5, 2.5]];
       pz.switches = pts.map(([x, z], i) => {
         const m = buildSwitchMesh();
         m.position.set(x, 0, z);
@@ -2406,7 +2416,7 @@ export function createSpecialManager(ctx) {
         pz.bars.push(bar);
         return { i, x, z, mesh: m, bar, hits: 0, need: 3, hitCd: 0, done: false };
       });
-      pz.label = '攻擊兩側的藍紫水晶開關啟動大門';
+      pz.label = '攻擊四個藍紫水晶開關啟動大門';
     }
     if (!silent) ctx.banner(`🗝️ 機關 ${idx + 1}/${active.puzzleList.length}：${pz.label}`, 1.3);
   }
@@ -2473,10 +2483,10 @@ export function createSpecialManager(ctx) {
       subTotal = pz.pads.length;
       subDone = pz.nextStep;
       pz.demoT = (pz.demoT + dt) % pz.demoCycle;
-      const demoIdx = Math.floor(pz.demoT / 0.75);
+      const demoIdx = Math.floor(pz.demoT / 0.75);   // 對應 pad.seq
       for (const pad of pz.pads) {
         if (pad.stepCd > 0) pad.stepCd -= dt;
-        const isDemoLit = demoIdx === pad.i;
+        const isDemoLit = !pad.lit && demoIdx === pad.seq;
         const u = pad.mesh.userData;
         u.disc.material.opacity = pad.lit ? 0.98 : isDemoLit ? 0.82 : 0;
         u.beam.material.opacity = pad.lit ? 0.72 : isDemoLit ? 0.55 : 0;
@@ -2484,8 +2494,9 @@ export function createSpecialManager(ctx) {
         updateBarPos(pad.bar, pad.x, 1.5, pad.z, pad.lit ? 1 : (isDemoLit ? 0.8 : 0.1));
         if (pl && !pad.lit && pad.stepCd <= 0 && Math.hypot(pl.pos.x - pad.x, pl.pos.z - pad.z) < 1.65) {
           pad.stepCd = 0.8;
-          if (pad.i === pz.nextStep) {
+          if (pad.seq === pz.nextStep) {
             pad.lit = true;
+            if (pad.bar && pad.bar.firstChild) pad.bar.firstChild.textContent = `符文 ${pad.seq + 1}`;
             pz.nextStep++;
             active.stuckT = 0;
             ctx.AU.sfx('perfect');
@@ -2494,14 +2505,14 @@ export function createSpecialManager(ctx) {
           } else {
             ctx.AU.sfx('block');
             ctx.floatText('順序不對！重來一次', new THREE.Vector3(pad.x, 1.2, pad.z), 'hurt');
-            pz.pads.forEach(p => { p.lit = false; });
+            pz.pads.forEach(p => { p.lit = false; if (p.bar && p.bar.firstChild) p.bar.firstChild.textContent = '符文'; });
             pz.nextStep = 0;
             pz.demoT = 0;
           }
         }
       }
-      const nxt = pz.pads[pz.nextStep];
-      if (nxt) hintTarget = { x: nxt.x, z: nxt.z, label: `踩符文 ${nxt.i + 1}` };
+      const nxt = pz.pads.find(p => p.seq === pz.nextStep);
+      if (nxt) hintTarget = { x: nxt.x, z: nxt.z, label: `踩第 ${pz.nextStep + 1} 個符文` };
     } else if (pz.kind === 'push') {
       const b = pz.block;
       if (b.hitCd > 0) b.hitCd -= dt;
@@ -2570,9 +2581,9 @@ export function createSpecialManager(ctx) {
     renderArrows(showHint ? [{ x: hintTarget.x, z: hintTarget.z, color: '#ffe044', label: `💡 ${hintTarget.label}`, force: true }] : []);
 
     const progFrac = (active.puzzleIdx + subDone / Math.max(1, subTotal)) / Math.max(1, active.puzzleList.length);
-    const totalDisp = pz.kind === 'runes' ? 4 : active.puzzleList.length;
-    const curDisp = pz.kind === 'runes' ? pz.nextStep : active.puzzleIdx;
-    const subTxt = `${pz.label}${active.overtime ? '｜⏰ 超時中' : ''}${showHint ? '｜💡 跟金色箭頭' : ''}`;
+    const totalDisp = active.puzzleList.length;
+    const curDisp = active.puzzleIdx;
+    const subTxt = `${pz.kind === 'runes' ? `符文 ${pz.nextStep}/8｜` : ''}${pz.label}${active.overtime ? '｜⏰ 超時中' : ''}${showHint ? '｜💡 跟金色箭頭' : ''}`;
     setHud(`解開機關 <b>${curDisp}/${totalDisp}</b>`, progFrac, subTxt);
   }
 
