@@ -3306,12 +3306,13 @@ function damageEnemy(e, mult, opts = {}, pl = null) {
   if (isNetGuest()) return;
   if (!e.alive || e.state === 'spawn' || e.hidden) return;
   if (e.invuln) {
-    if ((e.invulnTxt || 0) < (e.age || 0)) { e.invulnTxt = (e.age || 0) + 0.65; floatText('🛡️ 蓋起來了！無敵', e.pos, 'info'); AU.sfx('block'); }
+    if ((e.invulnTxt || 0) < (e.age || 0)) { e.invulnTxt = (e.age || 0) + 0.65; floatText(BETA && e.isShadowClone ? '💨 閃過了！' : '🛡️ 蓋起來了！無敵', e.pos, 'info'); AU.sfx(BETA && e.isShadowClone ? 'dodge' : 'block'); }
     return;
   }
   const att = opts.pl || pl || player;
   if (!att) return;
   if (e.shieldT > 0) mult *= 0.5;   // 冰晶龜護盾
+  if (BETA && e.dmgScale) mult *= e.dmgScale;   // BETA 小遊戲專用承傷平衡（如暗影分身）
   if (e.disguise) { e.disguise = false; e.cd = 0; }
   let guarded = false;
   if (e.d.guardFront && !(e.stun > 0)) {   // 瓢蟲盾兵：從正面打剩 5.5 成（技能 8 成），繞到背後更痛
@@ -4563,6 +4564,12 @@ function updatePlayer(pl, inp, dt) {
 
   const moving = Math.hypot(inp.mx, inp.mz) > 0.15;
   const inLoot = state === 'loot';
+  if (!inLoot && BETA && SP.overrideMove && SP.overrideMove(p, inp, dt)) {
+    inp.atkPressed = false;
+    const L0 = Math.hypot(p.pos.x, p.pos.z);
+    if (L0 > curArena) { p.pos.x *= curArena / L0; p.pos.z *= curArena / L0; }
+    return;
+  }
   // 閃避可以取消大部分動作（包含技能出手後搖 hitDone，戰利品停留期間只移動撿裝備，不誤觸技能）
   if (!inLoot && inp.dodge && p.dodgeCd <= 0 && (p.state !== 'skill' || p.hitDone)) {
     inp.dodge = false;
@@ -5856,6 +5863,7 @@ const SP = createSpecialManager({
   getPlayers: () => players,
   alivePlayers: () => alivePlayers(),
   getEnemies: () => enemies,
+  getProjectiles: () => projectiles,
   getStage: () => curStage,
   getStageScale: () => stageScale,
   getSv: () => sv,
@@ -5865,6 +5873,61 @@ const SP = createSpecialManager({
   isNetGuest: () => isNetGuest(),
   isBeta: () => BETA,
   spawnEnemy: (t, pos, el, bb) => spawnEnemy(t, pos, el, bb),
+  spawnShadowClone: (opts = {}) => {
+    if (!player || !sv) return null;
+    const key = player.key;
+    const c = CLASSES[key];
+    const gender = P.normalizeGender(sv && sv.gender);
+    const a = new Actor(assets[c.model], 1.05, key, gender);
+    const auraId = (sv.auraStyle && P.isAuraUnlocked(sv, sv.auraStyle)) ? sv.auraStyle : '';
+    applyGear(a, key, sv.equip || {}, { hairColor: sv.hairColor, wingColor: sv.wingColor, auraStyle: auraId });
+    const shadowMats = [];
+    const darkTint = new THREE.Color('#180a2c');
+    const emCol = new THREE.Color('#7b38f5');
+    const tintOne = (mat) => {
+      if (!mat || !mat.clone) return mat;
+      const m = mat.clone();
+      if (m.color) m.color.lerp(darkTint, 0.78);
+      if (m.emissive) { m.emissive.copy(emCol); m.emissiveIntensity = 0.72; }
+      m.transparent = true;
+      m.opacity = 0.80;
+      m.userData = { ...(m.userData || {}) };
+      delete m.userData.em0;
+      delete m.userData.ei0;
+      shadowMats.push(m);
+      return m;
+    };
+    a.model.traverse(o => {
+      if (!o.isMesh || !o.material) return;
+      o.userData.glb = true;
+      o.material = Array.isArray(o.material) ? o.material.map(tintOne) : tintOne(o.material);
+    });
+    a.mats = shadowMats;
+    keepEm(a.mats);
+    a.root.add(blobShadow(1.65));
+    const e = {
+      type: 'shadowClone',
+      d: { name: opts.label || '暗影分身', shot: 'dark', moves: [] },
+      elite: false, boss: false, big: false,
+      hp: opts.hp || 1000, maxHp: opts.hp || 1000,
+      atk: opts.atk || 50, def: opts.def || 15,
+      speed: opts.speed || c.speed,
+      dmgScale: opts.dmgScale || 1,
+      radius: 0.72, height: 2.55,
+      actor: a, anims: KAY_ANIM.hero, root: a.root, mats: a.mats,
+      pos: a.root.position,
+      state: 'chase', st: 0, cd: 0.8, stun: 0, slow: 0, alive: true, tele: null, sq: 0, lean: 0, lift: 0,
+    };
+    if (opts.pos) e.pos.copy(opts.pos);
+    scene.add(e.root);
+    e.bar = document.createElement('div');
+    e.bar.className = 'ebar elite shadow-bar';
+    e.bar.innerHTML = `<b>${opts.label || '👤 暗影分身'}</b><div><i></i></div>`;
+    fxLayer.appendChild(e.bar);
+    enemies.push(e);
+    a.play('Idle');
+    return e;
+  },
   stunPlayer: (p, dur = 0.9) => {
     if (!p || !isAlivePlayer(p) || state !== 'play' || p.iframe > 0 || p.state === 'block' || p.state === 'dodge' || p.stunImm > 0) return false;
     setState(p, 'hit'); p.dur = dur; p.stunImm = 3.2; p.iframe = 0.25;

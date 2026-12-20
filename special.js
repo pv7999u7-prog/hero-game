@@ -4,13 +4,14 @@ import { GLTFLoader } from './lib/GLTFLoader.js?v=20261220o';
 import * as mgStarfall from './minigames/starfall.js?v=20261220o';
 import * as mgWhack from './minigames/whack.js?v=20261220o';
 import * as mgRhythm from './minigames/rhythm.js?v=20261220o';
-// pv 合併時於此補上 shadow / icerink 匯入並填入 MINIGAMES 即可
+import * as mgShadow from './minigames/shadow.js?v=20261220o';
+import * as mgIcerink from './minigames/icerink.js?v=20261220o';
 const MINIGAMES = {
   starfall: mgStarfall,
   whack: mgWhack,
   rhythm: mgRhythm,
-  shadow: null,
-  icerink: null,
+  shadow: mgShadow,
+  icerink: mgIcerink,
 };
 
 // 特殊關卡 3D 模型快取（GLB 載入前或載入失敗一律自動退回程式生成造型）
@@ -5761,6 +5762,13 @@ export function createSpecialManager(ctx) {
     else if (active.type === 'mimic') updateMimicStage(dt);
   }
 
+  function overrideMove(pl, inp, dt) {
+    if (!active || active.ended) return false;
+    const mg = getMinigame(active.type);
+    if (mg && mg.overrideMove) return Boolean(mg.overrideMove(active, pl, inp, dt, mgApi));
+    return false;
+  }
+
   function getResultSummary(win) {
     if (!active) return null;
     const meta = ctx.P.SPECIAL_META[active.type];
@@ -5815,6 +5823,7 @@ export function createSpecialManager(ctx) {
     getState: () => active,
     isAttackLocked: () => Boolean(active && !active.ended && (active.type === 'survive' || getMinigame(active.type)?.attackLocked)),
     getCameraConfig: () => (active ? (getMinigame(active.type)?.cameraConfig || null) : null),
+    overrideMove,
     nearestInteractTarget,
     update,
     updateEnemyAI,
