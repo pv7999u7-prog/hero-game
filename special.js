@@ -1,9 +1,9 @@
 // 星光勇者 · 特殊關卡（原有 6 種＋新小遊戲外掛）— 僅在試玩開關 BETA 開啟時運作
 import * as THREE from 'three';
-import { GLTFLoader } from './lib/GLTFLoader.js?v=20261220n';
-import * as mgStarfall from './minigames/starfall.js';
-import * as mgWhack from './minigames/whack.js';
-import * as mgRhythm from './minigames/rhythm.js';
+import { GLTFLoader } from './lib/GLTFLoader.js?v=20261220o';
+import * as mgStarfall from './minigames/starfall.js?v=20261220o';
+import * as mgWhack from './minigames/whack.js?v=20261220o';
+import * as mgRhythm from './minigames/rhythm.js?v=20261220o';
 // pv 合併時於此補上 shadow / icerink 匯入並填入 MINIGAMES 即可
 const MINIGAMES = {
   starfall: mgStarfall,
@@ -48,7 +48,7 @@ function notifySpGlbReady() {
 function requestSpecialGlb(key) {
   if (!SP_GLB_KEY_SET.has(key) || spGlbCache.has(key)) return;
   spGlbCache.set(key, null);
-  spGlbLoader.loadAsync(`assets/special/${key}.glb?v=20261220n`).then(g => {
+  spGlbLoader.loadAsync(`assets/special/${key}.glb?v=20261220o`).then(g => {
     g.scene.traverse(o => {
       if (o.isMesh) {
         if (o.geometry && !o.geometry.attributes.normal) o.geometry.computeVertexNormals();

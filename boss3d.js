@@ -1,7 +1,7 @@
 // 新版 3D Boss（Hunyuan3D 轉檔＋概念圖投影上色）。改為按需載入（進該關卡或營地雕像台有擺放才抓）；
 // 下載好之前或沒有 3D 檔的 Boss 仍用程式方塊模型，攻擊判定完全不變，只換外觀。
 import * as THREE from 'three';
-import { GLTFLoader } from './lib/GLTFLoader.js?v=20261220n';
+import { GLTFLoader } from './lib/GLTFLoader.js?v=20261220o';
 
 export const BOSS3D_LIST = [
   'iceWolf', 'frostColossus', 'slimeKing', 'grassKing', 'beeCaptain', 'treeGuard', 'queenTree', 'general', 'skMage', 'darkLord',
@@ -39,7 +39,7 @@ function loadOneBoss(id) {
   if (!BOSS3D_SET.has(id)) return Promise.resolve(null);
   if (cache.get(id)) return Promise.resolve(cache.get(id));
   if (inflight.has(id)) return inflight.get(id);
-  const p = loader.loadAsync(`assets/bosses/boss_${id}.glb?v=20261220n`).then(g => {
+  const p = loader.loadAsync(`assets/bosses/boss_${id}.glb?v=20261220o`).then(g => {
     g.scene.traverse(o => { if (o.isMesh) { o.castShadow = false; o.receiveShadow = false; } });
     cache.set(id, g.scene);
     inflight.delete(id);
@@ -204,4 +204,32 @@ export function animBoss3d(model, t, moving, attacking, lockHeadYaw = false) {
       }
     }
   }
+}
+
+// 依星級換色但保留貼圖細節：在貼圖取色後做色相旋轉＋飽和度＋亮度（YIQ），不會整隻變成單一顏色
+export function hueShiftModel(model, hue = 0, sat = 1, lum = 1) {
+  model.traverse(o => {
+    if (!o.isMesh || !o.material) return;
+    const mats = Array.isArray(o.material) ? o.material : [o.material];
+    const out = mats.map(m0 => {
+      if (m0.blending === THREE.AdditiveBlending) return m0;
+      const m = m0.clone();
+      m.onBeforeCompile = (sh) => {
+        sh.uniforms.uHue = { value: hue * Math.PI * 2 }; sh.uniforms.uSat = { value: sat }; sh.uniforms.uLum = { value: lum };
+        sh.fragmentShader = 'uniform float uHue; uniform float uSat; uniform float uLum;\n' + sh.fragmentShader.replace('#include <map_fragment>', `#include <map_fragment>
+  {
+    vec3 c = diffuseColor.rgb;
+    float Y = dot(c, vec3(0.299, 0.587, 0.114));
+    float I = dot(c, vec3(0.596, -0.274, -0.322));
+    float Q = dot(c, vec3(0.211, -0.523, 0.312));
+    float ch = length(vec2(I, Q)) * uSat, a = atan(Q, I) + uHue;
+    I = ch * cos(a); Q = ch * sin(a); Y *= uLum;
+    diffuseColor.rgb = clamp(vec3(Y + 0.956 * I + 0.621 * Q, Y - 0.272 * I - 0.647 * Q, Y - 1.106 * I + 1.703 * Q), 0.0, 1.0);
+  }`);
+      };
+      m.customProgramCacheKey = () => `hue${hue}_${sat}_${lum}`;
+      return m;
+    });
+    o.material = Array.isArray(o.material) ? out : out[0];
+  });
 }

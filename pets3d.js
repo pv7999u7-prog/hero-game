@@ -1,14 +1,14 @@
 // 新版 3D 寵物夥伴（Hunyuan3D 轉檔＋概念圖投影上色），按需下載；
 // 還沒下載好或沒有 3D 檔時回傳 null，由呼叫端先用程式寵物頂著，下載完自動無縫替換。
 import * as THREE from 'three';
-import { GLTFLoader } from './lib/GLTFLoader.js?v=20261220n';
+import { GLTFLoader } from './lib/GLTFLoader.js?v=20261220o';
 
 const cache = new Map();     // petId -> gltf.scene
 const loading = new Map();   // petId -> Promise<Group|null>
 const loader = new GLTFLoader();
 let META = null;
 
-const metaP = fetch('assets/pets/meta.json?v=20261220n')
+const metaP = fetch('assets/pets/meta.json?v=20261220o')
   .then(r => (r.ok ? r.json() : null))
   .then(m => { META = m; return m; })
   .catch(() => null);
@@ -34,7 +34,7 @@ export function preloadPet3d(petId) {
   if (!loading.has(petId)) {
     const p = metaP.then(m => {
       if (!m || !m[`pet_${petId}`]) return null;
-      return loader.loadAsync(`assets/pets/pet_${petId}.glb?v=20261220n`).then(g => {
+      return loader.loadAsync(`assets/pets/pet_${petId}.glb?v=20261220o`).then(g => {
         if (petId === 'stardrake') tuckLegs(g.scene);
         cache.set(petId, g.scene);
         return g.scene;

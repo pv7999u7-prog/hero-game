@@ -1,24 +1,24 @@
 // 星光勇者 · 試玩版（第 1 章第 1 關）
 // 角色／骷髏模型：KayKit (Kay Lousberg) CC0；史萊姆、菇菇、場景為程式生成原創造型
 import * as THREE from 'three';
-import { GLTFLoader } from './lib/GLTFLoader.js?v=20261220n';
+import { GLTFLoader } from './lib/GLTFLoader.js?v=20261220o';
 import * as SkeletonUtils from './lib/SkeletonUtils.js';
-import * as P from './progress.js?v=20261220n';
+import * as P from './progress.js?v=20261220o';
 // 試玩新功能開關（家長專區開啟，只存在這台裝置；孩子的裝置預設關閉）：特殊關卡、星光通行證、營地家園
 const BETA = (() => { try { return localStorage.getItem('heroBeta') === '1' || /[?&]beta=1/.test(location.search); } catch (_) { return false; } })();
 P.setBeta(BETA);
-import { buildWorld as buildStageWorld, STAR_TEX } from './world.js?v=20261220n';
-import { BUILD } from './monsters.js?v=20261220n';
-import * as AU from './audio.js?v=20261220n';
-import * as Study from './study/study.js?v=20261220n';
-import * as NewHero from './newhero.js?v=20261220n';
-import * as WING3D from './wings3d.js?v=20261220n';
-import * as PETS3D from './pets3d.js?v=20261220n';
-import * as BOSS3D from './boss3d.js?v=20261220n';
-import { createSpecialManager, buildMimic } from './special.js?v=20261220n';
+import { buildWorld as buildStageWorld, STAR_TEX } from './world.js?v=20261220o';
+import { BUILD } from './monsters.js?v=20261220o';
+import * as AU from './audio.js?v=20261220o';
+import * as Study from './study/study.js?v=20261220o';
+import * as NewHero from './newhero.js?v=20261220o';
+import * as WING3D from './wings3d.js?v=20261220o';
+import * as PETS3D from './pets3d.js?v=20261220o';
+import * as BOSS3D from './boss3d.js?v=20261220o';
+import { createSpecialManager, buildMimic } from './special.js?v=20261220o';
 BUILD.mimic = buildMimic;
-import * as HOME3D from './home3d.js?v=20261220n';
-import { createHomeWalkManager } from './homewalk.js?v=20261220n';
+import * as HOME3D from './home3d.js?v=20261220o';
+import { createHomeWalkManager } from './homewalk.js?v=20261220o';
 
 // ================= 平衡數值（之後 100 關都從這裡調） =================
 const CLASSES = {
@@ -3119,17 +3119,13 @@ const DRAGON_STAR = [null,
 ];
 function recolorDragon(model, star) {
   if (model.userData && model.userData.boss3d) {
-    const tint = star === 1 ? '#ffe0a8' : star === 2 ? '#7ad4ff' : '#8d64c8';
-    const emTint = star === 1 ? '#ffb03a' : star === 2 ? '#4ad4ff' : '#a84aff';
+    // 3D 模型：保留貼圖細節，只做色相／飽和／亮度偏移（★1 赤金、★2 蒼焰、★3 暗黑），加一點同色系自發光
+    const cfg = star === 1 ? [-0.03, 1.15, 1.1, '#ffb03a', 0.1] : star === 2 ? [0.33, 1.0, 1.0, '#4ad4ff', 0.12] : [0.17, 0.75, 0.5, '#a84aff', 0.15];
+    BOSS3D.hueShiftModel(model, cfg[0], cfg[1], cfg[2]);
     model.traverse(o => {
-      if (!o.isMesh || !o.material || !o.material.color) return;
-      if (o.material.blending === THREE.AdditiveBlending) {
-        o.material = o.material.clone();
-        o.material.color.set(emTint);
-        return;
-      }
-      o.material.color.set(tint);
-      if (o.material.emissive) { o.material.emissive.set(emTint); o.material.emissiveIntensity = star === 3 ? 0.95 : 1.0; }
+      if (!o.isMesh || !o.material) return;
+      if (o.material.blending === THREE.AdditiveBlending) { o.material = o.material.clone(); o.material.color.set(cfg[3]); return; }
+      if (o.material.emissive && !o.material.emissiveMap) { o.material.emissive.set(cfg[3]); o.material.emissiveIntensity = cfg[4]; }
     });
     return;
   }
@@ -3863,7 +3859,7 @@ function tornado(follow, dur, rad = 1, gold = false) {
 const FX_SHEETS = {};
 const FX_N = { tornado_blue: 23, spin_gold: 24, spin_fire: 24, judge: 24, bash: 24, roar: 24, leap: 24, spin_lv1: 24, mage_fire: 24, mage_fire_blue: 24, mage_nova: 24, mage_heal: 24, mage_heal_gold: 24, mage_blink: 24, mage_storm: 24, knight_crush: 24, knight_crush_aw: 24, knight_flame: 24, knight_flame_aw: 24, mage_chain: 24, mage_chain_aw: 24, mage_vortex: 24, mage_vortex_aw: 24, dodge: 24, perfect_dodge: 24, perfect_block: 24, block_shield: 24 };   // 每張序列圖的格數（6×4）
 function fxSheet(name, cols, rows, n) {
-  if (!FX_SHEETS[name]) { const t = new THREE.TextureLoader().load(`assets/fx/${name}.webp?v=20261220n`); t.colorSpace = THREE.SRGBColorSpace; FX_SHEETS[name] = { t, cols, rows, n }; }
+  if (!FX_SHEETS[name]) { const t = new THREE.TextureLoader().load(`assets/fx/${name}.webp?v=20261220o`); t.colorSpace = THREE.SRGBColorSpace; FX_SHEETS[name] = { t, cols, rows, n }; }
   return FX_SHEETS[name];
 }
 // 序列圖拆上下兩層：同一位置、同一大小。上層（split 以上）正常深度 → 在主角後面；
@@ -10811,7 +10807,7 @@ setWorld(sv ? sv.stage : 1, false);
 loop();
 
 // ================= Service Worker 離線快取與背景預先下載 =================
-const SW_APP_VER = '20261220n';
+const SW_APP_VER = '20261220o';
 const SW_CORE_CACHE = `hero-core-${SW_APP_VER}`;
 const SW_ASSET_CACHE = `hero-assets-${SW_APP_VER}`;
 const SW_META_CACHE = 'hero-meta-v1';
@@ -12059,7 +12055,7 @@ function handleCoopMessage(type, data) {
 async function loadCoopMod() {
   if (coopMod) return coopMod;
   if (!coopModPromise) {
-    coopModPromise = import('./coop.js?v=20261220n').then((m) => {
+    coopModPromise = import('./coop.js?v=20261220o').then((m) => {
       coopMod = m;
       if (!coopMsgWired) {
         coopMsgWired = true;
