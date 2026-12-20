@@ -1,0 +1,212 @@
+{
+  "home_garden_meadow": {
+    "w": 512,
+    "h": 325,
+    "aspect": 1.5754,
+    "kb": 42.7
+  },
+  "home_garden_mushroom_bed": {
+    "w": 512,
+    "h": 344,
+    "aspect": 1.4884,
+    "kb": 48.3
+  },
+  "home_garden_star_flower": {
+    "w": 512,
+    "h": 334,
+    "aspect": 1.5329,
+    "kb": 38.4
+  },
+  "home_light_lantern": {
+    "w": 303,
+    "h": 512,
+    "aspect": 0.5918,
+    "kb": 31.7
+  },
+  "home_light_crystal": {
+    "w": 176,
+    "h": 512,
+    "aspect": 0.3438,
+    "kb": 23.0
+  },
+  "home_light_firefly": {
+    "w": 326,
+    "h": 512,
+    "aspect": 0.6367,
+    "kb": 28.4
+  },
+  "home_flag_bunting": {
+    "w": 512,
+    "h": 486,
+    "aspect": 1.0535,
+    "kb": 28.3
+  },
+  "home_flag_star": {
+    "w": 236,
+    "h": 512,
+    "aspect": 0.4609,
+    "kb": 19.7
+  },
+  "home_flag_lion": {
+    "w": 236,
+    "h": 512,
+    "aspect": 0.4609,
+    "kb": 22.1
+  },
+  "home_flag_moon": {
+    "w": 249,
+    "h": 512,
+    "aspect": 0.4863,
+    "kb": 25.3
+  },
+  "home_campfire_normal": {
+    "w": 476,
+    "h": 512,
+    "aspect": 0.9297,
+    "kb": 32.8
+  },
+  "home_campfire_blue": {
+    "w": 476,
+    "h": 512,
+    "aspect": 0.9297,
+    "kb": 33.0
+  },
+  "home_campfire_starlight": {
+    "w": 454,
+    "h": 512,
+    "aspect": 0.8867,
+    "kb": 32.7
+  },
+  "home_petbed_basket": {
+    "w": 512,
+    "h": 400,
+    "aspect": 1.28,
+    "kb": 41.2
+  },
+  "home_petbed_cloud": {
+    "w": 512,
+    "h": 382,
+    "aspect": 1.3403,
+    "kb": 22.0
+  },
+  "home_petbed_star_cushion": {
+    "w": 512,
+    "h": 383,
+    "aspect": 1.3368,
+    "kb": 24.7
+  },
+  "env_ch1_stele": {
+    "w": 346,
+    "h": 512,
+    "aspect": 0.6758,
+    "kb": 28.4
+  },
+  "env_ch1_crates": {
+    "w": 512,
+    "h": 392,
+    "aspect": 1.3061,
+    "kb": 37.3
+  },
+  "env_ch1_lantern": {
+    "w": 246,
+    "h": 512,
+    "aspect": 0.4805,
+    "kb": 23.0
+  },
+  "env_ch2_lollipop": {
+    "w": 347,
+    "h": 512,
+    "aspect": 0.6777,
+    "kb": 32.6
+  },
+  "env_ch2_icecream": {
+    "w": 290,
+    "h": 512,
+    "aspect": 0.5664,
+    "kb": 26.9
+  },
+  "env_ch2_cupcake": {
+    "w": 427,
+    "h": 512,
+    "aspect": 0.834,
+    "kb": 32.5
+  },
+  "env_ch2_mushroom": {
+    "w": 466,
+    "h": 512,
+    "aspect": 0.9102,
+    "kb": 28.3
+  },
+  "env_ch3_cactus": {
+    "w": 393,
+    "h": 512,
+    "aspect": 0.7676,
+    "kb": 32.6
+  },
+  "env_ch3_palm": {
+    "w": 452,
+    "h": 512,
+    "aspect": 0.8828,
+    "kb": 35.9
+  },
+  "env_ch3_saltcrystal": {
+    "w": 458,
+    "h": 512,
+    "aspect": 0.8945,
+    "kb": 27.6
+  },
+  "env_ch3_pyramid": {
+    "w": 512,
+    "h": 378,
+    "aspect": 1.3545,
+    "kb": 25.1
+  },
+  "env_ch4_icecrystal": {
+    "w": 433,
+    "h": 512,
+    "aspect": 0.8457,
+    "kb": 40.4
+  },
+  "env_ch4_icerock": {
+    "w": 452,
+    "h": 512,
+    "aspect": 0.8828,
+    "kb": 41.6
+  },
+  "env_ch4_sled": {
+    "w": 512,
+    "h": 395,
+    "aspect": 1.2962,
+    "kb": 47.9
+  },
+  "env_ch4_lantern": {
+    "w": 298,
+    "h": 512,
+    "aspect": 0.582,
+    "kb": 30.8
+  },
+  "env_ch5_lamp": {
+    "w": 281,
+    "h": 512,
+    "aspect": 0.5488,
+    "kb": 31.5
+  },
+  "env_ch5_banner": {
+    "w": 289,
+    "h": 512,
+    "aspect": 0.5645,
+    "kb": 32.7
+  },
+  "env_ch5_constellation": {
+    "w": 372,
+    "h": 512,
+    "aspect": 0.7266,
+    "kb": 41.4
+  },
+  "env_ch5_crystal": {
+    "w": 374,
+    "h": 512,
+    "aspect": 0.7305,
+    "kb": 35.5
+  }
+}

@@ -1,6 +1,7 @@
 // 星光勇者 · 場景：5 章各自的地面、天空、裝飾、環境粒子；同一章每關換時段與擺設，Boss 關與星龍挑戰有專屬競技場
 import * as THREE from 'three';
-import { preloadSpecial3d, cloneSpecialModel, getSpecialMesh, onSpecialGlbReady } from './special.js?v=20261220d';
+import { preloadSpecial3d, cloneSpecialModel, getSpecialMesh, onSpecialGlbReady } from './special.js?v=20261220e';
+import { makeEnvSpriteInstanced, onSpriteReady } from './sprites3d.js?v=20261220e';
 
 // 章節主題
 export const THEMES = [
@@ -1423,8 +1424,9 @@ export function buildWorld(scene, stage, ARENA, isBoss, opts = {}) {
     }
   }
 
-  // 共用掛燈木柱建構（微光草原＆雪絨高地）
-  function buildLanternPosts(spots, woodCol, snowCap = false) {
+  // 共用掛燈木柱建構（微光草原＆雪絨高地，可掛載至指定容器作備用造型）
+  function buildLanternPosts(spots, woodCol, snowCap = false, target = null) {
+    const put = (o) => target ? (target.add(o), o) : add(o);
     const poles = [], arms = [], globes = [], halos = [], caps = [];
     spots.forEach(p => {
       const inward = Math.atan2(-p.x, -p.z);
@@ -1435,11 +1437,11 @@ export function buildWorld(scene, stage, ARENA, isBoss, opts = {}) {
       halos.push({ x: ax, y: 2.52, z: az, s: 1 });
       if (snowCap) caps.push({ x: p.x, y: 3.05, z: p.z, s: 1 });
     });
-    add(inst(new THREE.BoxGeometry(0.22, 3.0, 0.22), lam(woodCol), poles));
-    add(inst(new THREE.BoxGeometry(0.16, 0.16, 0.85), lam(woodCol), arms));
-    add(inst(new THREE.BoxGeometry(0.32, 0.42, 0.32), new THREE.MeshBasicMaterial({ color: '#ffd978' }), globes));
-    add(inst(new THREE.SphereGeometry(0.95, 8, 6), glow('#ffae38', 0.22 + time.lampGlow * 0.38), halos));
-    if (snowCap) add(inst(new THREE.SphereGeometry(0.22, 6, 5), lam('#eef7ff'), caps));
+    put(inst(new THREE.BoxGeometry(0.22, 3.0, 0.22), lam(woodCol), poles));
+    put(inst(new THREE.BoxGeometry(0.16, 0.16, 0.85), lam(woodCol), arms));
+    put(inst(new THREE.BoxGeometry(0.32, 0.42, 0.32), new THREE.MeshBasicMaterial({ color: '#ffd978' }), globes));
+    put(inst(new THREE.SphereGeometry(0.95, 8, 6), glow('#ffae38', 0.22 + time.lampGlow * 0.38), halos));
+    if (snowCap) put(inst(new THREE.SphereGeometry(0.22, 6, 5), lam('#eef7ff'), caps));
   }
 
   // 共用弧形木圍籬建構（留出四方向通道口）
@@ -1473,24 +1475,46 @@ export function buildWorld(scene, stage, ARENA, isBoss, opts = {}) {
   // 3. 各章節與星龍挑戰場地裝飾（全在 ARENA 外，不擋戰鬥）
   // ---------------------------------------------------------
   const unsubs = [];
+  const disposeSub = (grp) => {
+    grp.traverse(o => {
+      if (o.isInstancedMesh) o.dispose();
+      if (o.geometry && !o.userData?.sharedGeo) o.geometry.dispose();
+      if (o.material) {
+        (Array.isArray(o.material) ? o.material : [o.material]).forEach(m => {
+          if (!m || m.userData?.sharedMat) return;
+          if (m.map && m.map !== STAR_TEX && m.map !== SOFT_DOT_TEX && !m.userData?.sharedMap) m.map.dispose();
+          m.dispose();
+        });
+      }
+    });
+  };
+  const spriteTint = time.isNight ? '#8ca5e6' : time.isDusk ? '#f4d0bc' : time.decoTint;
+  const spriteBrightTint = time.isNight ? '#d4e2ff' : '#ffffff';
+  const spriteMounts = [];
+  function addSpriteGroup(key, spots, opts, buildFallback, onMounted) {
+    const host = add(new THREE.Group());
+    let done = false;
+    const mount = () => {
+      if (done) return;
+      const res = makeEnvSpriteInstanced(key, spots, { color: spriteTint, ...opts });
+      if (res) {
+        while (host.children.length) { const ch = host.children[0]; host.remove(ch); disposeSub(ch); }
+        host.add(res.group);
+        if (onMounted) onMounted(host, res);
+        done = true;
+        return;
+      }
+      if (!host.children.length && buildFallback) buildFallback(host);
+    };
+    mount();
+    if (!done) spriteMounts.push(mount);
+    return host;
+  }
+
   if (isSpecialForest) {
     // ---- 特殊關卡共用：紫色與綠色樹林圍成的森林空地（stage_bg_forest.jpg） ----
     preloadSpecial3d();
     const spLam = (c, o = {}) => new THREE.MeshLambertMaterial({ color: c, flatShading: true, ...o });
-
-    const disposeSub = (grp) => {
-      grp.traverse(o => {
-        if (o.isInstancedMesh) o.dispose();
-        if (o.geometry && !o.userData?.sharedGeo) o.geometry.dispose();
-        if (o.material) {
-          (Array.isArray(o.material) ? o.material : [o.material]).forEach(m => {
-            if (!m || m.userData?.sharedMat) return;
-            if (m.map && m.map !== STAR_TEX && m.map !== SOFT_DOT_TEX && !m.userData?.sharedMap) m.map.dispose();
-            m.dispose();
-          });
-        }
-      });
-    };
 
     // 1) 石拱門（優先用 sp_arch.glb，未載入或失敗退回程式造型）
     const archHost = new THREE.Group();
@@ -2005,10 +2029,28 @@ export function buildWorld(scene, stage, ARENA, isBoss, opts = {}) {
   } else if (T.deco === 'meadow') {
     // ---- 第 1 章：微光草原 ----
     buildWoodenFence(44, ARENA + 0.85, '#8c5d38', false);
-    buildLanternPosts(
-      [0.36, 1.18, 1.98, 2.78, 3.55, 4.35, 5.12, 5.88].map(a => ({ x: Math.cos(a) * (ARENA + 0.8), z: Math.sin(a) * (ARENA + 0.8) })),
-      '#7a4e2e', false
+    const ch1Lanterns = [0.36, 1.18, 1.98, 2.78, 3.55, 4.35, 5.12, 5.88].map((a, idx) => ({
+      x: Math.cos(a) * (ARENA + 0.8), z: Math.sin(a) * (ARENA + 0.8), h: 3.6, flip: idx % 2 === 1,
+    }));
+    addSpriteGroup(
+      'env_ch1_lantern',
+      ch1Lanterns,
+      { color: spriteBrightTint, shadowScale: 0.42 },
+      (host) => buildLanternPosts(ch1Lanterns, '#7a4e2e', false, host),
+      (host) => {
+        host.add(inst(new THREE.SphereGeometry(0.95, 8, 6), glow('#ffae38', 0.24 + time.lampGlow * 0.36),
+          ch1Lanterns.map(p => ({ x: p.x + (p.flip ? -0.45 : 0.45), y: 2.35, z: p.z, s: 1 }))));
+      }
     );
+    // 草原石碑＋木箱乾草堆（去背立牌，載入中退回低調石柱／木箱）
+    const steles = ringSpots(8, 1.4, 4.6, 0.22).map((p, i) => ({ x: p.x, z: p.z, h: rr(2.5, 3.3), flip: i % 2 === 1 }));
+    addSpriteGroup('env_ch1_stele', steles, { shadowScale: 0.5 }, (host) => {
+      host.add(inst(new THREE.BoxGeometry(0.9, 2.2, 0.45), lam('#9ea4ac'), steles.map(p => ({ x: p.x, y: 1.1, z: p.z, s: 1 }))));
+    });
+    const crates = ringSpots(8, 1.25, 3.9, 0.48).map((p, i) => ({ x: p.x, z: p.z, h: rr(1.75, 2.25), flip: i % 2 === 0 }));
+    addSpriteGroup('env_ch1_crates', crates, { shadowScale: 0.48 }, (host) => {
+      host.add(inst(new THREE.BoxGeometry(1.1, 0.9, 1.1), lam('#a67546'), crates.map(p => ({ x: p.x, y: 0.45, z: p.z, s: 1 }))));
+    });
 
     const treeSpots = ringSpots(56, 2.2, 11.5);
     const trunks = [], greenC1 = [], greenC2 = [], pinkC1 = [], pinkC2 = [];
@@ -2051,13 +2093,24 @@ export function buildWorld(scene, stage, ARENA, isBoss, opts = {}) {
     add(inst(new THREE.ConeGeometry(13, 12, 6), lam('#8cb8a8'), farMts.map(p => ({ x: p.x, y: 4.5, z: p.z, sx: rr(1.1, 1.8), sy: rr(0.8, 1.4), sz: rr(1.1, 1.6), ry: R() * 3 }))));
   } else if (T.deco === 'candy') {
     // ---- 第 2 章：糖霜森林 ----
-    const trees = ringSpots(54, 2.2, 11.5);
-    add(inst(new THREE.CylinderGeometry(0.22, 0.34, 1.3, 6), lam('#7a4e36'), trees.map(t => ({ x: t.x, y: 0.65, z: t.z, s: rr(0.9, 1.35) }))));
-    const tList = trees.map(t => ({ x: t.x, z: t.z, s: rr(0.95, 1.42) }));
+    const allCandyTrees = ringSpots(54, 2.2, 11.5);
+    const pineTrees = [], iceCreamSpots = [];
+    allCandyTrees.forEach((t, i) => {
+      if (i % 3 === 0) iceCreamSpots.push({ x: t.x, z: t.z, h: rr(4.0, 5.4), flip: i % 2 === 1 });
+      else pineTrees.push(t);
+    });
+    const tList = pineTrees.map(t => ({ x: t.x, z: t.z, s: rr(0.95, 1.42) }));
+    add(inst(new THREE.CylinderGeometry(0.22, 0.34, 1.3, 6), lam('#7a4e36'), tList.map(t => ({ x: t.x, y: 0.65, z: t.z, s: t.s }))));
     add(inst(new THREE.ConeGeometry(1.55, 2.0, 7), lam('#4f9468'), tList.map(t => ({ x: t.x, y: 1.8 * t.s, z: t.z, s: t.s }))));
     add(inst(new THREE.ConeGeometry(1.22, 0.95, 7), lam('#fff8fc'), tList.map(t => ({ x: t.x, y: 2.38 * t.s, z: t.z, s: t.s }))));
     add(inst(new THREE.ConeGeometry(1.15, 1.75, 7), lam('#5ba676'), tList.map(t => ({ x: t.x, y: 3.05 * t.s, z: t.z, s: t.s }))));
     add(inst(new THREE.ConeGeometry(0.82, 1.2, 7), lam('#fff8fc'), tList.map(t => ({ x: t.x, y: 3.72 * t.s, z: t.z, s: t.s }))));
+
+    addSpriteGroup('env_ch2_icecream', iceCreamSpots, { shadowScale: 0.44 }, (host) => {
+      const fList = iceCreamSpots.map(t => ({ x: t.x, z: t.z, s: t.h / 4.2 }));
+      host.add(inst(new THREE.CylinderGeometry(0.22, 0.34, 1.3, 6), lam('#7a4e36'), fList.map(t => ({ x: t.x, y: 0.65, z: t.z, s: t.s }))));
+      host.add(inst(new THREE.ConeGeometry(1.4, 2.1, 7), lam('#5ba676'), fList.map(t => ({ x: t.x, y: 2.0 * t.s, z: t.z, s: t.s }))));
+    });
 
     const canes = ringSpots(16, 0.65, 3.0, 0.12);
     for (let k = 0; k < 6; k++) {
@@ -2065,23 +2118,29 @@ export function buildWorld(scene, stage, ARENA, isBoss, opts = {}) {
     }
     add(inst(new THREE.TorusGeometry(0.50, 0.22, 7, 10, Math.PI), lam('#e84368'), canes.map(c => ({ x: c.x + Math.cos(c.a) * 0.50, y: 2.76, z: c.z + Math.sin(c.a) * 0.50, ry: -c.a, s: 1 }))));
 
-    const lolis = ringSpots(14, 0.75, 3.0, 0.34);
-    const loliTex = makeLollipopTex();
-    add(inst(new THREE.CylinderGeometry(0.08, 0.08, 2.2, 6), lam('#fff6f8'), lolis.map(l => ({ x: l.x, y: 1.1, z: l.z, s: 1 }))));
-    add(inst(new THREE.CylinderGeometry(0.86, 0.86, 0.24, 14), new THREE.MeshLambertMaterial({ map: loliTex, color: time.decoTint, emissive: time.nightEmissive, emissiveIntensity: time.nightEmissiveInt * 0.5 }), lolis.map(l => ({ x: l.x, y: 2.45, z: l.z, rx: Math.PI / 2, rz: Math.atan2(l.x, l.z), s: rr(0.9, 1.25) }))));
+    const lolis = ringSpots(14, 0.75, 3.0, 0.34).map((l, i) => ({ ...l, h: rr(3.1, 4.1), flip: i % 2 === 1 }));
+    addSpriteGroup('env_ch2_lollipop', lolis, { shadowScale: 0.42 }, (host) => {
+      const loliTex = makeLollipopTex();
+      host.add(inst(new THREE.CylinderGeometry(0.08, 0.08, 2.2, 6), lam('#fff6f8'), lolis.map(l => ({ x: l.x, y: 1.1, z: l.z, s: 1 }))));
+      host.add(inst(new THREE.CylinderGeometry(0.86, 0.86, 0.24, 14), new THREE.MeshLambertMaterial({ map: loliTex, color: time.decoTint, emissive: time.nightEmissive, emissiveIntensity: time.nightEmissiveInt * 0.5 }), lolis.map(l => ({ x: l.x, y: 2.45, z: l.z, rx: Math.PI / 2, rz: Math.atan2(l.x, l.z), s: rr(0.9, 1.25) }))));
+    });
 
     const cookies = ringSpots(14, 0.65, 2.6, 0.22);
     const cookieTex = makeCookieTex();
     add(inst(new THREE.CylinderGeometry(0.88, 0.88, 0.28, 12), new THREE.MeshLambertMaterial({ map: cookieTex, color: time.decoTint, emissive: time.nightEmissive, emissiveIntensity: time.nightEmissiveInt * 0.5 }), cookies.map(c => ({ x: c.x, y: 0.66, z: c.z, rx: 1.15, ry: Math.atan2(-c.x, -c.z), s: rr(0.8, 1.2) }))));
 
-    const mush = ringSpots(14, 0.85, 3.5, 0.05);
-    const mushTex = makeMushroomCapTex();
-    add(inst(new THREE.CylinderGeometry(0.24, 0.34, 1.05, 8), lam('#f7ebd8'), mush.map(m => ({ x: m.x, y: 0.52, z: m.z, s: 1 }))));
-    add(inst(new THREE.SphereGeometry(0.95, 12, 8, 0, Math.PI * 2, 0, Math.PI * 0.56), new THREE.MeshLambertMaterial({ map: mushTex, color: time.decoTint, emissive: time.nightEmissive, emissiveIntensity: time.nightEmissiveInt * 0.5 }), mush.map(m => ({ x: m.x, y: 0.95, z: m.z, s: rr(0.85, 1.25), sy: 0.72 }))));
+    const mush = ringSpots(14, 0.85, 3.5, 0.05).map((m, i) => ({ ...m, h: rr(2.1, 2.85), flip: i % 2 === 0 }));
+    addSpriteGroup('env_ch2_mushroom', mush, { shadowScale: 0.46 }, (host) => {
+      const mushTex = makeMushroomCapTex();
+      host.add(inst(new THREE.CylinderGeometry(0.24, 0.34, 1.05, 8), lam('#f7ebd8'), mush.map(m => ({ x: m.x, y: 0.52, z: m.z, s: 1 }))));
+      host.add(inst(new THREE.SphereGeometry(0.95, 12, 8, 0, Math.PI * 2, 0, Math.PI * 0.56), new THREE.MeshLambertMaterial({ map: mushTex, color: time.decoTint, emissive: time.nightEmissive, emissiveIntensity: time.nightEmissiveInt * 0.5 }), mush.map(m => ({ x: m.x, y: 0.95, z: m.z, s: rr(0.85, 1.25), sy: 0.72 }))));
+    });
 
-    const logs = ringSpots(10, 0.7, 2.4, 0.45);
-    add(inst(new THREE.CylinderGeometry(0.36, 0.4, 2.1, 7), lam('#7c5238'), logs.map(l => ({ x: l.x, y: 0.36, z: l.z, rz: Math.PI / 2, ry: -l.a, s: 1 }))));
-    add(inst(new THREE.BoxGeometry(1.75, 0.14, 0.48), lam('#fff7fa'), logs.map(l => ({ x: l.x, y: 0.72, z: l.z, ry: -l.a + Math.PI / 2, s: 1 }))));
+    const cupcakes = ringSpots(14, 0.75, 3.2, 0.45).map((l, i) => ({ ...l, h: rr(1.9, 2.55), flip: i % 2 === 1 }));
+    addSpriteGroup('env_ch2_cupcake', cupcakes, { shadowScale: 0.48 }, (host) => {
+      host.add(inst(new THREE.CylinderGeometry(0.36, 0.4, 2.1, 7), lam('#7c5238'), cupcakes.map(l => ({ x: l.x, y: 0.36, z: l.z, rz: Math.PI / 2, ry: -l.a, s: 1 }))));
+      host.add(inst(new THREE.BoxGeometry(1.75, 0.14, 0.48), lam('#fff7fa'), cupcakes.map(l => ({ x: l.x, y: 0.72, z: l.z, ry: -l.a + Math.PI / 2, s: 1 }))));
+    });
 
     const pCols = ['#eab4c8', '#b0ddd0', '#cabfe6', '#f2caa8'];
     const pMts = ringSpots(16, 14, 28, 0.15);
@@ -2092,18 +2151,20 @@ export function buildWorld(scene, stage, ARENA, isBoss, opts = {}) {
     });
   } else if (T.deco === 'salt') {
     // ---- 第 3 章：晶鹽沙海 ----
-    const crystalSpots = ringSpots(20, 0.7, 4.5, 0.14);
-    const crMat = new THREE.MeshLambertMaterial({
-      color: tintHex('#ffc6da', 0.65),
-      emissive: '#ff82ab', emissiveIntensity: time.isNight ? 0.42 : 0.24,
-      transparent: true, opacity: 0.9, flatShading: true,
+    const crystalSpots = ringSpots(20, 0.7, 4.5, 0.14).map((c, i) => ({ ...c, h: rr(2.7, 4.0), flip: i % 2 === 1 }));
+    addSpriteGroup('env_ch3_saltcrystal', crystalSpots, { color: spriteBrightTint, shadowScale: 0.46 }, (host) => {
+      const crMat = new THREE.MeshLambertMaterial({
+        color: tintHex('#ffc6da', 0.65),
+        emissive: '#ff82ab', emissiveIntensity: time.isNight ? 0.42 : 0.24,
+        transparent: true, opacity: 0.9, flatShading: true,
+      });
+      const crList = crystalSpots.flatMap(c => [0, 1, 2, 3].map(k => ({
+        x: c.x + rr(-0.85, 0.85), y: k === 0 ? 1.5 : rr(0.7, 1.25), z: c.z + rr(-0.85, 0.85),
+        sx: rr(0.35, 0.68), sy: k === 0 ? rr(2.6, 3.8) : rr(1.4, 2.5), sz: rr(0.35, 0.68),
+        rx: rr(-0.32, 0.32), rz: rr(-0.32, 0.32), ry: R() * 3,
+      })));
+      host.add(inst(new THREE.OctahedronGeometry(1, 0), crMat, crList));
     });
-    const crList = crystalSpots.flatMap(c => [0, 1, 2, 3].map(k => ({
-      x: c.x + rr(-0.85, 0.85), y: k === 0 ? 1.5 : rr(0.7, 1.25), z: c.z + rr(-0.85, 0.85),
-      sx: rr(0.35, 0.68), sy: k === 0 ? rr(2.6, 3.8) : rr(1.4, 2.5), sz: rr(0.35, 0.68),
-      rx: rr(-0.32, 0.32), rz: rr(-0.32, 0.32), ry: R() * 3,
-    })));
-    add(inst(new THREE.OctahedronGeometry(1, 0), crMat, crList));
 
     const archAngs = [-2.28, -0.84, 0.45, 1.85, 2.95];
     const archSpots = archAngs.map(a => {
@@ -2132,10 +2193,15 @@ export function buildWorld(scene, stage, ARENA, isBoss, opts = {}) {
     add(inst(new THREE.BoxGeometry(1, 1, 1), lam('#d2ad7e'), pillars));
     add(inst(new THREE.BoxGeometry(1.15, 0.32, 1.15), lam('#c09665'), pillars.map(p => ({ x: p.x, y: p.sy + 0.1, z: p.z, ry: p.ry, s: 1 }))));
 
-    const cacSpots = ringSpots(14, 1.2, 5.2, 0.25);
-    add(inst(new THREE.CapsuleGeometry(0.36, 1.85, 4, 7), lam('#5a9646'), cacSpots.map(c => ({ x: c.x, y: 1.25, z: c.z, s: rr(0.85, 1.25) }))));
-    add(inst(new THREE.CapsuleGeometry(0.24, 0.75, 4, 6), lam('#5a9646'), cacSpots.map(c => ({ x: c.x + Math.cos(c.a) * 0.52, y: 1.45, z: c.z + Math.sin(c.a) * 0.52, rz: 0.45, ry: -c.a, s: 1 }))));
+    const cacSpots = ringSpots(16, 1.2, 5.2, 0.25).map((c, i) => ({ ...c, h: rr(2.6, 3.7), flip: i % 2 === 1 }));
+    addSpriteGroup('env_ch3_cactus', cacSpots, { shadowScale: 0.42 }, (host) => {
+      host.add(inst(new THREE.CapsuleGeometry(0.36, 1.85, 4, 7), lam('#5a9646'), cacSpots.map(c => ({ x: c.x, y: 1.25, z: c.z, s: rr(0.85, 1.25) }))));
+      host.add(inst(new THREE.CapsuleGeometry(0.24, 0.75, 4, 6), lam('#5a9646'), cacSpots.map(c => ({ x: c.x + Math.cos(c.a) * 0.52, y: 1.45, z: c.z + Math.sin(c.a) * 0.52, rz: 0.45, ry: -c.a, s: 1 }))));
+    });
     add(inst(new THREE.SphereGeometry(0.45, 8, 6), lam('#4e873c'), ringSpots(14, 0.8, 3.6, 0.05).map(c => ({ x: c.x, y: 0.35, z: c.z, s: rr(0.8, 1.25) }))));
+
+    const palmSpots = ringSpots(14, 2.8, 8.5, 0.18).map((p, i) => ({ x: p.x, z: p.z, h: rr(4.5, 6.0), flip: i % 2 === 0 }));
+    addSpriteGroup('env_ch3_palm', palmSpots, { shadowScale: 0.38 }, null);
 
     const grass = ringSpots(26, 0.2, 4.0, 0.08);
     add(inst(new THREE.ConeGeometry(0.38, 0.65, 5), lam('#a68754'), grass.map(p => ({ x: p.x, y: 0.28, z: p.z, sx: rr(0.8, 1.3), sy: rr(0.7, 1.2), sz: rr(0.8, 1.3), ry: R() * 3 }))));
@@ -2156,7 +2222,14 @@ export function buildWorld(scene, stage, ARENA, isBoss, opts = {}) {
       { a: -2.40, r: ARENA + 18.0, s: 1.05 },
       { a: -0.70, r: ARENA + 18.0, s: 1.15 },
     ];
-    add(inst(new THREE.ConeGeometry(6.8, 7.6, 4), lam('#d8ae74'), pyrSpots.map(p => ({ x: Math.cos(p.a) * p.r, y: 3.5 * p.s, z: Math.sin(p.a) * p.r, s: p.s, ry: Math.PI / 4 }))));
+    addSpriteGroup(
+      'env_ch3_pyramid',
+      pyrSpots.map((p, i) => ({ x: Math.cos(p.a) * p.r, y: -0.2, z: Math.sin(p.a) * p.r, h: 8.6 * p.s, flip: i % 2 === 1 })),
+      { tiltX: -0.16, shadow: false },
+      (host) => {
+        host.add(inst(new THREE.ConeGeometry(6.8, 7.6, 4), lam('#d8ae74'), pyrSpots.map(p => ({ x: Math.cos(p.a) * p.r, y: 3.5 * p.s, z: Math.sin(p.a) * p.r, s: p.s, ry: Math.PI / 4 }))));
+      }
+    );
     add(inst(new THREE.CylinderGeometry(0.24, 0.58, 6.8, 4), lam('#cfa36c'), [
       { x: Math.cos(-1.60) * (ARENA + 10.5), y: 3.3, z: Math.sin(-1.60) * (ARENA + 10.5), s: 1 },
       { x: Math.cos(-1.46) * (ARENA + 11.5), y: 3.3, z: Math.sin(-1.46) * (ARENA + 11.5), s: 1 },
@@ -2164,9 +2237,18 @@ export function buildWorld(scene, stage, ARENA, isBoss, opts = {}) {
   } else if (T.deco === 'snow') {
     // ---- 第 4 章：雪絨高地 ----
     buildWoodenFence(40, ARENA + 0.9, '#7a563b', true);
-    buildLanternPosts(
-      [0.45, 1.32, 2.22, 3.05, 3.82, 4.55, 5.45].map(a => ({ x: Math.cos(a) * (ARENA + 0.85), z: Math.sin(a) * (ARENA + 0.85) })),
-      '#6d4b32', true
+    const ch4Lanterns = [0.45, 1.32, 2.22, 3.05, 3.82, 4.55, 5.45].map((a, idx) => ({
+      x: Math.cos(a) * (ARENA + 0.85), z: Math.sin(a) * (ARENA + 0.85), h: 3.6, flip: idx % 2 === 1,
+    }));
+    addSpriteGroup(
+      'env_ch4_lantern',
+      ch4Lanterns,
+      { color: spriteBrightTint, shadowScale: 0.42 },
+      (host) => buildLanternPosts(ch4Lanterns, '#6d4b32', true, host),
+      (host) => {
+        host.add(inst(new THREE.SphereGeometry(0.95, 8, 6), glow('#ffbe52', 0.24 + time.lampGlow * 0.36),
+          ch4Lanterns.map(p => ({ x: p.x + (p.flip ? 0.38 : -0.38), y: 2.2, z: p.z, s: 1 }))));
+      }
     );
 
     const trees = ringSpots(56, 2.4, 11.5);
@@ -2180,18 +2262,27 @@ export function buildWorld(scene, stage, ARENA, isBoss, opts = {}) {
     add(inst(new THREE.ConeGeometry(1.1, 1.8, 7), lam('#366c62'), tList.map(t => ({ x: t.x, y: 3.1 * t.s, z: t.z, s: t.s }))));
     add(inst(new THREE.ConeGeometry(0.78, 1.15, 7), lam('#f2f9ff'), tList.map(t => ({ x: t.x, y: 3.78 * t.s, z: t.z, s: t.s }))));
 
-    const iceSpots = ringSpots(18, 1.0, 4.8, 0.2);
-    const iceMat = new THREE.MeshLambertMaterial({
-      color: tintHex('#a8e6ff', 0.65),
-      emissive: '#38a2e8', emissiveIntensity: time.isNight ? 0.45 : 0.25,
-      transparent: true, opacity: 0.86, flatShading: true,
-    });
-    const iceList = iceSpots.flatMap(p => [0, 1, 2].map(k => ({
-      x: p.x + rr(-0.65, 0.65), y: k === 0 ? 1.6 : rr(0.8, 1.3), z: p.z + rr(-0.65, 0.65),
-      sx: rr(0.32, 0.58), sy: k === 0 ? rr(2.8, 4.1) : rr(1.5, 2.6), sz: rr(0.32, 0.58),
-      rx: rr(-0.22, 0.22), rz: rr(-0.22, 0.22), ry: R() * 3,
-    })));
-    add(inst(new THREE.ConeGeometry(1, 1.6, 6), iceMat, iceList));
+    const allIce = ringSpots(20, 1.0, 4.8, 0.2);
+    const iceCrystalSpots = allIce.filter((_, i) => i % 2 === 0).map((p, i) => ({ ...p, h: rr(3.0, 4.2), flip: i % 2 === 1 }));
+    const iceRockSpots = allIce.filter((_, i) => i % 2 === 1).map((p, i) => ({ ...p, h: rr(2.7, 3.8), flip: i % 2 === 0 }));
+    const makeIceFallback = (spots) => (host) => {
+      const iceMat = new THREE.MeshLambertMaterial({
+        color: tintHex('#a8e6ff', 0.65),
+        emissive: '#38a2e8', emissiveIntensity: time.isNight ? 0.45 : 0.25,
+        transparent: true, opacity: 0.86, flatShading: true,
+      });
+      const iceList = spots.flatMap(p => [0, 1, 2].map(k => ({
+        x: p.x + rr(-0.65, 0.65), y: k === 0 ? 1.6 : rr(0.8, 1.3), z: p.z + rr(-0.65, 0.65),
+        sx: rr(0.32, 0.58), sy: k === 0 ? rr(2.8, 4.1) : rr(1.5, 2.6), sz: rr(0.32, 0.58),
+        rx: rr(-0.22, 0.22), rz: rr(-0.22, 0.22), ry: R() * 3,
+      })));
+      host.add(inst(new THREE.ConeGeometry(1, 1.6, 6), iceMat, iceList));
+    };
+    addSpriteGroup('env_ch4_icecrystal', iceCrystalSpots, { color: spriteBrightTint, shadowScale: 0.46 }, makeIceFallback(iceCrystalSpots));
+    addSpriteGroup('env_ch4_icerock', iceRockSpots, { shadowScale: 0.48 }, makeIceFallback(iceRockSpots));
+
+    const sledSpots = ringSpots(6, 1.15, 3.2, 0.36).map((p, i) => ({ x: p.x, z: p.z, h: rr(1.6, 2.05), flip: i % 2 === 1 }));
+    addSpriteGroup('env_ch4_sled', sledSpots, { shadowScale: 0.48 }, null);
 
     // 雪屋（Igloo，北偏中）
     const igA = -1.48 + rr(-0.05, 0.05), igR = ARENA + 2.1;
@@ -2238,7 +2329,7 @@ export function buildWorld(scene, stage, ARENA, isBoss, opts = {}) {
     pond.scale.set(1.32, 0.78, 1);
     pond.position.set(Math.cos(pondA) * pondR, 0.04, Math.sin(pondA) * pondR);
 
-    const sRocks = ringSpots(16, 0.8, 4.5, 0.3);
+    const sRocks = ringSpots(12, 0.8, 4.5, 0.3);
     add(inst(new THREE.DodecahedronGeometry(0.9, 0), lam('#7e8ea0'), sRocks.map(p => ({ x: p.x, y: 0.38, z: p.z, sx: rr(0.9, 1.5), sy: rr(0.65, 1.0), sz: rr(0.9, 1.4), ry: R() * 3 }))));
     add(inst(new THREE.DodecahedronGeometry(0.7, 0), lam('#eef7ff'), sRocks.map(p => ({ x: p.x, y: 0.72, z: p.z, sx: rr(0.8, 1.3), sy: 0.38, sz: rr(0.8, 1.2), ry: R() * 3 }))));
     add(inst(new THREE.SphereGeometry(1.15, 9, 6), lam('#ebf4fc'), inSpots(20, ARENA - 2.8, ARENA + 4.5).map(p => ({ x: p.x, y: -0.05, z: p.z, sx: rr(0.9, 1.6), sy: 0.32, sz: rr(0.8, 1.4) }))));
@@ -2284,30 +2375,83 @@ export function buildWorld(scene, stage, ARENA, isBoss, opts = {}) {
     add(inst(new THREE.BoxGeometry(1.15, 1, 1.15), colMat, colSpots.map(c => ({ x: c.x, y: 2.2, z: c.z, sy: rr(3.4, 5.0), ry: -c.a, sx: 1, sz: 1 }))));
     add(inst(new THREE.BoxGeometry(1.55, 0.42, 1.55), lam('#564e7a'), colSpots.map(c => ({ x: c.x, y: 0.21, z: c.z, ry: -c.a, s: 1 }))));
 
-    const brazSpots = ringSpots(10, 0.65, 1.1, 0.3);
-    add(inst(new THREE.CylinderGeometry(0.68, 0.45, 1.05, 8), lam('#4f4772'), brazSpots.map(b => ({ x: b.x, y: 0.52, z: b.z, s: 1 }))));
-    const pFireO = add(inst(new THREE.ConeGeometry(0.54, 1.45, 7), glow('#c852ff', 0.88), brazSpots.map(b => ({ x: b.x, y: 1.65, z: b.z, s: 1 }))));
-    const pFireI = add(inst(new THREE.ConeGeometry(0.32, 0.95, 6), glow('#f4c8ff', 0.95), brazSpots.map(b => ({ x: b.x, y: 1.55, z: b.z, s: 1 }))));
+    const brazSpots = ringSpots(10, 0.65, 1.1, 0.3).map((b, i) => ({ ...b, h: 3.9, flip: i % 2 === 1 }));
+    let fbFireO = null, fbFireI = null;
+    addSpriteGroup(
+      'env_ch5_lamp',
+      brazSpots,
+      { color: spriteBrightTint, shadowScale: 0.44 },
+      (host) => {
+        host.add(inst(new THREE.CylinderGeometry(0.68, 0.45, 1.05, 8), lam('#4f4772'), brazSpots.map(b => ({ x: b.x, y: 0.52, z: b.z, s: 1 }))));
+        fbFireO = host.add(inst(new THREE.ConeGeometry(0.54, 1.45, 7), glow('#c852ff', 0.88), brazSpots.map(b => ({ x: b.x, y: 1.65, z: b.z, s: 1 }))));
+        fbFireI = host.add(inst(new THREE.ConeGeometry(0.32, 0.95, 6), glow('#f4c8ff', 0.95), brazSpots.map(b => ({ x: b.x, y: 1.55, z: b.z, s: 1 }))));
+      },
+      (host) => {
+        fbFireO = fbFireI = null;
+        host.add(inst(new THREE.SphereGeometry(0.95, 8, 6), glow('#ffe28a', 0.36),
+          brazSpots.map(b => ({ x: b.x + (b.flip ? -0.35 : 0.35), y: 2.85, z: b.z, s: 1 }))));
+      }
+    );
     anim.push((t) => {
-      pFireO.scale.y = 0.94 + Math.sin(t * 5.8) * 0.09;
-      pFireI.scale.y = 0.92 + Math.cos(t * 7.1) * 0.11;
+      if (fbFireO) fbFireO.scale.y = 0.94 + Math.sin(t * 5.8) * 0.09;
+      if (fbFireI) fbFireI.scale.y = 0.92 + Math.cos(t * 7.1) * 0.11;
     });
 
-    // 漂浮藍紫水晶（拉近台緣更清楚入鏡）
-    const crGeo = new THREE.OctahedronGeometry(0.75, 0);
-    const crCyan = new THREE.MeshLambertMaterial({ color: '#8eeeff', emissive: '#38b8ff', emissiveIntensity: 0.72, flatShading: true });
-    const crPurp = new THREE.MeshLambertMaterial({ color: '#d8a6ff', emissive: '#9448ff', emissiveIntensity: 0.72, flatShading: true });
-    const crystals = ringSpots(12, 1.1, 2.8, 0.05).map((c, idx) => {
-      const m = add(new THREE.Mesh(crGeo, idx % 2 ? crCyan : crPurp));
-      m.position.set(c.x, rr(1.9, 3.1), c.z);
-      m.scale.set(0.95, 1.6, 0.95);
-      m.userData = { y0: m.position.y, ph: R() * 6.28 };
-      return m;
-    });
-    anim.push((t) => crystals.forEach(m => {
-      m.position.y = m.userData.y0 + Math.sin(t * 1.2 + m.userData.ph) * 0.32;
-      m.rotation.y = t * 0.55 + m.userData.ph;
+    // 星徽旗與金色星座雕像（立牌）
+    const bannerSpots = ringSpots(10, 1.35, 1.95, 0.08).map((p, i) => ({ x: p.x, z: p.z, h: rr(3.4, 4.0), flip: i % 2 === 1 }));
+    addSpriteGroup('env_ch5_banner', bannerSpots, { color: spriteBrightTint, shadowScale: 0.44 }, null);
+
+    const constSpots = ringSpots(6, 0.95, 1.65, 0.22).map((p, i) => ({ x: p.x, z: p.z, h: rr(3.1, 3.7), flip: i % 2 === 0 }));
+    addSpriteGroup('env_ch5_constellation', constSpots, { color: spriteBrightTint, shadowScale: 0.46 }, null);
+
+    // 漂浮藍紫水晶（優先用去背立牌 InstancedMesh，上下浮動；載入中退回程式水晶）
+    const crystalData = ringSpots(12, 1.1, 2.8, 0.05).map((c, idx) => ({
+      x: c.x, y: rr(1.3, 2.3), z: c.z, h: rr(2.5, 3.35), flip: idx % 2 === 1, ph: R() * 6.28,
     }));
+    let fbCrystals = [];
+    let spCrystalInst = null, spCrystalAsp = 0.73;
+    const _crM = new THREE.Matrix4(), _crQ = new THREE.Quaternion().setFromEuler(new THREE.Euler(-0.22, 0, 0));
+    const _crP = new THREE.Vector3(), _crS = new THREE.Vector3();
+    addSpriteGroup(
+      'env_ch5_crystal',
+      crystalData,
+      { color: spriteBrightTint, shadow: false },
+      (host) => {
+        const crGeo = new THREE.OctahedronGeometry(0.75, 0);
+        const crCyan = new THREE.MeshLambertMaterial({ color: '#8eeeff', emissive: '#38b8ff', emissiveIntensity: 0.72, flatShading: true });
+        const crPurp = new THREE.MeshLambertMaterial({ color: '#d8a6ff', emissive: '#9448ff', emissiveIntensity: 0.72, flatShading: true });
+        fbCrystals = crystalData.map((c, idx) => {
+          const m = new THREE.Mesh(crGeo, idx % 2 ? crCyan : crPurp);
+          m.position.set(c.x, c.y + 0.8, c.z);
+          m.scale.set(0.95, 1.6, 0.95);
+          m.userData = { y0: m.position.y, ph: c.ph };
+          host.add(m);
+          return m;
+        });
+      },
+      (_host, res) => {
+        fbCrystals = [];
+        spCrystalInst = res.mesh;
+        spCrystalAsp = res.aspect;
+      }
+    );
+    anim.push((t) => {
+      if (spCrystalInst) {
+        for (let i = 0; i < crystalData.length; i++) {
+          const c = crystalData[i];
+          _crP.set(c.x, c.y + Math.sin(t * 1.2 + c.ph) * 0.32, c.z);
+          _crS.set(c.h * spCrystalAsp * (c.flip ? -1 : 1), c.h, 1);
+          _crM.compose(_crP, _crQ, _crS);
+          spCrystalInst.setMatrixAt(i, _crM);
+        }
+        spCrystalInst.instanceMatrix.needsUpdate = true;
+      } else {
+        fbCrystals.forEach(m => {
+          m.position.y = m.userData.y0 + Math.sin(t * 1.2 + m.userData.ph) * 0.32;
+          m.rotation.y = t * 0.55 + m.userData.ph;
+        });
+      }
+    });
 
     // 平台外漂浮碎石島
     const rockGeo = new THREE.ConeGeometry(2.0, 2.5, 6);
@@ -2334,6 +2478,12 @@ export function buildWorld(scene, stage, ARENA, isBoss, opts = {}) {
       const sp = new THREE.Mesh(new THREE.ConeGeometry(r * 1.05, h * 0.65, 7), lam('#352f56'));
       sp.position.set(x, h + h * 0.32, 0); cast.add(sp);
     });
+  }
+
+  if (spriteMounts.length) {
+    unsubs.push(onSpriteReady(() => {
+      for (const fn of spriteMounts) fn();
+    }));
   }
 
   // ---------------------------------------------------------

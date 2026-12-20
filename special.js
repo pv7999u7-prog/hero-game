@@ -1,6 +1,6 @@
 // 星光勇者 · 特殊關卡（6 種）— 僅在試玩開關 BETA 開啟時運作
 import * as THREE from 'three';
-import { GLTFLoader } from './lib/GLTFLoader.js?v=20261220d';
+import { GLTFLoader } from './lib/GLTFLoader.js?v=20261220e';
 
 // 特殊關卡 3D 模型快取（GLB 載入前或載入失敗一律自動退回程式生成造型）
 const SP_GLB_KEYS = [
@@ -31,7 +31,7 @@ function notifySpGlbReady() {
 function requestSpecialGlb(key) {
   if (!SP_GLB_KEY_SET.has(key) || spGlbCache.has(key)) return;
   spGlbCache.set(key, null);
-  spGlbLoader.loadAsync(`assets/special/${key}.glb?v=20261220d`).then(g => {
+  spGlbLoader.loadAsync(`assets/special/${key}.glb?v=20261220e`).then(g => {
     g.scene.traverse(o => {
       if (o.isMesh) {
         o.castShadow = false;

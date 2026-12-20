@@ -1,10 +1,11 @@
 // 星光勇者 · BETA 空中浮島 3D 營地家園場景（對齊概念圖 home_overview / home_edit / home_styles_* / home_night_day）
 import * as THREE from 'three';
-import { GLTFLoader } from './lib/GLTFLoader.js?v=20261220d';
-import * as P from './progress.js?v=20261220d';
-import { BUILD } from './monsters.js?v=20261220d';
-import * as BOSS3D from './boss3d.js?v=20261220d';
-import { STAR_TEX } from './world.js?v=20261220d';
+import { GLTFLoader } from './lib/GLTFLoader.js?v=20261220e';
+import * as P from './progress.js?v=20261220e';
+import { BUILD } from './monsters.js?v=20261220e';
+import * as BOSS3D from './boss3d.js?v=20261220e';
+import { STAR_TEX } from './world.js?v=20261220e';
+import { getSpriteTex, makeHomeSprite, onSpriteReady } from './sprites3d.js?v=20261220e';
 
 // 營地家園 3D 模型快取（GLB 載入前或載入失敗一律自動退回程式生成造型，不可黑畫面）
 const HOME_GLB_KEYS = [
@@ -36,7 +37,7 @@ function notifyHomeGlbReady() {
 function requestHomeGlb(key) {
   if (!HOME_GLB_KEY_SET.has(key) || homeGlbCache.has(key)) return;
   homeGlbCache.set(key, null);
-  homeGlbLoader.loadAsync(`assets/home/${key}.glb?v=20261220d`).then(g => {
+  homeGlbLoader.loadAsync(`assets/home/${key}.glb?v=20261220e`).then(g => {
     g.scene.traverse(o => {
       if (o.isMesh) {
         o.castShadow = false;
@@ -107,9 +108,9 @@ function disposeObj(obj) {
         m.dispose();
       }
     } else if (o.isPoints || o.isSprite) {
-      if (o.geometry) o.geometry.dispose();
-      if (o.material) {
-        if (o.material.map && o.material.map !== STAR_TEX) o.material.map.dispose();
+      if (o.geometry && !o.userData?.sharedGeo) o.geometry.dispose();
+      if (o.material && !o.material.userData?.sharedMat) {
+        if (o.material.map && o.material.map !== STAR_TEX && !o.material.userData?.sharedMap) o.material.map.dispose();
         o.material.dispose();
       }
     }
@@ -332,11 +333,12 @@ function makeRugTex(style) {
   });
 }
 
-// 建構各個擺放位的 3D 造型
-function buildSlotMesh(slotId, styleId, anims, bossIds = []) {
+// 建構各個擺放位的 3D 造型（優先使用 GLB／去背立牌，載入中或失敗一律自動退回程式造型）
+function buildSlotMesh(slotId, styleId, anims, bossIds = [], isDay = false) {
   const g = new THREE.Group();
   const lam = (c, o = {}) => new THREE.MeshLambertMaterial({ color: c, flatShading: true, ...o });
   const glow = (c, op = 0.85) => new THREE.MeshBasicMaterial({ color: c, transparent: true, opacity: op, blending: THREE.AdditiveBlending, depthWrite: false });
+  const spTint = (emissiveBright = false) => isDay ? '#ffffff' : (emissiveBright ? '#f0f3ff' : '#d2d7fa');
 
   if (slotId === 'tent') {
     if (styleId === 'mushroom') {
@@ -431,37 +433,85 @@ function buildSlotMesh(slotId, styleId, anims, bossIds = []) {
       anims.push((t) => { finial.rotation.y = t * 1.4; });
     }
   } else if (slotId === 'campfire') {
-    // 石圈＋柴火
-    for (let i = 0; i < 9; i++) {
-      const a = (i / 9) * Math.PI * 2;
-      const st = new THREE.Mesh(new THREE.DodecahedronGeometry(0.26, 0), lam(styleId === 'blue' ? '#8ea8c2' : '#96949e'));
-      st.position.set(Math.cos(a) * 0.92, 0.16, Math.sin(a) * 0.92); st.scale.set(1.1, 0.72, 1.0); g.add(st);
-    }
-    for (let i = 0; i < 3; i++) {
-      const log = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.12, 1.15, 6), lam('#784c2e'));
-      log.position.y = 0.18; log.rotation.z = Math.PI / 2 - 0.18; log.rotation.y = (i / 3) * Math.PI; g.add(log);
-    }
-    // 旁邊柴堆
-    for (let i = 0; i < 3; i++) {
-      const lg = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.14, 1.1, 7), lam('#8d5a38'));
-      lg.rotation.z = Math.PI / 2; lg.position.set(-1.25, 0.14 + (i === 2 ? 0.22 : 0), -0.65 + (i === 1 ? 0.26 : i === 2 ? 0.13 : 0)); g.add(lg);
-    }
     const fCols = styleId === 'blue' ? ['#289cff', '#80e8ff', '#e8ffff'] : styleId === 'starlight' ? ['#a65cff', '#ff98e8', '#fff4a8'] : ['#ff5a22', '#ffad32', '#fff3a0'];
-    const f1 = new THREE.Mesh(new THREE.ConeGeometry(0.56, 1.25, 7), new THREE.MeshBasicMaterial({ color: fCols[0], transparent: true, opacity: 0.9 }));
-    f1.position.y = 0.68; g.add(f1);
-    const f2 = new THREE.Mesh(new THREE.ConeGeometry(0.36, 0.92, 6), new THREE.MeshBasicMaterial({ color: fCols[1], transparent: true, opacity: 0.95 }));
-    f2.position.y = 0.56; g.add(f2);
-    const halo = new THREE.Mesh(new THREE.CircleGeometry(1.35, 16), glow(fCols[1], 0.35));
-    halo.rotation.x = -Math.PI / 2; halo.position.y = 0.06; g.add(halo);
-    anims.push((t) => {
-      const s = 1 + Math.sin(t * 9.5) * 0.12;
-      f1.scale.set(1 / Math.sqrt(s), s, 1 / Math.sqrt(s));
-      f2.scale.set(1, 0.92 + Math.cos(t * 13) * 0.16, 1);
-      f1.rotation.y = t * 1.2;
-      halo.material.opacity = 0.28 + 0.12 * Math.sin(t * 7);
+    const spCf = makeHomeSprite(`home_campfire_${styleId}`, 2.45, {
+      color: spTint(true), emissiveBright: true, shadowRx: 1.25, shadowRz: 0.92,
     });
+    if (spCf) {
+      g.add(spCf.group);
+      // 保留程式火焰動態特效疊加在營火立牌上（光暈＋搖曳內焰＋上升火星微粒）
+      const halo = new THREE.Mesh(new THREE.CircleGeometry(1.45, 16), glow(fCols[1], 0.36));
+      halo.rotation.x = -Math.PI / 2; halo.position.y = 0.055; g.add(halo);
+      const flameGlow = new THREE.Sprite(new THREE.SpriteMaterial({
+        map: STAR_TEX, color: fCols[1], transparent: true, opacity: 0.58,
+        blending: THREE.AdditiveBlending, depthWrite: false,
+      }));
+      flameGlow.scale.set(1.55, 1.85, 1);
+      flameGlow.position.set(0, 1.32, 0.25);
+      g.add(flameGlow);
+      const embers = [];
+      for (let i = 0; i < 4; i++) {
+        const em = new THREE.Sprite(new THREE.SpriteMaterial({
+          map: STAR_TEX, color: i % 2 ? fCols[2] : fCols[1], transparent: true, opacity: 0.8,
+          blending: THREE.AdditiveBlending, depthWrite: false,
+        }));
+        em.scale.setScalar(0.24 + (i % 2) * 0.08);
+        g.add(em);
+        embers.push({ em, ph: i * 1.57, dx: (i - 1.5) * 0.22 });
+      }
+      anims.push((t) => {
+        const pulse = 1 + Math.sin(t * 8.5) * 0.12 + Math.cos(t * 13.2) * 0.06;
+        flameGlow.scale.set(1.45 * pulse, 1.78 * pulse, 1);
+        flameGlow.material.opacity = 0.44 + 0.18 * Math.sin(t * 9.5);
+        halo.material.opacity = 0.28 + 0.12 * Math.sin(t * 7);
+        for (const e of embers) {
+          const u = ((t * 0.72 + e.ph) % 1);
+          e.em.position.set(e.dx + Math.sin(t * 3.5 + e.ph) * 0.16, 1.05 + u * 1.55, 0.28);
+          e.em.material.opacity = Math.sin(u * Math.PI) * 0.85;
+        }
+      });
+      g.userData.spriteReady = true;
+    } else {
+      // 石圈＋柴火（備用程式造型）
+      for (let i = 0; i < 9; i++) {
+        const a = (i / 9) * Math.PI * 2;
+        const st = new THREE.Mesh(new THREE.DodecahedronGeometry(0.26, 0), lam(styleId === 'blue' ? '#8ea8c2' : '#96949e'));
+        st.position.set(Math.cos(a) * 0.92, 0.16, Math.sin(a) * 0.92); st.scale.set(1.1, 0.72, 1.0); g.add(st);
+      }
+      for (let i = 0; i < 3; i++) {
+        const log = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.12, 1.15, 6), lam('#784c2e'));
+        log.position.y = 0.18; log.rotation.z = Math.PI / 2 - 0.18; log.rotation.y = (i / 3) * Math.PI; g.add(log);
+      }
+      for (let i = 0; i < 3; i++) {
+        const lg = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.14, 1.1, 7), lam('#8d5a38'));
+        lg.rotation.z = Math.PI / 2; lg.position.set(-1.25, 0.14 + (i === 2 ? 0.22 : 0), -0.65 + (i === 1 ? 0.26 : i === 2 ? 0.13 : 0)); g.add(lg);
+      }
+      const f1 = new THREE.Mesh(new THREE.ConeGeometry(0.56, 1.25, 7), new THREE.MeshBasicMaterial({ color: fCols[0], transparent: true, opacity: 0.9 }));
+      f1.position.y = 0.68; g.add(f1);
+      const f2 = new THREE.Mesh(new THREE.ConeGeometry(0.36, 0.92, 6), new THREE.MeshBasicMaterial({ color: fCols[1], transparent: true, opacity: 0.95 }));
+      f2.position.y = 0.56; g.add(f2);
+      const halo = new THREE.Mesh(new THREE.CircleGeometry(1.35, 16), glow(fCols[1], 0.35));
+      halo.rotation.x = -Math.PI / 2; halo.position.y = 0.06; g.add(halo);
+      anims.push((t) => {
+        const s = 1 + Math.sin(t * 9.5) * 0.12;
+        f1.scale.set(1 / Math.sqrt(s), s, 1 / Math.sqrt(s));
+        f2.scale.set(1, 0.92 + Math.cos(t * 13) * 0.16, 1);
+        f1.rotation.y = t * 1.2;
+        halo.material.opacity = 0.28 + 0.12 * Math.sin(t * 7);
+      });
+    }
   } else if (slotId === 'flag') {
-    if (styleId === 'bunting') {
+    const isBunting = styleId === 'bunting';
+    const spFl = makeHomeSprite(`home_flag_${styleId}`, isBunting ? 2.85 : 3.25, {
+      color: spTint(false), shadowRx: isBunting ? 1.65 : 0.72, shadowRz: isBunting ? 0.58 : 0.48,
+    });
+    if (spFl) {
+      g.add(spFl.group);
+      if (!isBunting) {
+        anims.push((t) => { spFl.sprite.material.rotation = Math.sin(t * 2.2) * 0.032; });
+      }
+      g.userData.spriteReady = true;
+    } else if (isBunting) {
       [-2.1, 2.1].forEach(x => {
         const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.1, 2.35, 7), lam('#8d5b34'));
         pole.position.set(x, 1.18, 0); g.add(pole);
@@ -489,65 +539,109 @@ function buildSlotMesh(slotId, styleId, anims, bossIds = []) {
       anims.push((t) => { cloth.rotation.y = Math.sin(t * 2.6) * 0.14; });
     }
   } else if (slotId === 'light') {
-    [-1.45, 1.45].forEach(x => {
-      const post = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.1, 2.5, 7), lam('#8a5832'));
-      post.position.set(x, 1.25, 0); g.add(post);
+    const lH = styleId === 'firefly' ? 2.05 : styleId === 'crystal' ? 2.75 : 2.95;
+    const spLt = makeHomeSprite(`home_light_${styleId}`, lH, {
+      color: spTint(true), emissiveBright: true, shadowRx: 0.78, shadowRz: 0.55,
     });
-    const beam = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, 3.0, 6), lam('#784c2c'));
-    beam.rotation.z = Math.PI / 2; beam.position.y = 2.38; g.add(beam);
-    const orbs = [];
-    [-0.92, 0, 0.92].forEach((x, idx) => {
-      const y = 2.02 - (idx === 1 ? 0.14 : 0);
-      let m;
-      if (styleId === 'crystal') {
-        m = new THREE.Mesh(new THREE.OctahedronGeometry(0.26, 0), lam('#84e2ff', { emissive: '#42b8ff', emissiveIntensity: 0.75 }));
-        m.scale.set(0.85, 1.35, 0.85);
-      } else if (styleId === 'firefly') {
-        m = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.22, 0.38, 9), new THREE.MeshBasicMaterial({ color: '#c8ff88', transparent: true, opacity: 0.88 }));
-      } else {
-        m = new THREE.Mesh(new THREE.SphereGeometry(0.25, 10, 8), new THREE.MeshBasicMaterial({ color: '#ffe688' }));
-      }
-      m.position.set(x, y, 0); g.add(m);
-      const gl = new THREE.Sprite(new THREE.SpriteMaterial({ map: STAR_TEX, color: styleId === 'crystal' ? '#82e4ff' : styleId === 'firefly' ? '#d4ff88' : '#ffdf78', transparent: true, opacity: 0.65, blending: THREE.AdditiveBlending, depthWrite: false }));
-      gl.scale.setScalar(1.25); gl.position.set(x, y, 0); g.add(gl);
-      orbs.push({ m, gl, idx, y });
-    });
-    anims.push((t) => {
-      for (const o of orbs) {
-        const dy = Math.sin(t * 2.5 + o.idx * 1.4) * 0.06;
-        o.m.position.y = o.y + dy; o.gl.position.y = o.y + dy;
-        o.gl.scale.setScalar(1.15 + Math.sin(t * 3.8 + o.idx) * 0.15);
-      }
-    });
-  } else if (slotId === 'garden') {
-    const soil = new THREE.Mesh(new THREE.BoxGeometry(2.6, 0.32, 1.65), lam('#7c5438'));
-    soil.position.y = 0.16; g.add(soil);
-    // 木圍欄
-    const bCol = styleId === 'star_flower' ? '#ebe2ff' : '#a86e3c';
-    for (let i = 0; i < 8; i++) {
-      const x = -1.25 + (i / 7) * 2.5;
-      [-0.85, 0.85].forEach(z => {
-        const p = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.08, 0.52, 6), lam(bCol));
-        p.position.set(x, 0.26, z); g.add(p);
+    if (spLt) {
+      g.add(spLt.group);
+      const glCol = styleId === 'crystal' ? '#82e4ff' : styleId === 'firefly' ? '#d4ff88' : '#ffdf78';
+      const glY = styleId === 'firefly' ? 0.95 : styleId === 'crystal' ? 2.35 : 2.05;
+      const gl = new THREE.Sprite(new THREE.SpriteMaterial({
+        map: STAR_TEX, color: glCol, transparent: true, opacity: 0.62,
+        blending: THREE.AdditiveBlending, depthWrite: false,
+      }));
+      gl.scale.setScalar(styleId === 'firefly' ? 1.55 : 1.75);
+      gl.position.set(0, glY, 0.22);
+      g.add(gl);
+      anims.push((t) => {
+        gl.scale.setScalar((styleId === 'firefly' ? 1.45 : 1.65) + Math.sin(t * 3.2) * 0.2);
+        gl.material.opacity = 0.52 + Math.sin(t * 3.8) * 0.14;
+      });
+      g.userData.spriteReady = true;
+    } else {
+      [-1.45, 1.45].forEach(x => {
+        const post = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.1, 2.5, 7), lam('#8a5832'));
+        post.position.set(x, 1.25, 0); g.add(post);
+      });
+      const beam = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, 3.0, 6), lam('#784c2c'));
+      beam.rotation.z = Math.PI / 2; beam.position.y = 2.38; g.add(beam);
+      const orbs = [];
+      [-0.92, 0, 0.92].forEach((x, idx) => {
+        const y = 2.02 - (idx === 1 ? 0.14 : 0);
+        let m;
+        if (styleId === 'crystal') {
+          m = new THREE.Mesh(new THREE.OctahedronGeometry(0.26, 0), lam('#84e2ff', { emissive: '#42b8ff', emissiveIntensity: 0.75 }));
+          m.scale.set(0.85, 1.35, 0.85);
+        } else if (styleId === 'firefly') {
+          m = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.22, 0.38, 9), new THREE.MeshBasicMaterial({ color: '#c8ff88', transparent: true, opacity: 0.88 }));
+        } else {
+          m = new THREE.Mesh(new THREE.SphereGeometry(0.25, 10, 8), new THREE.MeshBasicMaterial({ color: '#ffe688' }));
+        }
+        m.position.set(x, y, 0); g.add(m);
+        const gl = new THREE.Sprite(new THREE.SpriteMaterial({ map: STAR_TEX, color: styleId === 'crystal' ? '#82e4ff' : styleId === 'firefly' ? '#d4ff88' : '#ffdf78', transparent: true, opacity: 0.65, blending: THREE.AdditiveBlending, depthWrite: false }));
+        gl.scale.setScalar(1.25); gl.position.set(x, y, 0); g.add(gl);
+        orbs.push({ m, gl, idx, y });
+      });
+      anims.push((t) => {
+        for (const o of orbs) {
+          const dy = Math.sin(t * 2.5 + o.idx * 1.4) * 0.06;
+          o.m.position.y = o.y + dy; o.gl.position.y = o.y + dy;
+          o.gl.scale.setScalar(1.15 + Math.sin(t * 3.8 + o.idx) * 0.15);
+        }
       });
     }
-    const fCols = styleId === 'star_flower' ? ['#9ceeff', '#d8a6ff', '#fff4a8'] : styleId === 'mushroom_bed' ? ['#ff6e5a', '#ffa868', '#b88aff'] : ['#ff7aa8', '#ffe066', '#72ccff', '#ffffff', '#c084ff'];
-    for (let i = 0; i < 12; i++) {
-      const fx = -1.0 + (i % 6) * 0.40, fz = i < 6 ? -0.38 : 0.38;
-      if (styleId === 'mushroom_bed') {
-        const st = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.09, 0.28, 6), lam('#fff4de'));
-        st.position.set(fx, 0.42, fz); g.add(st);
-        const cp = new THREE.Mesh(new THREE.SphereGeometry(0.22, 8, 6, 0, Math.PI * 2, 0, Math.PI * 0.55), lam(fCols[i % fCols.length], { emissive: fCols[i % fCols.length], emissiveIntensity: 0.25 }));
-        cp.position.set(fx, 0.54, fz); g.add(cp);
-      } else {
-        const stem = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.04, 0.34, 5), lam('#4da852'));
-        stem.position.set(fx, 0.44, fz); g.add(stem);
-        const bud = new THREE.Mesh(new THREE.DodecahedronGeometry(0.18, 0), lam(fCols[i % fCols.length], styleId === 'star_flower' ? { emissive: fCols[i % fCols.length], emissiveIntensity: 0.6 } : {}));
-        bud.position.set(fx, 0.65, fz); g.add(bud);
+  } else if (slotId === 'garden') {
+    const spGd = makeHomeSprite(`home_garden_${styleId}`, 2.08, {
+      color: spTint(styleId === 'star_flower'), emissiveBright: styleId === 'star_flower',
+      shadowRx: 1.58, shadowRz: 1.05,
+    });
+    if (spGd) {
+      g.add(spGd.group);
+      if (styleId === 'star_flower') {
+        const spGlow = new THREE.Sprite(new THREE.SpriteMaterial({
+          map: STAR_TEX, color: '#a8eeff', transparent: true, opacity: 0.42,
+          blending: THREE.AdditiveBlending, depthWrite: false,
+        }));
+        spGlow.scale.set(2.2, 1.4, 1); spGlow.position.set(0, 1.05, 0.2); g.add(spGlow);
+        anims.push((t) => { spGlow.material.opacity = 0.32 + Math.sin(t * 2.4) * 0.14; });
+      }
+      g.userData.spriteReady = true;
+    } else {
+      const soil = new THREE.Mesh(new THREE.BoxGeometry(2.6, 0.32, 1.65), lam('#7c5438'));
+      soil.position.y = 0.16; g.add(soil);
+      const bCol = styleId === 'star_flower' ? '#ebe2ff' : '#a86e3c';
+      for (let i = 0; i < 8; i++) {
+        const x = -1.25 + (i / 7) * 2.5;
+        [-0.85, 0.85].forEach(z => {
+          const p = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.08, 0.52, 6), lam(bCol));
+          p.position.set(x, 0.26, z); g.add(p);
+        });
+      }
+      const fCols = styleId === 'star_flower' ? ['#9ceeff', '#d8a6ff', '#fff4a8'] : styleId === 'mushroom_bed' ? ['#ff6e5a', '#ffa868', '#b88aff'] : ['#ff7aa8', '#ffe066', '#72ccff', '#ffffff', '#c084ff'];
+      for (let i = 0; i < 12; i++) {
+        const fx = -1.0 + (i % 6) * 0.40, fz = i < 6 ? -0.38 : 0.38;
+        if (styleId === 'mushroom_bed') {
+          const st = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.09, 0.28, 6), lam('#fff4de'));
+          st.position.set(fx, 0.42, fz); g.add(st);
+          const cp = new THREE.Mesh(new THREE.SphereGeometry(0.22, 8, 6, 0, Math.PI * 2, 0, Math.PI * 0.55), lam(fCols[i % fCols.length], { emissive: fCols[i % fCols.length], emissiveIntensity: 0.25 }));
+          cp.position.set(fx, 0.54, fz); g.add(cp);
+        } else {
+          const stem = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.04, 0.34, 5), lam('#4da852'));
+          stem.position.set(fx, 0.44, fz); g.add(stem);
+          const bud = new THREE.Mesh(new THREE.DodecahedronGeometry(0.18, 0), lam(fCols[i % fCols.length], styleId === 'star_flower' ? { emissive: fCols[i % fCols.length], emissiveIntensity: 0.6 } : {}));
+          bud.position.set(fx, 0.65, fz); g.add(bud);
+        }
       }
     }
   } else if (slotId === 'petbed') {
-    if (styleId === 'cloud') {
+    const spPb = makeHomeSprite(`home_petbed_${styleId}`, 1.78, {
+      color: spTint(false), shadowRx: 1.28, shadowRz: 0.92,
+    });
+    if (spPb) {
+      g.add(spPb.group);
+      g.userData.spriteReady = true;
+    } else if (styleId === 'cloud') {
       for (let i = 0; i < 8; i++) {
         const a = (i / 8) * Math.PI * 2;
         const p = new THREE.Mesh(new THREE.SphereGeometry(0.46, 10, 8), lam('#f4f2ff', { emissive: '#b8b4ff', emissiveIntensity: 0.16 }));
@@ -1020,6 +1114,12 @@ export function buildHomeWorld(scene, homeData, bossIds = []) {
     topMat.map = topTex;
     topMat.needsUpdate = true;
     if (oldTex) oldTex.dispose();
+    // 同步更新立牌日夜色調
+    decoRoot.traverse(o => {
+      if (o.isSprite && o.material?.userData?.isSpriteMat) {
+        o.material.color.set(isDay ? '#ffffff' : (o.material.userData.emissiveBright ? '#f0f3ff' : '#d2d7fa'));
+      }
+    });
   }
 
   function slotGlbTag(slotId, stId) {
@@ -1028,6 +1128,9 @@ export function buildHomeWorld(scene, homeData, bossIds = []) {
     }
     if (slotId === 'rug') {
       return (homeGlbCache.get(`rug_${stId}`) ? 'r1' : 'r0') + (homeGlbCache.get('stump') ? 's1' : 's0');
+    }
+    if (slotId === 'garden' || slotId === 'light' || slotId === 'flag' || slotId === 'campfire' || slotId === 'petbed') {
+      return getSpriteTex(`home_${slotId}_${stId}`) ? 'sp1' : 'sp0';
     }
     return '';
   }
@@ -1050,7 +1153,7 @@ export function buildHomeWorld(scene, homeData, bossIds = []) {
         disposeObj(slotGroups[s.id]);
       }
       const localAnims = [];
-      const grp = buildSlotMesh(s.id, stId, localAnims, nextBossIds);
+      const grp = buildSlotMesh(s.id, stId, localAnims, nextBossIds, curIsDay);
       grp.position.set(s.pos[0], s.pos[1], s.pos[2]);
       grp.rotation.y = s.rotY || 0;
       grp.userData.localAnims = localAnims;
@@ -1076,6 +1179,7 @@ export function buildHomeWorld(scene, homeData, bossIds = []) {
     syncSlots(lastHomeData, lastBossIds);
   };
   homeGlbListeners.add(onHomeGlbReady);
+  const unsubHomeSprite = onSpriteReady(() => syncSlots(lastHomeData, lastBossIds));
 
   function setSelectedSlot(slotId) {
     selectedSlotId = slotId || null;
@@ -1120,6 +1224,7 @@ export function buildHomeWorld(scene, homeData, bossIds = []) {
     get isDay() { return curIsDay; },
     dispose() {
       homeGlbListeners.delete(onHomeGlbReady);
+      unsubHomeSprite();
       scene.remove(root);
       disposeObj(root);
     },
