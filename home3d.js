@@ -1,9 +1,90 @@
 // 星光勇者 · BETA 空中浮島 3D 營地家園場景（對齊概念圖 home_overview / home_edit / home_styles_* / home_night_day）
 import * as THREE from 'three';
-import * as P from './progress.js?v=20261220b';
-import { BUILD } from './monsters.js?v=20261220b';
-import * as BOSS3D from './boss3d.js?v=20261220b';
-import { STAR_TEX } from './world.js?v=20261220b';
+import { GLTFLoader } from './lib/GLTFLoader.js?v=20261220c';
+import * as P from './progress.js?v=20261220c';
+import { BUILD } from './monsters.js?v=20261220c';
+import * as BOSS3D from './boss3d.js?v=20261220c';
+import { STAR_TEX } from './world.js?v=20261220c';
+
+// 營地家園 3D 模型快取（GLB 載入前或載入失敗一律自動退回程式生成造型，不可黑畫面）
+const HOME_GLB_KEYS = [
+  'island_base', 'stone_arch', 'mini_island', 'stump',
+  'statue_stone_podium', 'statue_wood_shelf', 'statue_star_altar',
+  'rug_tribal', 'rug_star_rug', 'rug_sakura_rug',
+  'crystal_amethyst', 'crystal_aurora', 'crystal_golden',
+  'rack_wood', 'rack_gold_trophy', 'rack_star_rack',
+];
+const HOME_GLB_KEY_SET = new Set(HOME_GLB_KEYS);
+const homeGlbCache = new Map();
+const homeGlbListeners = new Set();
+const homeGlbLoader = new GLTFLoader();
+let homeGlbNotifyScheduled = false;
+
+function notifyHomeGlbReady() {
+  if (homeGlbNotifyScheduled) return;
+  homeGlbNotifyScheduled = true;
+  const run = () => {
+    homeGlbNotifyScheduled = false;
+    for (const fn of homeGlbListeners) {
+      try { fn(); } catch (_) {}
+    }
+  };
+  if (typeof requestAnimationFrame === 'function') requestAnimationFrame(run);
+  else setTimeout(run, 0);
+}
+
+function requestHomeGlb(key) {
+  if (!HOME_GLB_KEY_SET.has(key) || homeGlbCache.has(key)) return;
+  homeGlbCache.set(key, null);
+  homeGlbLoader.loadAsync(`assets/home/${key}.glb?v=20261220c`).then(g => {
+    g.scene.traverse(o => {
+      if (o.isMesh) {
+        o.castShadow = false;
+        o.receiveShadow = false;
+        o.userData.sharedGeo = true;
+        const conv = (m) => {
+          if (!m) return m;
+          const lm = new THREE.MeshLambertMaterial({
+            color: m.color ? m.color.clone() : new THREE.Color('#ffffff'),
+            map: m.map || null,
+            emissive: m.emissiveMap ? new THREE.Color('#ffffff') : new THREE.Color('#000000'),
+            emissiveMap: m.emissiveMap || null,
+            emissiveIntensity: m.emissiveMap ? 1.05 : 0,
+          });
+          lm.userData = { sharedMat: true, sharedMap: true };
+          m.dispose();
+          return lm;
+        };
+        o.material = Array.isArray(o.material) ? o.material.map(conv) : conv(o.material);
+      }
+    });
+    homeGlbCache.set(key, g.scene);
+    notifyHomeGlbReady();
+  }).catch(() => { homeGlbCache.delete(key); });
+}
+
+export function preloadHome3d(keys) {
+  const list = Array.isArray(keys) && keys.length ? keys : ['island_base', 'stone_arch', 'mini_island', 'stump'];
+  list.forEach(requestHomeGlb);
+}
+
+function cloneHomeModel(key) {
+  requestHomeGlb(key);
+  const src = homeGlbCache.get(key);
+  if (!src) return null;
+  const c = src.clone(true);
+  c.traverse(o => { if (o.isMesh) o.userData.sharedGeo = true; });
+  return c;
+}
+
+function getFirstMesh(key) {
+  requestHomeGlb(key);
+  const src = homeGlbCache.get(key);
+  if (!src) return null;
+  let found = null;
+  src.traverse(o => { if (!found && o.isMesh) found = o; });
+  return found;
+}
 
 function makeTex(size, drawFn) {
   const c = document.createElement('canvas');
@@ -493,41 +574,55 @@ function buildSlotMesh(slotId, styleId, anims, bossIds = []) {
       pil.position.set(0.28, 0.34, -0.15); pil.rotation.y = -0.3; pil.rotation.z = 0.18; g.add(pil);
     }
   } else if (slotId === 'rack') {
-    const wCol = styleId === 'star_rack' ? '#58449c' : '#8f5d38';
-    [-0.95, 0.95].forEach(x => {
-      const leg = new THREE.Mesh(new THREE.BoxGeometry(0.16, 1.55, 0.2), lam(wCol));
-      leg.position.set(x, 0.78, 0); g.add(leg);
-    });
-    const bar = new THREE.Mesh(new THREE.BoxGeometry(2.15, 0.16, 0.16), lam(wCol));
-    bar.position.y = 1.25; g.add(bar);
-    const base = new THREE.Mesh(new THREE.BoxGeometry(2.15, 0.16, 0.48), lam(wCol));
-    base.position.y = 0.14; g.add(base);
-    if (styleId === 'gold_trophy') {
-      [-0.62, 0, 0.62].forEach((x, i) => {
-        const cup = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.12, 0.42 + (i === 1 ? 0.16 : 0), 10), lam('#ffd64a', { emissive: '#a86a08', emissiveIntensity: 0.35 }));
-        cup.position.set(x, 1.54 + (i === 1 ? 0.08 : 0), 0); g.add(cup);
-      });
+    const glbRack = cloneHomeModel(`rack_${styleId}`);
+    if (glbRack) {
+      g.add(glbRack);
+      g.userData.glbReady = true;
     } else {
-      const bCol = styleId === 'star_rack' ? '#92e2ff' : '#d8e4f5';
-      const sw = new THREE.Mesh(new THREE.BoxGeometry(0.14, 1.35, 0.06), lam(bCol, styleId === 'star_rack' ? { emissive: '#4ea8ff', emissiveIntensity: 0.5 } : {}));
-      sw.position.set(-0.35, 0.98, 0.12); g.add(sw);
-      const gd = new THREE.Mesh(new THREE.BoxGeometry(0.45, 0.1, 0.1), lam('#f4c448'));
-      gd.position.set(-0.35, 1.38, 0.12); g.add(gd);
-      const sh = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.3, 0.12, 6), lam(styleId === 'star_rack' ? '#b882ff' : '#8ea6c8'));
-      sh.rotation.x = Math.PI / 2; sh.position.set(0.42, 0.85, 0.14); g.add(sh);
+      const wCol = styleId === 'star_rack' ? '#58449c' : '#8f5d38';
+      [-0.95, 0.95].forEach(x => {
+        const leg = new THREE.Mesh(new THREE.BoxGeometry(0.16, 1.55, 0.2), lam(wCol));
+        leg.position.set(x, 0.78, 0); g.add(leg);
+      });
+      const bar = new THREE.Mesh(new THREE.BoxGeometry(2.15, 0.16, 0.16), lam(wCol));
+      bar.position.y = 1.25; g.add(bar);
+      const base = new THREE.Mesh(new THREE.BoxGeometry(2.15, 0.16, 0.48), lam(wCol));
+      base.position.y = 0.14; g.add(base);
+      if (styleId === 'gold_trophy') {
+        [-0.62, 0, 0.62].forEach((x, i) => {
+          const cup = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.12, 0.42 + (i === 1 ? 0.16 : 0), 10), lam('#ffd64a', { emissive: '#a86a08', emissiveIntensity: 0.35 }));
+          cup.position.set(x, 1.54 + (i === 1 ? 0.08 : 0), 0); g.add(cup);
+        });
+      } else {
+        const bCol = styleId === 'star_rack' ? '#92e2ff' : '#d8e4f5';
+        const sw = new THREE.Mesh(new THREE.BoxGeometry(0.14, 1.35, 0.06), lam(bCol, styleId === 'star_rack' ? { emissive: '#4ea8ff', emissiveIntensity: 0.5 } : {}));
+        sw.position.set(-0.35, 0.98, 0.12); g.add(sw);
+        const gd = new THREE.Mesh(new THREE.BoxGeometry(0.45, 0.1, 0.1), lam('#f4c448'));
+        gd.position.set(-0.35, 1.38, 0.12); g.add(gd);
+        const sh = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.3, 0.12, 6), lam(styleId === 'star_rack' ? '#b882ff' : '#8ea6c8'));
+        sh.rotation.x = Math.PI / 2; sh.position.set(0.42, 0.85, 0.14); g.add(sh);
+      }
     }
   } else if (slotId === 'statue') {
-    const pCol = styleId === 'wood_shelf' ? '#9c683c' : styleId === 'star_altar' ? '#58449c' : '#a4aab8';
-    const trimCol = styleId === 'star_altar' ? '#ffe078' : styleId === 'wood_shelf' ? '#e8ba62' : '#cfd4e0';
-    const base = new THREE.Mesh(new THREE.BoxGeometry(3.45, 0.72, 1.25), lam(pCol));
-    base.position.y = 0.36; g.add(base);
-    const top = new THREE.Mesh(new THREE.BoxGeometry(3.65, 0.14, 1.38), lam(trimCol));
-    top.position.y = 0.76; g.add(top);
+    const glbPed = cloneHomeModel(`statue_${styleId}`);
+    if (glbPed) {
+      g.add(glbPed);
+      g.userData.glbReady = true;
+    } else {
+      const pCol = styleId === 'wood_shelf' ? '#9c683c' : styleId === 'star_altar' ? '#58449c' : '#a4aab8';
+      const trimCol = styleId === 'star_altar' ? '#ffe078' : styleId === 'wood_shelf' ? '#e8ba62' : '#cfd4e0';
+      const base = new THREE.Mesh(new THREE.BoxGeometry(3.45, 0.72, 1.25), lam(pCol));
+      base.position.y = 0.36; g.add(base);
+      const top = new THREE.Mesh(new THREE.BoxGeometry(3.65, 0.14, 1.38), lam(trimCol));
+      top.position.y = 0.76; g.add(top);
+    }
 
     const xs = [-1.1, 0, 1.1];
     for (let i = 0; i < 3; i++) {
-      const disc = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.46, 0.12, 14), lam('#d8b262'));
-      disc.position.set(xs[i], 0.88, 0); g.add(disc);
+      if (!glbPed) {
+        const disc = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.46, 0.12, 14), lam('#d8b262'));
+        disc.position.set(xs[i], 0.88, 0); g.add(disc);
+      }
       const bid = bossIds[i];
       if (bid) {
         const fig = buildMiniBossStatue(bid);
@@ -548,36 +643,59 @@ function buildSlotMesh(slotId, styleId, anims, bossIds = []) {
       }
     }
   } else if (slotId === 'rug') {
-    const tex = makeRugTex(styleId);
-    const geo = styleId === 'star_rug' ? new THREE.CircleGeometry(1.55, 24) : new THREE.PlaneGeometry(2.65, 1.85);
-    const rug = new THREE.Mesh(geo, new THREE.MeshLambertMaterial({ map: tex, side: THREE.DoubleSide }));
-    rug.rotation.x = -Math.PI / 2; rug.position.y = 0.05; g.add(rug);
-    // 旁有可愛小樹樁
-    const st = new THREE.Mesh(new THREE.CylinderGeometry(0.36, 0.44, 0.56, 9), lam('#8d5a36'));
-    st.position.set(1.55, 0.28, 0.45); g.add(st);
-    const stTop = new THREE.Mesh(new THREE.CircleGeometry(0.34, 9), lam('#e4c28e'));
-    stTop.rotation.x = -Math.PI / 2; stTop.position.set(1.55, 0.57, 0.45); g.add(stTop);
+    const glbRug = cloneHomeModel(`rug_${styleId}`);
+    const glbStump = cloneHomeModel('stump');
+    if (glbRug) {
+      glbRug.position.y = 0.01;
+      g.add(glbRug);
+    } else {
+      const tex = makeRugTex(styleId);
+      const geo = styleId === 'star_rug' ? new THREE.CircleGeometry(1.55, 24) : new THREE.PlaneGeometry(2.65, 1.85);
+      const rug = new THREE.Mesh(geo, new THREE.MeshLambertMaterial({ map: tex, side: THREE.DoubleSide }));
+      rug.rotation.x = -Math.PI / 2; rug.position.y = 0.05; g.add(rug);
+    }
+    if (glbStump) {
+      glbStump.position.set(1.62, 0, 0.45);
+      g.add(glbStump);
+    } else {
+      const st = new THREE.Mesh(new THREE.CylinderGeometry(0.36, 0.44, 0.56, 9), lam('#8d5a36'));
+      st.position.set(1.55, 0.28, 0.45); g.add(st);
+      const stTop = new THREE.Mesh(new THREE.CircleGeometry(0.34, 9), lam('#e4c28e'));
+      stTop.rotation.x = -Math.PI / 2; stTop.position.set(1.55, 0.57, 0.45); g.add(stTop);
+    }
+    if (glbRug && glbStump) g.userData.glbReady = true;
   } else if (slotId === 'crystal') {
     const cCol = styleId === 'aurora' ? ['#5cf0e8', '#1490a8'] : styleId === 'golden' ? ['#ffe066', '#d48218'] : ['#9c86ff', '#4664e8'];
-    // 底座石群
-    for (let i = 0; i < 6; i++) {
-      const a = (i / 6) * Math.PI * 2;
-      const rk = new THREE.Mesh(new THREE.DodecahedronGeometry(0.55 + (i % 2) * 0.2, 0), lam('#7c829e'));
-      rk.position.set(Math.cos(a) * 0.92, 0.35, Math.sin(a) * 0.82); rk.scale.set(1.2, 0.72, 1.0); g.add(rk);
+    const glbCrystal = cloneHomeModel(`crystal_${styleId}`);
+    if (glbCrystal) {
+      g.add(glbCrystal);
+      const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: STAR_TEX, color: cCol[0], transparent: true, opacity: 0.62, blending: THREE.AdditiveBlending, depthWrite: false }));
+      sp.scale.setScalar(3.4); sp.position.y = 2.15; g.add(sp);
+      anims.push((t) => {
+        sp.scale.setScalar(3.15 + Math.sin(t * 2.5) * 0.35);
+      });
+      g.userData.glbReady = true;
+    } else {
+      // 底座石群
+      for (let i = 0; i < 6; i++) {
+        const a = (i / 6) * Math.PI * 2;
+        const rk = new THREE.Mesh(new THREE.DodecahedronGeometry(0.55 + (i % 2) * 0.2, 0), lam('#7c829e'));
+        rk.position.set(Math.cos(a) * 0.92, 0.35, Math.sin(a) * 0.82); rk.scale.set(1.2, 0.72, 1.0); g.add(rk);
+      }
+      const cMat = lam(cCol[0], { emissive: cCol[1], emissiveIntensity: 0.65 });
+      const main = new THREE.Mesh(new THREE.OctahedronGeometry(1.05, 0), cMat);
+      main.scale.set(0.85, 1.95, 0.75); main.position.y = 1.95; g.add(main);
+      [[-0.85, 1.15, 0.35, 0.45, 0.25], [0.85, 1.05, 0.25, 0.42, -0.3]].forEach(([x, y, z, s, rz]) => {
+        const sub = new THREE.Mesh(new THREE.OctahedronGeometry(s, 0), cMat);
+        sub.scale.set(0.75, 1.7, 0.75); sub.position.set(x, y, z); sub.rotation.z = rz; g.add(sub);
+      });
+      const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: STAR_TEX, color: cCol[0], transparent: true, opacity: 0.7, blending: THREE.AdditiveBlending, depthWrite: false }));
+      sp.scale.setScalar(3.4); sp.position.y = 2.05; g.add(sp);
+      anims.push((t) => {
+        main.position.y = 1.95 + Math.sin(t * 1.8) * 0.1;
+        sp.scale.setScalar(3.2 + Math.sin(t * 2.6) * 0.35);
+      });
     }
-    const cMat = lam(cCol[0], { emissive: cCol[1], emissiveIntensity: 0.65 });
-    const main = new THREE.Mesh(new THREE.OctahedronGeometry(1.05, 0), cMat);
-    main.scale.set(0.85, 1.95, 0.75); main.position.y = 1.95; g.add(main);
-    [[-0.85, 1.15, 0.35, 0.45, 0.25], [0.85, 1.05, 0.25, 0.42, -0.3]].forEach(([x, y, z, s, rz]) => {
-      const sub = new THREE.Mesh(new THREE.OctahedronGeometry(s, 0), cMat);
-      sub.scale.set(0.75, 1.7, 0.75); sub.position.set(x, y, z); sub.rotation.z = rz; g.add(sub);
-    });
-    const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: STAR_TEX, color: cCol[0], transparent: true, opacity: 0.7, blending: THREE.AdditiveBlending, depthWrite: false }));
-    sp.scale.setScalar(3.4); sp.position.y = 2.05; g.add(sp);
-    anims.push((t) => {
-      main.position.y = 1.95 + Math.sin(t * 1.8) * 0.1;
-      sp.scale.setScalar(3.2 + Math.sin(t * 2.6) * 0.35);
-    });
   }
   return g;
 }
@@ -623,6 +741,7 @@ export function resolveHomeIsDay(timeMode = 'night') {
 }
 
 export function buildHomeWorld(scene, homeData, bossIds = []) {
+  preloadHome3d();
   const root = new THREE.Group();
   const baseAnims = [];
   const slotAnims = [];
@@ -630,10 +749,13 @@ export function buildHomeWorld(scene, homeData, bossIds = []) {
   const slotSig = {};
   let curIsDay = resolveHomeIsDay(homeData && homeData.timeMode);
   let selectedSlotId = null;
+  let lastHomeData = homeData;
+  let lastBossIds = bossIds;
+  let curLobbyView = false;
 
   const lam = (c, o = {}) => new THREE.MeshLambertMaterial({ color: c, flatShading: true, ...o });
 
-  // 1. 圓形空中浮島本體
+  // 1. 圓形空中浮島本體（草地＋符文圓台維持動態日夜貼圖；下方岩體＋圍牆＋中央石圈＋石拱門優先用 GLB，失敗自動退回程式造型）
   const R = 9.4;
   let topTex = makeTex(1024, (g, S) => drawIslandTop(g, S, curIsDay));
   const topMat = new THREE.MeshLambertMaterial({ map: topTex });
@@ -641,46 +763,84 @@ export function buildHomeWorld(scene, homeData, bossIds = []) {
   topDisc.position.y = -0.225;
   root.add(topDisc);
 
-  // 浮島下方倒錐岩石底座
-  const rockUnder = new THREE.Mesh(new THREE.ConeGeometry(R * 0.96, 6.8, 16), lam('#5c5872'));
-  rockUnder.rotation.x = Math.PI;
-  rockUnder.position.y = -3.82;
-  root.add(rockUnder);
-  const rockMid = new THREE.Mesh(new THREE.CylinderGeometry(R * 0.94, R * 0.72, 1.6, 18), lam('#6e6b86'));
-  rockMid.position.y = -1.2;
-  root.add(rockMid);
+  const islandShell = new THREE.Group();
+  root.add(islandShell);
+  let islandShellIsGlb = false;
 
-  // 外圈石砌圍牆＋苔蘚草叢
-  const wallN = 28;
-  for (let i = 0; i < wallN; i++) {
-    const a = (i / wallN) * Math.PI * 2;
-    const x = Math.cos(a) * (R - 0.35), z = Math.sin(a) * (R - 0.35);
-    const blk = new THREE.Mesh(new THREE.BoxGeometry(1.72, 0.72 + (i % 3) * 0.10, 0.82), lam(i % 2 ? '#8f96aa' : '#7f869c'));
-    blk.position.set(x, 0.24, z);
-    blk.rotation.y = -a + Math.PI / 2;
-    root.add(blk);
-    if (i % 3 === 0) {
-      const bush = new THREE.Mesh(new THREE.DodecahedronGeometry(0.42, 0), lam('#4f8f4e'));
-      bush.position.set(Math.cos(a + 0.08) * (R - 0.55), 0.55, Math.sin(a + 0.08) * (R - 0.55));
-      bush.scale.set(1.2, 0.72, 1.1);
-      root.add(bush);
+  function buildIslandShell() {
+    while (islandShell.children.length) {
+      const ch = islandShell.children[0];
+      islandShell.remove(ch);
+      disposeObj(ch);
+    }
+    const glb = cloneHomeModel('island_base');
+    if (glb) {
+      islandShell.add(glb);
+      islandShellIsGlb = true;
+      return;
+    }
+    islandShellIsGlb = false;
+    // 備用程式造型：浮島下方倒錐岩石底座＋外圈石砌圍牆＋苔蘚草叢
+    const rockUnder = new THREE.Mesh(new THREE.ConeGeometry(R * 0.96, 6.8, 16), lam('#5c5872'));
+    rockUnder.rotation.x = Math.PI;
+    rockUnder.position.y = -3.82;
+    islandShell.add(rockUnder);
+    const rockMid = new THREE.Mesh(new THREE.CylinderGeometry(R * 0.94, R * 0.72, 1.6, 18), lam('#6e6b86'));
+    rockMid.position.y = -1.2;
+    islandShell.add(rockMid);
+    const wallN = 28;
+    for (let i = 0; i < wallN; i++) {
+      const a = (i / wallN) * Math.PI * 2;
+      const x = Math.cos(a) * (R - 0.35), z = Math.sin(a) * (R - 0.35);
+      const blk = new THREE.Mesh(new THREE.BoxGeometry(1.72, 0.72 + (i % 3) * 0.10, 0.82), lam(i % 2 ? '#8f96aa' : '#7f869c'));
+      blk.position.set(x, 0.24, z);
+      blk.rotation.y = -a + Math.PI / 2;
+      islandShell.add(blk);
+      if (i % 3 === 0) {
+        const bush = new THREE.Mesh(new THREE.DodecahedronGeometry(0.42, 0), lam('#4f8f4e'));
+        bush.position.set(Math.cos(a + 0.08) * (R - 0.55), 0.55, Math.sin(a + 0.08) * (R - 0.55));
+        bush.scale.set(1.2, 0.72, 1.1);
+        islandShell.add(bush);
+      }
     }
   }
+  buildIslandShell();
 
   // 兩座古老石拱門（左後與右後，對齊 home_overview.jpg）
-  [[-2.35, 0.7], [-0.78, -0.7]].forEach(([ang, ry]) => {
-    const arch = new THREE.Group();
-    const x = Math.cos(ang) * (R - 0.15), z = Math.sin(ang) * (R - 0.15);
-    arch.position.set(x, 0.4, z);
-    arch.rotation.y = ry;
-    [-1.1, 1.1].forEach(px => {
-      const pil = new THREE.Mesh(new THREE.BoxGeometry(0.62, 2.7, 0.62), lam('#8d93a8'));
-      pil.position.set(px, 1.35, 0); arch.add(pil);
+  const archRoot = new THREE.Group();
+  root.add(archRoot);
+  let archIsGlb = false;
+
+  function buildArches() {
+    while (archRoot.children.length) {
+      const ch = archRoot.children[0];
+      archRoot.remove(ch);
+      disposeObj(ch);
+    }
+    const hasGlb = !!homeGlbCache.get('stone_arch');
+    archIsGlb = hasGlb;
+    [[-2.35, 0.7], [-0.78, -0.7]].forEach(([ang, ry]) => {
+      const x = Math.cos(ang) * (R - 0.15), z = Math.sin(ang) * (R - 0.15);
+      if (hasGlb) {
+        const arch = cloneHomeModel('stone_arch');
+        arch.position.set(x, 0.26, z);
+        arch.rotation.y = ry;
+        archRoot.add(arch);
+      } else {
+        const arch = new THREE.Group();
+        arch.position.set(x, 0.4, z);
+        arch.rotation.y = ry;
+        [-1.1, 1.1].forEach(px => {
+          const pil = new THREE.Mesh(new THREE.BoxGeometry(0.62, 2.7, 0.62), lam('#8d93a8'));
+          pil.position.set(px, 1.35, 0); arch.add(pil);
+        });
+        const top = new THREE.Mesh(new THREE.BoxGeometry(2.95, 0.62, 0.68), lam('#999fb4'));
+        top.position.set(0, 2.85, 0); arch.add(top);
+        archRoot.add(arch);
+      }
     });
-    const top = new THREE.Mesh(new THREE.BoxGeometry(2.95, 0.62, 0.68), lam('#999fb4'));
-    top.position.set(0, 2.85, 0); arch.add(top);
-    root.add(arch);
-  });
+  }
+  buildArches();
 
   // 固定景觀小樹（帳篷右後，對齊 home_overview.jpg）
   const tree = new THREE.Group();
@@ -697,34 +857,98 @@ export function buildHomeWorld(scene, homeData, bossIds = []) {
   });
   root.add(tree);
 
-  // 周圍雲海＋遠處漂浮小島
-  const cloudMats = [];
-  const clouds = new THREE.Group();
+  // 周圍雲海（24 朵雲改用 1 個 InstancedMesh，省下 23 個 draw call）＋遠處漂浮小島（5 座使用 InstancedMesh）
+  const cloudMat = lam(curIsDay ? '#ffffff' : '#6c649c');
+  const cloudGeo = new THREE.DodecahedronGeometry(1, 1);
+  const clouds = new THREE.InstancedMesh(cloudGeo, cloudMat, 24);
+  const _cMat = new THREE.Matrix4(), _cPos = new THREE.Vector3(), _cQuat = new THREE.Quaternion(), _cScale = new THREE.Vector3();
   for (let i = 0; i < 24; i++) {
     const a = (i / 24) * Math.PI * 2;
     const rad = R + 4.8 + (i % 3) * 3.4;
-    const cMat = lam(curIsDay ? '#ffffff' : '#6c649c');
-    cloudMats.push(cMat);
-    const puff = new THREE.Mesh(new THREE.DodecahedronGeometry(2.4 + (i % 4) * 0.7, 1), cMat);
-    puff.scale.set(1.5, 0.58, 1.2);
-    puff.position.set(Math.cos(a) * rad, -2.6 - (i % 3) * 0.9, Math.sin(a) * rad);
-    clouds.add(puff);
+    const r0 = 2.4 + (i % 4) * 0.7;
+    _cPos.set(Math.cos(a) * rad, -2.6 - (i % 3) * 0.9, Math.sin(a) * rad);
+    _cScale.set(r0 * 1.5, r0 * 0.58, r0 * 1.2);
+    _cMat.compose(_cPos, _cQuat, _cScale);
+    clouds.setMatrixAt(i, _cMat);
   }
+  clouds.instanceMatrix.needsUpdate = true;
   root.add(clouds);
   baseAnims.push((t) => { clouds.rotation.y = t * 0.025; });
 
-  const satIslands = [];
-  [[-14.5, -0.5, -5.5, 1.7], [14.8, 0.2, -3.5, 1.55], [12.5, 1.1, -11.5, 1.3], [-12.2, 0.8, -12.8, 1.25], [14.2, -1.2, 6.2, 1.35]].forEach(([x, y, z, s], idx) => {
-    const isl = new THREE.Group();
-    const gTop = new THREE.Mesh(new THREE.CylinderGeometry(s, s * 0.85, 0.45, 7), lam('#64a858'));
-    const gBot = new THREE.Mesh(new THREE.ConeGeometry(s * 0.85, s * 1.4, 7), lam('#625e7a'));
-    gBot.rotation.x = Math.PI; gBot.position.y = -s * 0.7 - 0.15;
-    isl.add(gTop, gBot);
-    isl.position.set(x, y, z);
-    root.add(isl);
-    satIslands.push({ isl, y, idx });
+  const SAT_DEFS = [
+    [-14.5, -0.5, -5.5, 1.7, 0.4],
+    [14.8, 0.2, -3.5, 1.55, 1.5],
+    [12.5, 1.1, -11.5, 1.3, 2.4],
+    [-12.2, 0.8, -12.8, 1.25, 3.6],
+    [14.2, -1.2, 6.2, 1.35, 4.9],
+  ];
+  const satRoot = new THREE.Group();
+  root.add(satRoot);
+  let satInst = null;
+  let satFallbacks = [];
+  let satIsGlb = false;
+  const _satMat = new THREE.Matrix4();
+  const _satPos = new THREE.Vector3();
+  const _satQuat = new THREE.Quaternion();
+  const _satScale = new THREE.Vector3();
+  const _satEuler = new THREE.Euler();
+
+  function buildSatIslands() {
+    while (satRoot.children.length) {
+      const ch = satRoot.children[0];
+      satRoot.remove(ch);
+      disposeObj(ch);
+    }
+    satInst = null;
+    satFallbacks = [];
+    const mesh = getFirstMesh('mini_island');
+    if (mesh) {
+      satIsGlb = true;
+      satInst = new THREE.InstancedMesh(mesh.geometry, mesh.material, SAT_DEFS.length);
+      satInst.userData.sharedGeo = true;
+      satInst.castShadow = false;
+      satInst.receiveShadow = false;
+      SAT_DEFS.forEach(([x, y, z, s, ry], idx) => {
+        _satEuler.set(0, ry, 0);
+        _satQuat.setFromEuler(_satEuler);
+        _satPos.set(x, y, z);
+        _satScale.set(s, s, s);
+        _satMat.compose(_satPos, _satQuat, _satScale);
+        satInst.setMatrixAt(idx, _satMat);
+      });
+      satInst.instanceMatrix.needsUpdate = true;
+      satRoot.add(satInst);
+      return;
+    }
+    satIsGlb = false;
+    SAT_DEFS.forEach(([x, y, z, s], idx) => {
+      const isl = new THREE.Group();
+      const gTop = new THREE.Mesh(new THREE.CylinderGeometry(s, s * 0.85, 0.45, 7), lam('#64a858'));
+      const gBot = new THREE.Mesh(new THREE.ConeGeometry(s * 0.85, s * 1.4, 7), lam('#625e7a'));
+      gBot.rotation.x = Math.PI; gBot.position.y = -s * 0.7 - 0.15;
+      isl.add(gTop, gBot);
+      isl.position.set(x, y, z);
+      satRoot.add(isl);
+      satFallbacks.push({ isl, y, idx });
+    });
+  }
+  buildSatIslands();
+  baseAnims.push((t) => {
+    if (satInst) {
+      for (let idx = 0; idx < SAT_DEFS.length; idx++) {
+        const [x, y, z, s, ry] = SAT_DEFS[idx];
+        _satEuler.set(0, ry, 0);
+        _satQuat.setFromEuler(_satEuler);
+        _satPos.set(x, y + Math.sin(t * 0.9 + idx * 1.3) * 0.35, z);
+        _satScale.set(s, s, s);
+        _satMat.compose(_satPos, _satQuat, _satScale);
+        satInst.setMatrixAt(idx, _satMat);
+      }
+      satInst.instanceMatrix.needsUpdate = true;
+    } else {
+      for (const s of satFallbacks) s.isl.position.y = s.y + Math.sin(t * 0.9 + s.idx * 1.3) * 0.35;
+    }
   });
-  baseAnims.push((t) => { for (const s of satIslands) s.isl.position.y = s.y + Math.sin(t * 0.9 + s.idx * 1.3) * 0.35; });
 
   // 星空／微光粒子
   const pCount = 140;
@@ -788,7 +1012,7 @@ export function buildHomeWorld(scene, homeData, bossIds = []) {
     curIsDay = isDay;
     scene.background = new THREE.Color(isDay ? '#88d2ff' : '#261f52');
     scene.fog = new THREE.Fog(new THREE.Color(isDay ? '#bfe6ff' : '#3a2f6e'), 34, 88);
-    cloudMats.forEach(m => m.color.set(isDay ? '#ffffff' : '#6c649c'));
+    cloudMat.color.set(isDay ? '#ffffff' : '#6c649c');
     pMat.color.set(isDay ? '#fff8cc' : '#ffeaa8');
     pMat.opacity = isDay ? 0.55 : 0.9;
     const oldTex = topTex;
@@ -798,13 +1022,26 @@ export function buildHomeWorld(scene, homeData, bossIds = []) {
     if (oldTex) oldTex.dispose();
   }
 
+  function slotGlbTag(slotId, stId) {
+    if (slotId === 'rack' || slotId === 'statue' || slotId === 'crystal') {
+      return homeGlbCache.get(`${slotId}_${stId}`) ? 'g1' : 'g0';
+    }
+    if (slotId === 'rug') {
+      return (homeGlbCache.get(`rug_${stId}`) ? 'r1' : 'r0') + (homeGlbCache.get('stump') ? 's1' : 's0');
+    }
+    return '';
+  }
+
   function syncSlots(nextHome, nextBossIds = []) {
+    lastHomeData = nextHome;
+    lastBossIds = nextBossIds;
     const placed = (nextHome && nextHome.placed) || {};
     const bSig = (nextBossIds || []).join(',');
     let anyChanged = false;
     for (const s of P.HOME_SLOTS) {
       const stId = placed[s.id] || s.defaultStyle;
-      const sig = s.id === 'statue' ? `${stId}|${bSig}` : stId;
+      const gTag = slotGlbTag(s.id, stId);
+      const sig = s.id === 'statue' ? `${stId}|${bSig}|${gTag}` : `${stId}|${gTag}`;
       if (slotSig[s.id] === sig) continue;
       anyChanged = true;
       slotSig[s.id] = sig;
@@ -817,6 +1054,7 @@ export function buildHomeWorld(scene, homeData, bossIds = []) {
       grp.position.set(s.pos[0], s.pos[1], s.pos[2]);
       grp.rotation.y = s.rotY || 0;
       grp.userData.localAnims = localAnims;
+      if (s.id === 'statue') grp.visible = !curLobbyView;
       decoRoot.add(grp);
       slotGroups[s.id] = grp;
     }
@@ -830,6 +1068,14 @@ export function buildHomeWorld(scene, homeData, bossIds = []) {
     const wantDay = resolveHomeIsDay(nextHome && nextHome.timeMode);
     if (wantDay !== curIsDay) applySkyTheme(wantDay);
   }
+
+  const onHomeGlbReady = () => {
+    if (!islandShellIsGlb && homeGlbCache.get('island_base')) buildIslandShell();
+    if (!archIsGlb && homeGlbCache.get('stone_arch')) buildArches();
+    if (!satIsGlb && homeGlbCache.get('mini_island')) buildSatIslands();
+    syncSlots(lastHomeData, lastBossIds);
+  };
+  homeGlbListeners.add(onHomeGlbReady);
 
   function setSelectedSlot(slotId) {
     selectedSlotId = slotId || null;
@@ -866,12 +1112,14 @@ export function buildHomeWorld(scene, homeData, bossIds = []) {
     syncSlots,
     setSelectedSlot,
     setLobbyView(isLobby) {
+      curLobbyView = !!isLobby;
       // 近景大廳視角時隱藏正前方的 Boss 雕像台，避免擋在鏡頭與勇者中間；家園俯視完整顯示
-      if (slotGroups.statue) slotGroups.statue.visible = !isLobby;
+      if (slotGroups.statue) slotGroups.statue.visible = !curLobbyView;
     },
     getSlotAnchorPos,
     get isDay() { return curIsDay; },
     dispose() {
+      homeGlbListeners.delete(onHomeGlbReady);
       scene.remove(root);
       disposeObj(root);
     },

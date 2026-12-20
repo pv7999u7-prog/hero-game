@@ -1,23 +1,23 @@
 // 星光勇者 · 試玩版（第 1 章第 1 關）
 // 角色／骷髏模型：KayKit (Kay Lousberg) CC0；史萊姆、菇菇、場景為程式生成原創造型
 import * as THREE from 'three';
-import { GLTFLoader } from './lib/GLTFLoader.js?v=20261220b';
+import { GLTFLoader } from './lib/GLTFLoader.js?v=20261220c';
 import * as SkeletonUtils from './lib/SkeletonUtils.js';
-import * as P from './progress.js?v=20261220b';
+import * as P from './progress.js?v=20261220c';
 // 試玩新功能開關（家長專區開啟，只存在這台裝置；孩子的裝置預設關閉）：特殊關卡、星光通行證、營地家園
 const BETA = (() => { try { return localStorage.getItem('heroBeta') === '1' || /[?&]beta=1/.test(location.search); } catch (_) { return false; } })();
 P.setBeta(BETA);
-import { buildWorld as buildStageWorld, STAR_TEX } from './world.js?v=20261220b';
-import { BUILD } from './monsters.js?v=20261220b';
-import * as AU from './audio.js?v=20261220b';
-import * as Study from './study/study.js?v=20261220b';
-import * as NewHero from './newhero.js?v=20261220b';
-import * as WING3D from './wings3d.js?v=20261220b';
-import * as PETS3D from './pets3d.js?v=20261220b';
-import * as BOSS3D from './boss3d.js?v=20261220b';
-import { createSpecialManager, buildMimic } from './special.js?v=20261220b';
+import { buildWorld as buildStageWorld, STAR_TEX } from './world.js?v=20261220c';
+import { BUILD } from './monsters.js?v=20261220c';
+import * as AU from './audio.js?v=20261220c';
+import * as Study from './study/study.js?v=20261220c';
+import * as NewHero from './newhero.js?v=20261220c';
+import * as WING3D from './wings3d.js?v=20261220c';
+import * as PETS3D from './pets3d.js?v=20261220c';
+import * as BOSS3D from './boss3d.js?v=20261220c';
+import { createSpecialManager, buildMimic } from './special.js?v=20261220c';
 BUILD.mimic = buildMimic;
-import * as HOME3D from './home3d.js?v=20261220b';
+import * as HOME3D from './home3d.js?v=20261220c';
 
 // ================= 平衡數值（之後 100 關都從這裡調） =================
 const CLASSES = {
@@ -3791,7 +3791,7 @@ function tornado(follow, dur, rad = 1, gold = false) {
 const FX_SHEETS = {};
 const FX_N = { tornado_blue: 23, spin_gold: 24, spin_fire: 24, judge: 24, bash: 24, roar: 24, leap: 24, spin_lv1: 24, mage_fire: 24, mage_fire_blue: 24, mage_nova: 24, mage_heal: 24, mage_heal_gold: 24, mage_blink: 24, mage_storm: 24, knight_crush: 24, knight_crush_aw: 24, knight_flame: 24, knight_flame_aw: 24, mage_chain: 24, mage_chain_aw: 24, mage_vortex: 24, mage_vortex_aw: 24, dodge: 24, perfect_dodge: 24, perfect_block: 24, block_shield: 24 };   // 每張序列圖的格數（6×4）
 function fxSheet(name, cols, rows, n) {
-  if (!FX_SHEETS[name]) { const t = new THREE.TextureLoader().load(`assets/fx/${name}.webp?v=20261220b`); t.colorSpace = THREE.SRGBColorSpace; FX_SHEETS[name] = { t, cols, rows, n }; }
+  if (!FX_SHEETS[name]) { const t = new THREE.TextureLoader().load(`assets/fx/${name}.webp?v=20261220c`); t.colorSpace = THREE.SRGBColorSpace; FX_SHEETS[name] = { t, cols, rows, n }; }
   return FX_SHEETS[name];
 }
 // 序列圖拆上下兩層：同一位置、同一大小。上層（split 以上）正常深度 → 在主角後面；
@@ -10728,7 +10728,7 @@ function handleCoopMessage(type, data) {
 async function loadCoopMod() {
   if (coopMod) return coopMod;
   if (!coopModPromise) {
-    coopModPromise = import('./coop.js?v=20261220b').then((m) => {
+    coopModPromise = import('./coop.js?v=20261220c').then((m) => {
       coopMod = m;
       if (!coopMsgWired) {
         coopMsgWired = true;

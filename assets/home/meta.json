@@ -1,0 +1,310 @@
+{
+  "batch": "D-Base",
+  "models": {
+    "island_base": {
+      "name": "island_base",
+      "file": "island_base.glb",
+      "faces": 1876,
+      "sizeKB": 229.0,
+      "bounds": {
+        "min": [
+          -9.527,
+          -7.35,
+          -9.537
+        ],
+        "max": [
+          9.536,
+          0.864,
+          9.525
+        ]
+      },
+      "hasGlow": false
+    },
+    "stone_arch": {
+      "name": "stone_arch",
+      "file": "stone_arch.glb",
+      "faces": 1220,
+      "sizeKB": 160.8,
+      "bounds": {
+        "min": [
+          -2.47,
+          -0.015,
+          -0.462
+        ],
+        "max": [
+          2.473,
+          4.001,
+          0.558
+        ]
+      },
+      "hasGlow": false
+    },
+    "mini_island": {
+      "name": "mini_island",
+      "file": "mini_island.glb",
+      "faces": 296,
+      "sizeKB": 62.3,
+      "bounds": {
+        "min": [
+          -1.134,
+          -1.78,
+          -1.125
+        ],
+        "max": [
+          1.134,
+          0.592,
+          1.032
+        ]
+      },
+      "hasGlow": false
+    },
+    "stump": {
+      "name": "stump",
+      "file": "stump.glb",
+      "faces": 192,
+      "sizeKB": 45.2,
+      "bounds": {
+        "min": [
+          -0.57,
+          0.0,
+          -0.687
+        ],
+        "max": [
+          0.661,
+          0.635,
+          0.583
+        ]
+      },
+      "hasGlow": false
+    },
+    "statue_stone_podium": {
+      "name": "statue_stone_podium",
+      "file": "statue_stone_podium.glb",
+      "faces": 1008,
+      "sizeKB": 131.6,
+      "bounds": {
+        "min": [
+          -1.934,
+          -0.003,
+          -0.744
+        ],
+        "max": [
+          1.933,
+          0.94,
+          0.744
+        ]
+      },
+      "hasGlow": false
+    },
+    "statue_wood_shelf": {
+      "name": "statue_wood_shelf",
+      "file": "statue_wood_shelf.glb",
+      "faces": 1008,
+      "sizeKB": 134.4,
+      "bounds": {
+        "min": [
+          -1.934,
+          -0.003,
+          -0.744
+        ],
+        "max": [
+          1.933,
+          0.94,
+          0.744
+        ]
+      },
+      "hasGlow": false
+    },
+    "statue_star_altar": {
+      "name": "statue_star_altar",
+      "file": "statue_star_altar.glb",
+      "faces": 1008,
+      "sizeKB": 133.2,
+      "bounds": {
+        "min": [
+          -1.934,
+          -0.003,
+          -0.744
+        ],
+        "max": [
+          1.933,
+          0.94,
+          0.744
+        ]
+      },
+      "hasGlow": true
+    },
+    "rug_tribal": {
+      "name": "rug_tribal",
+      "file": "rug_tribal.glb",
+      "faces": 836,
+      "sizeKB": 142.7,
+      "bounds": {
+        "min": [
+          -1.561,
+          0.004,
+          -0.94
+        ],
+        "max": [
+          1.561,
+          0.068,
+          0.94
+        ]
+      },
+      "hasGlow": false
+    },
+    "rug_star_rug": {
+      "name": "rug_star_rug",
+      "file": "rug_star_rug.glb",
+      "faces": 1184,
+      "sizeKB": 185.4,
+      "bounds": {
+        "min": [
+          -1.64,
+          0.002,
+          -1.64
+        ],
+        "max": [
+          1.64,
+          0.07,
+          1.64
+        ]
+      },
+      "hasGlow": false
+    },
+    "rug_sakura_rug": {
+      "name": "rug_sakura_rug",
+      "file": "rug_sakura_rug.glb",
+      "faces": 836,
+      "sizeKB": 132.2,
+      "bounds": {
+        "min": [
+          -1.561,
+          0.004,
+          -0.94
+        ],
+        "max": [
+          1.561,
+          0.068,
+          0.94
+        ]
+      },
+      "hasGlow": false
+    },
+    "crystal_amethyst": {
+      "name": "crystal_amethyst",
+      "file": "crystal_amethyst.glb",
+      "faces": 1000,
+      "sizeKB": 141.7,
+      "bounds": {
+        "min": [
+          -1.492,
+          -0.117,
+          -1.497
+        ],
+        "max": [
+          1.536,
+          3.775,
+          1.487
+        ]
+      },
+      "hasGlow": true
+    },
+    "crystal_aurora": {
+      "name": "crystal_aurora",
+      "file": "crystal_aurora.glb",
+      "faces": 1000,
+      "sizeKB": 141.9,
+      "bounds": {
+        "min": [
+          -1.492,
+          -0.117,
+          -1.497
+        ],
+        "max": [
+          1.536,
+          3.775,
+          1.487
+        ]
+      },
+      "hasGlow": true
+    },
+    "crystal_golden": {
+      "name": "crystal_golden",
+      "file": "crystal_golden.glb",
+      "faces": 1000,
+      "sizeKB": 141.3,
+      "bounds": {
+        "min": [
+          -1.492,
+          -0.117,
+          -1.497
+        ],
+        "max": [
+          1.536,
+          3.775,
+          1.487
+        ]
+      },
+      "hasGlow": true
+    },
+    "rack_wood": {
+      "name": "rack_wood",
+      "file": "rack_wood.glb",
+      "faces": 956,
+      "sizeKB": 127.8,
+      "bounds": {
+        "min": [
+          -1.19,
+          -0.011,
+          -0.48
+        ],
+        "max": [
+          1.19,
+          1.827,
+          0.48
+        ]
+      },
+      "hasGlow": false
+    },
+    "rack_gold_trophy": {
+      "name": "rack_gold_trophy",
+      "file": "rack_gold_trophy.glb",
+      "faces": 1548,
+      "sizeKB": 188.6,
+      "bounds": {
+        "min": [
+          -1.19,
+          -0.011,
+          -0.48
+        ],
+        "max": [
+          1.19,
+          1.893,
+          0.48
+        ]
+      },
+      "hasGlow": false
+    },
+    "rack_star_rack": {
+      "name": "rack_star_rack",
+      "file": "rack_star_rack.glb",
+      "faces": 956,
+      "sizeKB": 141.4,
+      "bounds": {
+        "min": [
+          -1.19,
+          -0.011,
+          -0.48
+        ],
+        "max": [
+          1.19,
+          1.827,
+          0.48
+        ]
+      },
+      "hasGlow": true
+    }
+  },
+  "totalKB": 2239.5
+}
