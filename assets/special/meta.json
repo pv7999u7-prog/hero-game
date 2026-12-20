@@ -209,6 +209,101 @@
         ]
       },
       "hasGlow": true
+    },
+    "sp_tree_purple": {
+      "name": "sp_tree_purple",
+      "file": "sp_tree_purple.glb",
+      "faces": 294,
+      "sizeKB": 46.1,
+      "bounds": {
+        "min": [
+          -2.057,
+          -0.026,
+          -1.802
+        ],
+        "max": [
+          2.069,
+          4.859,
+          1.766
+        ]
+      },
+      "hasGlow": false
+    },
+    "sp_tree_green": {
+      "name": "sp_tree_green",
+      "file": "sp_tree_green.glb",
+      "faces": 294,
+      "sizeKB": 48.8,
+      "bounds": {
+        "min": [
+          -2.051,
+          -0.026,
+          -1.888
+        ],
+        "max": [
+          2.049,
+          4.843,
+          1.746
+        ]
+      },
+      "hasGlow": false
+    },
+    "sp_portal": {
+      "name": "sp_portal",
+      "file": "sp_portal.glb",
+      "faces": 956,
+      "sizeKB": 134.0,
+      "bounds": {
+        "min": [
+          -3.097,
+          -0.019,
+          -0.425
+        ],
+        "max": [
+          3.107,
+          4.8,
+          1.193
+        ]
+      },
+      "hasGlow": true
+    },
+    "sp_crystal_switch": {
+      "name": "sp_crystal_switch",
+      "file": "sp_crystal_switch.glb",
+      "faces": 176,
+      "sizeKB": 42.1,
+      "bounds": {
+        "min": [
+          -0.774,
+          0.007,
+          -0.767
+        ],
+        "max": [
+          0.773,
+          1.39,
+          0.764
+        ]
+      },
+      "hasGlow": false
+    },
+    "sp_guard_crystal": {
+      "name": "sp_guard_crystal",
+      "file": "sp_guard_crystal.glb",
+      "faces": 192,
+      "sizeKB": 59.1,
+      "bounds": {
+        "min": [
+          -0.977,
+          0.12,
+          -1.06
+        ],
+        "max": [
+          0.977,
+          3.86,
+          1.06
+        ]
+      },
+      "hasGlow": true
     }
   },
   "totalKB": 881.1

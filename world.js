@@ -1,7 +1,92 @@
 // 星光勇者 · 場景：5 章各自的地面、天空、裝飾、環境粒子；同一章每關換時段與擺設，Boss 關與星龍挑戰有專屬競技場
 import * as THREE from 'three';
-import { preloadSpecial3d, cloneSpecialModel, getSpecialMesh, onSpecialGlbReady } from './special.js?v=20261220f';
-import { makeEnvSpriteInstanced, onSpriteReady } from './sprites3d.js?v=20261220f';
+import { GLTFLoader } from './lib/GLTFLoader.js?v=20261220g';
+import { preloadSpecial3d, cloneSpecialModel, getSpecialMesh, onSpecialGlbReady } from './special.js?v=20261220g';
+import { makeEnvSpriteInstanced, onSpriteReady } from './sprites3d.js?v=20261220g';
+
+// 主線各章背景 3D 擺設組（按需依章節載入，每章 ≤ 0.35 MB；載入前或載入失敗一律自動退回程式造型）
+const ENV_CHAPTER_GLBS = {
+  meadow: ['ch1_tree_round', 'ch1_tree_blossom', 'ch1_windmill'],
+  candy:  ['ch2_donut_arch'],
+  salt:   ['ch3_broken_pillar', 'ch3_sand_arch'],
+  snow:   ['ch4_pine', 'ch4_igloo', 'ch4_woodshed'],
+  star:   ['ch5_star_pillar', 'ch5_wall', 'ch5_float_rock', 'ch5_portal_pad'],
+};
+const ENV_GLB_KEY_SET = new Set(Object.values(ENV_CHAPTER_GLBS).flat());
+const envGlbCache = new Map();
+const envGlbListeners = new Set();
+const envGlbLoader = new GLTFLoader();
+let envGlbNotifyScheduled = false;
+
+function notifyEnvGlbReady() {
+  if (envGlbNotifyScheduled) return;
+  envGlbNotifyScheduled = true;
+  const run = () => {
+    envGlbNotifyScheduled = false;
+    for (const fn of [...envGlbListeners]) {
+      try { fn(); } catch (_) {}
+    }
+  };
+  if (typeof requestAnimationFrame === 'function') requestAnimationFrame(run);
+  else setTimeout(run, 0);
+}
+
+function requestEnvGlb(key) {
+  if (!ENV_GLB_KEY_SET.has(key) || envGlbCache.has(key)) return;
+  envGlbCache.set(key, null);
+  envGlbLoader.loadAsync(`assets/env/${key}.glb?v=20261220g`).then(g => {
+    g.scene.traverse(o => {
+      if (o.isMesh) {
+        o.castShadow = false;
+        o.receiveShadow = false;
+        o.userData.sharedGeo = true;
+        const conv = (m) => {
+          if (!m) return m;
+          const lm = new THREE.MeshLambertMaterial({
+            color: m.color ? m.color.clone() : new THREE.Color('#ffffff'),
+            map: m.map || null,
+            emissive: m.emissiveMap ? new THREE.Color('#ffffff') : new THREE.Color('#000000'),
+            emissiveMap: m.emissiveMap || null,
+            emissiveIntensity: m.emissiveMap ? 1.05 : 0,
+          });
+          lm.userData = { sharedMat: true, sharedMap: true };
+          m.dispose();
+          return lm;
+        };
+        o.material = Array.isArray(o.material) ? o.material.map(conv) : conv(o.material);
+      }
+    });
+    envGlbCache.set(key, g.scene);
+    notifyEnvGlbReady();
+  }).catch(() => { envGlbCache.delete(key); });
+}
+
+function preloadEnvChapter(deco) {
+  (ENV_CHAPTER_GLBS[deco] || []).forEach(requestEnvGlb);
+}
+
+function getEnvMesh(key) {
+  requestEnvGlb(key);
+  const src = envGlbCache.get(key);
+  if (!src) return null;
+  let found = null;
+  src.traverse(o => { if (!found && o.isMesh) found = o; });
+  return found;
+}
+
+function cloneEnvModel(key) {
+  requestEnvGlb(key);
+  const src = envGlbCache.get(key);
+  if (!src) return null;
+  const c = src.clone(true);
+  c.traverse(o => { if (o.isMesh) o.userData.sharedGeo = true; });
+  return c;
+}
+
+function onEnvGlbReady(fn) {
+  envGlbListeners.add(fn);
+  return () => envGlbListeners.delete(fn);
+}
 
 // 章節主題
 export const THEMES = [
@@ -1511,6 +1596,51 @@ export function buildWorld(scene, stage, ARENA, isBoss, opts = {}) {
     return host;
   }
 
+  const envMounts = [];
+  function addEnvInstGroup(key, items, buildFallback, onMounted) {
+    const host = add(new THREE.Group());
+    let done = false;
+    const mount = () => {
+      if (done) return;
+      const em = getEnvMesh(key);
+      if (em) {
+        while (host.children.length) { const ch = host.children[0]; host.remove(ch); disposeSub(ch); }
+        const im = inst(em.geometry, em.material, items);
+        im.userData.sharedGeo = true;
+        host.add(im);
+        if (onMounted) onMounted(host, im);
+        done = true;
+        return;
+      }
+      if (!host.children.length && buildFallback) buildFallback(host);
+    };
+    mount();
+    if (!done) envMounts.push(mount);
+    return host;
+  }
+  function addEnvModelGroup(key, pos, rotY, scale, buildFallback) {
+    const host = add(new THREE.Group());
+    host.position.set(pos[0], pos[1], pos[2]);
+    host.rotation.y = rotY || 0;
+    host.scale.setScalar(scale || 1);
+    let done = false;
+    const mount = () => {
+      if (done) return;
+      const m = cloneEnvModel(key);
+      if (m) {
+        while (host.children.length) { const ch = host.children[0]; host.remove(ch); disposeSub(ch); }
+        host.add(m);
+        done = true;
+        return;
+      }
+      if (!host.children.length && buildFallback) buildFallback(host);
+    };
+    mount();
+    if (!done) envMounts.push(mount);
+    return host;
+  }
+  if (!isSpecialForest && !isDragonArena) preloadEnvChapter(T.deco);
+
   if (isSpecialForest) {
     // ---- 特殊關卡共用：紫色與綠色樹林圍成的森林空地（stage_bg_forest.jpg） ----
     preloadSpecial3d();
@@ -1672,13 +1802,8 @@ export function buildWorld(scene, stage, ARENA, isBoss, opts = {}) {
     };
     mountFences();
 
-    unsubs.push(onSpecialGlbReady(() => {
-      if (!archGlbDone) mountArch();
-      if (!pilGlbDone) mountPillars();
-      if (!fenceGlbDone) mountFences();
-    }));
-
-    // 4) 紫色與綠色奇幻森林樹群（圍繞空地，北側留出拱門通道，前景南側拉遠不遮視角）
+    // 4) 紫色與綠色奇幻森林樹群（優先使用 sp_tree_purple / sp_tree_green GLB＋InstancedMesh，未載入或失敗退回程式樹群）
+    const purpTreeItems = [], grnTreeItems = [];
     const trunks = [], purp1 = [], purp2 = [], grn1 = [], grn2 = [];
     const treeCount = 58;
     for (let i = 0; i < treeCount; i++) {
@@ -1688,19 +1813,47 @@ export function buildWorld(scene, stage, ARENA, isBoss, opts = {}) {
       const r = isSouth ? rr(21.5, 29.0) : (isNorthGate ? rr(21.5, 28.5) : rr(17.2, 26.5));
       const x = Math.cos(a) * r, z = Math.sin(a) * r;
       const sc = isSouth ? rr(0.85, 1.15) : rr(1.1, 1.65);
+      const ry = R() * Math.PI * 2;
       const isPurple = (i % 5 !== 1 && i % 5 !== 3) || Math.abs(Math.cos(a)) > 0.68;
-      trunks.push({ x, y: 1.45 * sc, z, sx: 0.95 * sc, sy: 1.35 * sc, sz: 0.95 * sc, ry: R() * 3 });
+      (isPurple ? purpTreeItems : grnTreeItems).push({ x, y: 0, z, sx: sc * 1.04, sy: sc * 1.06, sz: sc * 1.04, ry });
+      trunks.push({ x, y: 1.45 * sc, z, sx: 0.95 * sc, sy: 1.35 * sc, sz: 0.95 * sc, ry });
       const c1 = isPurple ? purp1 : grn1;
       const c2 = isPurple ? purp2 : grn2;
       c1.push({ x, y: 3.35 * sc, z, s: 1.42 * sc, rx: R() * 3, ry: R() * 3 });
       c2.push({ x: x + rr(-0.65, 0.65) * sc, y: 4.15 * sc, z: z + rr(-0.55, 0.55) * sc, s: 1.05 * sc, rx: R() * 3, ry: R() * 3 });
       c1.push({ x: x + rr(-0.75, 0.75) * sc, y: 2.95 * sc, z: z + rr(-0.65, 0.65) * sc, s: 0.98 * sc, rx: R() * 3, ry: R() * 3 });
     }
-    add(inst(new THREE.CylinderGeometry(0.28, 0.48, 2.3, 7), spLam('#7c5234'), trunks));
-    add(inst(new THREE.IcosahedronGeometry(1.15, 1), spLam('#b27cd8'), purp1));
-    add(inst(new THREE.IcosahedronGeometry(1.05, 1), spLam('#cc9cf0'), purp2));
-    add(inst(new THREE.IcosahedronGeometry(1.15, 1), spLam('#58ab4c'), grn1));
-    add(inst(new THREE.IcosahedronGeometry(1.05, 1), spLam('#78c75e'), grn2));
+    const treeHost = new THREE.Group();
+    add(treeHost);
+    let treeGlbDone = false;
+    const mountTrees = () => {
+      const pm = getSpecialMesh('sp_tree_purple');
+      const gm = getSpecialMesh('sp_tree_green');
+      if (pm && gm) {
+        while (treeHost.children.length) { const ch = treeHost.children[0]; treeHost.remove(ch); disposeSub(ch); }
+        const imP = inst(pm.geometry, pm.material, purpTreeItems);
+        const imG = inst(gm.geometry, gm.material, grnTreeItems);
+        imP.userData.sharedGeo = true;
+        imG.userData.sharedGeo = true;
+        treeHost.add(imP, imG);
+        treeGlbDone = true;
+        return;
+      }
+      if (treeHost.children.length) return;
+      treeHost.add(inst(new THREE.CylinderGeometry(0.28, 0.48, 2.3, 7), spLam('#7c5234'), trunks));
+      treeHost.add(inst(new THREE.IcosahedronGeometry(1.15, 1), spLam('#b27cd8'), purp1));
+      treeHost.add(inst(new THREE.IcosahedronGeometry(1.05, 1), spLam('#cc9cf0'), purp2));
+      treeHost.add(inst(new THREE.IcosahedronGeometry(1.15, 1), spLam('#58ab4c'), grn1));
+      treeHost.add(inst(new THREE.IcosahedronGeometry(1.05, 1), spLam('#78c75e'), grn2));
+    };
+    mountTrees();
+
+    unsubs.push(onSpecialGlbReady(() => {
+      if (!archGlbDone) mountArch();
+      if (!pilGlbDone) mountPillars();
+      if (!fenceGlbDone) mountFences();
+      if (!treeGlbDone) mountTrees();
+    }));
 
     // 林緣紫色與綠色低矮灌木叢＋苔蘚石塊
     const bushPurp = [], bushGrn = [];
@@ -2053,24 +2206,37 @@ export function buildWorld(scene, stage, ARENA, isBoss, opts = {}) {
     });
 
     const treeSpots = ringSpots(56, 2.2, 11.5);
+    const roundTreeItems = [], blossomTreeItems = [];
     const trunks = [], greenC1 = [], greenC2 = [], pinkC1 = [], pinkC2 = [];
     treeSpots.forEach((t, i) => {
       const aNorm = Math.atan2(t.z, t.x);
-      if (Math.abs(aNorm + Math.PI / 2) < 0.14 && t.r < ARENA + 5) return;
-      const sc = rr(0.95, 1.45);
+      if (Math.abs(aNorm + Math.PI / 2) < 0.16 && t.r < ARENA + 6.2) return;
+      const sc = rr(0.95, 1.42);
+      const ry = R() * Math.PI * 2;
       const isPink = (i % 4 === 1) || (R() < 0.22);
+      (isPink ? blossomTreeItems : roundTreeItems).push({ x: t.x, y: 0, z: t.z, sx: sc, sy: sc, sz: sc, ry });
       trunks.push({ x: t.x, y: 1.0 * sc, z: t.z, sx: sc, sy: sc, sz: sc });
       const dst1 = isPink ? pinkC1 : greenC1;
       const dst2 = isPink ? pinkC2 : greenC2;
-      dst1.push({ x: t.x, y: 2.35 * sc, z: t.z, s: 1.25 * sc, rx: R() * 3, ry: R() * 3 });
-      dst2.push({ x: t.x + rr(-0.55, 0.55) * sc, y: 3.1 * sc, z: t.z + rr(-0.45, 0.45) * sc, s: 0.92 * sc, rx: R() * 3, ry: R() * 3 });
-      dst1.push({ x: t.x + rr(-0.6, 0.6) * sc, y: 2.15 * sc, z: t.z + rr(-0.5, 0.5) * sc, s: 0.85 * sc, rx: R() * 3, ry: R() * 3 });
+      dst1.push({ x: t.x, y: 2.35 * sc, z: t.z, s: 1.25 * sc, rx: R() * 3, ry });
+      dst2.push({ x: t.x + rr(-0.55, 0.55) * sc, y: 3.1 * sc, z: t.z + rr(-0.45, 0.45) * sc, s: 0.92 * sc, rx: R() * 3, ry });
+      dst1.push({ x: t.x + rr(-0.6, 0.6) * sc, y: 2.15 * sc, z: t.z + rr(-0.5, 0.5) * sc, s: 0.85 * sc, rx: R() * 3, ry });
     });
-    add(inst(new THREE.CylinderGeometry(0.24, 0.38, 2.0, 6), lam('#7e5232'), trunks));
-    add(inst(new THREE.IcosahedronGeometry(1.1, 1), lam('#63b046'), greenC1));
-    add(inst(new THREE.IcosahedronGeometry(1.0, 1), lam('#7cc754'), greenC2));
-    add(inst(new THREE.IcosahedronGeometry(1.05, 1), lam('#f59ebe'), pinkC1));
-    add(inst(new THREE.IcosahedronGeometry(0.95, 1), lam('#fbc0d6'), pinkC2));
+    addEnvInstGroup('ch1_tree_round', roundTreeItems, (host) => {
+      host.add(inst(new THREE.CylinderGeometry(0.24, 0.38, 2.0, 6), lam('#7e5232'), trunks.filter((_, idx) => idx < roundTreeItems.length)));
+      host.add(inst(new THREE.IcosahedronGeometry(1.1, 1), lam('#63b046'), greenC1));
+      host.add(inst(new THREE.IcosahedronGeometry(1.0, 1), lam('#7cc754'), greenC2));
+    });
+    addEnvInstGroup('ch1_tree_blossom', blossomTreeItems, (host) => {
+      host.add(inst(new THREE.CylinderGeometry(0.24, 0.38, 2.0, 6), lam('#7e5232'), trunks.filter((_, idx) => idx >= roundTreeItems.length)));
+      host.add(inst(new THREE.IcosahedronGeometry(1.05, 1), lam('#f59ebe'), pinkC1));
+      host.add(inst(new THREE.IcosahedronGeometry(0.95, 1), lam('#fbc0d6'), pinkC2));
+    });
+    // 草原北緣風景木風車（ch1_windmill.glb）
+    [[-1.82, ARENA + 3.6, 1.05], [-1.24, ARENA + 4.4, 0.92]].forEach(([wa, wr, wsc]) => {
+      const wx = Math.cos(wa) * wr, wz = Math.sin(wa) * wr;
+      addEnvModelGroup('ch1_windmill', [wx, 0, wz], Math.atan2(-wx, -wz) + 0.25, wsc, null);
+    });
 
     const mossRocks = ringSpots(18, 0.6, 4.2, 0.15);
     add(inst(new THREE.DodecahedronGeometry(0.85, 0), lam('#97a0a8'), mossRocks.map(p => ({ x: p.x, y: 0.38, z: p.z, sx: rr(0.9, 1.5), sy: rr(0.65, 1.0), sz: rr(0.9, 1.4), ry: R() * 3 }))));
@@ -2142,6 +2308,17 @@ export function buildWorld(scene, stage, ARENA, isBoss, opts = {}) {
       host.add(inst(new THREE.BoxGeometry(1.75, 0.14, 0.48), lam('#fff7fa'), cupcakes.map(l => ({ x: l.x, y: 0.72, z: l.z, ry: -l.a + Math.PI / 2, s: 1 }))));
     });
 
+    // 糖霜森林地標：粉紅糖霜甜甜圈拱門（ch2_donut_arch.glb，InstancedMesh）
+    const donutArches = [
+      { a: -1.57, r: ARENA + 2.35, s: 1.15 },
+      { a: -2.30, r: ARENA + 2.95, s: 0.98 },
+      { a: -0.84, r: ARENA + 2.95, s: 0.98 },
+    ].map(d => {
+      const x = Math.cos(d.a) * d.r, z = Math.sin(d.a) * d.r;
+      return { x, y: 0, z, ry: Math.atan2(-x, -z), sx: d.s, sy: d.s, sz: d.s };
+    });
+    addEnvInstGroup('ch2_donut_arch', donutArches, null);
+
     const pCols = ['#eab4c8', '#b0ddd0', '#cabfe6', '#f2caa8'];
     const pMts = ringSpots(16, 14, 28, 0.15);
     pCols.forEach((col, ci) => {
@@ -2169,13 +2346,16 @@ export function buildWorld(scene, stage, ARENA, isBoss, opts = {}) {
     const archAngs = [-2.28, -0.84, 0.45, 1.85, 2.95];
     const archSpots = archAngs.map(a => {
       const r = ARENA + rr(1.9, 3.2);
-      return { x: Math.cos(a) * r, z: Math.sin(a) * r, a };
+      const x = Math.cos(a) * r, z = Math.sin(a) * r, s = rr(0.95, 1.2);
+      return { x, z, a, s, ry: Math.atan2(-x, -z) };
     });
-    add(inst(new THREE.TorusGeometry(2.5, 0.62, 6, 12, Math.PI), lam('#c96a46'), archSpots.map(p => ({ x: p.x, y: 0.4, z: p.z, ry: -p.a + Math.PI / 2, s: rr(0.95, 1.2) }))));
-    add(inst(new THREE.DodecahedronGeometry(1.05, 0), lam('#b85c3c'), archSpots.flatMap(p => {
-      const tx = -Math.sin(p.a) * 2.4, tz = Math.cos(p.a) * 2.4;
-      return [{ x: p.x + tx, y: 0.55, z: p.z + tz, s: 1.1 }, { x: p.x - tx, y: 0.55, z: p.z - tz, s: 1.1 }];
-    })));
+    addEnvInstGroup('ch3_sand_arch', archSpots.map(p => ({ x: p.x, y: 0, z: p.z, ry: p.ry, sx: p.s, sy: p.s, sz: p.s })), (host) => {
+      host.add(inst(new THREE.TorusGeometry(2.5, 0.62, 6, 12, Math.PI), lam('#c96a46'), archSpots.map(p => ({ x: p.x, y: 0.4, z: p.z, ry: -p.a + Math.PI / 2, s: p.s }))));
+      host.add(inst(new THREE.DodecahedronGeometry(1.05, 0), lam('#b85c3c'), archSpots.flatMap(p => {
+        const tx = -Math.sin(p.a) * 2.4, tz = Math.cos(p.a) * 2.4;
+        return [{ x: p.x + tx, y: 0.55, z: p.z + tz, s: 1.1 }, { x: p.x - tx, y: 0.55, z: p.z - tz, s: 1.1 }];
+      })));
+    });
 
     const wallBricks = [], pillars = [];
     for (let w = 0; w < 10; w++) {
@@ -2190,8 +2370,10 @@ export function buildWorld(scene, stage, ARENA, isBoss, opts = {}) {
       pillars.push({ x: Math.cos(pa) * (r + 0.3), y: 1.65, z: Math.sin(pa) * (r + 0.3), sx: 0.85, sy: rr(2.8, 3.8), sz: 0.85, ry: -pa });
     }
     add(inst(new THREE.BoxGeometry(1, 1, 1), lam('#c7a070'), wallBricks));
-    add(inst(new THREE.BoxGeometry(1, 1, 1), lam('#d2ad7e'), pillars));
-    add(inst(new THREE.BoxGeometry(1.15, 0.32, 1.15), lam('#c09665'), pillars.map(p => ({ x: p.x, y: p.sy + 0.1, z: p.z, ry: p.ry, s: 1 }))));
+    addEnvInstGroup('ch3_broken_pillar', pillars.map(p => ({ x: p.x, y: 0, z: p.z, ry: p.ry, sx: 0.95, sy: p.sy / 3.4, sz: 0.95 })), (host) => {
+      host.add(inst(new THREE.BoxGeometry(1, 1, 1), lam('#d2ad7e'), pillars));
+      host.add(inst(new THREE.BoxGeometry(1.15, 0.32, 1.15), lam('#c09665'), pillars.map(p => ({ x: p.x, y: p.sy + 0.1, z: p.z, ry: p.ry, s: 1 }))));
+    });
 
     const cacSpots = ringSpots(16, 1.2, 5.2, 0.25).map((c, i) => ({ ...c, h: rr(2.6, 3.7), flip: i % 2 === 1 }));
     addSpriteGroup('env_ch3_cactus', cacSpots, { shadowScale: 0.42 }, (host) => {
@@ -2255,12 +2437,14 @@ export function buildWorld(scene, stage, ARENA, isBoss, opts = {}) {
     const tList = trees.filter(t => {
       const a = Math.atan2(t.z, t.x);
       return !(t.r < ARENA + 5.8 && a > -2.02 && a < -0.92);
-    }).map(t => ({ x: t.x, z: t.z, s: rr(0.95, 1.45) }));
-    add(inst(new THREE.CylinderGeometry(0.22, 0.34, 1.1, 6), lam('#5c453a'), tList.map(t => ({ x: t.x, y: 0.55, z: t.z, s: t.s }))));
-    add(inst(new THREE.ConeGeometry(1.5, 2.1, 7), lam('#2f5e56'), tList.map(t => ({ x: t.x, y: 1.85 * t.s, z: t.z, s: t.s }))));
-    add(inst(new THREE.ConeGeometry(1.18, 0.9, 7), lam('#eef7ff'), tList.map(t => ({ x: t.x, y: 2.45 * t.s, z: t.z, s: t.s }))));
-    add(inst(new THREE.ConeGeometry(1.1, 1.8, 7), lam('#366c62'), tList.map(t => ({ x: t.x, y: 3.1 * t.s, z: t.z, s: t.s }))));
-    add(inst(new THREE.ConeGeometry(0.78, 1.15, 7), lam('#f2f9ff'), tList.map(t => ({ x: t.x, y: 3.78 * t.s, z: t.z, s: t.s }))));
+    }).map(t => ({ x: t.x, z: t.z, s: rr(0.95, 1.45), ry: R() * Math.PI * 2 }));
+    addEnvInstGroup('ch4_pine', tList.map(t => ({ x: t.x, y: 0, z: t.z, ry: t.ry, sx: t.s, sy: t.s, sz: t.s })), (host) => {
+      host.add(inst(new THREE.CylinderGeometry(0.22, 0.34, 1.1, 6), lam('#5c453a'), tList.map(t => ({ x: t.x, y: 0.55, z: t.z, s: t.s }))));
+      host.add(inst(new THREE.ConeGeometry(1.5, 2.1, 7), lam('#2f5e56'), tList.map(t => ({ x: t.x, y: 1.85 * t.s, z: t.z, s: t.s }))));
+      host.add(inst(new THREE.ConeGeometry(1.18, 0.9, 7), lam('#eef7ff'), tList.map(t => ({ x: t.x, y: 2.45 * t.s, z: t.z, s: t.s }))));
+      host.add(inst(new THREE.ConeGeometry(1.1, 1.8, 7), lam('#366c62'), tList.map(t => ({ x: t.x, y: 3.1 * t.s, z: t.z, s: t.s }))));
+      host.add(inst(new THREE.ConeGeometry(0.78, 1.15, 7), lam('#f2f9ff'), tList.map(t => ({ x: t.x, y: 3.78 * t.s, z: t.z, s: t.s }))));
+    });
 
     const allIce = ringSpots(20, 1.0, 4.8, 0.2);
     const iceCrystalSpots = allIce.filter((_, i) => i % 2 === 0).map((p, i) => ({ ...p, h: rr(3.0, 4.2), flip: i % 2 === 1 }));
@@ -2284,40 +2468,40 @@ export function buildWorld(scene, stage, ARENA, isBoss, opts = {}) {
     const sledSpots = ringSpots(6, 1.15, 3.2, 0.36).map((p, i) => ({ x: p.x, z: p.z, h: rr(1.6, 2.05), flip: i % 2 === 1 }));
     addSpriteGroup('env_ch4_sled', sledSpots, { shadowScale: 0.48 }, null);
 
-    // 雪屋（Igloo，北偏中）
+    // 雪屋（Igloo，北偏中；優先使用 ch4_igloo.glb，失敗退回程式雪屋）
     const igA = -1.48 + rr(-0.05, 0.05), igR = ARENA + 2.1;
     const igX = Math.cos(igA) * igR, igZ = Math.sin(igA) * igR;
-    const igTex = makeIglooTex();
-    const igMat = new THREE.MeshLambertMaterial({ map: igTex, color: time.decoTint, emissive: time.nightEmissive, emissiveIntensity: time.nightEmissiveInt * 0.5 });
-    const igDome = add(new THREE.Mesh(new THREE.SphereGeometry(2.15, 14, 10, 0, Math.PI * 2, 0, Math.PI * 0.54), igMat));
-    igDome.position.set(igX, 0, igZ);
-    const igDoor = add(new THREE.Mesh(new THREE.CylinderGeometry(0.76, 0.86, 1.5, 10, 1, false, 0, Math.PI), igMat));
-    igDoor.rotation.z = Math.PI / 2;
-    igDoor.rotation.y = Math.atan2(-igX, -igZ) + Math.PI / 2;
-    igDoor.position.set(igX - Math.cos(igA) * 1.5, 0.15, igZ - Math.sin(igA) * 1.5);
-    const igHole = add(new THREE.Mesh(new THREE.CircleGeometry(0.58, 10), rawLam('#364d68')));
-    igHole.position.set(igX - Math.cos(igA) * 2.26, 0.58, igZ - Math.sin(igA) * 2.26);
-    igHole.lookAt(0, 0.58, 0);
+    addEnvModelGroup('ch4_igloo', [igX, 0, igZ], Math.atan2(-igX, -igZ), 1.05, (host) => {
+      const igTex = makeIglooTex();
+      const igMat = new THREE.MeshLambertMaterial({ map: igTex, color: time.decoTint, emissive: time.nightEmissive, emissiveIntensity: time.nightEmissiveInt * 0.5 });
+      const igDome = new THREE.Mesh(new THREE.SphereGeometry(2.15, 14, 10, 0, Math.PI * 2, 0, Math.PI * 0.54), igMat);
+      host.add(igDome);
+      const igDoor = new THREE.Mesh(new THREE.CylinderGeometry(0.76, 0.86, 1.5, 10, 1, false, 0, Math.PI), igMat);
+      igDoor.rotation.z = Math.PI / 2; igDoor.rotation.y = Math.PI / 2; igDoor.position.set(0, 0.15, 1.5);
+      host.add(igDoor);
+      const igHole = new THREE.Mesh(new THREE.CircleGeometry(0.58, 10), rawLam('#364d68'));
+      igHole.position.set(0, 0.58, 2.26);
+      host.add(igHole);
+    });
 
-    // 柴房（雪覆人字木棚＋堆疊木柴，北偏東清楚入鏡）
+    // 柴房（雪覆人字木棚＋堆疊木柴，北偏東清楚入鏡；優先使用 ch4_woodshed.glb）
     const shA = -1.16 + rr(-0.04, 0.04), shR = ARENA + 2.15;
     const shX = Math.cos(shA) * shR, shZ = Math.sin(shA) * shR;
-    const shed = add(new THREE.Group());
-    shed.position.set(shX, 0, shZ);
-    shed.rotation.y = Math.atan2(-shX, -shZ);
-    const roof = new THREE.Mesh(new THREE.ConeGeometry(2.3, 1.8, 4), lam('#eef7ff'));
-    roof.position.y = 2.05; roof.rotation.y = Math.PI / 4; roof.scale.set(1.25, 0.85, 0.95);
-    shed.add(roof);
-    const shedFrame = new THREE.Mesh(new THREE.BoxGeometry(2.8, 1.35, 1.8), lam('#63432c'));
-    shedFrame.position.y = 0.72; shed.add(shedFrame);
-    for (let row = 0; row < 3; row++) {
-      for (let col = -2; col <= 2; col++) {
-        const log = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.16, 1.55, 6), lam(row % 2 ? '#8c613e' : '#734d30'));
-        log.rotation.x = Math.PI / 2;
-        log.position.set(col * 0.36, 0.25 + row * 0.28, 0.35);
-        shed.add(log);
+    addEnvModelGroup('ch4_woodshed', [shX, 0, shZ], Math.atan2(-shX, -shZ), 1.05, (host) => {
+      const roof = new THREE.Mesh(new THREE.ConeGeometry(2.3, 1.8, 4), lam('#eef7ff'));
+      roof.position.y = 2.05; roof.rotation.y = Math.PI / 4; roof.scale.set(1.25, 0.85, 0.95);
+      host.add(roof);
+      const shedFrame = new THREE.Mesh(new THREE.BoxGeometry(2.8, 1.35, 1.8), lam('#63432c'));
+      shedFrame.position.y = 0.72; host.add(shedFrame);
+      for (let row = 0; row < 3; row++) {
+        for (let col = -2; col <= 2; col++) {
+          const log = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.16, 1.55, 6), lam(row % 2 ? '#8c613e' : '#734d30'));
+          log.rotation.x = Math.PI / 2;
+          log.position.set(col * 0.36, 0.25 + row * 0.28, 0.35);
+          host.add(log);
+        }
       }
-    }
+    });
 
     // 結冰小湖（北偏西外緣，鏡頭上緣清晰可見）
     const pondA = -1.84, pondR = ARENA + 2.55;
@@ -2356,24 +2540,31 @@ export function buildWorld(scene, stage, ARENA, isBoss, opts = {}) {
   } else {
     // ---- 第 5 章：星塵要塞 ----
     const wallCount = 36, wallR = ARENA + 2.35;
-    const baseSegs = [], merlons = [];
+    const baseSegs = [], merlons = [], wallItems = [];
     for (let i = 0; i < wallCount; i++) {
       const a = (i / wallCount) * Math.PI * 2;
       const x = Math.cos(a) * wallR, z = Math.sin(a) * wallR;
       const tang = -a;
+      wallItems.push({ x, y: 0, z, ry: tang, s: 1 });
       baseSegs.push({ x, y: 0.65, z, ry: tang, s: 1 });
       if (i % 2 === 0) merlons.push({ x, y: 1.55, z, ry: tang, s: 1 });
     }
-    add(inst(new THREE.BoxGeometry(0.95, 1.3, 3.85), lam('#6a628d'), baseSegs));
-    add(inst(new THREE.BoxGeometry(1.02, 0.72, 1.55), lam('#7c74a4'), merlons));
-
-    const colTex = makeCrackedPillarTex('#d470ff');
-    const colSpots = ringSpots(12, 1.0, 1.7, 0.13);
-    const colMat = new THREE.MeshLambertMaterial({
-      map: colTex, color: '#ffffff', emissive: '#62289e', emissiveIntensity: 0.45,
+    addEnvInstGroup('ch5_wall', wallItems, (host) => {
+      host.add(inst(new THREE.BoxGeometry(0.95, 1.3, 3.85), lam('#6a628d'), baseSegs));
+      host.add(inst(new THREE.BoxGeometry(1.02, 0.72, 1.55), lam('#7c74a4'), merlons));
     });
-    add(inst(new THREE.BoxGeometry(1.15, 1, 1.15), colMat, colSpots.map(c => ({ x: c.x, y: 2.2, z: c.z, sy: rr(3.4, 5.0), ry: -c.a, sx: 1, sz: 1 }))));
-    add(inst(new THREE.BoxGeometry(1.55, 0.42, 1.55), lam('#564e7a'), colSpots.map(c => ({ x: c.x, y: 0.21, z: c.z, ry: -c.a, s: 1 }))));
+
+    const colSpots = ringSpots(12, 1.0, 1.7, 0.13).map(c => ({ ...c, h: rr(3.4, 5.0) }));
+    addEnvInstGroup('ch5_star_pillar', colSpots.map(c => ({ x: c.x, y: 0, z: c.z, ry: -c.a, sx: 1, sy: c.h / 4.05, sz: 1 })), (host) => {
+      const colTex = makeCrackedPillarTex('#d470ff');
+      const colMat = new THREE.MeshLambertMaterial({
+        map: colTex, color: '#ffffff', emissive: '#62289e', emissiveIntensity: 0.45,
+      });
+      host.add(inst(new THREE.BoxGeometry(1.15, 1, 1.15), colMat, colSpots.map(c => ({ x: c.x, y: 2.2, z: c.z, sy: c.h, ry: -c.a, sx: 1, sz: 1 }))));
+      host.add(inst(new THREE.BoxGeometry(1.55, 0.42, 1.55), lam('#564e7a'), colSpots.map(c => ({ x: c.x, y: 0.21, z: c.z, ry: -c.a, s: 1 }))));
+    });
+    // 星塵要塞魔法傳送台（ch5_portal_pad.glb，北側聖壇地標）
+    addEnvModelGroup('ch5_portal_pad', [0, 0.02, -(ARENA - 1.35)], 0, 0.92, null);
 
     const brazSpots = ringSpots(10, 0.65, 1.1, 0.3).map((b, i) => ({ ...b, h: 3.9, flip: i % 2 === 1 }));
     let fbFireO = null, fbFireI = null;
@@ -2453,22 +2644,53 @@ export function buildWorld(scene, stage, ARENA, isBoss, opts = {}) {
       }
     });
 
-    // 平台外漂浮碎石島
-    const rockGeo = new THREE.ConeGeometry(2.0, 2.5, 6);
-    const rockMat = lam('#5c547d');
-    const floatRocks = ringSpots(16, 4.2, 9.5, 0.22).map(p => {
-      const m = add(new THREE.Mesh(rockGeo, rockMat));
-      m.rotation.x = Math.PI;
-      m.position.set(p.x, rr(-2.2, 1.2), p.z);
-      const sc = rr(0.65, 1.35);
-      m.scale.set(sc, sc * 0.9, sc);
-      m.userData = { y0: m.position.y, ph: R() * 6.28 };
-      return m;
-    });
-    anim.push((t) => floatRocks.forEach(m => {
-      m.position.y = m.userData.y0 + Math.sin(t * 0.65 + m.userData.ph) * 0.38;
-      m.rotation.y = t * 0.12 + m.userData.ph;
+    // 平台外漂浮碎石島（優先使用 ch5_float_rock.glb＋InstancedMesh，1 draw call！）
+    const floatRockData = ringSpots(16, 4.2, 9.5, 0.22).map(p => ({
+      x: p.x, y0: rr(-1.6, 1.4), z: p.z, sc: rr(0.75, 1.35), ph: R() * 6.28,
     }));
+    let fbFloatRocks = [];
+    let glbFloatRockInst = null;
+    const _frM = new THREE.Matrix4(), _frP = new THREE.Vector3(), _frQ = new THREE.Quaternion(), _frS = new THREE.Vector3(), _frE = new THREE.Euler();
+    addEnvInstGroup(
+      'ch5_float_rock',
+      floatRockData.map(p => ({ x: p.x, y: p.y0, z: p.z, sx: p.sc, sy: p.sc, sz: p.sc, ry: p.ph })),
+      (host) => {
+        const rockGeo = new THREE.ConeGeometry(2.0, 2.5, 6);
+        const rockMat = lam('#5c547d');
+        fbFloatRocks = floatRockData.map(p => {
+          const m = new THREE.Mesh(rockGeo, rockMat);
+          m.rotation.x = Math.PI;
+          m.position.set(p.x, p.y0, p.z);
+          m.scale.set(p.sc, p.sc * 0.9, p.sc);
+          m.userData = { y0: p.y0, ph: p.ph };
+          host.add(m);
+          return m;
+        });
+      },
+      (_host, im) => {
+        fbFloatRocks = [];
+        glbFloatRockInst = im;
+      }
+    );
+    anim.push((t) => {
+      if (glbFloatRockInst) {
+        for (let i = 0; i < floatRockData.length; i++) {
+          const p = floatRockData[i];
+          _frP.set(p.x, p.y0 + Math.sin(t * 0.65 + p.ph) * 0.38, p.z);
+          _frE.set(0, t * 0.12 + p.ph, 0);
+          _frQ.setFromEuler(_frE);
+          _frS.set(p.sc, p.sc, p.sc);
+          _frM.compose(_frP, _frQ, _frS);
+          glbFloatRockInst.setMatrixAt(i, _frM);
+        }
+        glbFloatRockInst.instanceMatrix.needsUpdate = true;
+      } else {
+        fbFloatRocks.forEach(m => {
+          m.position.y = m.userData.y0 + Math.sin(t * 0.65 + m.userData.ph) * 0.38;
+          m.rotation.y = t * 0.12 + m.userData.ph;
+        });
+      }
+    });
 
     const cast = add(new THREE.Group());
     cast.position.set(2, -1.5, -(ARENA + 17));
@@ -2483,6 +2705,11 @@ export function buildWorld(scene, stage, ARENA, isBoss, opts = {}) {
   if (spriteMounts.length) {
     unsubs.push(onSpriteReady(() => {
       for (const fn of spriteMounts) fn();
+    }));
+  }
+  if (envMounts.length) {
+    unsubs.push(onEnvGlbReady(() => {
+      for (const fn of envMounts) fn();
     }));
   }
 

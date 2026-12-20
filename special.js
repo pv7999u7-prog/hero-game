@@ -1,10 +1,12 @@
 // 星光勇者 · 特殊關卡（6 種）— 僅在試玩開關 BETA 開啟時運作
 import * as THREE from 'three';
-import { GLTFLoader } from './lib/GLTFLoader.js?v=20261220f';
+import { GLTFLoader } from './lib/GLTFLoader.js?v=20261220g';
 
 // 特殊關卡 3D 模型快取（GLB 載入前或載入失敗一律自動退回程式生成造型）
 const SP_GLB_KEYS = [
   'sp_arch', 'sp_pillar', 'sp_fence',
+  'sp_tree_purple', 'sp_tree_green',
+  'sp_portal', 'sp_crystal_switch', 'sp_guard_crystal',
   'sp_cage_body', 'sp_cage_door',
   'sp_door_frame', 'sp_door_leaf_l', 'sp_door_leaf_r',
   'sp_block', 'sp_torch', 'sp_turret',
@@ -31,7 +33,7 @@ function notifySpGlbReady() {
 function requestSpecialGlb(key) {
   if (!SP_GLB_KEY_SET.has(key) || spGlbCache.has(key)) return;
   spGlbCache.set(key, null);
-  spGlbLoader.loadAsync(`assets/special/${key}.glb?v=20261220f`).then(g => {
+  spGlbLoader.loadAsync(`assets/special/${key}.glb?v=20261220g`).then(g => {
     g.scene.traverse(o => {
       if (o.isMesh) {
         o.castShadow = false;
@@ -781,38 +783,39 @@ function buildCrystalMesh(scale = 1) {
     depthWrite: false,
   });
 
-  // 俐落多面六角鑽石晶柱（底部微收 → 中段寬面 → 高聳尖頂）
-  const lowGeo = new THREE.CylinderGeometry(1.06, 0.50, 1.18, 6);
-  const midGeo = new THREE.CylinderGeometry(0.76, 1.06, 1.48, 6);
-  const topGeo = new THREE.ConeGeometry(0.76, 1.24, 6);
-
-  const mainBot = new THREE.Mesh(lowGeo, mainMat);
-  mainBot.position.y = 0.62; coreWrap.add(mainBot);
-  const mainMid = new THREE.Mesh(midGeo, mainMat);
-  mainMid.position.y = 1.95; coreWrap.add(mainMid);
-  const mainTop = new THREE.Mesh(topGeo, mainMat);
-  mainTop.position.y = 3.31; coreWrap.add(mainTop);
-
-  // 明亮晶稜高光線（讓每個切面像概念圖一樣透亮分明）
-  const edgeMat = new THREE.LineBasicMaterial({ color: '#d4f6ff', transparent: true, opacity: 0.62 });
-  [
-    [lowGeo, 0.62],
-    [midGeo, 1.95],
-    [topGeo, 3.31],
-  ].forEach(([geo, py]) => {
-    const ln = new THREE.LineSegments(new THREE.EdgesGeometry(geo, 12), edgeMat);
-    ln.position.y = py;
-    coreWrap.add(ln);
+  // 俐落多面六角鑽石晶柱（優先使用 sp_guard_crystal.glb，未載入或失敗自動退回程式水晶）
+  const crysHost = new THREE.Group();
+  coreWrap.add(crysHost);
+  mountSpecialGlb(crysHost, 'sp_guard_crystal', (fb) => {
+    const lowGeo = new THREE.CylinderGeometry(1.06, 0.50, 1.18, 6);
+    const midGeo = new THREE.CylinderGeometry(0.76, 1.06, 1.48, 6);
+    const topGeo = new THREE.ConeGeometry(0.76, 1.24, 6);
+    const mainBot = new THREE.Mesh(lowGeo, mainMat);
+    mainBot.position.y = 0.62; fb.add(mainBot);
+    const mainMid = new THREE.Mesh(midGeo, mainMat);
+    mainMid.position.y = 1.95; fb.add(mainMid);
+    const mainTop = new THREE.Mesh(topGeo, mainMat);
+    mainTop.position.y = 3.31; fb.add(mainTop);
+    const edgeMat = new THREE.LineBasicMaterial({ color: '#d4f6ff', transparent: true, opacity: 0.62 });
+    [
+      [lowGeo, 0.62],
+      [midGeo, 1.95],
+      [topGeo, 3.31],
+    ].forEach(([geo, py]) => {
+      const ln = new THREE.LineSegments(new THREE.EdgesGeometry(geo, 12), edgeMat);
+      ln.position.y = py;
+      fb.add(ln);
+    });
   });
 
   // 內部發光晶核（底部偏亮青藍、上半偏夢幻紫藍）
   const innerMat = new THREE.MeshBasicMaterial({
-    map: facetTex, color: '#a8d4ff', transparent: true, opacity: 0.46,
+    map: facetTex, color: '#a8d4ff', transparent: true, opacity: 0.42,
     blending: THREE.AdditiveBlending, depthWrite: false,
   });
-  const innerCore = new THREE.Mesh(new THREE.OctahedronGeometry(0.78, 0), innerMat);
-  innerCore.scale.set(0.86, 2.25, 0.86);
-  innerCore.position.y = 1.88;
+  const innerCore = new THREE.Mesh(new THREE.OctahedronGeometry(0.68, 0), innerMat);
+  innerCore.scale.set(0.82, 2.05, 0.82);
+  innerCore.position.y = 1.92;
   coreWrap.add(innerCore);
 
   // ---- D. 水晶內部星光＋外圍細緻星光點 ----
@@ -864,7 +867,7 @@ function buildCrystalMesh(scale = 1) {
   }
 
   g.scale.setScalar(scale);
-  g.userData = { core: mainMid, coreWrap, mainMat, innerCore, centerStar, innerStars, botGlowDisc, botAura, shards, ringM };
+  g.userData = { core: crysHost, coreWrap, mainMat, innerCore, centerStar, innerStars, botGlowDisc, botAura, shards, ringM };
   return g;
 }
 
@@ -996,38 +999,42 @@ function buildPortalMesh(color = '#a878ff', isSwirl = true) {
 
   if (isSwirl) {
     const swirl = new THREE.Mesh(
-      new THREE.PlaneGeometry(4.6, 4.6),
+      new THREE.PlaneGeometry(4.15, 4.15),
       new THREE.MeshBasicMaterial({
-        map: getPortalSwirlTex(), transparent: true, opacity: 0.95,
+        map: getPortalSwirlTex(), transparent: true, opacity: 0.96,
         side: THREE.DoubleSide, depthWrite: false,
       })
     );
     swirl.position.y = 2.42; g.add(swirl);
     const outerRing = new THREE.Mesh(
-      new THREE.TorusGeometry(2.05, 0.085, 8, 32),
-      glowMat('#b686ff', 0.65, false)
+      new THREE.TorusGeometry(1.94, 0.08, 8, 32),
+      glowMat('#d29eff', 0.62, false)
     );
     outerRing.position.y = 2.42; g.add(outerRing);
 
-    // 傳送門底座左右兩側藍紫發光水晶簇
-    const crysMat1 = new THREE.MeshPhongMaterial({
-      color: '#a896ff', emissive: '#6e42eb', emissiveIntensity: 0.55,
-      transparent: true, opacity: 0.88, flatShading: true, shininess: 100,
-    });
-    const crysMat2 = new THREE.MeshPhongMaterial({
-      color: '#7cd0ff', emissive: '#3e84f2', emissiveIntensity: 0.52,
-      transparent: true, opacity: 0.86, flatShading: true, shininess: 100,
-    });
-    [
-      [-1.85, 0.1, 0.25, 0.34, 1.55, 0.28, 0.15, crysMat1],
-      [-1.38, 0.1, 0.45, 0.26, 1.05, 0.42, 0.22, crysMat2],
-      [-2.15, 0.1, -0.1, 0.22, 0.92, 0.52, -0.1, crysMat2],
-      [1.85, 0.1, 0.25, 0.34, 1.55, -0.28, 0.15, crysMat1],
-      [1.38, 0.1, 0.45, 0.26, 1.05, -0.42, 0.22, crysMat2],
-      [2.15, 0.1, -0.1, 0.22, 0.92, -0.52, -0.1, crysMat2],
-    ].forEach(([x, y, z, r, h, rz, rx, mat]) => {
-      const m = new THREE.Mesh(new THREE.ConeGeometry(r, h, 5), mat);
-      m.position.set(x, y + h * 0.42, z); m.rotation.set(rx, 0, rz); g.add(m);
+    // 傳送門石環與左右發光紫水晶簇（優先使用 sp_portal.glb，失敗退回程式水晶簇）
+    const frameHost = new THREE.Group();
+    g.add(frameHost);
+    mountSpecialGlb(frameHost, 'sp_portal', (fb) => {
+      const crysMat1 = new THREE.MeshPhongMaterial({
+        color: '#a896ff', emissive: '#6e42eb', emissiveIntensity: 0.55,
+        transparent: true, opacity: 0.88, flatShading: true, shininess: 100,
+      });
+      const crysMat2 = new THREE.MeshPhongMaterial({
+        color: '#7cd0ff', emissive: '#3e84f2', emissiveIntensity: 0.52,
+        transparent: true, opacity: 0.86, flatShading: true, shininess: 100,
+      });
+      [
+        [-1.85, 0.1, 0.25, 0.34, 1.55, 0.28, 0.15, crysMat1],
+        [-1.38, 0.1, 0.45, 0.26, 1.05, 0.42, 0.22, crysMat2],
+        [-2.15, 0.1, -0.1, 0.22, 0.92, 0.52, -0.1, crysMat2],
+        [1.85, 0.1, 0.25, 0.34, 1.55, -0.28, 0.15, crysMat1],
+        [1.38, 0.1, 0.45, 0.26, 1.05, -0.42, 0.22, crysMat2],
+        [2.15, 0.1, -0.1, 0.22, 0.92, -0.52, -0.1, crysMat2],
+      ].forEach(([x, y, z, r, h, rz, rx, mat]) => {
+        const m = new THREE.Mesh(new THREE.ConeGeometry(r, h, 5), mat);
+        m.position.set(x, y + h * 0.42, z); m.rotation.set(rx, 0, rz); fb.add(m);
+      });
     });
     g.userData = { base, arch: swirl, outerRing };
   } else {
@@ -1403,20 +1410,23 @@ function buildTorchMesh() {
   return g;
 }
 
-// 11) 藍紫發光水晶開關
+// 11) 藍紫發光水晶開關（優先使用 sp_crystal_switch.glb 刻紋石台，上層保留互動變色多面水晶球）
 function buildSwitchMesh() {
   const g = new THREE.Group();
-  const ped = new THREE.Mesh(new THREE.CylinderGeometry(0.58, 0.78, 0.92, 8), lam('#8e909e'));
-  ped.position.y = 0.46; g.add(ped);
+  const pedHost = new THREE.Group();
+  g.add(pedHost);
+  mountSpecialGlb(pedHost, 'sp_crystal_switch', (fb) => {
+    const ped = new THREE.Mesh(new THREE.CylinderGeometry(0.58, 0.78, 0.92, 8), lam('#8e909e'));
+    ped.position.y = 0.46; fb.add(ped);
+  });
   const crys = new THREE.Mesh(
-    new THREE.OctahedronGeometry(0.68, 0),
+    new THREE.DodecahedronGeometry(0.58, 0),
     new THREE.MeshPhongMaterial({
       color: '#8aa4ff', emissive: '#5844e8', emissiveIntensity: 0.62,
-      transparent: true, opacity: 0.88, flatShading: true, shininess: 100,
+      transparent: true, opacity: 0.90, flatShading: true, shininess: 110,
     })
   );
-  crys.scale.set(0.85, 1.45, 0.85);
-  crys.position.y = 1.68; g.add(crys);
+  crys.position.y = 1.88; g.add(crys);
   const ringM = new THREE.Mesh(new THREE.RingGeometry(1.0, 1.38, 24), glowMat('#78c8ff', 0.58, true));
   ringM.rotation.x = -Math.PI / 2; ringM.position.y = 0.05; g.add(ringM);
   g.userData = { crys, ringM };

@@ -304,6 +304,158 @@
         ]
       },
       "hasGlow": true
+    },
+    "tent_purple_star": {
+      "name": "tent_purple_star",
+      "file": "tent_purple_star.glb",
+      "faces": 1860,
+      "sizeKB": 225.5,
+      "bounds": {
+        "min": [
+          -2.02,
+          -0.0,
+          -2.02
+        ],
+        "max": [
+          2.02,
+          3.98,
+          2.14
+        ]
+      },
+      "hasGlow": true
+    },
+    "tent_starry": {
+      "name": "tent_starry",
+      "file": "tent_starry.glb",
+      "faces": 1084,
+      "sizeKB": 142.5,
+      "bounds": {
+        "min": [
+          -2.296,
+          -0.02,
+          -2.288
+        ],
+        "max": [
+          2.296,
+          4.06,
+          2.288
+        ]
+      },
+      "hasGlow": true
+    },
+    "tent_mushroom": {
+      "name": "tent_mushroom",
+      "file": "tent_mushroom.glb",
+      "faces": 1714,
+      "sizeKB": 204.7,
+      "bounds": {
+        "min": [
+          -2.216,
+          -0.0,
+          -2.26
+        ],
+        "max": [
+          2.216,
+          3.455,
+          2.26
+        ]
+      },
+      "hasGlow": true
+    },
+    "tent_igloo": {
+      "name": "tent_igloo",
+      "file": "tent_igloo.glb",
+      "faces": 3524,
+      "sizeKB": 389.8,
+      "bounds": {
+        "min": [
+          -2.076,
+          -0.015,
+          -2.057
+        ],
+        "max": [
+          2.075,
+          2.16,
+          2.3
+        ]
+      },
+      "hasGlow": true
+    },
+    "tent_treehouse": {
+      "name": "tent_treehouse",
+      "file": "tent_treehouse.glb",
+      "faces": 1818,
+      "sizeKB": 221.0,
+      "bounds": {
+        "min": [
+          -2.558,
+          -0.049,
+          -1.445
+        ],
+        "max": [
+          2.471,
+          5.218,
+          1.745
+        ]
+      },
+      "hasGlow": true
+    },
+    "tent_candy": {
+      "name": "tent_candy",
+      "file": "tent_candy.glb",
+      "faces": 1864,
+      "sizeKB": 205.9,
+      "bounds": {
+        "min": [
+          -1.36,
+          -0.0,
+          -1.32
+        ],
+        "max": [
+          1.36,
+          2.82,
+          1.32
+        ]
+      },
+      "hasGlow": false
+    },
+    "tent_castle": {
+      "name": "tent_castle",
+      "file": "tent_castle.glb",
+      "faces": 1908,
+      "sizeKB": 219.6,
+      "bounds": {
+        "min": [
+          -2.2,
+          -0.0,
+          -1.73
+        ],
+        "max": [
+          1.872,
+          4.165,
+          1.874
+        ]
+      },
+      "hasGlow": true
+    },
+    "home_tree": {
+      "name": "home_tree",
+      "file": "home_tree.glb",
+      "faces": 656,
+      "sizeKB": 93.4,
+      "bounds": {
+        "min": [
+          -1.526,
+          -0.022,
+          -1.412
+        ],
+        "max": [
+          1.68,
+          3.642,
+          1.258
+        ]
+      },
+      "hasGlow": true
     }
   },
   "totalKB": 2239.5

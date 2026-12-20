@@ -1,15 +1,17 @@
 // 星光勇者 · BETA 空中浮島 3D 營地家園場景（對齊概念圖 home_overview / home_edit / home_styles_* / home_night_day）
 import * as THREE from 'three';
-import { GLTFLoader } from './lib/GLTFLoader.js?v=20261220f';
-import * as P from './progress.js?v=20261220f';
-import { BUILD } from './monsters.js?v=20261220f';
-import * as BOSS3D from './boss3d.js?v=20261220f';
-import { STAR_TEX } from './world.js?v=20261220f';
-import { getSpriteTex, makeHomeSprite, onSpriteReady } from './sprites3d.js?v=20261220f';
+import { GLTFLoader } from './lib/GLTFLoader.js?v=20261220g';
+import * as P from './progress.js?v=20261220g';
+import { BUILD } from './monsters.js?v=20261220g';
+import * as BOSS3D from './boss3d.js?v=20261220g';
+import { STAR_TEX } from './world.js?v=20261220g';
+import { getSpriteTex, makeHomeSprite, onSpriteReady } from './sprites3d.js?v=20261220g';
 
 // 營地家園 3D 模型快取（GLB 載入前或載入失敗一律自動退回程式生成造型，不可黑畫面）
 const HOME_GLB_KEYS = [
-  'island_base', 'stone_arch', 'mini_island', 'stump',
+  'island_base', 'stone_arch', 'mini_island', 'stump', 'home_tree',
+  'tent_purple_star', 'tent_starry', 'tent_mushroom', 'tent_igloo',
+  'tent_treehouse', 'tent_candy', 'tent_castle',
   'statue_stone_podium', 'statue_wood_shelf', 'statue_star_altar',
   'rug_tribal', 'rug_star_rug', 'rug_sakura_rug',
   'crystal_amethyst', 'crystal_aurora', 'crystal_golden',
@@ -37,7 +39,7 @@ function notifyHomeGlbReady() {
 function requestHomeGlb(key) {
   if (!HOME_GLB_KEY_SET.has(key) || homeGlbCache.has(key)) return;
   homeGlbCache.set(key, null);
-  homeGlbLoader.loadAsync(`assets/home/${key}.glb?v=20261220f`).then(g => {
+  homeGlbLoader.loadAsync(`assets/home/${key}.glb?v=20261220g`).then(g => {
     g.scene.traverse(o => {
       if (o.isMesh) {
         o.castShadow = false;
@@ -65,7 +67,7 @@ function requestHomeGlb(key) {
 }
 
 export function preloadHome3d(keys) {
-  const list = Array.isArray(keys) && keys.length ? keys : ['island_base', 'stone_arch', 'mini_island', 'stump'];
+  const list = Array.isArray(keys) && keys.length ? keys : ['island_base', 'stone_arch', 'mini_island', 'stump', 'home_tree'];
   list.forEach(requestHomeGlb);
 }
 
@@ -341,7 +343,11 @@ function buildSlotMesh(slotId, styleId, anims, bossIds = [], isDay = false) {
   const spTint = (emissiveBright = false) => isDay ? '#ffffff' : (emissiveBright ? '#f0f3ff' : '#d2d7fa');
 
   if (slotId === 'tent') {
-    if (styleId === 'mushroom') {
+    const glbTent = cloneHomeModel(`tent_${styleId}`);
+    if (glbTent) {
+      g.add(glbTent);
+      g.userData.glbReady = true;
+    } else if (styleId === 'mushroom') {
       const stalk = new THREE.Mesh(new THREE.CylinderGeometry(1.05, 1.35, 1.75, 12), lam('#f7ecd4'));
       stalk.position.y = 0.88; g.add(stalk);
       const cap = new THREE.Mesh(new THREE.SphereGeometry(2.05, 14, 10, 0, Math.PI * 2, 0, Math.PI * 0.56), new THREE.MeshLambertMaterial({ map: makeMushroomRoofTex(), flatShading: true }));
@@ -936,20 +942,37 @@ export function buildHomeWorld(scene, homeData, bossIds = []) {
   }
   buildArches();
 
-  // 固定景觀小樹（帳篷右後，對齊 home_overview.jpg）
-  const tree = new THREE.Group();
-  tree.position.set(-2.9, 0, -7.2);
-  const trk = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.36, 1.8, 7), lam('#7e5232'));
-  trk.position.y = 0.9; tree.add(trk);
-  [[0, 2.25, 0, 1.08], [-0.65, 2.0, 0.3, 0.72], [0.65, 2.05, 0.25, 0.74]].forEach(([x, y, z, r]) => {
-    const lf = new THREE.Mesh(new THREE.DodecahedronGeometry(r, 0), lam('#5cb45a'));
-    lf.position.set(x, y, z); tree.add(lf);
-  });
-  [-0.55, 0.55].forEach(x => {
-    const gl = new THREE.Mesh(new THREE.SphereGeometry(0.16, 8, 6), new THREE.MeshBasicMaterial({ color: '#ffe682' }));
-    gl.position.set(x, 1.65, 0.55); tree.add(gl);
-  });
-  root.add(tree);
+  // 固定景觀小樹（帳篷右後，對齊 home_overview.jpg；優先使用 home_tree.glb，失敗自動退回程式造型）
+  const treeRoot = new THREE.Group();
+  treeRoot.position.set(-2.9, 0, -7.2);
+  root.add(treeRoot);
+  let treeIsGlb = false;
+
+  function buildHomeTree() {
+    while (treeRoot.children.length) {
+      const ch = treeRoot.children[0];
+      treeRoot.remove(ch);
+      disposeObj(ch);
+    }
+    const glb = cloneHomeModel('home_tree');
+    if (glb) {
+      treeRoot.add(glb);
+      treeIsGlb = true;
+      return;
+    }
+    treeIsGlb = false;
+    const trk = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.36, 1.8, 7), lam('#7e5232'));
+    trk.position.y = 0.9; treeRoot.add(trk);
+    [[0, 2.25, 0, 1.08], [-0.65, 2.0, 0.3, 0.72], [0.65, 2.05, 0.25, 0.74]].forEach(([x, y, z, r]) => {
+      const lf = new THREE.Mesh(new THREE.DodecahedronGeometry(r, 0), lam('#5cb45a'));
+      lf.position.set(x, y, z); treeRoot.add(lf);
+    });
+    [-0.55, 0.55].forEach(x => {
+      const gl = new THREE.Mesh(new THREE.SphereGeometry(0.16, 8, 6), new THREE.MeshBasicMaterial({ color: '#ffe682' }));
+      gl.position.set(x, 1.65, 0.55); treeRoot.add(gl);
+    });
+  }
+  buildHomeTree();
 
   // 周圍雲海（24 朵雲改用 1 個 InstancedMesh，省下 23 個 draw call）＋遠處漂浮小島（5 座使用 InstancedMesh）
   const cloudMat = lam(curIsDay ? '#ffffff' : '#6c649c');
@@ -1123,7 +1146,7 @@ export function buildHomeWorld(scene, homeData, bossIds = []) {
   }
 
   function slotGlbTag(slotId, stId) {
-    if (slotId === 'rack' || slotId === 'statue' || slotId === 'crystal') {
+    if (slotId === 'tent' || slotId === 'rack' || slotId === 'statue' || slotId === 'crystal') {
       return homeGlbCache.get(`${slotId}_${stId}`) ? 'g1' : 'g0';
     }
     if (slotId === 'rug') {
@@ -1176,6 +1199,7 @@ export function buildHomeWorld(scene, homeData, bossIds = []) {
     if (!islandShellIsGlb && homeGlbCache.get('island_base')) buildIslandShell();
     if (!archIsGlb && homeGlbCache.get('stone_arch')) buildArches();
     if (!satIsGlb && homeGlbCache.get('mini_island')) buildSatIslands();
+    if (!treeIsGlb && homeGlbCache.get('home_tree')) buildHomeTree();
     syncSlots(lastHomeData, lastBossIds);
   };
   homeGlbListeners.add(onHomeGlbReady);
