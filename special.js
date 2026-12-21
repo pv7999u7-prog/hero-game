@@ -6,12 +6,18 @@ import * as mgWhack from './minigames/whack.js?v=20261221d';
 import * as mgRhythm from './minigames/rhythm.js?v=20261221d';
 import * as mgShadow from './minigames/shadow.js?v=20261221d';
 import * as mgIcerink from './minigames/icerink.js?v=20261221d';
+import * as mgMelontower from './minigames/melontower.js?v=20261221d';
+import * as mgSneeze from './minigames/sneeze.js?v=20261221d';
+import * as mgBoarbump from './minigames/boarbump.js?v=20261221d';
 const MINIGAMES = {
   starfall: mgStarfall,
   whack: mgWhack,
   rhythm: mgRhythm,
   shadow: mgShadow,
   icerink: mgIcerink,
+  melontower: mgMelontower,
+  sneeze: mgSneeze,
+  boarbump: mgBoarbump,
 };
 
 // 特殊關卡 3D 模型快取（GLB 載入前或載入失敗一律自動退回程式生成造型）

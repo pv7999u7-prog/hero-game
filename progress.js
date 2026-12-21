@@ -24,17 +24,20 @@ export const SPECIAL_META = {
   starfall: { id: 'starfall', name: '流星收集賽', icon: '⭐', demoStage: 6,  intro: '60 秒快跑接星星（小／中／大＝1／3／5 分），躲開影子預警的落石！' },
   whack:    { id: 'whack',    name: '敲敲菇菇樂', icon: '🍄', demoStage: 9,  intro: '3×3 九個洞冒出笑臉菇（+1）和炸彈菇（-2），走到洞旁敲出高分！' },
   shadow:   { id: 'shadow',   name: '影子對決',   icon: '👤', demoStage: 32, intro: '迎戰與你同職業與招式的黑影分身！打倒影子贏得勝利，血量越高星級越高！' },
-  rhythm:   { id: 'rhythm',   name: '節奏格擋',   icon: '🎵', demoStage: 35, intro: '跟著節拍抓準時機格擋或閃避砲台光球！連擊越高分數越高！' },
-  icerink:  { id: 'icerink',  name: '冰湖滑行',   icon: '⛸️', demoStage: 41, intro: '在滑溜溜的冰湖慣性滑行撿寶石，小心外圈裂開掉落的冰面！' },
+  rhythm:     { id: 'rhythm',     name: '節奏格擋',     icon: '🎵', demoStage: 35, intro: '跟著節拍抓準時機格擋或閃避砲台光球！連擊越高分數越高！' },
+  icerink:    { id: 'icerink',    name: '冰湖滑行',     icon: '⛸️', demoStage: 41, intro: '在滑溜溜的冰湖慣性滑行撿寶石，小心外圈裂開掉落的冰面！' },
+  melontower: { id: 'melontower', name: '頭頂瓜塔疊高高', icon: '🍉', demoStage: 10, intro: '撿西瓜疊在頭頂平穩走回中央籃子交貨，疊越高倍率越高！' },
+  sneeze:     { id: 'sneeze',     name: '樹靈大噴嚏',   icon: '🌪️', demoStage: 34, intro: '吸氣時趁機撿金蜜，大樹打噴嚏躲石頭安全區或格擋抗風！' },
+  boarbump:   { id: 'boarbump',   name: '鐵甲豬碰碰樂', icon: '🐗', demoStage: 37, intro: '敲山豬引牠直線衝鋒，最後一刻閃開讓山豬對撞暈倒得分！' },
 };
 export const SPECIAL_LIST = Object.values(SPECIAL_META);
 // 主線不再被特殊關卡取代（不論 BETA 開關，主線一律照一般關卡打）
 export const specialStageOf = () => null;
 
 // ---- 每日額外特殊關卡（僅 BETA 生效）----
-export const DAILY_SPECIAL_CH1 = ['crystal', 'rescue', 'mimic', 'starfall', 'whack'];
-export const DAILY_SPECIAL_CH2 = ['crystal', 'escort', 'rescue', 'puzzle', 'survive', 'mimic', 'starfall', 'whack', 'shadow', 'rhythm', 'icerink'];
-export const OPTIONAL_SPECIAL_IDS = new Set(['starfall', 'whack', 'shadow', 'rhythm', 'icerink']);
+export const DAILY_SPECIAL_CH1 = ['crystal', 'rescue', 'mimic', 'starfall', 'whack', 'melontower'];
+export const DAILY_SPECIAL_CH2 = ['crystal', 'escort', 'rescue', 'puzzle', 'survive', 'mimic', 'starfall', 'whack', 'shadow', 'rhythm', 'icerink', 'melontower', 'sneeze', 'boarbump'];
+export const OPTIONAL_SPECIAL_IDS = new Set(['starfall', 'whack', 'shadow', 'rhythm', 'icerink', 'melontower', 'sneeze', 'boarbump']);
 const LOADED_SPECIALS = new Set();
 export function registerSpecialModule(id) {
   if (id && SPECIAL_META[id]) LOADED_SPECIALS.add(id);
