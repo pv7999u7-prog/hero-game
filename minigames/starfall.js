@@ -7,8 +7,8 @@ export const attackLocked = true;
 export const cameraConfig = { zoom: 1.24, centerBias: 0.65, zOff: -0.4 };
 
 const DURATION = 60;
-const INVERT_AT = 30;
-const INVERT_WARN_AT = 28;
+const INVERT_AT = 45;
+const INVERT_WARN_AT = 43;
 const PLAY_R = 12.6;
 const MAX_STARS = 15;
 const MAX_ROCKS = 14;
@@ -282,6 +282,7 @@ export function init(active, api) {
   active.sfInvertDone = false;
   active.sfInvertMsgT = 0;
   api.setInvertMoveUi(false);
+  api.clearTopTip();
 
   // 開場先鋪 3 顆分散的星星（1 大 1 中 1 小）讓玩家立刻看懂目標並起跑
   const initTiers = [STAR_TIERS[0], STAR_TIERS[1], STAR_TIERS[2]];
@@ -422,21 +423,22 @@ export function update(active, dt, api) {
   }
   if (active.elapsed >= INVERT_WARN_AT && !active.sfInvertWarned) {
     active.sfInvertWarned = true;
-    api.showCenterMsg('🔄 注意！30 秒後操控會顛倒', '上下左右即將變成鏡像反方向！');
+    active.sfInvertMsgT = 1.5;
+    api.showTopTip('🔄 2 秒後方向鏡射！最後 15 秒反方向操作');
     ctx.AU.sfx('wave');
   }
   if (active.elapsed >= INVERT_AT && !active.sfInvertDone) {
     active.sfInvertDone = true;
     active.invertMove = true;
-    active.sfInvertMsgT = 2.2;
-    api.showCenterMsg('🔄 操控顛倒！', '往左推會往右走、往上推會往下走！', 'wrong');
+    active.sfInvertMsgT = 1.5;
+    api.showTopTip('🔄 方向鏡射開始！最後 15 秒反方向操作', 'warn');
     api.setInvertMoveUi(true);
     ctx.AU.sfx('wave');
   }
   if (active.sfInvertMsgT > 0) {
     active.sfInvertMsgT -= dt;
     if (active.sfInvertMsgT <= 0) {
-      api.clearCenterMsg();
+      api.clearTopTip();
     }
   }
   if (fever && !active.sfFeverDone) {
@@ -654,6 +656,7 @@ export function update(active, dt, api) {
     active.ended = true;
     active.invertMove = false;
     api.setInvertMoveUi(false);
+    api.clearTopTip();
     api.clearCenterMsg();
     const stars = currentStars(active.sfScore, cfg);
     active.won = stars >= 1;
@@ -673,6 +676,7 @@ export function onPlayerDown(active, p) {
 export function cleanup(active, api) {
   active.invertMove = false;
   api.setInvertMoveUi(false);
+  api.clearTopTip();
   api.clearCenterMsg();
   if (active.sfStars) {
     while (active.sfStars.length) removeStarAt(active, active.sfStars.length - 1, api);
@@ -723,6 +727,6 @@ export function buildIntroGuide(active) {
   return {
     win: `60 秒內收集星星達 <b>${s1} 分</b> 就過關（<b>${s2} 分</b> 2 星、<b>${s3} 分</b> 3 星！）。`,
     lose: `時間結束時未達 <b>${s1} 分</b> 算失敗（落石扣 <b>${cfg.rockPen} 分</b> 並暈眩、後段 <b>深紅炸彈星扣 ${cfg.bombPen} 分</b>）。`,
-    tip: '優先搶接 <b>粉金大星（+5）</b> 與 <b>藍星（+3）</b>！<b>30 秒後操控會變成上下左右鏡像顛倒（🔄）</b>，看到提示記得反方向推搖桿！',
+    tip: '優先搶接 <b>粉金大星（+5）</b> 與 <b>藍星（+3）</b>！<b>最後 15 秒（第 45 秒起）操控會變成上下左右鏡像顛倒（🔄）</b>，前面皆正常操作，看到提示記得反方向推搖桿！',
   };
 }

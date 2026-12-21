@@ -8,6 +8,51 @@ export const cameraConfig = { zoom: 1.18 };
 
 const TIME_LIMIT = 120;
 
+const SHADOW_LEVELS = [
+  { lv: 1, label: 'Lv1', name: '標準', sub: '原始強度', mul: 1.0 },
+  { lv: 2, label: 'Lv2', name: '進階', sub: '強度 +10%', mul: 1.1 },
+  { lv: 3, label: 'Lv3', name: '挑戰', sub: '強度 +20%', mul: 1.2 },
+];
+
+function normalizeShadowLv(lv) {
+  const n = Math.round(Number(lv) || 1);
+  return n === 2 || n === 3 ? n : 1;
+}
+
+function shadowLvMul(lv) {
+  return SHADOW_LEVELS[normalizeShadowLv(lv) - 1].mul;
+}
+
+export function setLevel(active, lv, api) {
+  if (!active || active.type !== 'shadow') return 1;
+  const curLv = normalizeShadowLv(lv);
+  const mul = shadowLvMul(curLv);
+  active.shadowLv = curLv;
+  active.shadowLvMul = mul;
+  const clone = active.clone;
+  if (clone && active.baseCloneHp && active.baseCloneAtk) {
+    const newHp = Math.round(active.baseCloneHp * mul);
+    const newAtk = Math.max(20, Math.round(active.baseCloneAtk * mul));
+    clone.maxHp = newHp;
+    clone.hp = newHp;
+    clone.atk = newAtk;
+    if (clone.d) clone.d.name = `暗影分身 Lv${curLv}`;
+    if (clone.bar) {
+      clone.bar.className = 'ebar elite shadow-bar';
+      clone.bar.innerHTML = `<b>👤 暗影分身 Lv${curLv}</b><div><i></i></div>`;
+    }
+  }
+  if (api && api.setHud) {
+    const rem = Math.max(0, (active.timeLimit || TIME_LIMIT) - (active.elapsed || 0));
+    api.setHud(
+      `👤 影子對決 Lv${curLv}｜暗影分身 <b>100%</b>｜${api.fmtMMSS(rem)}`,
+      1,
+      `我的血量 100%（★★★≥70% ★★≥35%）｜🧠 暗影適應 ${Math.round((active.aiSmart || 0) * 100)}%`
+    );
+  }
+  return curLv;
+}
+
 const SKILL_LABEL = {
   spin: '暗影旋風斬',
   bash: '暗影盾擊衝鋒',
@@ -147,7 +192,7 @@ function clampArenaPos(pos, maxR) {
   }
 }
 
-export function init(active, api) {
+export function init(active, api, opts = {}) {
   const { ctx, clamp, rand } = api;
   const ch = active.ch || 2;
   const pl = ctx.getPlayer();
@@ -156,6 +201,8 @@ export function init(active, api) {
   api.setButtonsLocked(false);
 
   active.timeLimit = TIME_LIMIT;
+  active.shadowLv = normalizeShadowLv(opts && opts.shadowLv);
+  active.shadowLvMul = shadowLvMul(active.shadowLv);
   active.zones = [];
   active.aiSmart = clamp(0.08 + (ch - 2) * 0.04, 0.06, 0.24);
   active.shadowDodges = 0;
@@ -194,11 +241,11 @@ export function init(active, api) {
   const pCls = pl ? pl.key : 'knight';
 
   const hpMul = 1.38 + ch * 0.10; // Ch2: 1.58x, Ch3: 1.68x, Ch4: 1.78x, Ch5: 1.88x
-  const cloneHp = Math.round(pHp * hpMul);
+  const baseCloneHp = Math.round(pHp * hpMul);
 
   // 直接依玩家血量與防禦換算攻擊（普攻 ~5.5% 血、技能 ~8-11% 血；9 成力剩 55~75% 血、5 成力也有機會贏）
   const wantRawHit = pHp * (0.058 + (ch - 1) * 0.005) + pDef * 0.40;
-  const cloneAtk = Math.max(20, Math.round(wantRawHit));
+  const baseCloneAtk = Math.max(20, Math.round(wantRawHit));
   const cloneDef = Math.round(pDef * 0.78);
 
   const estDps =
@@ -208,7 +255,14 @@ export function init(active, api) {
     (1 + ((pl && pl.dmgPct) || 0) / 100) *
     (1 + ((pl && pl.crit) || 10) * 0.0055);
   const targetSec = 34 + ch * 2.0; // Ch2: ~38s, Ch5: ~44s
-  const dmgScale = clamp((cloneHp * 1.05) / Math.max(1, estDps * targetSec), 0.18, 0.78);
+  // 玩家對分身的傷害係數固定以 Lv1 基準血量計算，確保 Lv2 (+10%) / Lv3 (+20%) 實戰血量確實較厚
+  const dmgScale = clamp((baseCloneHp * 1.05) / Math.max(1, estDps * targetSec), 0.18, 0.78);
+
+  active.baseCloneHp = baseCloneHp;
+  active.baseCloneAtk = baseCloneAtk;
+  const lvMul = active.shadowLvMul;
+  const cloneHp = Math.round(baseCloneHp * lvMul);
+  const cloneAtk = Math.max(20, Math.round(baseCloneAtk * lvMul));
 
   // 複製玩家已學會的技能（含冷卻）
   const learnedSkills = [];
@@ -238,7 +292,7 @@ export function init(active, api) {
     def: cloneDef,
     speed: (pl && pl.c ? pl.c.speed : 6.0) * (0.86 + ch * 0.02),
     dmgScale,
-    label: '👤 暗影分身',
+    label: `👤 暗影分身 Lv${active.shadowLv}`,
   });
 
   if (clone) {
@@ -268,7 +322,7 @@ export function init(active, api) {
     clone.shAura = aura;
     if (clone.bar) {
       clone.bar.className = 'ebar elite shadow-bar';
-      clone.bar.innerHTML = '<b>👤 暗影分身</b><div><i></i></div>';
+      clone.bar.innerHTML = `<b>👤 暗影分身 Lv${active.shadowLv}</b><div><i></i></div>`;
     }
     ctx.ring(spawnPos, '#9d5cff', 3.4, 0.55);
     ctx.burst(spawnPos.clone().setY(1.2), '#b878ff', 18, 5, 1.3);
@@ -276,7 +330,7 @@ export function init(active, api) {
 
   active.clone = clone;
   api.setHud(
-    `👤 影子對決｜暗影分身 <b>100%</b>｜${api.fmtMMSS(TIME_LIMIT)}`,
+    `👤 影子對決 Lv${active.shadowLv}｜暗影分身 <b>100%</b>｜${api.fmtMMSS(TIME_LIMIT)}`,
     1,
     `我的血量 100%（★★★≥70% ★★≥35%）｜🧠 暗影適應 ${Math.round(active.aiSmart * 100)}%`
   );
@@ -788,7 +842,7 @@ export function update(active, dt, api) {
   if (rem <= 0 && !active.ended) {
     active.ended = true;
     active.resultStars = 0;
-    active.resultNote = '時間到了，暗影分身還沒倒下！';
+    active.resultNote = `Lv${active.shadowLv || 1}｜時間到了，暗影分身還沒倒下！`;
     ctx.endGame(false, true);
     return;
   }
@@ -806,7 +860,7 @@ export function update(active, dt, api) {
     active.aiSmart >= 0.65 ? '覺醒' :
     active.aiSmart >= 0.35 ? '適應' : '試探';
   api.setHud(
-    `👤 影子對決｜暗影分身 <b>${Math.ceil(cloneFrac * 100)}%</b>｜${api.fmtMMSS(rem)}`,
+    `👤 影子對決 Lv${active.shadowLv || 1}｜暗影分身 <b>${Math.ceil(cloneFrac * 100)}%</b>｜${api.fmtMMSS(rem)}`,
     cloneFrac,
     `我的血量 ${Math.round(plFrac * 100)}%（★★★≥70% ★★≥35%）｜🧠 ${tier} ${smartPct}%`
   );
@@ -837,7 +891,7 @@ export function onEnemyKilled(active, e, api) {
 
 export function onPlayerDown(active) {
   active.resultStars = 0;
-  active.resultNote = '被自己的暗影分身打倒了！';
+  active.resultNote = `Lv${active.shadowLv || 1}｜被自己的暗影分身打倒了！`;
   return false;
 }
 
@@ -1049,7 +1103,7 @@ function finishShadowWin(active, pl, api) {
   const pct = Math.round(hpFrac * 100);
   const stars = hpFrac >= 0.70 ? 3 : hpFrac >= 0.35 ? 2 : 1;
   active.resultStars = stars;
-  active.resultNote = `擊倒暗影分身！剩餘血量 ${pct}%（用時 ${api.fmtMMSS(active.elapsed)}）`;
+  active.resultNote = `Lv${active.shadowLv || 1}｜擊倒暗影分身！剩餘血量 ${pct}%（用時 ${api.fmtMMSS(active.elapsed)}）`;
   api.ctx.endGame(true);
 }
 
@@ -1085,6 +1139,15 @@ export function buildDiagramSvg() {
     <text x="180" y="21" text-anchor="middle" fill="#e9d8ff" font-size="11.5" font-weight="800">🧠 越打越聰明：反應加速・主動閃避與格擋</text>
     <text x="180" y="111" text-anchor="middle" fill="#f0dcff" font-size="11" font-weight="800">看清紫色預警圈快閃開或格擋，保留越高血量星級越高！</text>
   </svg>`;
+}
+
+export function buildIntroExtra(active) {
+  const curLv = normalizeShadowLv(active ? active.shadowLv : 1);
+  const btns = SHADOW_LEVELS.map(
+    (x) =>
+      `<button type="button" class="spi-lv-btn${x.lv === curLv ? ' on' : ''}" data-sp-lv="${x.lv}" aria-pressed="${x.lv === curLv ? 'true' : 'false'}"><b>${x.label} ${x.name}</b><span>${x.sub}</span></button>`
+  ).join('');
+  return `<div class="spi-lv-pick" role="group" aria-label="選擇暗影分身等級"><div class="spi-lv-label">⚔️ 選擇挑戰等級（三級獎勵相同）</div><div class="spi-lv-btns">${btns}</div></div>`;
 }
 
 export function buildIntroGuide() {

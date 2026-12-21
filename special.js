@@ -1,11 +1,11 @@
 // 星光勇者 · 特殊關卡（原有 6 種＋新小遊戲外掛）— 僅在試玩開關 BETA 開啟時運作
 import * as THREE from 'three';
-import { GLTFLoader } from './lib/GLTFLoader.js?v=20261221a';
-import * as mgStarfall from './minigames/starfall.js?v=20261221a';
-import * as mgWhack from './minigames/whack.js?v=20261221a';
-import * as mgRhythm from './minigames/rhythm.js?v=20261221a';
-import * as mgShadow from './minigames/shadow.js?v=20261221a';
-import * as mgIcerink from './minigames/icerink.js?v=20261221a';
+import { GLTFLoader } from './lib/GLTFLoader.js?v=20261221b';
+import * as mgStarfall from './minigames/starfall.js?v=20261221b';
+import * as mgWhack from './minigames/whack.js?v=20261221b';
+import * as mgRhythm from './minigames/rhythm.js?v=20261221b';
+import * as mgShadow from './minigames/shadow.js?v=20261221b';
+import * as mgIcerink from './minigames/icerink.js?v=20261221b';
 const MINIGAMES = {
   starfall: mgStarfall,
   whack: mgWhack,
@@ -49,7 +49,7 @@ function notifySpGlbReady() {
 function requestSpecialGlb(key) {
   if (!SP_GLB_KEY_SET.has(key) || spGlbCache.has(key)) return;
   spGlbCache.set(key, null);
-  spGlbLoader.loadAsync(`assets/special/${key}.glb?v=20261221a`).then(g => {
+  spGlbLoader.loadAsync(`assets/special/${key}.glb?v=20261221b`).then(g => {
     g.scene.traverse(o => {
       if (o.isMesh) {
         if (o.geometry && !o.geometry.attributes.normal) o.geometry.computeVertexNormals();
@@ -1751,6 +1751,33 @@ export function createSpecialManager(ctx) {
     if (el) el.className = 'hidden';
   }
 
+  // ---------- 畫面上方任務列下方的單行半透明小提示（不擋主角與落石預警） ----------
+  function syncTopTipPos() {
+    const tip = $id('sp-top-tip');
+    const spHud = $id('sp-hud');
+    if (!tip || tip.classList.contains('hidden') || !spHud || spHud.classList.contains('hidden')) return;
+    const r = spHud.getBoundingClientRect();
+    if (r.bottom > 0) tip.style.top = `${Math.round(r.bottom + 5)}px`;
+  }
+  function showTopTip(text, cls = '') {
+    const hud = $id('hud');
+    if (!hud) return;
+    let el = $id('sp-top-tip');
+    if (!el) {
+      el = document.createElement('div');
+      el.id = 'sp-top-tip';
+      el.className = 'hidden';
+      hud.appendChild(el);
+    }
+    el.className = cls ? cls : '';
+    el.textContent = text;
+    syncTopTipPos();
+  }
+  function clearTopTip() {
+    const el = $id('sp-top-tip');
+    if (el) el.className = 'hidden';
+  }
+
   function setInvertMoveUi(on) {
     const joyEl = $id('joy');
     if (joyEl) joyEl.classList.toggle('joy-invert', Boolean(on));
@@ -1760,7 +1787,7 @@ export function createSpecialManager(ctx) {
       if (hud && !badge) {
         badge = document.createElement('div');
         badge.id = 'sp-joy-invert';
-        badge.innerHTML = '<span class="sji-ico">🔄</span><b>操控顛倒</b>';
+        badge.innerHTML = '<span class="sji-ico" aria-label="方向鏡射中">🔄</span>';
         hud.appendChild(badge);
       }
       if (badge) badge.classList.remove('hidden');
@@ -1782,6 +1809,7 @@ export function createSpecialManager(ctx) {
       `<div class="sp-hud-bar"><i style="width:${pct}%"></i></div>` +
       (subHtml ? `<div class="sp-hud-sub">${subHtml}</div>` : '') +
       prTag;
+    syncTopTipPos();
   }
 
   // ---------- 特殊關卡開場遊戲說明（BETA：先暫停說明，按開始才倒數 3、2、1） ----------
@@ -2007,6 +2035,30 @@ export function createSpecialManager(ctx) {
       rl.innerHTML = g.rules.map(([em, lb, txt]) =>
         `<div class="spi-rule"><span class="spi-rtag">${em} ${lb}</span><div class="spi-rtxt">${txt}</div></div>`
       ).join('');
+    }
+    const extraEl = $id('spi-extra');
+    if (extraEl) {
+      const mg = getMinigame(type);
+      if (mg && mg.buildIntroExtra) {
+        extraEl.innerHTML = mg.buildIntroExtra(active, mgApi);
+        extraEl.classList.remove('hidden');
+        extraEl.querySelectorAll('[data-sp-lv]').forEach((btn) => {
+          btn.addEventListener('click', () => {
+            if (!active || active.type !== type) return;
+            const lv = Number(btn.dataset.spLv) || 1;
+            const cur = mg.setLevel ? mg.setLevel(active, lv, mgApi) : lv;
+            extraEl.querySelectorAll('[data-sp-lv]').forEach((b) => {
+              const on = Number(b.dataset.spLv) === cur;
+              b.classList.toggle('on', on);
+              b.setAttribute('aria-pressed', on ? 'true' : 'false');
+            });
+            ctx.AU.sfx('click');
+          });
+        });
+      } else {
+        extraEl.innerHTML = '';
+        extraEl.classList.add('hidden');
+      }
     }
     const skipChk = $id('sp-intro-skip');
     if (skipChk) skipChk.checked = false;
@@ -2283,6 +2335,7 @@ export function createSpecialManager(ctx) {
   function cleanupSpecial() {
     clearIntro();
     clearRuneMsg();
+    clearTopTip();
     setInvertMoveUi(false);
     if (active) {
       const mg = getMinigame(active.type);
@@ -2342,6 +2395,8 @@ export function createSpecialManager(ctx) {
     setButtonsLocked: setSurviveButtonsLocked,
     showCenterMsg: showRuneMsg,
     clearCenterMsg: clearRuneMsg,
+    showTopTip,
+    clearTopTip,
     setInvertMoveUi,
     makeBar,
     updateBarPos,
@@ -2416,18 +2471,18 @@ export function createSpecialManager(ctx) {
   // ---------- 1. 守護水晶 crystal ----------
   // 依章節成長曲線（Ch2 寵物／Ch3 翅膀＋一轉／Ch4 召喚夥伴＋雙水晶／Ch5 覺醒）微調血量、護盾層數與攻城傷
   const SP_CRYSTAL_CH = [
-    { hp: 1.02, dmg: 1.02, shHits: 0,   extraSh: 0 }, // Ch1（Lv3 尚未解鎖大招與覺醒範圍技，不掛抗遠盾）
-    { hp: 1.08, dmg: 1.04, shHits: 2.8, extraSh: 0 }, // Ch2
-    { hp: 1.35, dmg: 1.00, shHits: 2.8, extraSh: 1 }, // Ch3
-    { hp: 1.36, dmg: 1.02, shHits: 3.0, extraSh: 1 }, // Ch4（雙水晶）
-    { hp: 1.45, dmg: 1.03, shHits: 3.0, extraSh: 1 }, // Ch5（雙水晶）
+    { hp: 0.96, dmg: 0.96, shHits: 0,   extraSh: 0 }, // Ch1（Lv3 尚未解鎖大招與覺醒範圍技，不掛抗遠盾）
+    { hp: 1.03, dmg: 0.98, shHits: 1.8, extraSh: 0 }, // Ch2
+    { hp: 1.31, dmg: 0.97, shHits: 2.8, extraSh: 1 }, // Ch3
+    { hp: 1.37, dmg: 1.01, shHits: 3.0, extraSh: 1 }, // Ch4（雙水晶）
+    { hp: 1.46, dmg: 1.03, shHits: 3.0, extraSh: 1 }, // Ch5（雙水晶）
   ];
   const SP_ESCORT_CH = [
     { hp: 0.90, dmg: 0.94, shields: 1, shHits: 1.5, rangedSh: 1.5, rangeMin: 5.9, rangeMax: 6.4 }, // Ch1
     { hp: 0.90, dmg: 0.94, shields: 1, shHits: 1.5, rangedSh: 1.5, rangeMin: 5.9, rangeMax: 6.4 }, // Ch2
     { hp: 1.14, dmg: 0.94, shields: 2, shHits: 1.8, rangedSh: 1.5, rangeMin: 6.0, rangeMax: 6.6 }, // Ch3
-    { hp: 1.42, dmg: 1.03, shields: 3, shHits: 3.0, rangedSh: 2.5, rangeMin: 6.1, rangeMax: 6.7 }, // Ch4
-    { hp: 1.46, dmg: 1.03, shields: 3, shHits: 2.3, rangedSh: 1.8, rangeMin: 6.1, rangeMax: 6.7 }, // Ch5
+    { hp: 1.42, dmg: 1.03, shields: 3, shHits: 3.0, rangedSh: 2.8, rangeMin: 6.1, rangeMax: 6.7 }, // Ch4
+    { hp: 1.42, dmg: 1.00, shields: 3, shHits: 2.6, rangedSh: 2.4, rangeMin: 6.1, rangeMax: 6.7 }, // Ch5
   ];
 
   function pickNonSplitMob(stage, idx = 0) {
@@ -4115,14 +4170,14 @@ export function createSpecialManager(ctx) {
     active.shrinkRings = [];
     active.sweepWalls = [];
     active.rotBeam = null;
-    // 單發實傷約 12.4% 最大生命：被打 8 次以上有倒下風險，鼓勵用閃避／格擋
+    // 單發實傷約 9% 最大生命（由 12.4% 調降，鼓勵用閃避／格擋但不至於一失誤就暴斃）
     const pl = ctx.getPlayer();
     const drFac = pl ? (1 - Math.min(40, pl.dr || 0) / 100) : 1;
     const advFac = (pl && pl.adv === 'paladin' && pl.advT >= 2) ? 0.92 : 1;
     const effMit = Math.max(0.55, drFac * advFac);
     const scaledAtk = pl
-      ? Math.round((pl.maxHp * 0.124) / effMit + pl.def * 0.5)
-      : Math.round(32 * sc.atk);
+      ? Math.round((pl.maxHp * 0.09) / effMit + pl.def * 0.5)
+      : Math.round(24 * sc.atk);
     active.fakeSrc = { atk: Math.max(18, scaledAtk), type: 'survive' };
     if (pl) pl.pos.set(0, 0, 2.5);
     active.prevPlPos = pl ? pl.pos.clone() : new THREE.Vector3(0, 0, 2.5);
@@ -4374,11 +4429,11 @@ export function createSpecialManager(ctx) {
     const vz = active.plVel ? active.plVel.z : 0;
 
     if (pIdx === 0) {
-      // 追蹤重疊符文圈群 ＋ 砲台瞄準直線
-      const dur = finalPhase ? 0.72 : (midPhase ? 0.80 : 0.88);
-      const n = finalPhase ? 5 : (midPhase ? 4 : 3);
-      spawnSurviveCluster(n, dur, finalPhase ? 2.45 : 2.32);
-      const lineCnt = finalPhase ? 2 : (midPhase ? 2 : 1);
+      // 追蹤重疊符文圈群 ＋ 砲台瞄準直線（預警 +15%、同時攻擊 -20%）
+      const dur = finalPhase ? 0.83 : (midPhase ? 0.92 : 1.02);
+      const n = finalPhase ? 4 : (midPhase ? 3 : 2);
+      spawnSurviveCluster(n, dur, finalPhase ? 2.40 : 2.30);
+      const lineCnt = finalPhase ? 2 : 1;
       for (let k = 0; k < lineCnt; k++) {
         const t = active.turrets[(active.patternIdx + k * 2) % active.turrets.length];
         const aimX = pl.pos.x + vx * (k === 0 ? 0.25 : 0.55);
@@ -4389,46 +4444,46 @@ export function createSpecialManager(ctx) {
       }
     } else if (pIdx === 1) {
       // 四面八方收縮環形 ＋ 追蹤落點
-      const warnDur = finalPhase ? 0.70 : (midPhase ? 0.78 : 0.85);
-      const spd = finalPhase ? 12.2 : (midPhase ? 11.0 : 9.8);
+      const warnDur = finalPhase ? 0.81 : (midPhase ? 0.90 : 0.98);
+      const spd = finalPhase ? 11.2 : (midPhase ? 10.2 : 9.2);
       spawnShrinkRing(warnDur, spd, false);
-      spawnSurviveCluster(finalPhase ? 3 : 2, warnDur + 0.08, 2.30);
+      spawnSurviveCluster(finalPhase ? 2 : 1, warnDur + 0.08, 2.28);
       if (finalPhase) {
         active.pendingHits.push({
-          t: 1.05,
-          fn: () => { spawnShrinkRing(0.68, 12.4, true); },
+          t: 1.25,
+          fn: () => { spawnShrinkRing(0.79, 11.4, true); },
         });
       }
     } else if (pIdx === 2) {
       // 橫掃直線雷射牆（需閃避鍵穿過或格擋）＋ 追蹤圈
-      const warnDur = finalPhase ? 0.70 : (midPhase ? 0.78 : 0.84);
-      const spd = finalPhase ? 13.2 : (midPhase ? 12.0 : 10.8);
+      const warnDur = finalPhase ? 0.81 : (midPhase ? 0.90 : 0.97);
+      const spd = finalPhase ? 12.0 : (midPhase ? 11.0 : 10.0);
       const baseAng = ((active.patternIdx * 1.15) % (Math.PI * 2));
       spawnSweepWall(baseAng, warnDur, spd);
-      spawnTrackingCircle(pl.pos.x, pl.pos.z, 2.30, warnDur + 0.06, warnDur * 0.34);
+      spawnTrackingCircle(pl.pos.x, pl.pos.z, 2.28, warnDur + 0.06, warnDur * 0.34);
       if (midPhase || finalPhase) {
         active.pendingHits.push({
-          t: finalPhase ? 0.88 : 1.05,
+          t: finalPhase ? 1.10 : 1.28,
           fn: () => {
             if (!active || active.type !== 'survive' || active.ended) return;
-            spawnSweepWall(baseAng + Math.PI * 0.5, finalPhase ? 0.68 : 0.76, spd + 0.5);
+            spawnSweepWall(baseAng + Math.PI * 0.5, finalPhase ? 0.78 : 0.88, spd + 0.4);
           },
         });
       }
     } else if (pIdx === 3) {
       // 連續落點跟著主角路徑 ＋ 砲台攔截直線
-      const steps = finalPhase ? 5 : (midPhase ? 4 : 3);
-      const interval = finalPhase ? 0.28 : (midPhase ? 0.32 : 0.36);
-      const dur = finalPhase ? 0.70 : (midPhase ? 0.76 : 0.82);
-      spawnSurviveTrail(steps, interval, dur, 2.40);
+      const steps = finalPhase ? 4 : (midPhase ? 3 : 2);
+      const interval = finalPhase ? 0.34 : (midPhase ? 0.38 : 0.42);
+      const dur = finalPhase ? 0.81 : (midPhase ? 0.88 : 0.95);
+      spawnSurviveTrail(steps, interval, dur, 2.38);
       const t = active.turrets[(active.patternIdx * 2) % active.turrets.length];
       const ang = Math.atan2(pl.pos.x + vx * 0.35 - t.x, pl.pos.z + vz * 0.35 - t.z);
       t.mesh.rotation.y = ang;
       spawnSurviveLine(t.x, t.z, ang, 24, 1.95, dur + 0.08);
     } else if (pIdx === 4) {
       // 交叉直線 ＋ 扇形波動 ＋ 追蹤重疊圈
-      const dur = finalPhase ? 0.72 : (midPhase ? 0.80 : 0.86);
-      const lineCnt = finalPhase ? 3 : 2;
+      const dur = finalPhase ? 0.83 : (midPhase ? 0.92 : 0.99);
+      const lineCnt = finalPhase ? 2 : 1;
       const baseIdx = active.patternIdx % active.turrets.length;
       for (let k = 0; k < lineCnt; k++) {
         const t = active.turrets[(baseIdx + k * 2) % active.turrets.length];
@@ -4457,13 +4512,13 @@ export function createSpecialManager(ctx) {
           }
         },
       });
-      spawnSurviveCluster(finalPhase ? 3 : 2, dur + 0.06, 2.30);
+      spawnSurviveCluster(finalPhase ? 2 : 1, dur + 0.06, 2.28);
     } else {
       // 收縮環形＋橫掃夾擊（前段先出旋轉光束＋追蹤圈，中後段雙重夾擊）
       if (!midPhase && !active.rotBeam) {
         const pr = active.proj.pos;
         const startAng = Math.atan2(pl.pos.x - pr.x, pl.pos.z - pr.z) + 0.55;
-        const dur = 0.84;
+        const dur = 0.97;
         const tl = ctx.telegraph(pr.clone(), 1.0, dur, { rect: [14.5, 1.4], angle: startAng });
         decorateSurviveTelegraph(tl, 'rect', { len: 14.5, w: 1.4 });
         active.pendingHits.push({
@@ -4477,23 +4532,23 @@ export function createSpecialManager(ctx) {
             beam.position.set(pr.x, 0.85, pr.z);
             ctx.scene.add(beam);
             active.beamMesh = beam;
-            active.rotBeam = { ox: pr.x, oz: pr.z, ang: startAng, speed: 1.48, dur: 2.5, t: 0, hitCd: 0 };
+            active.rotBeam = { ox: pr.x, oz: pr.z, ang: startAng, speed: 1.38, dur: 2.5, t: 0, hitCd: 0 };
             ctx.AU.sfx('thunder');
           },
         });
-        spawnSurviveCluster(3, 0.84, 2.30);
+        spawnSurviveCluster(2, 0.97, 2.28);
       } else {
-        const warnDur = finalPhase ? 0.68 : 0.78;
-        spawnShrinkRing(warnDur, finalPhase ? 12.2 : 11.0, true);
+        const warnDur = finalPhase ? 0.79 : 0.90;
+        spawnShrinkRing(warnDur, finalPhase ? 11.2 : 10.2, true);
         active.pendingHits.push({
-          t: finalPhase ? 0.65 : 0.80,
+          t: finalPhase ? 0.90 : 1.05,
           fn: () => {
             if (!active || active.type !== 'survive' || active.ended) return;
             const a = Math.atan2(vz, vx) + (Math.random() < 0.5 ? 0 : Math.PI * 0.5);
-            spawnSweepWall(Number.isFinite(a) ? a : 0, warnDur, finalPhase ? 13.0 : 11.8);
+            spawnSweepWall(Number.isFinite(a) ? a : 0, warnDur, finalPhase ? 11.8 : 10.8);
           },
         });
-        spawnSurviveTrail(finalPhase ? 4 : 3, 0.30, finalPhase ? 0.70 : 0.78, 2.30);
+        spawnSurviveTrail(finalPhase ? 3 : 2, 0.36, finalPhase ? 0.81 : 0.90, 2.28);
       }
     }
   }
@@ -4687,7 +4742,7 @@ export function createSpecialManager(ctx) {
     active.atkCd -= dt;
     if (active.atkCd <= 0) {
       fireSurvivePattern(finalPhase);
-      active.atkCd = finalPhase ? 1.06 : Math.max(1.22, 1.72 - active.elapsed * 0.011);
+      active.atkCd = finalPhase ? 1.32 : Math.max(1.48, 2.02 - active.elapsed * 0.012);
     }
 
     const prog = clamp((60 - rem) / 60, 0, 1);
@@ -5793,9 +5848,11 @@ export function createSpecialManager(ctx) {
     if (!active) return null;
     const meta = ctx.P.SPECIAL_META[active.type];
     const stars = win ? clamp(active.resultStars || 1, 1, 3) : 0;
+    const baseName = meta ? `${meta.icon} ${meta.name}` : active.type;
+    const lvTag = active.type === 'shadow' ? ` Lv${active.shadowLv || 1}` : '';
     return {
       type: active.type,
-      name: meta ? `${meta.icon} ${meta.name}` : active.type,
+      name: `${baseName}${lvTag}`,
       stars,
       bonusStarCoins: win ? (active.bonusStarCoins || 0) : 0,
       isPractice: Boolean(active.isPractice),
@@ -5836,6 +5893,10 @@ export function createSpecialManager(ctx) {
     isBlocking,
     updateIntro,
     startFromIntro,
+    setShadowLevel: (lv) => {
+      const mg = active && getMinigame(active.type);
+      return mg && mg.setLevel ? mg.setLevel(active, lv, mgApi) : 1;
+    },
     getIntroPhase: () => (active ? active.introPhase : null),
     getIntroSkip,
     setIntroSkip,
