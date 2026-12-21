@@ -9,9 +9,9 @@ export const cameraConfig = { zoom: 1.18 };
 const TIME_LIMIT = 120;
 
 const SHADOW_LEVELS = [
-  { lv: 1, label: 'Lv1', name: '標準', sub: '原始強度', mul: 1.0 },
-  { lv: 2, label: 'Lv2', name: '進階', sub: '強度 +10%', mul: 1.1 },
-  { lv: 3, label: 'Lv3', name: '挑戰', sub: '強度 +20%', mul: 1.2 },
+  { lv: 1, label: 'Lv1', name: '標準', sub: '原始強度', bonus: 0, bonusTxt: '基本獎勵', mul: 1.0 },
+  { lv: 2, label: 'Lv2', name: '進階', sub: '強度 +10%', bonus: 5, bonusTxt: '過關 +5 ✨', mul: 1.1 },
+  { lv: 3, label: 'Lv3', name: '挑戰', sub: '強度 +20%', bonus: 10, bonusTxt: '過關 +10 ✨', mul: 1.2 },
 ];
 
 function normalizeShadowLv(lv) {
@@ -23,12 +23,19 @@ function shadowLvMul(lv) {
   return SHADOW_LEVELS[normalizeShadowLv(lv) - 1].mul;
 }
 
+function shadowLvBonus(lv) {
+  return SHADOW_LEVELS[normalizeShadowLv(lv) - 1].bonus;
+}
+
 export function setLevel(active, lv, api) {
   if (!active || active.type !== 'shadow') return 1;
   const curLv = normalizeShadowLv(lv);
   const mul = shadowLvMul(curLv);
+  const bonus = shadowLvBonus(curLv);
   active.shadowLv = curLv;
   active.shadowLvMul = mul;
+  active.bonusStarCoins = bonus;
+  active.bonusStarLabel = bonus > 0 ? `Lv${curLv} 等級加碼` : '';
   const clone = active.clone;
   if (clone && active.baseCloneHp && active.baseCloneAtk) {
     const newHp = Math.round(active.baseCloneHp * mul);
@@ -203,6 +210,8 @@ export function init(active, api, opts = {}) {
   active.timeLimit = TIME_LIMIT;
   active.shadowLv = normalizeShadowLv(opts && opts.shadowLv);
   active.shadowLvMul = shadowLvMul(active.shadowLv);
+  active.bonusStarCoins = shadowLvBonus(active.shadowLv);
+  active.bonusStarLabel = active.bonusStarCoins > 0 ? `Lv${active.shadowLv} 等級加碼` : '';
   active.zones = [];
   active.aiSmart = clamp(0.08 + (ch - 2) * 0.04, 0.06, 0.24);
   active.shadowDodges = 0;
@@ -1145,9 +1154,9 @@ export function buildIntroExtra(active) {
   const curLv = normalizeShadowLv(active ? active.shadowLv : 1);
   const btns = SHADOW_LEVELS.map(
     (x) =>
-      `<button type="button" class="spi-lv-btn${x.lv === curLv ? ' on' : ''}" data-sp-lv="${x.lv}" aria-pressed="${x.lv === curLv ? 'true' : 'false'}"><b>${x.label} ${x.name}</b><span>${x.sub}</span></button>`
+      `<button type="button" class="spi-lv-btn${x.lv === curLv ? ' on' : ''}" data-sp-lv="${x.lv}" aria-pressed="${x.lv === curLv ? 'true' : 'false'}"><b>${x.label} ${x.name}</b><span>${x.sub}</span><em class="spi-lv-rw${x.bonus > 0 ? '' : ' base'}">${x.bonusTxt}</em></button>`
   ).join('');
-  return `<div class="spi-lv-pick" role="group" aria-label="選擇暗影分身等級"><div class="spi-lv-label">⚔️ 選擇挑戰等級（三級獎勵相同）</div><div class="spi-lv-btns">${btns}</div></div>`;
+  return `<div class="spi-lv-pick" role="group" aria-label="選擇暗影分身等級"><div class="spi-lv-label">⚔️ 選擇挑戰等級</div><div class="spi-lv-btns">${btns}</div><div class="spi-lv-note">今天第一次結算才有獎勵</div></div>`;
 }
 
 export function buildIntroGuide() {

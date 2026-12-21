@@ -4891,8 +4891,8 @@ html,body{margin:0;height:100%;overflow:hidden;-webkit-text-size-adjust:100%;tex
   padding:14px;
 }
 .spi-panel{
-  width:min(520px,94vw);max-height:min(92dvh,680px);overflow-y:auto;
-  min-width:0;padding:18px 20px 16px;text-align:center;
+  width:min(520px,94vw);max-height:min(92dvh,720px);overflow-y:auto;
+  min-width:0;padding:15px 20px 15px;text-align:center;
   background:linear-gradient(180deg,rgba(66,46,126,.97),rgba(38,24,80,.98))!important;
   border:2.5px solid #f7d682!important;
   box-shadow:0 18px 46px rgba(10,4,32,.68),0 0 28px rgba(154,120,255,.32)!important;
@@ -4922,7 +4922,7 @@ html,body{margin:0;height:100%;overflow:hidden;-webkit-text-size-adjust:100%;tex
 }
 .spi-svg{display:block;width:100%;height:auto;max-height:132px}
 .spi-rules{
-  display:flex;flex-direction:column;gap:7px;text-align:left;margin-bottom:11px;
+  display:flex;flex-direction:column;gap:6px;text-align:left;margin-bottom:9px;
 }
 .spi-rule{
   display:flex;align-items:flex-start;gap:8px;padding:8px 11px;border-radius:12px;
@@ -4935,9 +4935,9 @@ html,body{margin:0;height:100%;overflow:hidden;-webkit-text-size-adjust:100%;tex
 }
 .spi-rtxt{font-size:13.5px;line-height:1.45;color:#f5f2ff;font-weight:700;word-break:break-word}
 .spi-rtxt b{color:#ffe680}
-.spi-extra{margin-bottom:10px}
+.spi-extra{margin-bottom:8px}
 .spi-lv-pick{
-  padding:8px 10px;border-radius:13px;
+  padding:7px 10px;border-radius:13px;
   background:rgba(24,14,58,.70);border:1.5px solid rgba(208,170,255,.45);
 }
 .spi-lv-label{
@@ -4954,14 +4954,32 @@ html,body{margin:0;height:100%;overflow:hidden;-webkit-text-size-adjust:100%;tex
 }
 .spi-lv-btn b{font-size:14px;font-weight:900;line-height:1.15}
 .spi-lv-btn span{font-size:11.5px;font-weight:800;opacity:.88;line-height:1.15}
+.spi-lv-rw{
+  margin-top:2px;padding:1px 7px;border-radius:99px;font-style:normal;
+  font-size:11px;font-weight:900;line-height:1.25;white-space:nowrap;
+  color:#ffe67a;background:rgba(255,214,82,.16);border:1px solid rgba(255,222,118,.44);
+}
+.spi-lv-rw.base{
+  color:rgba(226,214,255,.78);background:rgba(255,255,255,.07);border-color:rgba(214,196,255,.22);
+}
 .spi-lv-btn.on{
   background:linear-gradient(180deg,#ffea82,#f59f2e);border-color:#fff8d6;color:#4a2000;
   box-shadow:0 3px 0 #b85c08,0 0 14px rgba(255,214,96,.55);transform:translateY(-1px);
 }
 .spi-lv-btn.on span{opacity:1;color:#5a2800}
+.spi-lv-btn.on .spi-lv-rw{
+  color:#4a2000;background:rgba(255,255,255,.52);border-color:rgba(146,66,0,.32);
+}
+.spi-lv-btn.on .spi-lv-rw.base{
+  color:#5a2800;background:rgba(255,255,255,.34);border-color:rgba(146,66,0,.22);
+}
+.spi-lv-note{
+  margin-top:6px;font-size:11.5px;font-weight:700;
+  color:rgba(232,222,255,.84);text-align:center;line-height:1.3;
+}
 .spi-skip-row{
   display:inline-flex;align-items:center;justify-content:center;gap:8px;
-  margin:2px auto 12px;padding:5px 12px;border-radius:99px;cursor:pointer;
+  margin:2px auto 9px;padding:5px 12px;border-radius:99px;cursor:pointer;
   background:rgba(255,255,255,.08);color:#dcd4ff;font-size:13px;font-weight:800;
   user-select:none;
 }
@@ -5216,6 +5234,8 @@ html,body{margin:0;height:100%;overflow:hidden;-webkit-text-size-adjust:100%;tex
   .spi-extra{margin-bottom:7px}
   .spi-lv-pick{padding:6px 8px}
   .spi-lv-btn{padding:5px 4px}
+  .spi-lv-rw{font-size:10.5px;padding:1px 5px}
+  .spi-lv-note{margin-top:4px;font-size:11px}
   .spi-start-btn{padding:9px 20px!important;font-size:18px!important}
 }
 @media (max-height:460px){

@@ -1,24 +1,24 @@
 // 星光勇者 · 試玩版（第 1 章第 1 關）
 // 角色／骷髏模型：KayKit (Kay Lousberg) CC0；史萊姆、菇菇、場景為程式生成原創造型
 import * as THREE from 'three';
-import { GLTFLoader } from './lib/GLTFLoader.js?v=20261221b';
+import { GLTFLoader } from './lib/GLTFLoader.js?v=20261221c';
 import * as SkeletonUtils from './lib/SkeletonUtils.js';
-import * as P from './progress.js?v=20261221b';
+import * as P from './progress.js?v=20261221c';
 // 試玩新功能開關（家長專區開啟，只存在這台裝置；孩子的裝置預設關閉）：特殊關卡、星光通行證、營地家園
 const BETA = (() => { try { return localStorage.getItem('heroBeta') === '1' || /[?&]beta=1/.test(location.search); } catch (_) { return false; } })();
 P.setBeta(BETA);
-import { buildWorld as buildStageWorld, STAR_TEX } from './world.js?v=20261221b';
-import { BUILD } from './monsters.js?v=20261221b';
-import * as AU from './audio.js?v=20261221b';
-import * as Study from './study/study.js?v=20261221b';
-import * as NewHero from './newhero.js?v=20261221b';
-import * as WING3D from './wings3d.js?v=20261221b';
-import * as PETS3D from './pets3d.js?v=20261221b';
-import * as BOSS3D from './boss3d.js?v=20261221b';
-import { createSpecialManager, buildMimic } from './special.js?v=20261221b';
+import { buildWorld as buildStageWorld, STAR_TEX } from './world.js?v=20261221c';
+import { BUILD } from './monsters.js?v=20261221c';
+import * as AU from './audio.js?v=20261221c';
+import * as Study from './study/study.js?v=20261221c';
+import * as NewHero from './newhero.js?v=20261221c';
+import * as WING3D from './wings3d.js?v=20261221c';
+import * as PETS3D from './pets3d.js?v=20261221c';
+import * as BOSS3D from './boss3d.js?v=20261221c';
+import { createSpecialManager, buildMimic } from './special.js?v=20261221c';
 BUILD.mimic = buildMimic;
-import * as HOME3D from './home3d.js?v=20261221b';
-import { createHomeWalkManager } from './homewalk.js?v=20261221b';
+import * as HOME3D from './home3d.js?v=20261221c';
+import { createHomeWalkManager } from './homewalk.js?v=20261221c';
 
 // ================= 平衡數值（之後 100 關都從這裡調） =================
 const CLASSES = {
@@ -3860,7 +3860,7 @@ function tornado(follow, dur, rad = 1, gold = false) {
 const FX_SHEETS = {};
 const FX_N = { tornado_blue: 23, spin_gold: 24, spin_fire: 24, judge: 24, bash: 24, roar: 24, leap: 24, spin_lv1: 24, mage_fire: 24, mage_fire_blue: 24, mage_nova: 24, mage_heal: 24, mage_heal_gold: 24, mage_blink: 24, mage_storm: 24, knight_crush: 24, knight_crush_aw: 24, knight_flame: 24, knight_flame_aw: 24, mage_chain: 24, mage_chain_aw: 24, mage_vortex: 24, mage_vortex_aw: 24, dodge: 24, perfect_dodge: 24, perfect_block: 24, block_shield: 24 };   // 每張序列圖的格數（6×4）
 function fxSheet(name, cols, rows, n) {
-  if (!FX_SHEETS[name]) { const t = new THREE.TextureLoader().load(`assets/fx/${name}.webp?v=20261221b`); t.colorSpace = THREE.SRGBColorSpace; FX_SHEETS[name] = { t, cols, rows, n }; }
+  if (!FX_SHEETS[name]) { const t = new THREE.TextureLoader().load(`assets/fx/${name}.webp?v=20261221c`); t.colorSpace = THREE.SRGBColorSpace; FX_SHEETS[name] = { t, cols, rows, n }; }
   return FX_SHEETS[name];
 }
 // 序列圖拆上下兩層：同一位置、同一大小。上層（split 以上）正常深度 → 在主角後面；
@@ -6796,7 +6796,12 @@ function endDailySpecial(win, timeout) {
       lines.push(`第 ${P.chapterOf(curStage)} 章強度・用時 ${mm}・擊倒 ${kills} 隻`);
       lines.push('✨ 星彩幣 +0　經驗 +0　遊戲幣 +0　強化石 ×0');
     } else {
-      lines.push(`<div class="sp-starcoin-gain">✨ 星彩幣 <b>+${res.starCoins}</b>${res.bonusStarCoins ? ` <small>（含寶箱加碼 +${res.bonusStarCoins}）</small>` : ''}　<small>目前持有 ✨${fmtNum(sv.starCoins || 0)}</small></div>`);
+      const bonusNote = res.bonusStarCoins
+        ? (spRes && spRes.type === 'shadow'
+          ? ` <small>（基本 ${res.baseStarCoins}＋Lv${spRes.shadowLv || 1} 等級加碼 +${res.bonusStarCoins}）</small>`
+          : ` <small>（含${escHtml((spRes && spRes.bonusStarLabel) || '寶箱加碼')} +${res.bonusStarCoins}）</small>`)
+        : '';
+      lines.push(`<div class="sp-starcoin-gain">✨ 星彩幣 <b>+${res.starCoins}</b>${bonusNote}　<small>目前持有 ✨${fmtNum(sv.starCoins || 0)}</small></div>`);
       lines.push(`第 ${P.chapterOf(curStage)} 章強度・用時 ${mm}・擊倒 ${kills} 隻`);
       lines.push(`經驗 +${res.exp}　遊戲幣 +${res.coins}　強化石 ×${res.stones}`);
       if (res.stonesCapped) lines.push(`<small>（今日特殊關與無盡共用強化石上限已達 ${P.DAILY_EXTRA_STONE_CAP} 顆）</small>`);
@@ -9225,8 +9230,9 @@ function openDailySpecialModal() {
     $('dsp-go').textContent = '🔁 練習重打（無獎勵）';
   } else {
     const puzBonus = spId === 'puzzle' ? `＋門後寶箱加碼 +${P.PUZZLE_CHEST_BONUS_STARS}` : '';
+    const shadowBonus = spId === 'shadow' ? `（Lv2 +${P.SHADOW_LEVEL_BONUS_STARS[2]}／Lv3 +${P.SHADOW_LEVEL_BONUS_STARS[3]}）` : '';
     $('dsp-rewards').innerHTML = `
-      <div class="dsp-rw-row"><span>✨ 星彩幣</span><b>過關 20～30${puzBonus}（失敗保底 10）</b></div>
+      <div class="dsp-rw-row"><span>✨ 星彩幣</span><b>過關 20～30${puzBonus}${shadowBonus}（失敗保底 10）</b></div>
       <div class="dsp-rw-row"><span>💎 強化石</span><b>過關 1 顆・3 星 2 顆（今日剩餘上限 ${pool.stonesLeft}/${pool.stoneCap}）</b></div>
       <div class="dsp-rw-row"><span>🪙 經驗／幣</span><b>過關 35%・失敗 15%（與無盡共用上限池）</b></div>`;
     $('dsp-notice').textContent = '每天只有第一次結算給獎勵（不掉裝備），之後可練習重打但無獎勵；戰鬥時間照常計入每日 10 分鐘。';
@@ -10873,7 +10879,7 @@ setWorld(sv ? sv.stage : 1, false);
 loop();
 
 // ================= Service Worker 離線快取與背景預先下載 =================
-const SW_APP_VER = '20261221b';
+const SW_APP_VER = '20261221c';
 const SW_CORE_CACHE = `hero-core-${SW_APP_VER}`;
 const SW_ASSET_CACHE = `hero-assets-${SW_APP_VER}`;
 const SW_META_CACHE = 'hero-meta-v1';
@@ -12121,7 +12127,7 @@ function handleCoopMessage(type, data) {
 async function loadCoopMod() {
   if (coopMod) return coopMod;
   if (!coopModPromise) {
-    coopModPromise = import('./coop.js?v=20261221b').then((m) => {
+    coopModPromise = import('./coop.js?v=20261221c').then((m) => {
       coopMod = m;
       if (!coopMsgWired) {
         coopMsgWired = true;

@@ -1,11 +1,11 @@
 // 星光勇者 · 特殊關卡（原有 6 種＋新小遊戲外掛）— 僅在試玩開關 BETA 開啟時運作
 import * as THREE from 'three';
-import { GLTFLoader } from './lib/GLTFLoader.js?v=20261221b';
-import * as mgStarfall from './minigames/starfall.js?v=20261221b';
-import * as mgWhack from './minigames/whack.js?v=20261221b';
-import * as mgRhythm from './minigames/rhythm.js?v=20261221b';
-import * as mgShadow from './minigames/shadow.js?v=20261221b';
-import * as mgIcerink from './minigames/icerink.js?v=20261221b';
+import { GLTFLoader } from './lib/GLTFLoader.js?v=20261221c';
+import * as mgStarfall from './minigames/starfall.js?v=20261221c';
+import * as mgWhack from './minigames/whack.js?v=20261221c';
+import * as mgRhythm from './minigames/rhythm.js?v=20261221c';
+import * as mgShadow from './minigames/shadow.js?v=20261221c';
+import * as mgIcerink from './minigames/icerink.js?v=20261221c';
 const MINIGAMES = {
   starfall: mgStarfall,
   whack: mgWhack,
@@ -49,7 +49,7 @@ function notifySpGlbReady() {
 function requestSpecialGlb(key) {
   if (!SP_GLB_KEY_SET.has(key) || spGlbCache.has(key)) return;
   spGlbCache.set(key, null);
-  spGlbLoader.loadAsync(`assets/special/${key}.glb?v=20261221b`).then(g => {
+  spGlbLoader.loadAsync(`assets/special/${key}.glb?v=20261221c`).then(g => {
     g.scene.traverse(o => {
       if (o.isMesh) {
         if (o.geometry && !o.geometry.attributes.normal) o.geometry.computeVertexNormals();
@@ -5855,6 +5855,8 @@ export function createSpecialManager(ctx) {
       name: `${baseName}${lvTag}`,
       stars,
       bonusStarCoins: win ? (active.bonusStarCoins || 0) : 0,
+      bonusStarLabel: win && active.bonusStarCoins ? (active.bonusStarLabel || (active.type === 'puzzle' ? '寶箱加碼' : '加碼')) : '',
+      shadowLv: active.type === 'shadow' ? (active.shadowLv || 1) : 0,
       isPractice: Boolean(active.isPractice),
       note: active.resultNote || '',
     };
