@@ -1,14 +1,14 @@
 // 星光勇者 · 特殊關卡（原有 6 種＋新小遊戲外掛）— 僅在試玩開關 BETA 開啟時運作
 import * as THREE from 'three';
-import { GLTFLoader } from './lib/GLTFLoader.js?v=20261221g';
-import * as mgStarfall from './minigames/starfall.js?v=20261221g';
-import * as mgWhack from './minigames/whack.js?v=20261221g';
-import * as mgRhythm from './minigames/rhythm.js?v=20261221g';
-import * as mgShadow from './minigames/shadow.js?v=20261221g';
-import * as mgIcerink from './minigames/icerink.js?v=20261221g';
-import * as mgMelontower from './minigames/melontower.js?v=20261221g';
-import * as mgSneeze from './minigames/sneeze.js?v=20261221g';
-import * as mgBoarbump from './minigames/boarbump.js?v=20261221g';
+import { GLTFLoader } from './lib/GLTFLoader.js?v=20261222a';
+import * as mgStarfall from './minigames/starfall.js?v=20261222a';
+import * as mgWhack from './minigames/whack.js?v=20261222a';
+import * as mgRhythm from './minigames/rhythm.js?v=20261222a';
+import * as mgShadow from './minigames/shadow.js?v=20261222a';
+import * as mgIcerink from './minigames/icerink.js?v=20261222a';
+import * as mgMelontower from './minigames/melontower.js?v=20261222a';
+import * as mgSneeze from './minigames/sneeze.js?v=20261222a';
+import * as mgBoarbump from './minigames/boarbump.js?v=20261222a';
 const MINIGAMES = {
   starfall: mgStarfall,
   whack: mgWhack,
@@ -23,6 +23,8 @@ const MINIGAMES = {
 // 特殊關卡 3D 模型快取（GLB 載入前或載入失敗一律自動退回程式生成造型）
 // Day 3 烘焙完畢的有機生物 GLB（sp_mimic / sp_rabbit / sp_deer / sp_squirrel / sp_fox / sp_bird / sp_princess）加入下方陣列即可無縫啟用
 const SP_CREATURE_GLB_KEYS = ['sp_mimic', 'sp_princess', 'sp_rabbit', 'sp_deer', 'sp_squirrel', 'sp_fox', 'sp_bird'];
+// 新小遊戲 3D 模型（待 12/22 21:50 轉檔烘焙完成後加入：'mg_tree_spirit', 'mg_boar', 'mg_boar_king', 'mg_crow'）
+const MG_3D_GLB_KEYS = [];
 const SP_GLB_KEYS = [
   'sp_arch', 'sp_pillar', 'sp_fence',
   'sp_tree_purple', 'sp_tree_green',
@@ -31,13 +33,41 @@ const SP_GLB_KEYS = [
   'sp_door_frame', 'sp_door_leaf_l', 'sp_door_leaf_r',
   'sp_block', 'sp_torch', 'sp_turret',
   ...SP_CREATURE_GLB_KEYS,
+  ...MG_3D_GLB_KEYS,
 ];
 const ANIMAL_GLB_KEYS = ['sp_rabbit', 'sp_deer', 'sp_squirrel', 'sp_fox', 'sp_bird'];
 const SP_GLB_KEY_SET = new Set(SP_GLB_KEYS);
 const spGlbCache = new Map();
 const spGlbListeners = new Set();
 const spGlbLoader = new GLTFLoader();
+const spTexLoader = new THREE.TextureLoader();
+const spTexCache = new Map();
 let spGlbNotifyScheduled = false;
+
+function hasSpecialGlb(key) {
+  return SP_GLB_KEY_SET.has(key);
+}
+
+function loadSpecialTex(filename, onLoaded) {
+  if (spTexCache.has(filename)) {
+    const cached = spTexCache.get(filename);
+    if (cached && onLoaded) onLoaded(cached);
+    return cached;
+  }
+  spTexCache.set(filename, null);
+  spTexLoader.load(
+    `assets/special/${filename}?v=20261222a`,
+    (tex) => {
+      tex.flipY = false;
+      tex.colorSpace = THREE.SRGBColorSpace;
+      spTexCache.set(filename, tex);
+      if (onLoaded) onLoaded(tex);
+    },
+    undefined,
+    () => { spTexCache.delete(filename); }
+  );
+  return null;
+}
 
 function notifySpGlbReady() {
   if (spGlbNotifyScheduled) return;
@@ -55,7 +85,7 @@ function notifySpGlbReady() {
 function requestSpecialGlb(key) {
   if (!SP_GLB_KEY_SET.has(key) || spGlbCache.has(key)) return;
   spGlbCache.set(key, null);
-  spGlbLoader.loadAsync(`assets/special/${key}.glb?v=20261221g`).then(g => {
+  spGlbLoader.loadAsync(`assets/special/${key}.glb?v=20261222a`).then(g => {
     g.scene.traverse(o => {
       if (o.isMesh) {
         if (o.geometry && !o.geometry.attributes.normal) o.geometry.computeVertexNormals();
@@ -2425,6 +2455,10 @@ export function createSpecialManager(ctx) {
     glowMat,
     cachedTex,
     buildTurretMesh,
+    mountSpecialGlb,
+    preloadSpecial3d,
+    hasSpecialGlb,
+    loadSpecialTex,
     fmtMMSS,
     rand,
     clamp,

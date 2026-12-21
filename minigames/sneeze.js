@@ -117,23 +117,42 @@ function getSafeZoneTex(api) {
 function getMudTex(api) {
   return api.cachedTex('sn_mud_swamp', 256, (g, S) => {
     const grd = g.createLinearGradient(0, 0, S, 0);
-    grd.addColorStop(0, '#6b4826');
-    grd.addColorStop(0.22, '#4c3018');
-    grd.addColorStop(1, '#2b190a');
+    grd.addColorStop(0, '#7c552e');
+    grd.addColorStop(0.18, '#5a3a1d');
+    grd.addColorStop(0.55, '#3e2511');
+    grd.addColorStop(1, '#261508');
     g.fillStyle = grd;
     g.fillRect(0, 0, S, S);
-    g.fillStyle = 'rgba(138, 96, 52, 0.45)';
-    for (let i = 0; i < 20; i++) {
-      const x = ((i * 59 + 23) % S);
+    // 有機泥流紋理與泡沫圈
+    for (let i = 0; i < 24; i++) {
+      const x = ((i * 59 + 29) % (S - 28)) + 20;
       const y = ((i * 97 + 13) % S);
-      const r = 8 + (i % 5) * 4;
+      const r = 9 + (i % 5) * 4.5;
+      g.fillStyle = i % 2 === 0 ? 'rgba(148, 102, 54, 0.38)' : 'rgba(38, 20, 8, 0.36)';
       g.beginPath();
       g.arc(x, y, r, 0, Math.PI * 2);
       g.fill();
+      if (i % 3 === 0) {
+        g.strokeStyle = 'rgba(186, 138, 82, 0.32)';
+        g.lineWidth = 2;
+        g.beginPath();
+        g.arc(x, y, r * 0.72, 0.2, Math.PI * 1.4);
+        g.stroke();
+      }
     }
-    // 左側警戒條紋邊界
+    // 左側警戒條紋邊界（紅橘斜紋更醒目）
     g.fillStyle = '#ff6a42';
-    g.fillRect(0, 0, 12, S);
+    g.fillRect(0, 0, 14, S);
+    g.fillStyle = '#ffd258';
+    for (let y = -16; y < S + 16; y += 28) {
+      g.beginPath();
+      g.moveTo(0, y);
+      g.lineTo(14, y + 10);
+      g.lineTo(14, y + 20);
+      g.lineTo(0, y + 10);
+      g.closePath();
+      g.fill();
+    }
   });
 }
 
@@ -142,133 +161,232 @@ function buildTreeSpirit(api) {
   const pivot = new THREE.Group();
   root.add(pivot);
 
-  const barkMat = api.lam('#7d502e', '#241206', 0.14);
-  const leafMat1 = api.lam('#3cb458', '#14441e', 0.16);
-  const leafMat2 = api.lam('#56cc68', '#1a5624', 0.18);
-  const blossomMat = api.lam('#ff9ec8', '#802050', 0.25);
+  const modelHost = new THREE.Group();
+  pivot.add(modelHost);
 
-  // 粗壯樹幹與樹根
-  const trunk = new THREE.Mesh(new THREE.CylinderGeometry(1.55, 2.25, 4.4, 14), barkMat);
-  trunk.position.y = 2.2;
-  pivot.add(trunk);
+  const ud = {
+    pivot,
+    isGlb: false,
+    crown: null,
+    armL: null,
+    armR: null,
+    eyeL: null,
+    eyeR: null,
+    browL: null,
+    browR: null,
+    cheekL: null,
+    cheekR: null,
+    nose: null,
+    noseMat: null,
+    mouth: null,
+    bodyMat: null,
+    texNormal: null,
+    texInhale: null,
+    texSneeze: null,
+    curExpr: 'normal',
+  };
 
-  for (let i = 0; i < 4; i++) {
-    const a = (i / 4) * Math.PI * 2 + 0.4;
-    const rt = new THREE.Mesh(new THREE.ConeGeometry(0.65, 2.1, 8), barkMat);
-    rt.position.set(Math.cos(a) * 1.8, 0.5, Math.sin(a) * 1.8);
-    rt.rotation.z = -Math.cos(a) * 0.9;
-    rt.rotation.x = Math.sin(a) * 0.9;
-    pivot.add(rt);
+  const buildProcTree = (fb) => {
+    const barkMat = api.lam('#7d502e', '#241206', 0.14);
+    const leafMat1 = api.lam('#3cb458', '#14441e', 0.16);
+    const leafMat2 = api.lam('#56cc68', '#1a5624', 0.18);
+    const blossomMat = api.lam('#ff9ec8', '#802050', 0.25);
+
+    const trunk = new THREE.Mesh(new THREE.CylinderGeometry(1.55, 2.25, 4.4, 14), barkMat);
+    trunk.position.y = 2.2;
+    fb.add(trunk);
+
+    for (let i = 0; i < 4; i++) {
+      const a = (i / 4) * Math.PI * 2 + 0.4;
+      const rt = new THREE.Mesh(new THREE.ConeGeometry(0.65, 2.1, 8), barkMat);
+      rt.position.set(Math.cos(a) * 1.8, 0.5, Math.sin(a) * 1.8);
+      rt.rotation.z = -Math.cos(a) * 0.9;
+      rt.rotation.x = Math.sin(a) * 0.9;
+      fb.add(rt);
+    }
+
+    const crown = new THREE.Group();
+    crown.position.set(-0.55, 5.45, -0.2);
+    crown.add(new THREE.Mesh(new THREE.SphereGeometry(2.55, 16, 12), leafMat1));
+    [
+      [1.4, 0.5, 1.3, 1.55],
+      [1.3, 0.6, -1.4, 1.50],
+      [-1.4, 0.8, 0.9, 1.65],
+      [-1.2, 0.9, -1.2, 1.55],
+      [0, 1.75, 0, 1.72],
+    ].forEach(([x, y, z, r], i) => {
+      const puff = new THREE.Mesh(new THREE.SphereGeometry(r, 12, 10), i % 2 === 0 ? leafMat2 : leafMat1);
+      puff.position.set(x, y, z);
+      crown.add(puff);
+    });
+    [
+      [1.9, 0.9, 0.9], [1.6, 1.5, -0.8], [0.8, 2.3, 1.0], [1.9, -0.1, -1.1],
+    ].forEach(([x, y, z]) => {
+      const fl = new THREE.Mesh(new THREE.SphereGeometry(0.32, 8, 6), blossomMat);
+      fl.position.set(x, y, z);
+      crown.add(fl);
+    });
+    fb.add(crown);
+
+    const armL = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.34, 2.4, 8), barkMat);
+    armL.position.set(0.7, 2.9, 1.85);
+    armL.rotation.x = 0.7;
+    armL.rotation.z = -0.35;
+    fb.add(armL);
+
+    const armR = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.34, 2.4, 8), barkMat);
+    armR.position.set(0.7, 2.9, -1.85);
+    armR.rotation.x = -0.7;
+    armR.rotation.z = -0.35;
+    fb.add(armR);
+
+    const face = new THREE.Group();
+    face.position.set(1.56, 2.75, 0.22);
+    face.rotation.y = -0.34;
+    fb.add(face);
+
+    const whiteMat = new THREE.MeshBasicMaterial({ color: '#ffffff' });
+    const pupilMat = new THREE.MeshBasicMaterial({ color: '#1a1026' });
+    const eyeL = new THREE.Group(); eyeL.position.set(0.05, 0.55, 0.62);
+    const eyeR = new THREE.Group(); eyeR.position.set(0.05, 0.55, -0.62);
+    for (const eg of [eyeL, eyeR]) {
+      const scl = new THREE.Mesh(new THREE.SphereGeometry(0.38, 12, 10), whiteMat);
+      scl.scale.set(0.55, 1.0, 1.0);
+      const pup = new THREE.Mesh(new THREE.SphereGeometry(0.18, 10, 8), pupilMat);
+      pup.position.set(0.18, 0, 0);
+      eg.add(scl, pup);
+      eg.userData.pup = pup;
+    }
+    face.add(eyeL, eyeR);
+
+    const browGeo = new THREE.BoxGeometry(0.24, 0.22, 0.78);
+    const browL = new THREE.Mesh(browGeo, leafMat2); browL.position.set(0.14, 1.05, 0.64);
+    const browR = new THREE.Mesh(browGeo, leafMat2); browR.position.set(0.14, 1.05, -0.64);
+    face.add(browL, browR);
+
+    const cheekMat = new THREE.MeshBasicMaterial({ color: '#ff7092', transparent: true, opacity: 0.72 });
+    const cheekL = new THREE.Mesh(new THREE.SphereGeometry(0.32, 10, 8), cheekMat); cheekL.position.set(0.05, -0.1, 0.92);
+    const cheekR = new THREE.Mesh(new THREE.SphereGeometry(0.32, 10, 8), cheekMat); cheekR.position.set(0.05, -0.1, -0.92);
+    face.add(cheekL, cheekR);
+
+    const noseMat = api.lam('#d88044', '#601800', 0.15);
+    const nose = new THREE.Mesh(new THREE.SphereGeometry(0.42, 12, 10), noseMat);
+    nose.scale.set(1.25, 0.95, 0.95);
+    nose.position.set(0.36, 0.12, 0);
+    face.add(nose);
+
+    const mouth = new THREE.Mesh(
+      new THREE.SphereGeometry(0.45, 12, 10),
+      new THREE.MeshBasicMaterial({ color: '#2b0d18' })
+    );
+    mouth.scale.set(0.55, 0.45, 1.15);
+    mouth.position.set(0.14, -0.62, 0);
+    face.add(mouth);
+
+    ud.isGlb = false;
+    ud.crown = crown;
+    ud.armL = armL;
+    ud.armR = armR;
+    ud.eyeL = eyeL;
+    ud.eyeR = eyeR;
+    ud.browL = browL;
+    ud.browR = browR;
+    ud.cheekL = cheekL;
+    ud.cheekR = cheekR;
+    ud.nose = nose;
+    ud.noseMat = noseMat;
+    ud.mouth = mouth;
+  };
+
+  if (api.mountSpecialGlb) {
+    api.mountSpecialGlb(modelHost, 'mg_tree_spirit', buildProcTree, null, (glb) => {
+      // GLB 預設朝 +Z，旋轉面向 +X 場地並微朝鏡頭讓滑稽表情最清楚
+      glb.rotation.y = Math.PI / 2 - 0.12;
+      let bodyMat = null;
+      let noseMat = null;
+      glb.traverse(o => {
+        if (o.name === 'crown') ud.crown = o;
+        else if (o.name === 'arm_l') ud.armL = o;
+        else if (o.name === 'arm_r') ud.armR = o;
+        else if (o.name === 'nose') ud.nose = o;
+        if (o.isMesh && o.material && !Array.isArray(o.material)) {
+          if (o.name === 'nose' || (o.parent && o.parent.name === 'nose')) {
+            if (!noseMat) {
+              noseMat = o.material.clone();
+              noseMat.userData = { sharedMap: true };
+            }
+            o.material = noseMat;
+          } else {
+            if (!bodyMat) {
+              bodyMat = o.material.clone();
+              bodyMat.userData = { sharedMap: true };
+              ud.texNormal = bodyMat.map || null;
+            }
+            o.material = bodyMat;
+          }
+        }
+      });
+      ud.isGlb = true;
+      ud.bodyMat = bodyMat;
+      ud.noseMat = noseMat;
+      ud.eyeL = ud.eyeR = ud.browL = ud.browR = ud.cheekL = ud.cheekR = ud.mouth = null;
+      if (api.loadSpecialTex) {
+        api.loadSpecialTex('mg_tree_inhale.webp', (t) => { ud.texInhale = t; });
+        api.loadSpecialTex('mg_tree_sneeze.webp', (t) => { ud.texSneeze = t; });
+      }
+    });
+  } else {
+    buildProcTree(modelHost);
   }
 
-  // 蓬鬆樹冠群組（往後微移，避免從俯視鏡頭遮到滑稽大臉！）
-  const crown = new THREE.Group();
-  crown.position.set(-0.55, 5.45, -0.2);
-  const cMain = new THREE.Mesh(new THREE.SphereGeometry(2.55, 16, 12), leafMat1);
-  crown.add(cMain);
-  [
-    [1.4, 0.5, 1.3, 1.55],
-    [1.3, 0.6, -1.4, 1.50],
-    [-1.4, 0.8, 0.9, 1.65],
-    [-1.2, 0.9, -1.2, 1.55],
-    [0, 1.75, 0, 1.72],
-  ].forEach(([x, y, z, r], i) => {
-    const puff = new THREE.Mesh(new THREE.SphereGeometry(r, 12, 10), i % 2 === 0 ? leafMat2 : leafMat1);
-    puff.position.set(x, y, z);
-    crown.add(puff);
-  });
-  // 點綴花朵
-  [
-    [1.9, 0.9, 0.9], [1.6, 1.5, -0.8], [0.8, 2.3, 1.0], [1.9, -0.1, -1.1],
-  ].forEach(([x, y, z]) => {
-    const fl = new THREE.Mesh(new THREE.SphereGeometry(0.32, 8, 6), blossomMat);
-    fl.position.set(x, y, z);
-    crown.add(fl);
-  });
-  pivot.add(crown);
-
-  // 滑稽雙樹枝手臂（吸氣時高舉捂臉，噴嚏時向前猛揮）
-  const armL = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.34, 2.4, 8), barkMat);
-  armL.position.set(0.7, 2.9, 1.85);
-  armL.rotation.x = 0.7;
-  armL.rotation.z = -0.35;
-  pivot.add(armL);
-
-  const armR = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.34, 2.4, 8), barkMat);
-  armR.position.set(0.7, 2.9, -1.85);
-  armR.rotation.x = -0.7;
-  armR.rotation.z = -0.35;
-  pivot.add(armR);
-
-  // 正面滑稽大臉（朝向 +X 並稍微轉向鏡頭，讓雙眼、大紅鼻與大嘴清楚露出！）
-  const face = new THREE.Group();
-  face.position.set(1.56, 2.75, 0.22);
-  face.rotation.y = -0.34;
-  pivot.add(face);
-
-  const whiteMat = new THREE.MeshBasicMaterial({ color: '#ffffff' });
-  const pupilMat = new THREE.MeshBasicMaterial({ color: '#1a1026' });
-  const eyeL = new THREE.Group(); eyeL.position.set(0.05, 0.55, 0.62);
-  const eyeR = new THREE.Group(); eyeR.position.set(0.05, 0.55, -0.62);
-  for (const eg of [eyeL, eyeR]) {
-    const scl = new THREE.Mesh(new THREE.SphereGeometry(0.38, 12, 10), whiteMat);
-    scl.scale.set(0.55, 1.0, 1.0);
-    const pup = new THREE.Mesh(new THREE.SphereGeometry(0.18, 10, 8), pupilMat);
-    pup.position.set(0.18, 0, 0);
-    eg.add(scl, pup);
-    eg.userData.pup = pup;
-  }
-  face.add(eyeL, eyeR);
-
-  // 粗葉子眉毛
-  const browGeo = new THREE.BoxGeometry(0.24, 0.22, 0.78);
-  const browL = new THREE.Mesh(browGeo, leafMat2); browL.position.set(0.14, 1.05, 0.64);
-  const browR = new THREE.Mesh(browGeo, leafMat2); browR.position.set(0.14, 1.05, -0.64);
-  face.add(browL, browR);
-
-  // 腮紅（吸氣時漲超大）
-  const cheekMat = new THREE.MeshBasicMaterial({ color: '#ff7092', transparent: true, opacity: 0.72 });
-  const cheekL = new THREE.Mesh(new THREE.SphereGeometry(0.32, 10, 8), cheekMat); cheekL.position.set(0.05, -0.1, 0.92);
-  const cheekR = new THREE.Mesh(new THREE.SphereGeometry(0.32, 10, 8), cheekMat); cheekR.position.set(0.05, -0.1, -0.92);
-  face.add(cheekL, cheekR);
-
-  // 超會發紅膨脹的滑稽大鼻子
-  const noseMat = api.lam('#d88044', '#601800', 0.15);
-  const nose = new THREE.Mesh(new THREE.SphereGeometry(0.42, 12, 10), noseMat);
-  nose.scale.set(1.25, 0.95, 0.95);
-  nose.position.set(0.36, 0.12, 0);
-  face.add(nose);
-
-  // 張超大嘴巴
-  const mouth = new THREE.Mesh(
-    new THREE.SphereGeometry(0.45, 12, 10),
-    new THREE.MeshBasicMaterial({ color: '#2b0d18' })
-  );
-  mouth.scale.set(0.55, 0.45, 1.15);
-  mouth.position.set(0.14, -0.62, 0);
-  face.add(mouth);
-
-  root.userData = { pivot, crown, armL, armR, eyeL, eyeR, browL, browR, cheekL, cheekR, nose, noseMat, mouth };
+  root.userData = ud;
   return root;
 }
 
 function buildBoulderWithSafeZone(api, spot) {
   const g = new THREE.Group();
-  const stoneMat = api.lam('#7b8598', '#222838', 0.14);
-  const mossMat = api.lam('#52aa5e', '#1a4222', 0.16);
+  const stoneMat = api.lam('#7d879b', '#222838', 0.14);
+  const darkStoneMat = api.lam('#646e82', '#1a2030', 0.12);
+  const lightStoneMat = api.lam('#96a0b4', '#2a3244', 0.14);
+  const mossMat = api.lam('#52b25e', '#1a4222', 0.16);
+  const mossHiMat = api.lam('#6ece74', '#1f5026', 0.18);
 
+  // 主巨石（多面體削石感）
   const mainRock = new THREE.Mesh(new THREE.DodecahedronGeometry(spot.r, 0), stoneMat);
-  mainRock.scale.set(1.0, 1.18, 1.06);
+  mainRock.scale.set(1.02, 1.18, 1.06);
+  mainRock.rotation.set(0.14, 0.35, -0.08);
   mainRock.position.y = spot.r * 0.78;
   g.add(mainRock);
 
-  const sideRock = new THREE.Mesh(new THREE.DodecahedronGeometry(spot.r * 0.62, 0), stoneMat);
-  sideRock.position.set(-0.45, spot.r * 0.44, 0.65);
-  g.add(sideRock);
+  // 兩顆伴生小岩與碎石增加層次（都在原碰撞半徑內）
+  const sideRock1 = new THREE.Mesh(new THREE.DodecahedronGeometry(spot.r * 0.58, 0), darkStoneMat);
+  sideRock1.scale.set(1.12, 0.88, 0.96);
+  sideRock1.position.set(-0.46, spot.r * 0.42, 0.62);
+  g.add(sideRock1);
 
-  const mossCap = new THREE.Mesh(new THREE.SphereGeometry(spot.r * 0.72, 10, 8, 0, Math.PI * 2, 0, Math.PI * 0.5), mossMat);
-  mossCap.position.y = spot.r * 1.28;
+  const sideRock2 = new THREE.Mesh(new THREE.DodecahedronGeometry(spot.r * 0.44, 0), lightStoneMat);
+  sideRock2.scale.set(0.95, 0.82, 1.08);
+  sideRock2.position.set(0.42, spot.r * 0.30, -0.68);
+  g.add(sideRock2);
+
+  // 頂部青苔墊＋兩小撮苔癬＋碎石點綴
+  const mossCap = new THREE.Mesh(new THREE.SphereGeometry(spot.r * 0.74, 10, 8, 0, Math.PI * 2, 0, Math.PI * 0.48), mossMat);
+  mossCap.scale.set(1.05, 0.85, 0.96);
+  mossCap.position.set(-0.04, spot.r * 1.24, 0.04);
   g.add(mossCap);
+
+  const mossTuft = new THREE.Mesh(new THREE.DodecahedronGeometry(spot.r * 0.30, 0), mossHiMat);
+  mossTuft.scale.set(1.2, 0.55, 1.0);
+  mossTuft.position.set(-0.42, spot.r * 0.86, 0.56);
+  g.add(mossTuft);
+
+  for (let i = 0; i < 3; i++) {
+    const a = i * 2.1 + 0.5;
+    const peb = new THREE.Mesh(new THREE.DodecahedronGeometry(0.18 + (i % 2) * 0.06, 0), i === 0 ? lightStoneMat : darkStoneMat);
+    peb.scale.set(1.2, 0.65, 1.0);
+    peb.position.set(Math.cos(a) * (spot.r * 0.92), 0.10, Math.sin(a) * (spot.r * 0.92));
+    g.add(peb);
+  }
 
   // 石頭後方（+X 側）清楚標示地面安全區
   const safeMat = new THREE.MeshBasicMaterial({
@@ -303,16 +421,33 @@ function buildMudSwamp(api) {
   strip.position.set(MUD_X + 3.4, 0.045, 0);
   g.add(strip);
 
-  // 警戒紅線＋冒泥泡
+  // 泥沼邊界警示木樁與蘆葦叢（視覺點綴，不阻擋路徑）
+  const postMat = api.lam('#7a4e28', '#221206', 0.14);
+  const capMat = api.lam('#ff6a42', '#702008', 0.30);
+  for (let i = 0; i < 5; i++) {
+    const pz = -8.0 + i * 4.0;
+    const post = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.14, 0.85, 7), postMat);
+    post.position.set(MUD_X + 0.35, 0.42, pz);
+    post.rotation.z = (i % 2 === 0 ? 1 : -1) * 0.08;
+    const cap = new THREE.Mesh(new THREE.CylinderGeometry(0.13, 0.13, 0.16, 7), capMat);
+    cap.position.set(MUD_X + 0.35, 0.78, pz);
+    g.add(post, cap);
+  }
+
+  // 冒泥泡＋水紋圈
   const bubbles = [];
-  const bubMat = api.lam('#6a4522', '#261406', 0.2);
+  const bubMat = api.lam('#744c26', '#2a1608', 0.22);
+  const ringMat = new THREE.MeshBasicMaterial({ color: '#9c6e3c', transparent: true, opacity: 0.42, depthWrite: false });
   for (let i = 0; i < 8; i++) {
     const b = new THREE.Mesh(new THREE.SphereGeometry(0.45, 10, 8), bubMat);
     const bx = MUD_X + 1.1 + (i % 3) * 1.45;
     const bz = -7.5 + i * 2.15;
     b.position.set(bx, 0.1, bz);
-    g.add(b);
-    bubbles.push({ mesh: b, phase: i * 0.9 });
+    const br = new THREE.Mesh(new THREE.RingGeometry(0.36, 0.56, 16), ringMat);
+    br.rotation.x = -Math.PI / 2;
+    br.position.set(bx, 0.055, bz);
+    g.add(b, br);
+    bubbles.push({ mesh: b, ring: br, phase: i * 0.9 });
   }
 
   g.userData = { bubbles };
@@ -321,47 +456,81 @@ function buildMudSwamp(api) {
 
 function buildHoneyMesh(api) {
   const g = new THREE.Group();
+  const honeyGrp = new THREE.Group();
+  honeyGrp.position.y = 0.86;
+  g.add(honeyGrp);
+
+  // 六角蜂巢晶體金蜜罐身＋頂部蠟蓋＋溢出金蜜滴
   const body = new THREE.Mesh(
-    new THREE.CylinderGeometry(0.46, 0.46, 0.56, 6),
-    api.lam('#ffd438', '#ff9400', 0.55)
+    new THREE.CylinderGeometry(0.44, 0.50, 0.58, 6),
+    api.lam('#ffd438', '#ff9400', 0.52)
   );
-  body.position.y = 0.85;
-  g.add(body);
+  honeyGrp.add(body);
+
+  const rim = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.48, 0.48, 0.12, 6),
+    api.lam('#fff1a4', '#ffb820', 0.55)
+  );
+  rim.position.y = 0.30;
+  honeyGrp.add(rim);
 
   const drop = new THREE.Mesh(
-    new THREE.SphereGeometry(0.32, 10, 8),
-    api.lam('#fff088', '#ffb818', 0.65)
+    new THREE.SphereGeometry(0.28, 10, 8),
+    api.lam('#fff49c', '#ffc018', 0.65)
   );
-  drop.position.y = 1.24;
-  g.add(drop);
+  drop.scale.set(1.0, 1.18, 1.0);
+  drop.position.y = 0.46;
+  honeyGrp.add(drop);
+
+  // 兩滴外緣小蜜珠
+  const beadMat = api.lam('#ffda48', '#ff9e00', 0.55);
+  const bead1 = new THREE.Mesh(new THREE.SphereGeometry(0.11, 8, 6), beadMat);
+  bead1.position.set(0.46, 0.14, 0.12);
+  const bead2 = new THREE.Mesh(new THREE.SphereGeometry(0.09, 8, 6), beadMat);
+  bead2.position.set(-0.44, -0.05, -0.18);
+  honeyGrp.add(bead1, bead2);
 
   const halo = new THREE.Mesh(
-    new THREE.RingGeometry(0.55, 0.94, 20),
+    new THREE.RingGeometry(0.56, 0.96, 20),
     api.glowMat('#ffe468', 0.78, true)
   );
   halo.rotation.x = -Math.PI / 2;
   halo.position.y = 0.07;
   g.add(halo);
 
-  g.userData = { body, drop, halo };
+  g.userData = { body: honeyGrp, drop: null, halo };
   return g;
 }
 
 function buildStickyBubbleMesh(api) {
   const g = new THREE.Group();
-  const orb = new THREE.Mesh(
-    new THREE.SphereGeometry(0.82, 14, 10),
-    new THREE.MeshLambertMaterial({
-      color: '#ff9e24',
-      emissive: '#cc5200',
-      emissiveIntensity: 0.42,
-      transparent: true,
-      opacity: 0.78,
-    })
-  );
+  const bubbleMat = new THREE.MeshLambertMaterial({
+    color: '#ffa428',
+    emissive: '#cc5400',
+    emissiveIntensity: 0.42,
+    transparent: true,
+    opacity: 0.80,
+  });
+  const orbGrp = new THREE.Group();
+  orbGrp.position.y = 0.45;
+  g.add(orbGrp);
+
+  const orb = new THREE.Mesh(new THREE.SphereGeometry(0.82, 14, 10), bubbleMat);
   orb.scale.set(1.18, 0.72, 1.18);
-  orb.position.y = 0.45;
-  g.add(orb);
+  orbGrp.add(orb);
+
+  // 兩顆附著小蜜泡＋白色高光點，更像黏呼呼蜂蜜泡泡
+  const sub1 = new THREE.Mesh(new THREE.SphereGeometry(0.36, 10, 8), bubbleMat);
+  sub1.position.set(0.68, -0.08, 0.36);
+  const sub2 = new THREE.Mesh(new THREE.SphereGeometry(0.26, 8, 6), bubbleMat);
+  sub2.position.set(-0.62, -0.14, -0.42);
+  const shine = new THREE.Mesh(
+    new THREE.SphereGeometry(0.18, 8, 6),
+    new THREE.MeshBasicMaterial({ color: '#fff8d4', transparent: true, opacity: 0.85 })
+  );
+  shine.scale.set(1.3, 0.65, 1.0);
+  shine.position.set(-0.24, 0.46, 0.28);
+  orbGrp.add(sub1, sub2, shine);
 
   const puddle = new THREE.Mesh(
     new THREE.CircleGeometry(1.28, 20),
@@ -379,7 +548,7 @@ function buildStickyBubbleMesh(api) {
   rim.position.y = 0.07;
   g.add(rim);
 
-  g.userData = { orb, rim };
+  g.userData = { orb: orbGrp, rim };
   return g;
 }
 
@@ -503,6 +672,7 @@ export function init(active, api) {
   ctx.setTimeLeft(DURATION);
   ctx.setStageTime(DURATION);
   api.setButtonsLocked(false);
+  if (api.preloadSpecial3d) api.preloadSpecial3d(['mg_tree_spirit']);
 
   const pl = ctx.getPlayer();
   if (pl) {
@@ -700,11 +870,48 @@ export function update(active, dt, api) {
     }
   }
 
-  // 2) 大樹精靈滑稽表情與肢體動畫
+  // 2) 大樹精靈滑稽表情與肢體動畫（3D GLB 與程式造型共用狀態機）
   const td = active.snTree && active.snTree.userData;
   if (td) {
     const pFrac = clamp(active.snPhaseT / Math.max(0.1, active.snPhaseDur), 0, 1);
-    if (active.snPhase === 'calm') {
+    if (td.isGlb) {
+      const wantExpr = active.snPhase === 'sneeze' ? 'sneeze'
+        : (active.snPhase === 'inhale' || active.snPhase === 'inhale2') ? 'inhale' : 'normal';
+      if (td.bodyMat) {
+        const wantTex = wantExpr === 'sneeze' ? (td.texSneeze || td.texNormal)
+          : wantExpr === 'inhale' ? (td.texInhale || td.texNormal) : td.texNormal;
+        if (wantTex && td.bodyMat.map !== wantTex) {
+          td.bodyMat.map = wantTex;
+          td.bodyMat.needsUpdate = true;
+          td.curExpr = wantExpr;
+        }
+      }
+      if (active.snPhase === 'calm') {
+        td.pivot.rotation.z = Math.sin(active.elapsed * 2.2) * 0.04;
+        if (td.crown) td.crown.rotation.z = Math.sin(active.elapsed * 3.0) * 0.05;
+        if (td.armL) td.armL.rotation.z = Math.sin(active.elapsed * 2.5) * 0.12;
+        if (td.armR) td.armR.rotation.z = -Math.sin(active.elapsed * 2.5) * 0.12;
+        if (td.nose) td.nose.scale.set(1, 1, 1);
+        if (td.noseMat) { td.noseMat.emissive.set('#000000'); td.noseMat.emissiveIntensity = 0; }
+      } else if (active.snPhase === 'inhale' || active.snPhase === 'inhale2') {
+        const shake = Math.sin(active.elapsed * (26 + pFrac * 24)) * (0.035 + pFrac * 0.07);
+        td.pivot.rotation.z = 0.08 + pFrac * 0.30 + shake * 0.5;
+        if (td.crown) td.crown.rotation.z = shake * 1.25;
+        if (td.armL) td.armL.rotation.z = 0.45 + pFrac * 0.55;
+        if (td.armR) td.armR.rotation.z = -(0.45 + pFrac * 0.55);
+        const nSc = 1.0 + pFrac * 0.52 + Math.sin(active.elapsed * 32) * 0.06;
+        if (td.nose) td.nose.scale.set(nSc, nSc, nSc * 1.25);
+        if (td.noseMat) { td.noseMat.emissive.set('#ff1818'); td.noseMat.emissiveIntensity = 0.20 + pFrac * 0.65; }
+      } else if (active.snPhase === 'sneeze') {
+        const slam = Math.exp(-pFrac * 4.5);
+        td.pivot.rotation.z = -0.32 * (0.55 + slam * 0.65) + Math.sin(active.elapsed * 42) * 0.04;
+        if (td.crown) td.crown.rotation.z = Math.sin(active.elapsed * 48) * 0.14;
+        if (td.armL) td.armL.rotation.z = -0.68;
+        if (td.armR) td.armR.rotation.z = 0.68;
+        if (td.nose) td.nose.scale.set(1.32, 0.90, 1.22);
+        if (td.noseMat) { td.noseMat.emissive.set('#ff5828'); td.noseMat.emissiveIntensity = 0.42; }
+      }
+    } else if (active.snPhase === 'calm') {
       td.pivot.rotation.z = Math.sin(active.elapsed * 2.2) * 0.04;
       td.crown.rotation.z = Math.sin(active.elapsed * 3.0) * 0.05;
       td.armL.rotation.z = -0.35 + Math.sin(active.elapsed * 2.5) * 0.12;
@@ -721,7 +928,6 @@ export function update(active, dt, api) {
       td.browR.rotation.x = 0;
       td.mouth.scale.set(0.55, 0.40, 1.1);
     } else if (active.snPhase === 'inhale' || active.snPhase === 'inhale2') {
-      // 吸氣：後仰、鼻子發紅膨脹抖動、鼓腮幫子、鬥雞眼瞇眼！
       const shake = Math.sin(active.elapsed * (26 + pFrac * 24)) * (0.04 + pFrac * 0.08);
       td.pivot.rotation.z = 0.08 + pFrac * 0.34 + shake * 0.5;
       td.crown.rotation.z = shake * 1.4;
@@ -740,7 +946,6 @@ export function update(active, dt, api) {
       td.browR.rotation.x = 0.35 * pFrac;
       td.mouth.scale.set(0.55, 0.55 + pFrac * 0.45, 0.65);
     } else if (active.snPhase === 'sneeze') {
-      // 大噴嚏：猛往前甩頭、張超大 O 嘴、樹冠狂震！
       const slam = Math.exp(-pFrac * 4.5);
       td.pivot.rotation.z = -0.34 * (0.55 + slam * 0.65) + Math.sin(active.elapsed * 42) * 0.04;
       td.crown.rotation.z = Math.sin(active.elapsed * 48) * 0.16;
@@ -879,7 +1084,7 @@ export function update(active, dt, api) {
     const b = active.snBubbles[i];
     b.life -= dt;
     const s = 1 + 0.08 * Math.sin(active.elapsed * 5 + b.phase);
-    if (b.mesh.userData.orb) b.mesh.userData.orb.scale.set(1.18 * s, 0.72 / s, 1.18 * s);
+    if (b.mesh.userData.orb) b.mesh.userData.orb.scale.set(s, 1 / s, s);
     if (b.life <= 0) {
       ctx.scene.remove(b.mesh);
       api.disposeObj(b.mesh);

@@ -108,20 +108,33 @@ function getTeleLaneTex(api) {
 
 function buildPillarMesh(api) {
   const g = new THREE.Group();
-  const stoneMat = api.lam('#7f869a', '#242a3c', 0.14);
-  const capMat = api.lam('#a4aec4', '#30384e', 0.16);
+  const pillarHost = new THREE.Group();
+  g.add(pillarHost);
 
-  const base = new THREE.Mesh(new THREE.CylinderGeometry(PILLAR_R * 1.12, PILLAR_R * 1.2, 0.45, 10), capMat);
-  base.position.y = 0.22;
-  g.add(base);
+  const buildFallback = (fb) => {
+    const stoneMat = api.lam('#7f869a', '#242a3c', 0.14);
+    const capMat = api.lam('#a4aec4', '#30384e', 0.16);
 
-  const col = new THREE.Mesh(new THREE.CylinderGeometry(PILLAR_R * 0.88, PILLAR_R * 0.96, 2.35, 10), stoneMat);
-  col.position.y = 1.5;
-  g.add(col);
+    const base = new THREE.Mesh(new THREE.CylinderGeometry(PILLAR_R * 1.12, PILLAR_R * 1.2, 0.45, 10), capMat);
+    base.position.y = 0.22;
+    fb.add(base);
 
-  const top = new THREE.Mesh(new THREE.CylinderGeometry(PILLAR_R * 1.08, PILLAR_R * 0.94, 0.38, 10), capMat);
-  top.position.y = 2.75;
-  g.add(top);
+    const col = new THREE.Mesh(new THREE.CylinderGeometry(PILLAR_R * 0.88, PILLAR_R * 0.96, 2.35, 10), stoneMat);
+    col.position.y = 1.5;
+    fb.add(col);
+
+    const top = new THREE.Mesh(new THREE.CylinderGeometry(PILLAR_R * 1.08, PILLAR_R * 0.94, 0.38, 10), capMat);
+    top.position.y = 2.75;
+    fb.add(top);
+  };
+
+  if (api.mountSpecialGlb) {
+    api.mountSpecialGlb(pillarHost, 'sp_pillar', buildFallback, null, (glb) => {
+      glb.scale.set(1.22, 1.0, 1.22);
+    });
+  } else {
+    buildFallback(pillarHost);
+  }
 
   const ring = new THREE.Mesh(
     new THREE.RingGeometry(PILLAR_R * 1.16, PILLAR_R * 1.42, 20),
@@ -141,91 +154,135 @@ function buildBoarMesh(api, isKing = false) {
   root.add(bodyGrp);
 
   const s = isKing ? 1.72 : 1.0;
-  const furMat = api.lam(isKing ? '#5c2c24' : '#734a34', isKing ? '#3a0e0a' : '#241208', 0.16);
-  const bellyMat = api.lam('#f2a6b6', '#4a1824', 0.15);
-  const armorMat = api.lam(isKing ? '#5e6b86' : '#8d9cb4', isKing ? '#ffaa28' : '#2c3648', isKing ? 0.26 : 0.18);
-  const snoutMat = api.lam('#f59aa8', '#481a24', 0.14);
-  const tuskMat = api.lam(isKing ? '#ffe468' : '#fff8e8', isKing ? '#a86400' : '#444030', 0.22);
+  const ud = {
+    bodyGrp,
+    armorMat: null,
+    eyeMat: null,
+    glbMat: null,
+    isGlb: false,
+    legs: [],
+    stunGrp: null,
+    lane: null,
+    laneMat: null,
+    footRing: null,
+    footMat: null,
+    pipMeshes: [],
+  };
 
-  // 圓滾滾豬身＋粉紅肚皮（翻肚時超好笑！）
-  const torso = new THREE.Mesh(new THREE.SphereGeometry(0.76, 14, 12), furMat);
-  torso.scale.set(0.95, 0.88, 1.28);
-  torso.position.y = 0.86;
-  bodyGrp.add(torso);
+  const modelHost = new THREE.Group();
+  bodyGrp.add(modelHost);
 
-  const belly = new THREE.Mesh(new THREE.SphereGeometry(0.62, 12, 10), bellyMat);
-  belly.scale.set(0.88, 0.56, 1.12);
-  belly.position.set(0, 0.50, 0.02);
-  bodyGrp.add(belly);
+  const buildProcBoar = (fb) => {
+    const furMat = api.lam(isKing ? '#5c2c24' : '#734a34', isKing ? '#3a0e0a' : '#241208', 0.16);
+    const bellyMat = api.lam('#f2a6b6', '#4a1824', 0.15);
+    const armorMat = api.lam(isKing ? '#5e6b86' : '#8d9cb4', isKing ? '#ffaa28' : '#2c3648', isKing ? 0.26 : 0.18);
+    const snoutMat = api.lam('#f59aa8', '#481a24', 0.14);
+    const tuskMat = api.lam(isKing ? '#ffe468' : '#fff8e8', isKing ? '#a86400' : '#444030', 0.22);
 
-  // 鐵甲背甲＋鋼鐵脊梁＋頭盔額甲
-  const shell = new THREE.Mesh(
-    new THREE.SphereGeometry(0.78, 12, 10, 0, Math.PI * 2, 0, Math.PI * 0.54),
-    armorMat
-  );
-  shell.scale.set(1.0, 0.95, 1.30);
-  shell.position.y = 0.94;
-  bodyGrp.add(shell);
+    const torso = new THREE.Mesh(new THREE.SphereGeometry(0.76, 14, 12), furMat);
+    torso.scale.set(0.95, 0.88, 1.28);
+    torso.position.y = 0.86;
+    fb.add(torso);
 
-  const ridge = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.22, 1.55), api.lam('#46546e', '#1a2234', 0.2));
-  ridge.position.set(0, 1.66, -0.04);
-  bodyGrp.add(ridge);
+    const belly = new THREE.Mesh(new THREE.SphereGeometry(0.62, 12, 10), bellyMat);
+    belly.scale.set(0.88, 0.56, 1.12);
+    belly.position.set(0, 0.50, 0.02);
+    fb.add(belly);
 
-  // 可愛大豬鼻＋雙獠牙
-  const snout = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.38, 0.38, 12), snoutMat);
-  snout.rotation.x = Math.PI / 2;
-  snout.position.set(0, 0.74, 1.08);
-  bodyGrp.add(snout);
-
-  const tuskGeo = new THREE.ConeGeometry(0.12, 0.52, 7);
-  const tL = new THREE.Mesh(tuskGeo, tuskMat); tL.position.set(-0.32, 0.76, 1.16); tL.rotation.set(0.52, 0, 0.38);
-  const tR = new THREE.Mesh(tuskGeo, tuskMat); tR.position.set(0.32, 0.76, 1.16); tR.rotation.set(0.52, 0, -0.38);
-  bodyGrp.add(tL, tR);
-
-  // 眼睛（生氣蓄力變發亮紅眼）
-  const eyeMat = new THREE.MeshBasicMaterial({ color: '#1b1024' });
-  const eyeGeo = new THREE.SphereGeometry(0.11, 8, 6);
-  const eL = new THREE.Mesh(eyeGeo, eyeMat); eL.position.set(-0.34, 1.04, 0.82);
-  const eR = new THREE.Mesh(eyeGeo, eyeMat); eR.position.set(0.34, 1.04, 0.82);
-  bodyGrp.add(eL, eR);
-
-  // 雙耳＋四條短腿（翻肚時四腳朝天狂踢）
-  const earGeo = new THREE.ConeGeometry(0.20, 0.36, 6);
-  const earL = new THREE.Mesh(earGeo, furMat); earL.position.set(-0.46, 1.44, 0.46); earL.rotation.z = 0.45;
-  const earR = new THREE.Mesh(earGeo, furMat); earR.position.set(0.46, 1.44, 0.46); earR.rotation.z = -0.45;
-  bodyGrp.add(earL, earR);
-
-  const legs = [];
-  const legGeo = new THREE.CylinderGeometry(0.15, 0.12, 0.46, 8);
-  [[-0.38, 0.24, 0.48], [0.38, 0.24, 0.48], [-0.38, 0.24, -0.48], [0.38, 0.24, -0.48]].forEach(([lx, ly, lz]) => {
-    const lg = new THREE.Mesh(legGeo, furMat);
-    lg.position.set(lx, ly, lz);
-    bodyGrp.add(lg);
-    legs.push(lg);
-  });
-
-  // 豬王專屬金色皇冠＋鐵甲格數顆粒
-  let pipMeshes = [];
-  if (isKing) {
-    const crown = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.38, 0.30, 0.34, 6),
-      api.lam('#ffd844', '#ff9900', 0.55)
+    const shell = new THREE.Mesh(
+      new THREE.SphereGeometry(0.78, 12, 10, 0, Math.PI * 2, 0, Math.PI * 0.54),
+      armorMat
     );
-    crown.position.set(0, 1.84, 0.26);
-    bodyGrp.add(crown);
+    shell.scale.set(1.0, 0.95, 1.30);
+    shell.position.y = 0.94;
+    fb.add(shell);
 
-    for (let i = 0; i < KING_HITS_TO_FLIP; i++) {
-      const pip = new THREE.Mesh(
-        new THREE.OctahedronGeometry(0.22, 0),
-        api.lam('#6ef2ff', '#28c4ff', 0.65)
+    const ridge = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.22, 1.55), api.lam('#46546e', '#1a2234', 0.2));
+    ridge.position.set(0, 1.66, -0.04);
+    fb.add(ridge);
+
+    const snout = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.38, 0.38, 12), snoutMat);
+    snout.rotation.x = Math.PI / 2;
+    snout.position.set(0, 0.74, 1.08);
+    fb.add(snout);
+
+    const tuskGeo = new THREE.ConeGeometry(0.12, 0.52, 7);
+    const tL = new THREE.Mesh(tuskGeo, tuskMat); tL.position.set(-0.32, 0.76, 1.16); tL.rotation.set(0.52, 0, 0.38);
+    const tR = new THREE.Mesh(tuskGeo, tuskMat); tR.position.set(0.32, 0.76, 1.16); tR.rotation.set(0.52, 0, -0.38);
+    fb.add(tL, tR);
+
+    const eyeMat = new THREE.MeshBasicMaterial({ color: '#1b1024' });
+    const eyeGeo = new THREE.SphereGeometry(0.11, 8, 6);
+    const eL = new THREE.Mesh(eyeGeo, eyeMat); eL.position.set(-0.34, 1.04, 0.82);
+    const eR = new THREE.Mesh(eyeGeo, eyeMat); eR.position.set(0.34, 1.04, 0.82);
+    fb.add(eL, eR);
+
+    const earGeo = new THREE.ConeGeometry(0.20, 0.36, 6);
+    const earL = new THREE.Mesh(earGeo, furMat); earL.position.set(-0.46, 1.44, 0.46); earL.rotation.z = 0.45;
+    const earR = new THREE.Mesh(earGeo, furMat); earR.position.set(0.46, 1.44, 0.46); earR.rotation.z = -0.45;
+    fb.add(earL, earR);
+
+    const legs = [];
+    const legGeo = new THREE.CylinderGeometry(0.15, 0.12, 0.46, 8);
+    [[-0.38, 0.24, 0.48], [0.38, 0.24, 0.48], [-0.38, 0.24, -0.48], [0.38, 0.24, -0.48]].forEach(([lx, ly, lz]) => {
+      const lg = new THREE.Mesh(legGeo, furMat);
+      lg.position.set(lx, ly, lz);
+      fb.add(lg);
+      legs.push(lg);
+    });
+
+    if (isKing) {
+      const crown = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.38, 0.30, 0.34, 6),
+        api.lam('#ffd844', '#ff9900', 0.55)
       );
-      pip.position.set((i - 1) * 0.56, 2.38, 0);
-      bodyGrp.add(pip);
-      pipMeshes.push(pip);
+      crown.position.set(0, 1.84, 0.26);
+      fb.add(crown);
     }
+
+    fb.scale.setScalar(s);
+    ud.armorMat = armorMat;
+    ud.eyeMat = eyeMat;
+    ud.legs = legs;
+    ud.isGlb = false;
+  };
+
+  const glbKey = isKing ? 'mg_boar_king' : 'mg_boar';
+  if (api.mountSpecialGlb) {
+    api.mountSpecialGlb(modelHost, glbKey, buildProcBoar, null, (glb) => {
+      const legs = [];
+      let instMat = null;
+      glb.traverse(o => {
+        if (o.isMesh && o.material && !Array.isArray(o.material)) {
+          if (!instMat) {
+            instMat = o.material.clone();
+            instMat.userData = { sharedMap: true };
+          }
+          o.material = instMat;
+        }
+        if (o.name && o.name.startsWith('leg_')) legs.push(o);
+      });
+      ud.glbMat = instMat;
+      ud.eyeMat = null;
+      ud.legs = legs;
+      ud.isGlb = true;
+    });
+  } else {
+    buildProcBoar(modelHost);
   }
 
-  bodyGrp.scale.setScalar(s);
+  // 豬王專屬鐵甲格數顆粒（獨立掛在 bodyGrp，程式與 3D 版共用）
+  if (isKing) {
+    for (let i = 0; i < KING_HITS_TO_FLIP; i++) {
+      const pip = new THREE.Mesh(
+        new THREE.OctahedronGeometry(0.36, 0),
+        api.lam('#6ef2ff', '#28c4ff', 0.65)
+      );
+      pip.position.set((i - 1) * 0.96, 4.10, 0);
+      bodyGrp.add(pip);
+      ud.pipMeshes.push(pip);
+    }
+  }
 
   // 暈倒轉圈小星星（頭頂 3 顆）
   const stunGrp = new THREE.Group();
@@ -265,7 +322,12 @@ function buildBoarMesh(api, isKing = false) {
   footRing.position.y = 0.05;
   root.add(footRing);
 
-  root.userData = { bodyGrp, armorMat, eyeMat, legs, stunGrp, lane, laneMat, footRing, footMat, pipMeshes };
+  ud.stunGrp = stunGrp;
+  ud.lane = lane;
+  ud.laneMat = laneMat;
+  ud.footRing = footRing;
+  ud.footMat = footMat;
+  root.userData = ud;
   return root;
 }
 
@@ -530,6 +592,7 @@ export function init(active, api) {
   ctx.setTimeLeft(DURATION);
   ctx.setStageTime(DURATION);
   api.setButtonsLocked(false);
+  if (api.preloadSpecial3d) api.preloadSpecial3d(['sp_pillar', 'mg_boar', 'mg_boar_king']);
 
   const pl = ctx.getPlayer();
   if (pl) {
@@ -779,7 +842,11 @@ export function update(active, dt, api) {
         ud.stunGrp.visible = false;
         ud.bodyGrp.rotation.set(0, 0, 0);
         ud.bodyGrp.position.y = Math.abs(Math.sin(active.elapsed * 9 + b.id)) * 0.08;
-        ud.eyeMat.color.set('#1b1024');
+        if (ud.eyeMat) ud.eyeMat.color.set('#1b1024');
+        if (ud.glbMat) { ud.glbMat.emissive.set('#000000'); ud.glbMat.emissiveIntensity = 0; }
+        for (let k = 0; k < ud.legs.length; k++) {
+          ud.legs[k].rotation.x = Math.sin(active.elapsed * 10 + b.id + k * 1.5) * 0.25;
+        }
         ud.footMat.color.set(b.isKing ? '#ffaa38' : '#ffd878');
         ud.footMat.opacity = 0.32;
       }
@@ -801,7 +868,11 @@ export function update(active, dt, api) {
         ud.laneMat.opacity = 0.55 + 0.42 * Math.sin(active.elapsed * 22);
         ud.bodyGrp.position.y = Math.abs(Math.sin(active.elapsed * 28)) * 0.14;
         ud.bodyGrp.rotation.x = -0.18 * frac;
-        ud.eyeMat.color.set('#ff2a38');
+        if (ud.eyeMat) ud.eyeMat.color.set('#ff2a38');
+        if (ud.glbMat) { ud.glbMat.emissive.set('#ff2a24'); ud.glbMat.emissiveIntensity = 0.18 + frac * 0.30; }
+        for (let k = 0; k < ud.legs.length; k++) {
+          ud.legs[k].rotation.x = Math.sin(active.elapsed * 28 + k * 1.6) * 0.45;
+        }
         ud.footMat.color.set('#ff4448');
         ud.footMat.opacity = 0.85;
       }
@@ -824,7 +895,11 @@ export function update(active, dt, api) {
         ud.laneMat.opacity = 0.42;
         ud.bodyGrp.rotation.x = 0.14;
         ud.bodyGrp.position.y = Math.abs(Math.sin(active.elapsed * 32)) * 0.12;
-        ud.eyeMat.color.set('#ff1e28');
+        if (ud.eyeMat) ud.eyeMat.color.set('#ff1e28');
+        if (ud.glbMat) { ud.glbMat.emissive.set('#ff3820'); ud.glbMat.emissiveIntensity = 0.34; }
+        for (let k = 0; k < ud.legs.length; k++) {
+          ud.legs[k].rotation.x = Math.sin(active.elapsed * 32 + k * 1.6) * 0.65;
+        }
       }
       if (Math.random() < dt * 16) {
         ctx.burst(new THREE.Vector3(b.x, 0.3, b.z), '#f0c898', 2, 2.5);
@@ -936,6 +1011,7 @@ export function update(active, dt, api) {
         ud.stunGrp.rotation.y += dt * 6.5;
         ud.bodyGrp.rotation.set(0, 0, Math.sin(active.elapsed * 14) * 0.24);
         ud.bodyGrp.position.y = 0;
+        if (ud.glbMat) { ud.glbMat.emissive.set('#000000'); ud.glbMat.emissiveIntensity = 0; }
         ud.footMat.color.set('#ffe458');
         ud.footMat.opacity = 0.55;
       }
@@ -956,7 +1032,8 @@ export function update(active, dt, api) {
         ud.stunGrp.visible = true;
         ud.stunGrp.rotation.y += dt * 8.0;
         ud.bodyGrp.rotation.set(0, 0, Math.PI + Math.sin(active.elapsed * 16) * 0.14);
-        ud.bodyGrp.position.y = 2.05;
+        ud.bodyGrp.position.y = ud.isGlb ? 1.85 : 2.05;
+        if (ud.glbMat) { ud.glbMat.emissive.set('#000000'); ud.glbMat.emissiveIntensity = 0; }
         for (let k = 0; k < ud.legs.length; k++) {
           ud.legs[k].rotation.x = Math.sin(active.elapsed * 22 + k * 1.6) * 0.65;
         }

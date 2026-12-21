@@ -82,50 +82,79 @@ function setSkillLock(active, pl, locked) {
 function getMelonTex(api, isGold) {
   const key = isGold ? 'mt_melon_gold' : 'mt_melon_green';
   return api.cachedTex(key, 256, (g, S) => {
-    g.fillStyle = isGold ? '#ffcf38' : '#2e9e44';
+    const bg = g.createLinearGradient(0, 0, 0, S);
+    if (isGold) {
+      bg.addColorStop(0, '#ffe878');
+      bg.addColorStop(0.5, '#ffcb32');
+      bg.addColorStop(1, '#e69b18');
+    } else {
+      bg.addColorStop(0, '#46c258');
+      bg.addColorStop(0.5, '#2e9e44');
+      bg.addColorStop(1, '#1f7a32');
+    }
+    g.fillStyle = bg;
     g.fillRect(0, 0, S, S);
-    const stripeCol = isGold ? '#fff09c' : '#134e22';
-    g.fillStyle = stripeCol;
+    const stripeCol = isGold ? '#fff5b4' : '#10491e';
+    const edgeCol = isGold ? 'rgba(255, 168, 24, 0.45)' : 'rgba(130, 232, 138, 0.30)';
     const stripes = 8;
     for (let i = 0; i < stripes; i++) {
       const cx = (i + 0.5) * (S / stripes);
+      // 淡色細邊讓條紋更立體
+      g.fillStyle = edgeCol;
       g.beginPath();
-      g.moveTo(cx - 10, 0);
-      for (let y = 0; y <= S; y += 16) {
-        const zig = Math.sin(y * 0.14 + i) * 5;
-        g.lineTo(cx - 8 + zig, y);
-      }
-      for (let y = S; y >= 0; y -= 16) {
-        const zig = Math.sin(y * 0.14 + i) * 5;
-        g.lineTo(cx + 8 + zig, y);
-      }
+      g.moveTo(cx - 12, 0);
+      for (let y = 0; y <= S; y += 16) g.lineTo(cx - 11 + Math.sin(y * 0.14 + i) * 5.5, y);
+      for (let y = S; y >= 0; y -= 16) g.lineTo(cx + 11 + Math.sin(y * 0.14 + i) * 5.5, y);
+      g.closePath();
+      g.fill();
+
+      g.fillStyle = stripeCol;
+      g.beginPath();
+      g.moveTo(cx - 8, 0);
+      for (let y = 0; y <= S; y += 16) g.lineTo(cx - 7.5 + Math.sin(y * 0.14 + i) * 5.5, y);
+      for (let y = S; y >= 0; y -= 16) g.lineTo(cx + 7.5 + Math.sin(y * 0.14 + i) * 5.5, y);
       g.closePath();
       g.fill();
     }
+    // 柔和高光點綴
     if (isGold) {
-      g.fillStyle = 'rgba(255,255,255,0.45)';
-      for (let i = 0; i < 18; i++) {
+      g.fillStyle = 'rgba(255,255,255,0.62)';
+      for (let i = 0; i < 20; i++) {
         const x = (i * 47 + 19) % S;
         const y = (i * 83 + 31) % S;
+        const r = 3 + (i % 3) * 1.5;
         g.beginPath();
-        g.arc(x, y, 4, 0, Math.PI * 2);
+        g.arc(x, y, r, 0, Math.PI * 2);
         g.fill();
       }
+    } else {
+      g.fillStyle = 'rgba(220,255,220,0.18)';
+      g.fillRect(0, S * 0.18, S, S * 0.16);
     }
   });
 }
 
 function getBasketTex(api) {
   return api.cachedTex('mt_basket_weave', 256, (g, S) => {
-    g.fillStyle = '#b47436';
+    g.fillStyle = '#9a5d26';
     g.fillRect(0, 0, S, S);
-    for (let y = 0; y < S; y += 24) {
-      g.fillStyle = (y / 24) % 2 === 0 ? '#9c5f28' : '#c78844';
-      g.fillRect(0, y, S, 12);
+    const cell = 24;
+    for (let row = 0; row * cell < S; row++) {
+      for (let col = 0; col * cell < S; col++) {
+        const x = col * cell, y = row * cell;
+        const alt = (row + col) % 2 === 0;
+        g.fillStyle = alt ? '#c98842' : '#ab6b2c';
+        g.fillRect(x + 2, y + 2, cell - 4, cell - 4);
+        g.fillStyle = alt ? '#dfa15a' : '#be7c39';
+        g.fillRect(x + 4, y + 4, cell - 8, (cell - 8) * 0.45);
+      }
     }
-    g.strokeStyle = '#6e3f16';
-    g.lineWidth = 3;
-    for (let x = 0; x < S; x += 28) {
+    g.strokeStyle = 'rgba(72, 38, 12, 0.55)';
+    g.lineWidth = 2.5;
+    for (let y = 0; y <= S; y += cell) {
+      g.beginPath(); g.moveTo(0, y); g.lineTo(S, y); g.stroke();
+    }
+    for (let x = 0; x <= S; x += cell) {
       g.beginPath(); g.moveTo(x, 0); g.lineTo(x, S); g.stroke();
     }
   });
@@ -133,22 +162,27 @@ function getBasketTex(api) {
 
 let sharedMelonGeo = null;
 let sharedStemGeo = null;
+let sharedLeafGeo = null;
 function getMelonGeo() {
   if (!sharedMelonGeo) sharedMelonGeo = new THREE.SphereGeometry(0.46, 16, 12);
   return sharedMelonGeo;
 }
 function getStemGeo() {
-  if (!sharedStemGeo) sharedStemGeo = new THREE.CylinderGeometry(0.04, 0.06, 0.18, 6);
+  if (!sharedStemGeo) sharedStemGeo = new THREE.CylinderGeometry(0.038, 0.058, 0.19, 6);
   return sharedStemGeo;
+}
+function getLeafGeo() {
+  if (!sharedLeafGeo) sharedLeafGeo = new THREE.SphereGeometry(0.11, 7, 5);
+  return sharedLeafGeo;
 }
 
 function buildMelonUnit(api, isGold, scale = 1.0) {
   const g = new THREE.Group();
   const mat = new THREE.MeshLambertMaterial({
-    color: isGold ? '#fff2b0' : '#d8ffd8',
+    color: isGold ? '#fff4be' : '#e4ffe2',
     map: getMelonTex(api, isGold),
     emissive: isGold ? '#ff9d00' : '#0a2410',
-    emissiveIntensity: isGold ? 0.35 : 0.12,
+    emissiveIntensity: isGold ? 0.36 : 0.12,
   });
   mat.userData = { sharedMap: true };
   const body = new THREE.Mesh(getMelonGeo(), mat);
@@ -156,14 +190,22 @@ function buildMelonUnit(api, isGold, scale = 1.0) {
   body.scale.set(1.06 * scale, 0.92 * scale, 1.06 * scale);
   g.add(body);
 
-  const stemMat = api.lam(isGold ? '#ffea68' : '#2a6b24', '#102408', 0.15);
+  const stemMat = api.lam(isGold ? '#ffea68' : '#2a6e24', '#102408', 0.16);
   const stem = new THREE.Mesh(getStemGeo(), stemMat);
   stem.userData.sharedGeo = true;
-  stem.position.y = 0.45 * scale;
-  stem.rotation.z = 0.25;
+  stem.position.y = 0.44 * scale;
+  stem.rotation.z = 0.28;
   g.add(stem);
 
-  g.userData = { body, mat, isGold, baseEm: isGold ? 0xff9d00 : 0x0a2410, baseEi: isGold ? 0.35 : 0.12 };
+  const leafMat = api.lam(isGold ? '#fff28c' : '#4ec448', isGold ? '#b07800' : '#143812', 0.18);
+  const leaf = new THREE.Mesh(getLeafGeo(), leafMat);
+  leaf.userData.sharedGeo = true;
+  leaf.scale.set(1.45 * scale, 0.28 * scale, 0.85 * scale);
+  leaf.position.set(0.13 * scale, 0.47 * scale, 0.04 * scale);
+  leaf.rotation.set(0.18, 0.3, -0.35);
+  g.add(leaf);
+
+  g.userData = { body, mat, isGold, baseEm: isGold ? 0xff9d00 : 0x0a2410, baseEi: isGold ? 0.36 : 0.12 };
   return g;
 }
 
@@ -188,27 +230,44 @@ function buildGroundMelon(api, isGold) {
 function buildBasket(api) {
   const g = new THREE.Group();
   const bMat = new THREE.MeshLambertMaterial({
-    color: '#e6b87a',
+    color: '#ecc082',
     map: getBasketTex(api),
     emissive: '#3a1d06',
     emissiveIntensity: 0.16,
+    side: THREE.DoubleSide,
   });
   bMat.userData = { sharedMap: true };
 
-  // 大交貨籃身
+  // 大交貨藤編籃身＋上下加強藤條＋雙側提把＋稻草內襯
   const wall = new THREE.Mesh(new THREE.CylinderGeometry(1.48, 1.12, 0.96, 20, 1, true), bMat);
   wall.position.y = 0.48;
   g.add(wall);
 
-  const bottom = new THREE.Mesh(new THREE.CircleGeometry(1.12, 20), api.lam('#7a481e', '#241206', 0.1));
+  const bottom = new THREE.Mesh(new THREE.CircleGeometry(1.14, 20), api.lam('#cfa250', '#382208', 0.14));
   bottom.rotation.x = -Math.PI / 2;
-  bottom.position.y = 0.08;
+  bottom.position.y = 0.14;
   g.add(bottom);
 
-  const rim = new THREE.Mesh(new THREE.TorusGeometry(1.48, 0.13, 8, 24), api.lam('#d89c52', '#4a260a', 0.15));
+  const rimMat = api.lam('#dda054', '#4a260a', 0.16);
+  const rim = new THREE.Mesh(new THREE.TorusGeometry(1.48, 0.14, 8, 24), rimMat);
   rim.rotation.x = Math.PI / 2;
   rim.position.y = 0.95;
   g.add(rim);
+
+  const baseRim = new THREE.Mesh(new THREE.TorusGeometry(1.13, 0.09, 7, 22), api.lam('#a8692c', '#2e1606', 0.14));
+  baseRim.rotation.x = Math.PI / 2;
+  baseRim.position.y = 0.09;
+  g.add(baseRim);
+
+  // 兩側藤編提把
+  const handleGeo = new THREE.TorusGeometry(0.32, 0.075, 7, 14, Math.PI);
+  for (const sx of [-1, 1]) {
+    const h = new THREE.Mesh(handleGeo, rimMat);
+    h.position.set(sx * 1.48, 0.92, 0);
+    h.rotation.y = Math.PI / 2;
+    h.rotation.z = sx * -0.22;
+    g.add(h);
+  }
 
   // 地面交貨光圈（走進這個圈內自動把整座瓜塔交貨得分）
   const zone = new THREE.Mesh(
@@ -237,31 +296,58 @@ function buildBasket(api) {
 
 function buildCrowMesh(api) {
   const g = new THREE.Group();
-  const darkMat = api.lam('#252038', '#461e52', 0.22);
+  const modelHost = new THREE.Group();
+  g.add(modelHost);
 
-  const body = new THREE.Mesh(new THREE.SphereGeometry(0.42, 12, 10), darkMat);
-  body.scale.set(0.85, 0.78, 1.25);
-  g.add(body);
+  const ud = { wL: null, wR: null, shadowRing: null, isGlb: false };
 
-  const head = new THREE.Mesh(new THREE.SphereGeometry(0.28, 10, 8), darkMat);
-  head.position.set(0, 0.22, 0.36);
-  g.add(head);
+  const buildProcCrow = (fb) => {
+    const darkMat = api.lam('#252038', '#461e52', 0.22);
 
-  const beak = new THREE.Mesh(new THREE.ConeGeometry(0.11, 0.34, 6), api.lam('#ffb830', '#a85200', 0.2));
-  beak.rotation.x = Math.PI / 2;
-  beak.position.set(0, 0.18, 0.68);
-  g.add(beak);
+    const body = new THREE.Mesh(new THREE.SphereGeometry(0.42, 12, 10), darkMat);
+    body.scale.set(0.85, 0.78, 1.25);
+    fb.add(body);
 
-  const eyeGeo = new THREE.SphereGeometry(0.06, 6, 6);
-  const eyeMat = new THREE.MeshBasicMaterial({ color: '#ff4455' });
-  const eL = new THREE.Mesh(eyeGeo, eyeMat); eL.position.set(-0.12, 0.28, 0.56);
-  const eR = new THREE.Mesh(eyeGeo, eyeMat); eR.position.set(0.12, 0.28, 0.56);
-  g.add(eL, eR);
+    const head = new THREE.Mesh(new THREE.SphereGeometry(0.28, 10, 8), darkMat);
+    head.position.set(0, 0.22, 0.36);
+    fb.add(head);
 
-  const wingGeo = new THREE.BoxGeometry(0.75, 0.08, 0.44);
-  const wL = new THREE.Mesh(wingGeo, darkMat); wL.position.set(-0.52, 0.08, 0);
-  const wR = new THREE.Mesh(wingGeo, darkMat); wR.position.set(0.52, 0.08, 0);
-  g.add(wL, wR);
+    const beak = new THREE.Mesh(new THREE.ConeGeometry(0.11, 0.34, 6), api.lam('#ffb830', '#a85200', 0.2));
+    beak.rotation.x = Math.PI / 2;
+    beak.position.set(0, 0.18, 0.68);
+    fb.add(beak);
+
+    const eyeGeo = new THREE.SphereGeometry(0.06, 6, 6);
+    const eyeMat = new THREE.MeshBasicMaterial({ color: '#ff4455' });
+    const eL = new THREE.Mesh(eyeGeo, eyeMat); eL.position.set(-0.12, 0.28, 0.56);
+    const eR = new THREE.Mesh(eyeGeo, eyeMat); eR.position.set(0.12, 0.28, 0.56);
+    fb.add(eL, eR);
+
+    const wingGeo = new THREE.BoxGeometry(0.75, 0.08, 0.44);
+    const wL = new THREE.Mesh(wingGeo, darkMat); wL.position.set(-0.52, 0.08, 0);
+    const wR = new THREE.Mesh(wingGeo, darkMat); wR.position.set(0.52, 0.08, 0);
+    fb.add(wL, wR);
+
+    ud.wL = wL;
+    ud.wR = wR;
+    ud.isGlb = false;
+  };
+
+  if (api.mountSpecialGlb) {
+    api.mountSpecialGlb(modelHost, 'mg_crow', buildProcCrow, null, (glb) => {
+      glb.position.y = -0.62;
+      let wL = null, wR = null;
+      glb.traverse(o => {
+        if (o.name === 'wing_l') wL = o;
+        else if (o.name === 'wing_r') wR = o;
+      });
+      ud.wL = wL;
+      ud.wR = wR;
+      ud.isGlb = true;
+    });
+  } else {
+    buildProcCrow(modelHost);
+  }
 
   // 地面紅影預警圈
   const shadowRing = new THREE.Mesh(
@@ -272,7 +358,8 @@ function buildCrowMesh(api) {
   shadowRing.position.y = -2.1;
   g.add(shadowRing);
 
-  g.userData = { wL, wR, shadowRing };
+  ud.shadowRing = shadowRing;
+  g.userData = ud;
   return g;
 }
 
@@ -493,6 +580,7 @@ export function init(active, api) {
   ctx.setTimeLeft(DURATION);
   ctx.setStageTime(DURATION);
   api.setButtonsLocked(false);
+  if (api.preloadSpecial3d) api.preloadSpecial3d(['mg_crow']);
 
   const pl = ctx.getPlayer();
   if (pl) {
