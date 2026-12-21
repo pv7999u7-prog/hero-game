@@ -5,8 +5,10 @@ import * as THREE from 'three';
 export const id = 'shadow';
 export const attackLocked = false;
 export const cameraConfig = { zoom: 1.18 };
+export const compactOnSkip = true;
 
 const TIME_LIMIT = 120;
+const SHADOW_LV_KEY = 'hero-sp-shadow-lv';
 
 const SHADOW_LEVELS = [
   { lv: 1, label: 'Lv1', name: '標準', sub: '原始強度', bonus: 0, bonusTxt: '基本獎勵', mul: 1.0 },
@@ -17,6 +19,21 @@ const SHADOW_LEVELS = [
 function normalizeShadowLv(lv) {
   const n = Math.round(Number(lv) || 1);
   return n === 2 || n === 3 ? n : 1;
+}
+
+function getSavedShadowLv() {
+  try {
+    const raw = localStorage.getItem(SHADOW_LV_KEY);
+    return raw ? normalizeShadowLv(raw) : 1;
+  } catch (_) {
+    return 1;
+  }
+}
+
+function saveShadowLv(lv) {
+  try {
+    localStorage.setItem(SHADOW_LV_KEY, String(normalizeShadowLv(lv)));
+  } catch (_) {}
 }
 
 function shadowLvMul(lv) {
@@ -30,6 +47,7 @@ function shadowLvBonus(lv) {
 export function setLevel(active, lv, api) {
   if (!active || active.type !== 'shadow') return 1;
   const curLv = normalizeShadowLv(lv);
+  saveShadowLv(curLv);
   const mul = shadowLvMul(curLv);
   const bonus = shadowLvBonus(curLv);
   active.shadowLv = curLv;
@@ -208,7 +226,7 @@ export function init(active, api, opts = {}) {
   api.setButtonsLocked(false);
 
   active.timeLimit = TIME_LIMIT;
-  active.shadowLv = normalizeShadowLv(opts && opts.shadowLv);
+  active.shadowLv = (opts && opts.shadowLv != null) ? normalizeShadowLv(opts.shadowLv) : getSavedShadowLv();
   active.shadowLvMul = shadowLvMul(active.shadowLv);
   active.bonusStarCoins = shadowLvBonus(active.shadowLv);
   active.bonusStarLabel = active.bonusStarCoins > 0 ? `Lv${active.shadowLv} 等級加碼` : '';

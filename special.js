@@ -1,11 +1,11 @@
 // 星光勇者 · 特殊關卡（原有 6 種＋新小遊戲外掛）— 僅在試玩開關 BETA 開啟時運作
 import * as THREE from 'three';
-import { GLTFLoader } from './lib/GLTFLoader.js?v=20261221c';
-import * as mgStarfall from './minigames/starfall.js?v=20261221c';
-import * as mgWhack from './minigames/whack.js?v=20261221c';
-import * as mgRhythm from './minigames/rhythm.js?v=20261221c';
-import * as mgShadow from './minigames/shadow.js?v=20261221c';
-import * as mgIcerink from './minigames/icerink.js?v=20261221c';
+import { GLTFLoader } from './lib/GLTFLoader.js?v=20261221d';
+import * as mgStarfall from './minigames/starfall.js?v=20261221d';
+import * as mgWhack from './minigames/whack.js?v=20261221d';
+import * as mgRhythm from './minigames/rhythm.js?v=20261221d';
+import * as mgShadow from './minigames/shadow.js?v=20261221d';
+import * as mgIcerink from './minigames/icerink.js?v=20261221d';
 const MINIGAMES = {
   starfall: mgStarfall,
   whack: mgWhack,
@@ -49,7 +49,7 @@ function notifySpGlbReady() {
 function requestSpecialGlb(key) {
   if (!SP_GLB_KEY_SET.has(key) || spGlbCache.has(key)) return;
   spGlbCache.set(key, null);
-  spGlbLoader.loadAsync(`assets/special/${key}.glb?v=20261221c`).then(g => {
+  spGlbLoader.loadAsync(`assets/special/${key}.glb?v=20261221d`).then(g => {
     g.scene.traverse(o => {
       if (o.isMesh) {
         if (o.geometry && !o.geometry.attributes.normal) o.geometry.computeVertexNormals();
@@ -2021,20 +2021,30 @@ export function createSpecialManager(ctx) {
       ctx.AU.sfx('click');
     }
   }
-  function showSpecialIntroModal(type) {
+  function showSpecialIntroModal(type, compact = false) {
     const m = $id('sp-intro-modal');
     if (!m || !active) { beginIntroCountdown(); return; }
     const g = buildSpecialIntroGuide(type);
+    active.introCompact = Boolean(compact);
+    const panel = m.querySelector('.spi-panel');
+    if (panel) panel.classList.toggle('spi-compact', Boolean(compact));
     const pracBadge = $id('spi-prac-badge');
     if (pracBadge) pracBadge.classList.toggle('hidden', !active.isPractice);
+    const tag = m.querySelector('.spi-tag');
+    if (tag) tag.textContent = compact ? '⚔️ 特殊關卡・選擇等級' : '🌟 特殊關卡・遊戲說明';
     const ic = $id('spi-ic'); if (ic) ic.textContent = g.icon;
     const ti = $id('spi-title'); if (ti) ti.textContent = g.name;
-    const dg = $id('spi-diagram'); if (dg) dg.innerHTML = g.diagram;
+    const dg = $id('spi-diagram');
+    if (dg) {
+      dg.innerHTML = compact ? '' : g.diagram;
+      dg.classList.toggle('hidden', Boolean(compact));
+    }
     const rl = $id('spi-rules');
     if (rl) {
-      rl.innerHTML = g.rules.map(([em, lb, txt]) =>
+      rl.innerHTML = compact ? '' : g.rules.map(([em, lb, txt]) =>
         `<div class="spi-rule"><span class="spi-rtag">${em} ${lb}</span><div class="spi-rtxt">${txt}</div></div>`
       ).join('');
+      rl.classList.toggle('hidden', Boolean(compact));
     }
     const extraEl = $id('spi-extra');
     if (extraEl) {
@@ -2060,6 +2070,8 @@ export function createSpecialManager(ctx) {
         extraEl.classList.add('hidden');
       }
     }
+    const skipRow = m.querySelector('.spi-skip-row');
+    if (skipRow) skipRow.classList.toggle('hidden', Boolean(compact));
     const skipChk = $id('sp-intro-skip');
     if (skipChk) skipChk.checked = false;
     const skipTxt = $id('spi-skip-txt');
@@ -2457,12 +2469,14 @@ export function createSpecialManager(ctx) {
     else if (type === 'mimic') initMimicStage(stage, ch, sc);
 
     // 開場先暫停在「遊戲說明」畫面（練習重打也顯示），勾選過「下次不再顯示」則直接倒數 3、2、1
+    // 影子對決勾過「不再顯示」仍顯示精簡版等級選擇視窗
     const skip = getIntroSkip(type) && !opts.forceIntro;
-    if (skip) {
+    const keepLevelPick = Boolean(mg && mg.compactOnSkip);
+    if (skip && !keepLevelPick) {
       beginIntroCountdown();
     } else {
       active.introPhase = 'intro';
-      showSpecialIntroModal(type);
+      showSpecialIntroModal(type, Boolean(skip && keepLevelPick));
     }
 
     return true;

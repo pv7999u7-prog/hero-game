@@ -4898,6 +4898,9 @@ html,body{margin:0;height:100%;overflow:hidden;-webkit-text-size-adjust:100%;tex
   box-shadow:0 18px 46px rgba(10,4,32,.68),0 0 28px rgba(154,120,255,.32)!important;
   color:#fff;animation:spPanelIn .14s ease-out;
 }
+.spi-panel.spi-compact{width:min(440px,92vw);padding:18px 20px 16px}
+.spi-panel.spi-compact .spi-head{margin-bottom:12px}
+.spi-panel.spi-compact .spi-extra{margin-bottom:14px}
 @keyframes spPanelIn{0%{transform:scale(.96)}100%{transform:none}}
 .spi-prac-badge{
   display:inline-block;margin-bottom:8px;padding:3px 13px;border-radius:99px;
