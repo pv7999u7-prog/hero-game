@@ -1,7 +1,7 @@
 // 新版 3D Boss（Hunyuan3D 轉檔＋概念圖投影上色）。改為按需載入（進該關卡或營地雕像台有擺放才抓）；
 // 下載好之前或沒有 3D 檔的 Boss 仍用程式方塊模型，攻擊判定完全不變，只換外觀。
 import * as THREE from 'three';
-import { GLTFLoader } from './lib/GLTFLoader.js?v=20261221d';
+import { GLTFLoader } from './lib/GLTFLoader.js?v=20261221e';
 
 export const BOSS3D_LIST = [
   'iceWolf', 'frostColossus', 'slimeKing', 'grassKing', 'beeCaptain', 'treeGuard', 'queenTree', 'general', 'skMage', 'darkLord',
@@ -39,7 +39,7 @@ function loadOneBoss(id) {
   if (!BOSS3D_SET.has(id)) return Promise.resolve(null);
   if (cache.get(id)) return Promise.resolve(cache.get(id));
   if (inflight.has(id)) return inflight.get(id);
-  const p = loader.loadAsync(`assets/bosses/boss_${id}.glb?v=20261221d`).then(g => {
+  const p = loader.loadAsync(`assets/bosses/boss_${id}.glb?v=20261221e`).then(g => {
     g.scene.traverse(o => { if (o.isMesh) { o.castShadow = false; o.receiveShadow = false; } });
     cache.set(id, g.scene);
     inflight.delete(id);
@@ -72,7 +72,7 @@ function skinDragonParts(inner, nodes) {
   worldNode.children.forEach(o => {
     if (o.isMesh && o.geometry && o.geometry.attributes.position) meshes.push(o);
   });
-  if (meshes.length < 2) return;
+  if (meshes.length < 1) return;
 
   // 合併所有子網格（共用同一材質 boss_dragon_mat，轉換到 worldNode 空間）
   let totalVerts = 0, totalIdx = 0;
@@ -118,19 +118,21 @@ function skinDragonParts(inner, nodes) {
         uvArr[vi * 2] = uv.getX(i); uvArr[vi * 2 + 1] = uv.getY(i);
       }
 
-      // 純依 3D 空間座標 (x, y, z) 計算連續權重：
-      // 三個頭在 X 軸清楚分區：head_l(x < -1.37), head_c(-1.37 ~ -0.44), head_r(x > -0.44)
-      // 頸部在 y=1.82..2.38 從 body 平滑過渡到對應的頭骨（胸口與頸根完全貼合身體）
-      const vy = smoothstep(1.82, 2.38, y) * smoothstep(0.55, 1.02, z);
-      const hl = 1 - smoothstep(-1.46, -1.28, x);
-      const hr = smoothstep(-0.50, -0.34, x);
+      // 純依 3D 空間座標 (x, y, z) 計算連續權重（對齊對稱三視圖 v2 模型，X∈[-1.88,1.88], Y∈[0,3.60], Z∈[-1.93,1.93]）：
+      // 三個頭在 X 軸清楚分區：head_l(x < -0.52), head_c(-0.52 ~ +0.52), head_r(x > +0.52)
+      // 頸部在 y=1.70..2.28、z=0.45..0.88 從 body 平滑過渡到對應的頭骨（絕不沾染左右翅膀）
+      const wingGuard = 1 - smoothstep(1.16, 1.36, Math.abs(x)) * (1 - smoothstep(2.04, 2.22, y));
+      const vy = smoothstep(1.70, 2.28, y) * smoothstep(0.45, 0.88, z) * wingGuard;
+      const hl = 1 - smoothstep(-0.62, -0.42, x);
+      const hr = smoothstep(0.42, 0.62, x);
       const hc = Math.max(0, Math.min(1, 1 - hl - hr));
       const wHL = vy * hl;
       const wHC = vy * hc;
       const wHR = vy * hr;
-      const wTail = smoothstep(0.55, 1.05, x) * smoothstep(-0.45, -1.05, z) * (1 - smoothstep(1.55, 2.05, y));
-      const wWL = smoothstep(-1.42, -1.92, x) * (1 - smoothstep(1.92, 2.32, y)) * (1 - smoothstep(0.85, 1.30, z));
-      const wWR = smoothstep(0.55, 1.00, x) * smoothstep(1.05, 1.45, y) * (1 - smoothstep(0.75, 1.15, z)) * smoothstep(-1.05, -0.55, z);
+      const wTail = smoothstep(-0.68, -1.12, z) * (1 - smoothstep(0.78, 1.18, y));
+      const wWingMask = smoothstep(0.95, 1.25, y) * (1 - smoothstep(1.96, 2.20, y)) * (1 - smoothstep(0.60, 0.85, z));
+      const wWL = smoothstep(-0.88, -1.24, x) * wWingMask;
+      const wWR = smoothstep(0.88, 1.24, x) * wWingMask;
 
       // 取權重最大的最多 3 個部位骨頭，其餘歸 body(0)，確保總和精確 = 1
       const cands = [
@@ -175,12 +177,12 @@ function skinDragonParts(inner, nodes) {
   const mkBone = (name, x, y, z) => {
     const bn = new THREE.Bone(); bn.name = name; bn.position.set(x, y, z); bBody.add(bn); return bn;
   };
-  const bHeadL = mkBone('head_l', -1.55, 1.90, 1.30);
-  const bHeadC = mkBone('head_c', -0.85, 1.98, 1.45);
-  const bHeadR = mkBone('head_r', -0.15, 1.92, 1.45);
-  const bTail  = mkBone('tail',    0.50, 0.95, -0.75);
-  const bWingL = mkBone('wing_l', -1.45, 1.55, 0.45);
-  const bWingR = mkBone('wing_r',  0.55, 1.55, 0.30);
+  const bHeadL = mkBone('head_l', -0.78, 1.80,  0.98);
+  const bHeadC = mkBone('head_c',  0.00, 1.95,  1.05);
+  const bHeadR = mkBone('head_r',  0.78, 1.80,  0.98);
+  const bTail  = mkBone('tail',    0.00, 0.56, -0.78);
+  const bWingL = mkBone('wing_l', -0.86, 1.56,  0.36);
+  const bWingR = mkBone('wing_r',  0.86, 1.56,  0.36);
 
   const skinned = new THREE.SkinnedMesh(mergedGeo, bodyMesh.material);
   skinned.name = 'dragon_skin';
@@ -245,9 +247,9 @@ function attachDragonExtras(inner, nodes) {
     return bone.worldToLocal(v);
   };
   const headAnchors = [
-    ['head_l', 'mouthL', 'smoke', -2.10, 2.48, 2.08],
-    ['head_c', 'mouthM', 'flame', -1.06, 2.60, 2.42],
-    ['head_r', 'mouthR', 'smoke',  0.26, 2.48, 2.34],
+    ['head_l', 'mouthL', 'smoke', -0.85, 2.42, 1.86],
+    ['head_c', 'mouthM', 'flame', -0.04, 2.50, 1.88],
+    ['head_r', 'mouthR', 'smoke',  0.84, 2.34, 1.86],
   ];
   for (let i = 0; i < headAnchors.length; i++) {
     const [hk, mk, fxKind, mx, my, mz] = headAnchors[i];
@@ -259,22 +261,24 @@ function attachDragonExtras(inner, nodes) {
     anchor.position.copy(lMouth);
     hn.add(anchor);
     if (fxKind === 'flame') {
-      addFlame(hn, lMouth.clone().add(new THREE.Vector3(0, 0.02, 0.05)), 1.05, 0.18, 0.5);
+      addFlame(hn, lMouth.clone().add(new THREE.Vector3(0, 0.02, 0.08)), 1.05, 0.16, 0.5);
     } else {
-      addSmoke(hn, lMouth.clone().add(new THREE.Vector3(i === 0 ? -0.05 : 0.05, 0.10, 0.04)), i * 2.1);
+      addSmoke(hn, lMouth.clone().add(new THREE.Vector3(i === 0 ? -0.08 : 0.08, 0.14, 0.08)), i * 2.1);
     }
   }
 
   // 尾巴尖端火焰
   if (nodes.tail) {
-    addFlame(nodes.tail, worldPtToBone(nodes.tail, 1.92, 1.28, -2.18), 1.35, -0.25, 1.3);
+    addFlame(nodes.tail, worldPtToBone(nodes.tail, 0.02, 0.44, -1.88), 1.35, 0.0, 1.3);
   }
   // 雙翼邊緣火苗
   if (nodes.wing_l) {
-    addFlame(nodes.wing_l, worldPtToBone(nodes.wing_l, -2.62, 1.72, 0.35), 1.0, 0.3, 3.7);
+    addFlame(nodes.wing_l, worldPtToBone(nodes.wing_l, -1.78, 1.55, 0.30), 1.0, 0.32, 3.7);
+    addFlame(nodes.wing_l, worldPtToBone(nodes.wing_l, -1.42, 1.98, 0.36), 0.78, 0.18, 1.9);
   }
   if (nodes.wing_r) {
-    addFlame(nodes.wing_r, worldPtToBone(nodes.wing_r, 1.76, 2.02, 0.15), 1.0, -0.3, 2.4);
+    addFlame(nodes.wing_r, worldPtToBone(nodes.wing_r,  1.78, 1.50, 0.28), 1.0, -0.32, 2.4);
+    addFlame(nodes.wing_r, worldPtToBone(nodes.wing_r,  1.42, 1.96, 0.35), 0.78, -0.18, 0.8);
   }
   return fx;
 }
