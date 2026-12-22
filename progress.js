@@ -1355,18 +1355,27 @@ export function addExp(sv, n) {
   if (sv.level >= MAX_LV) sv.exp = 0;
   return ups;
 }
-// 換職業：能力與技能點全退、裝備依售價 60% 換成金幣，送一套新職業見習裝
+// 換職業：能力與技能點全退。第 1 次免費：裝備原封不動帶過去（裝備不分職業，自動變成新職業同等級的樣子）；
+// 第 2 次起：裝備依售價 9 成換成金幣，送一套新職業見習裝
+export const freeClassChange = (sv) => !(sv.clsChanges > 0);
 export function changeClass(sv, cls) {
+  const free = freeClassChange(sv);
   let refund = 0;
-  const val = (it) => it.starter && !it.plus ? 0 : Math.round(itemPrice(it) * 0.6);   // 送的見習裝不退錢（防刷金幣）
-  for (const slot of SLOTS) if (sv.equip[slot]) refund += val(sv.equip[slot]);
-  for (const it of sv.bag) refund += val(it);
+  if (!free) {
+    const val = (it) => it.starter && !it.plus ? 0 : Math.round(itemPrice(it) * 0.9);   // 送的見習裝不退錢（防刷金幣）
+    for (const slot of SLOTS) if (sv.equip[slot]) refund += val(sv.equip[slot]);
+    for (const it of sv.bag) refund += val(it);
+  }
   const spent = Object.values(sv.sl).reduce((a, b) => a + Math.max(0, (b || 1) - 1), 0);
   sv.adv = null; sv.advT = 0;
   sv.cls = cls; sv.statPts = (sv.level - 1) * STAT_PER_LV; sv.stats = { str: 0, int: 0, vit: 0, agi: 0 };
-  sv.skillPts += spent; sv.sl = {}; sv.skSlots = []; sv.coins += refund; sv.bag = [];
-  sv.equip = { weapon: makeItem('weapon', 1, 0, 0, true), armor: makeItem('armor', 1, 0, 0, true), off: makeItem('off', 1, 0, 0, true), acc: null, wing: sv.equip.wing || null };
-  return refund;
+  sv.skillPts += spent; sv.sl = {}; sv.skSlots = [];
+  sv.clsChanges = (sv.clsChanges || 0) + 1;
+  if (!free) {
+    sv.coins += refund; sv.bag = [];
+    sv.equip = { weapon: makeItem('weapon', 1, 0, 0, true), armor: makeItem('armor', 1, 0, 0, true), off: makeItem('off', 1, 0, 0, true), acc: null, wing: sv.equip.wing || null };
+  }
+  return { free, refund };
 }
 
 // ================= 複習獎勵「星光小瑪莉」 =================
