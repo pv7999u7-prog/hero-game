@@ -1,14 +1,14 @@
 // 星光勇者 · 特殊關卡（原有 6 種＋新小遊戲外掛）— 僅在試玩開關 BETA 開啟時運作
 import * as THREE from 'three';
-import { GLTFLoader } from './lib/GLTFLoader.js?v=20261222a';
-import * as mgStarfall from './minigames/starfall.js?v=20261222a';
-import * as mgWhack from './minigames/whack.js?v=20261222a';
-import * as mgRhythm from './minigames/rhythm.js?v=20261222a';
-import * as mgShadow from './minigames/shadow.js?v=20261222a';
-import * as mgIcerink from './minigames/icerink.js?v=20261222a';
-import * as mgMelontower from './minigames/melontower.js?v=20261222a';
-import * as mgSneeze from './minigames/sneeze.js?v=20261222a';
-import * as mgBoarbump from './minigames/boarbump.js?v=20261222a';
+import { GLTFLoader } from './lib/GLTFLoader.js?v=20261222b';
+import * as mgStarfall from './minigames/starfall.js?v=20261222b';
+import * as mgWhack from './minigames/whack.js?v=20261222b';
+import * as mgRhythm from './minigames/rhythm.js?v=20261222b';
+import * as mgShadow from './minigames/shadow.js?v=20261222b';
+import * as mgIcerink from './minigames/icerink.js?v=20261222b';
+import * as mgMelontower from './minigames/melontower.js?v=20261222b';
+import * as mgSneeze from './minigames/sneeze.js?v=20261222b';
+import * as mgBoarbump from './minigames/boarbump.js?v=20261222b';
 const MINIGAMES = {
   starfall: mgStarfall,
   whack: mgWhack,
@@ -23,8 +23,8 @@ const MINIGAMES = {
 // 特殊關卡 3D 模型快取（GLB 載入前或載入失敗一律自動退回程式生成造型）
 // Day 3 烘焙完畢的有機生物 GLB（sp_mimic / sp_rabbit / sp_deer / sp_squirrel / sp_fox / sp_bird / sp_princess）加入下方陣列即可無縫啟用
 const SP_CREATURE_GLB_KEYS = ['sp_mimic', 'sp_princess', 'sp_rabbit', 'sp_deer', 'sp_squirrel', 'sp_fox', 'sp_bird'];
-// 新小遊戲 3D 模型（待 12/22 21:50 轉檔烘焙完成後加入：'mg_tree_spirit', 'mg_boar', 'mg_boar_king', 'mg_crow'）
-const MG_3D_GLB_KEYS = [];
+// 新小遊戲 3D 模型（第 16 節：樹靈、鐵甲豬、豬王、烏鴉）
+const MG_3D_GLB_KEYS = ['mg_tree_spirit', 'mg_boar', 'mg_boar_king', 'mg_crow'];
 const SP_GLB_KEYS = [
   'sp_arch', 'sp_pillar', 'sp_fence',
   'sp_tree_purple', 'sp_tree_green',
@@ -56,7 +56,7 @@ function loadSpecialTex(filename, onLoaded) {
   }
   spTexCache.set(filename, null);
   spTexLoader.load(
-    `assets/special/${filename}?v=20261222a`,
+    `assets/special/${filename}?v=20261222b`,
     (tex) => {
       tex.flipY = false;
       tex.colorSpace = THREE.SRGBColorSpace;
@@ -85,7 +85,7 @@ function notifySpGlbReady() {
 function requestSpecialGlb(key) {
   if (!SP_GLB_KEY_SET.has(key) || spGlbCache.has(key)) return;
   spGlbCache.set(key, null);
-  spGlbLoader.loadAsync(`assets/special/${key}.glb?v=20261222a`).then(g => {
+  spGlbLoader.loadAsync(`assets/special/${key}.glb?v=20261222b`).then(g => {
     g.scene.traverse(o => {
       if (o.isMesh) {
         if (o.geometry && !o.geometry.attributes.normal) o.geometry.computeVertexNormals();

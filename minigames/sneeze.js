@@ -889,27 +889,27 @@ export function update(active, dt, api) {
       if (active.snPhase === 'calm') {
         td.pivot.rotation.z = Math.sin(active.elapsed * 2.2) * 0.04;
         if (td.crown) td.crown.rotation.z = Math.sin(active.elapsed * 3.0) * 0.05;
-        if (td.armL) td.armL.rotation.z = Math.sin(active.elapsed * 2.5) * 0.12;
-        if (td.armR) td.armR.rotation.z = -Math.sin(active.elapsed * 2.5) * 0.12;
+        if (td.armL) { td.armL.rotation.z = Math.sin(active.elapsed * 2.5) * 0.10; td.armL.rotation.x = 0; }
+        if (td.armR) { td.armR.rotation.z = -Math.sin(active.elapsed * 2.5) * 0.10; td.armR.rotation.x = 0; }
         if (td.nose) td.nose.scale.set(1, 1, 1);
         if (td.noseMat) { td.noseMat.emissive.set('#000000'); td.noseMat.emissiveIntensity = 0; }
       } else if (active.snPhase === 'inhale' || active.snPhase === 'inhale2') {
         const shake = Math.sin(active.elapsed * (26 + pFrac * 24)) * (0.035 + pFrac * 0.07);
         td.pivot.rotation.z = 0.08 + pFrac * 0.30 + shake * 0.5;
         if (td.crown) td.crown.rotation.z = shake * 1.25;
-        if (td.armL) td.armL.rotation.z = 0.45 + pFrac * 0.55;
-        if (td.armR) td.armR.rotation.z = -(0.45 + pFrac * 0.55);
-        const nSc = 1.0 + pFrac * 0.52 + Math.sin(active.elapsed * 32) * 0.06;
-        if (td.nose) td.nose.scale.set(nSc, nSc, nSc * 1.25);
-        if (td.noseMat) { td.noseMat.emissive.set('#ff1818'); td.noseMat.emissiveIntensity = 0.20 + pFrac * 0.65; }
+        if (td.armL) { td.armL.rotation.z = 0.22 + pFrac * 0.30; td.armL.rotation.x = 0.12 * pFrac; }
+        if (td.armR) { td.armR.rotation.z = -(0.22 + pFrac * 0.30); td.armR.rotation.x = 0.12 * pFrac; }
+        const nSc = 1.0 + pFrac * 0.42 + Math.sin(active.elapsed * 32) * 0.05;
+        if (td.nose) td.nose.scale.set(nSc, nSc, nSc * 1.22);
+        if (td.noseMat) { td.noseMat.emissive.set('#d02018'); td.noseMat.emissiveIntensity = 0.12 + pFrac * 0.26; }
       } else if (active.snPhase === 'sneeze') {
         const slam = Math.exp(-pFrac * 4.5);
         td.pivot.rotation.z = -0.32 * (0.55 + slam * 0.65) + Math.sin(active.elapsed * 42) * 0.04;
         if (td.crown) td.crown.rotation.z = Math.sin(active.elapsed * 48) * 0.14;
-        if (td.armL) td.armL.rotation.z = -0.68;
-        if (td.armR) td.armR.rotation.z = 0.68;
-        if (td.nose) td.nose.scale.set(1.32, 0.90, 1.22);
-        if (td.noseMat) { td.noseMat.emissive.set('#ff5828'); td.noseMat.emissiveIntensity = 0.42; }
+        if (td.armL) { td.armL.rotation.z = 0.12; td.armL.rotation.x = -0.52; }
+        if (td.armR) { td.armR.rotation.z = -0.12; td.armR.rotation.x = -0.52; }
+        if (td.nose) td.nose.scale.set(1.28, 0.92, 1.18);
+        if (td.noseMat) { td.noseMat.emissive.set('#dd4420'); td.noseMat.emissiveIntensity = 0.22; }
       }
     } else if (active.snPhase === 'calm') {
       td.pivot.rotation.z = Math.sin(active.elapsed * 2.2) * 0.04;

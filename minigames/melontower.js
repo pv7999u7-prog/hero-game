@@ -1039,7 +1039,9 @@ export function update(active, dt, api) {
   for (let i = active.mtCrows.length - 1; i >= 0; i--) {
     const c = active.mtCrows[i];
     c.age += dt;
-    const flap = Math.sin(active.elapsed * 18 + c.phase) * 0.55;
+    const flap = c.mesh.userData.isGlb
+      ? (0.22 + Math.sin(active.elapsed * 18 + c.phase) * 0.40)
+      : (Math.sin(active.elapsed * 18 + c.phase) * 0.55);
     if (c.mesh.userData.wL) c.mesh.userData.wL.rotation.z = flap;
     if (c.mesh.userData.wR) c.mesh.userData.wR.rotation.z = -flap;
 
