@@ -75,7 +75,7 @@ export function specialScheduledAt(stage) {
 export const DAILY_EXTRA_STONE_CAP = 2;
 export const DAILY_SPECIAL_EXP_WIN = 0.35;
 export const DAILY_SPECIAL_EXP_FAIL = 0.15;
-export const DAILY_SPECIAL_STAR_COINS = { 0: 10, 1: 20, 2: 25, 3: 30 };
+export const DAILY_SPECIAL_STAR_COINS = { 0: 10, 1: 22, 2: 28, 3: 35 };
 export const PUZZLE_CHEST_BONUS_STARS = 10;
 export const SHADOW_LEVEL_BONUS_STARS = { 1: 0, 2: 5, 3: 10 };
 
