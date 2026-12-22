@@ -1,14 +1,14 @@
 // 星光勇者 · 特殊關卡（原有 6 種＋新小遊戲外掛）— 僅在試玩開關 BETA 開啟時運作
 import * as THREE from 'three';
-import { GLTFLoader } from './lib/GLTFLoader.js?v=20261222c';
-import * as mgStarfall from './minigames/starfall.js?v=20261222c';
-import * as mgWhack from './minigames/whack.js?v=20261222c';
-import * as mgRhythm from './minigames/rhythm.js?v=20261222c';
-import * as mgShadow from './minigames/shadow.js?v=20261222c';
-import * as mgIcerink from './minigames/icerink.js?v=20261222c';
-import * as mgMelontower from './minigames/melontower.js?v=20261222c';
-import * as mgSneeze from './minigames/sneeze.js?v=20261222c';
-import * as mgBoarbump from './minigames/boarbump.js?v=20261222c';
+import { GLTFLoader } from './lib/GLTFLoader.js?v=20261222d';
+import * as mgStarfall from './minigames/starfall.js?v=20261222d';
+import * as mgWhack from './minigames/whack.js?v=20261222d';
+import * as mgRhythm from './minigames/rhythm.js?v=20261222d';
+import * as mgShadow from './minigames/shadow.js?v=20261222d';
+import * as mgIcerink from './minigames/icerink.js?v=20261222d';
+import * as mgMelontower from './minigames/melontower.js?v=20261222d';
+import * as mgSneeze from './minigames/sneeze.js?v=20261222d';
+import * as mgBoarbump from './minigames/boarbump.js?v=20261222d';
 const MINIGAMES = {
   starfall: mgStarfall,
   whack: mgWhack,
@@ -56,7 +56,7 @@ function loadSpecialTex(filename, onLoaded) {
   }
   spTexCache.set(filename, null);
   spTexLoader.load(
-    `assets/special/${filename}?v=20261222c`,
+    `assets/special/${filename}?v=20261222d`,
     (tex) => {
       tex.flipY = false;
       tex.colorSpace = THREE.SRGBColorSpace;
@@ -85,7 +85,7 @@ function notifySpGlbReady() {
 function requestSpecialGlb(key) {
   if (!SP_GLB_KEY_SET.has(key) || spGlbCache.has(key)) return;
   spGlbCache.set(key, null);
-  spGlbLoader.loadAsync(`assets/special/${key}.glb?v=20261222c`).then(g => {
+  spGlbLoader.loadAsync(`assets/special/${key}.glb?v=20261222d`).then(g => {
     g.scene.traverse(o => {
       if (o.isMesh) {
         if (o.geometry && !o.geometry.attributes.normal) o.geometry.computeVertexNormals();
@@ -2485,6 +2485,7 @@ export function createSpecialManager(ctx) {
       pickedTreasure: 0,
       bonusStarCoins: 0,
       isPractice: Boolean(opts.practice),
+      powerMul: Number(opts.powerMul) > 0 ? Number(opts.powerMul) : 1,
       respawnT: 0,
       won: false,
       ended: false,
@@ -2526,7 +2527,7 @@ export function createSpecialManager(ctx) {
   // 依章節成長曲線（Ch2 寵物／Ch3 翅膀＋一轉／Ch4 召喚夥伴＋雙水晶／Ch5 覺醒）微調血量、護盾層數與攻城傷
   const SP_CRYSTAL_CH = [
     { hp: 0.96, dmg: 0.96, shHits: 0,   extraSh: 0 }, // Ch1（Lv3 尚未解鎖大招與覺醒範圍技，不掛抗遠盾）
-    { hp: 1.03, dmg: 0.98, shHits: 1.8, extraSh: 0 }, // Ch2
+    { hp: 1.00, dmg: 0.86, shHits: 1.8, extraSh: 0 }, // Ch2
     { hp: 1.31, dmg: 0.97, shHits: 2.8, extraSh: 1 }, // Ch3
     { hp: 1.37, dmg: 1.01, shHits: 3.0, extraSh: 1 }, // Ch4（雙水晶）
     { hp: 1.46, dmg: 1.03, shHits: 3.0, extraSh: 1 }, // Ch5（雙水晶）
@@ -2694,7 +2695,10 @@ export function createSpecialManager(ctx) {
     ctx.setTimeLeft(120); ctx.setStageTime(120);
     const two = ch >= 4;
     const spots = two ? [[-4.8, -0.5], [4.8, -0.5]] : [[0, -0.5]];
-    const hpEach = Math.round((two ? 74 : 100) * 25 * sc.atk);
+    const pMul = active.powerMul || 1;
+    // sc.atk 已乘上 pMul；水晶血量與攻城傷各分擔 √pMul（淨扣血比例＝pMul，避免 pMul² 過度懲罰）
+    const baseAtk = sc.atk / pMul;
+    const hpEach = Math.round((two ? 74 : 100) * 25 * baseAtk / Math.sqrt(pMul));
     const gemSvg = `<svg class="cr-gem" viewBox="0 0 24 32" width="16" height="21" aria-hidden="true"><polygon points="12,1 22,11 19,25 12,31 5,25 2,11" fill="#78c4ff" stroke="#e8f8ff" stroke-width="1.6"/><polygon points="12,1 17,12 12,31 7,12" fill="#a89cff" opacity="0.72"/><polygon points="12,3 15,11 12,18 9,11" fill="#ffffff" opacity="0.65"/></svg>`;
     active.crystals = spots.map(([x, z], idx) => {
       const m = buildCrystalMesh(two ? 0.80 : 1.08);
@@ -2985,7 +2989,10 @@ export function createSpecialManager(ctx) {
     const fMesh = buildFairyMesh();
     fMesh.position.copy(pts[0]);
     ctx.scene.add(fMesh); active.meshes.push(fMesh);
-    const fHp = Math.round(44 * 25 * sc.atk);
+    const pMul = active.powerMul || 1;
+    // sc.atk 已乘上 pMul；小精靈血量與攻城傷各分擔 √pMul（淨扣血比例＝pMul，避免 pMul² 過度懲罰）
+    const baseAtk = sc.atk / pMul;
+    const fHp = Math.round(48 * 25 * baseAtk / Math.sqrt(pMul));
     const bar = makeBar('🧚 小精靈公主', 'fairy-bar');
     active.bars.push(bar);
     active.fairy = {
@@ -3676,7 +3683,9 @@ export function createSpecialManager(ctx) {
           const gx = clamp(sx + Math.sin(ang) * 2.2, -15, 15);
           const gz = clamp(sz + Math.cos(ang) * 2.2, -9, 13);
           const e = ctx.spawnEnemy(pickStageMob(active.stage, i + g), new THREE.Vector3(gx, 0, gz), false, false);
-          e.hp = e.maxHp = Math.round(e.maxHp * 2.15);
+          const pMul = active.powerMul || 1;
+          e.hp = e.maxHp = Math.round(e.maxHp * 2.15 * pMul);
+          e.atk = Math.max(1, Math.round(e.atk * pMul));
           e.spMode = 'switchGuard';
           e.spHome = new THREE.Vector3(sx, 0, sz);
           e.spAwake = false;
@@ -3712,7 +3721,10 @@ export function createSpecialManager(ctx) {
       for (let k = 0; k < n; k++) {
         const a = rand(0, Math.PI * 2);
         const px = Math.cos(a) * 13, pz = Math.sin(a) * 9;
-        ctx.spawnEnemy(pickStageMob(active.stage, k + active.puzzleIdx), new THREE.Vector3(px, 0, pz), false, false);
+        const e = ctx.spawnEnemy(pickStageMob(active.stage, k + active.puzzleIdx), new THREE.Vector3(px, 0, pz), false, false);
+        const pMul = active.powerMul || 1;
+        e.hp = e.maxHp = Math.max(1, Math.round(e.maxHp * pMul));
+        e.atk = Math.max(1, Math.round(e.atk * pMul));
       }
     }
 
@@ -4965,7 +4977,7 @@ export function createSpecialManager(ctx) {
   function initMimicStage(stage, ch, sc) {
     ctx.setTimeLeft(110); ctx.setStageTime(110);
     const e = ctx.spawnEnemy('mimic', new THREE.Vector3(0, 0, -5.5), false, false);
-    e.hp = e.maxHp = Math.round(e.maxHp * 1.58);
+    e.hp = e.maxHp = Math.round(e.maxHp * 1.18);
     e.speed = 4.92;
     e.radius = 1.28;
     e.isMimic = true;
@@ -5397,14 +5409,16 @@ export function createSpecialManager(ctx) {
         if (e.spAtkCd <= 0) {
           const sc = ctx.getStageScale();
           const cMul = SP_CRYSTAL_CH[clamp(active.ch - 1, 0, 4)].dmg;
+          const pMul = active.powerMul || 1;
+          const atkEff = sc.atk / Math.sqrt(pMul); // baseAtk * √pMul，配合水晶血量 / √pMul → 淨扣血比 = pMul
           if (e.spRanged) {
             e.spAtkCd = 2.00;
-            const dmg = Math.max(10, Math.round(25 * sc.atk * 0.62 * cMul));
+            const dmg = Math.max(10, Math.round(25 * atkEff * 0.62 * cMul));
             spawnSpBolt(e.pos, 'crystal', best, dmg, '#d678ff');
             ctx.burst(e.pos.clone().setY(1.1), '#d678ff', 6, 3.2);
           } else {
             e.spAtkCd = 1.32;
-            const dmg = Math.max(10, Math.round(25 * sc.atk * 0.56 * cMul));
+            const dmg = Math.max(10, Math.round(25 * atkEff * 0.56 * cMul));
             applyCrystalHit(best, dmg);
           }
         }
@@ -5444,14 +5458,16 @@ export function createSpecialManager(ctx) {
         if (e.spAtkCd <= 0) {
           const sc = ctx.getStageScale();
           const eMul = SP_ESCORT_CH[clamp(active.ch - 1, 0, 4)].dmg;
+          const pMul = active.powerMul || 1;
+          const atkEff = sc.atk / Math.sqrt(pMul); // baseAtk * √pMul，配合小精靈血量 / √pMul → 淨扣血比 = pMul
           if (e.spRanged) {
             e.spAtkCd = 1.95;
-            const dmg = Math.max(10, Math.round(25 * sc.atk * 0.58 * eMul));
+            const dmg = Math.max(10, Math.round(25 * atkEff * 0.58 * eMul));
             spawnSpBolt(e.pos, 'fairy', f, dmg, '#ff7ab8');
             ctx.burst(e.pos.clone().setY(1.1), '#ff7ab8', 6, 3.2);
           } else {
             e.spAtkCd = 1.22;
-            const dmg = Math.max(10, Math.round(25 * sc.atk * 0.54 * eMul));
+            const dmg = Math.max(10, Math.round(25 * atkEff * 0.54 * eMul));
             applyFairyHit(f, dmg);
           }
         }

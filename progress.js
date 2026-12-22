@@ -34,9 +34,30 @@ export const SPECIAL_LIST = Object.values(SPECIAL_META);
 // 主線不再被特殊關卡取代（不論 BETA 開關，主線一律照一般關卡打）
 export const specialStageOf = () => null;
 
-// ---- 每日額外特殊關卡（僅 BETA 生效）----
-export const DAILY_SPECIAL_CH1 = ['crystal', 'rescue', 'mimic', 'starfall', 'whack', 'melontower'];
-export const DAILY_SPECIAL_CH2 = ['crystal', 'escort', 'rescue', 'puzzle', 'survive', 'mimic', 'starfall', 'whack', 'shadow', 'rhythm', 'icerink', 'melontower', 'sneeze', 'boarbump'];
+// ---- 每日額外特殊關卡（僅 BETA 生效；照主線關卡固定排程，共 56 場：14 種各 4 次，方便家長調整）----
+// 規則：約每 2～3 關 1 場、Boss 關（8/16/24）不排、第 1 章限 6 種、其餘 8 種從第 2 章起每章各 1 次、打怪與技巧交錯
+export const DAILY_SPECIAL_SCHEDULE = Object.freeze({
+  // 第 1 章（1～24 關，共 10 場）
+  2: 'crystal',   4: 'starfall',  6: 'rescue',    9: 'whack',      11: 'mimic',
+  13: 'melontower', 15: 'crystal', 18: 'starfall', 20: 'rescue',   22: 'whack',
+  // 第 2 章（25～48 關，共 11 場）
+  25: 'escort',   27: 'shadow',   29: 'rhythm',   31: 'puzzle',    34: 'sneeze',
+  36: 'icerink',  38: 'crystal',  41: 'boarbump', 43: 'survive',   45: 'mimic',
+  47: 'melontower',
+  // 第 3 章（49～72 關，共 12 場）
+  49: 'puzzle',   51: 'starfall', 53: 'boarbump', 55: 'rescue',    57: 'rhythm',
+  59: 'shadow',   61: 'escort',   63: 'icerink',  65: 'sneeze',    67: 'mimic',
+  69: 'survive',  71: 'whack',
+  // 第 4 章（73～96 關，共 11 場）
+  74: 'crystal',  76: 'sneeze',   78: 'rhythm',   81: 'escort',    83: 'icerink',
+  85: 'shadow',   87: 'starfall', 89: 'puzzle',   91: 'boarbump',  93: 'melontower',
+  95: 'survive',
+  // 第 5 章（97～120 關，共 12 場）
+  97: 'rescue',   99: 'rhythm',   101: 'sneeze',  103: 'mimic',    105: 'icerink',
+  107: 'boarbump', 109: 'escort', 111: 'melontower', 113: 'shadow', 115: 'puzzle',
+  117: 'survive', 119: 'whack',
+});
+export const SPECIAL_COMBAT_TYPES = new Set(['crystal', 'escort', 'rescue', 'mimic', 'puzzle']);
 export const OPTIONAL_SPECIAL_IDS = new Set(['starfall', 'whack', 'shadow', 'rhythm', 'icerink', 'melontower', 'sneeze', 'boarbump']);
 const LOADED_SPECIALS = new Set();
 export function registerSpecialModule(id) {
@@ -46,10 +67,10 @@ export function isSpecialLoaded(id) {
   if (!SPECIAL_META[id]) return false;
   return !OPTIONAL_SPECIAL_IDS.has(id) || LOADED_SPECIALS.has(id);
 }
-export function dailySpecialPool(ch) {
-  const raw = ch <= 1 ? DAILY_SPECIAL_CH1 : DAILY_SPECIAL_CH2;
-  const avail = raw.filter(isSpecialLoaded);
-  return avail.length ? avail : raw;
+export function specialScheduledAt(stage) {
+  const st = Math.round(Number(stage) || 0);
+  const id = DAILY_SPECIAL_SCHEDULE[st] || null;
+  return id && SPECIAL_META[id] && isSpecialLoaded(id) ? id : null;
 }
 export const DAILY_EXTRA_STONE_CAP = 2;
 export const DAILY_SPECIAL_EXP_WIN = 0.35;
@@ -58,18 +79,84 @@ export const DAILY_SPECIAL_STAR_COINS = { 0: 10, 1: 20, 2: 25, 3: 30 };
 export const PUZZLE_CHEST_BONUS_STARS = 10;
 export const SHADOW_LEVEL_BONUS_STARS = { 1: 0, 2: 5, 3: 10 };
 
-function dayIndexOf(dateStr) {
-  const s = typeof dateStr === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(dateStr) ? dateStr : today();
-  const [y, m, d] = s.split('-').map(Number);
-  return Math.floor(Date.UTC(y, m - 1, d) / 86400000);
+export function dailySpecialStage(sv) {
+  if (sv && sv.dailySpecial && sv.dailySpecial.day === (sv.day || today()) && sv.dailySpecial.stage >= 1) {
+    return Math.max(1, Math.min(STAGES, Math.round(sv.dailySpecial.stage)));
+  }
+  return Math.max(1, Math.min(STAGES, (sv && sv.cleared) || (sv && sv.stage) || 1));
 }
-export const dailySpecialStage = (sv) => Math.max(1, Math.min(STAGES, (sv && sv.stage) || (sv && sv.cleared) || 1));
-export function dailySpecialType(sv, dateStr = null) {
-  const dStr = dateStr || (sv && sv.day) || today();
-  const ch = chapterOf(dailySpecialStage(sv));
-  const pool = dailySpecialPool(ch);
-  const idx = ((dayIndexOf(dStr) % pool.length) + pool.length) % pool.length;
-  return pool[idx];
+export function dailySpecialType(sv, stageOverride = null) {
+  if (typeof stageOverride === 'number') return specialScheduledAt(stageOverride);
+  if (!BETA || !sv) return null;
+  const ds = ensureDailySpecial(sv);
+  const id = ds.type || '';
+  return id && SPECIAL_META[id] && isSpecialLoaded(id) ? id : null;
+}
+// 打完（或首次通關）主線第 N 關時呼叫：若表上第 N 關有排程，解鎖今日特殊關卡（同一天只觸發一次）
+export function triggerDailySpecialForStage(sv, clearedStage) {
+  if (!BETA || !sv) return null;
+  const st = Math.max(1, Math.min(STAGES, Math.round(Number(clearedStage) || 0)));
+  const spId = specialScheduledAt(st);
+  if (!spId) return null;
+  const ds = ensureDailySpecial(sv);
+  if (ds.settled || ds.type) return null;
+  ds.type = spId;
+  ds.stage = st;
+  ds.addedByParent = false;
+  ds.popupShown = false;
+  return spId;
+}
+// 家長專區判斷今日能否加開一場特殊關卡：當天沒有排到（未解鎖且今日可打主線無排程）且今天還沒玩過
+export function canParentAddDailySpecial(sv) {
+  if (!BETA || !sv) return { ok: false, reason: 'off' };
+  const ds = ensureDailySpecial(sv);
+  if (ds.settled) return { ok: false, reason: 'played' };
+  if (ds.type) {
+    return {
+      ok: false,
+      reason: ds.addedByParent ? 'alreadyAdded' : 'alreadyScheduled',
+      scheduledType: ds.type,
+      scheduledStage: ds.stage || dailySpecialStage(sv),
+    };
+  }
+  const ms = mainStatus(sv);
+  const upSp = ms.ok ? specialScheduledAt(sv.stage) : null;
+  if (upSp) {
+    return { ok: false, reason: 'upcomingScheduled', scheduledType: upSp, scheduledStage: sv.stage };
+  }
+  return { ok: true, reason: '' };
+}
+export function parentAddDailySpecial(sv, spId) {
+  if (!BETA || !sv) return false;
+  if (!spId || !SPECIAL_META[spId] || !isSpecialLoaded(spId)) return false;
+  const chk = canParentAddDailySpecial(sv);
+  if (!chk.ok) return false;
+  const ds = ensureDailySpecial(sv);
+  ds.type = spId;
+  ds.stage = Math.max(1, Math.min(STAGES, (sv.cleared || sv.stage || 1)));
+  ds.addedByParent = true;
+  ds.popupShown = false;
+  return true;
+}
+// 打怪類 5 種特殊關卡動態難度倍率：以 refProfile(stage, cls, 'base') 為標準戰力，與目前實際戰力比較，補一半差距，上下限 0.75～1.25
+export function specialPowerScale(sv, stage = null) {
+  if (!BETA || !sv) return { mul: 1, ratio: 1, hpRatio: 1, atkRatio: 1, defRatio: 1, stage: 1 };
+  const st = Math.max(1, Math.min(STAGES, Math.round(stage || dailySpecialStage(sv) || 1)));
+  const ref = calcStats(refProfile(st, sv.cls, 'base'));
+  const cur = calcStats(sv);
+  const hpRatio = cur.hp / Math.max(1, ref.hp);
+  const atkRatio = cur.atk / Math.max(1, ref.atk);
+  const defRatio = cur.def / Math.max(1, ref.def);
+  const ratio = atkRatio * 0.60 + hpRatio * 0.25 + defRatio * 0.15;
+  const mul = Math.max(0.75, Math.min(1.25, +(1 + (ratio - 1) * 0.5).toFixed(3)));
+  return {
+    mul,
+    ratio: +ratio.toFixed(3),
+    hpRatio: +hpRatio.toFixed(3),
+    atkRatio: +atkRatio.toFixed(3),
+    defRatio: +defRatio.toFixed(3),
+    stage: st,
+  };
 }
 
 // ---- 等級 ----
@@ -696,8 +783,10 @@ export function endlessMilestone(sv, n) {
 }
 
 export function sanitizeDailySpecial(raw) {
-  const d = { day: '', settled: false, won: false, stars: 0, popupShown: false, usedExp: 0, usedCoins: 0, usedStones: 0 };
+  const d = { day: '', settled: false, won: false, stars: 0, popupShown: false, usedExp: 0, usedCoins: 0, usedStones: 0, type: '', stage: 0, addedByParent: false };
   if (!raw || typeof raw !== 'object') return d;
+  const rawType = typeof raw.type === 'string' && SPECIAL_META[raw.type] ? raw.type : '';
+  const rawStage = Math.max(0, Math.min(STAGES, Math.floor(Number(raw.stage) || 0)));
   return {
     day: typeof raw.day === 'string' ? raw.day : '',
     settled: Boolean(raw.settled),
@@ -707,6 +796,9 @@ export function sanitizeDailySpecial(raw) {
     usedExp: Math.max(0, Math.floor(Number(raw.usedExp) || 0)),
     usedCoins: Math.max(0, Math.floor(Number(raw.usedCoins) || 0)),
     usedStones: Math.max(0, Math.floor(Number(raw.usedStones) || 0)),
+    type: rawType,
+    stage: rawStage,
+    addedByParent: Boolean(raw.addedByParent),
   };
 }
 export function ensureDailySpecial(sv) {
@@ -714,7 +806,7 @@ export function ensureDailySpecial(sv) {
   const day = sv.day || today();
   const ds = sanitizeDailySpecial(sv.dailySpecial);
   if (ds.day !== day) {
-    sv.dailySpecial = { day, settled: false, won: false, stars: 0, popupShown: false, usedExp: 0, usedCoins: 0, usedStones: 0 };
+    sv.dailySpecial = { day, settled: false, won: false, stars: 0, popupShown: false, usedExp: 0, usedCoins: 0, usedStones: 0, type: '', stage: 0, addedByParent: false };
   } else {
     sv.dailySpecial = ds;
   }
@@ -2370,6 +2462,6 @@ export function resetDailySpecial(sv) {
     sv.endless.coins = Math.max(0, (sv.endless.coins || 0) - (prev.usedCoins || 0));
     sv.endless.stones = Math.max(0, (Number(sv.endless.stones) || 0) - (prev.usedStones || 0));
   }
-  sv.dailySpecial = { day, settled: false, won: false, stars: 0, popupShown: false, usedExp: 0, usedCoins: 0, usedStones: 0 };
+  sv.dailySpecial = { day, settled: false, won: false, stars: 0, popupShown: false, usedExp: 0, usedCoins: 0, usedStones: 0, type: '', stage: 0, addedByParent: false };
   return true;
 }
