@@ -1,24 +1,24 @@
 // 星光勇者 · 試玩版（第 1 章第 1 關）
 // 角色／骷髏模型：KayKit (Kay Lousberg) CC0；史萊姆、菇菇、場景為程式生成原創造型
 import * as THREE from 'three';
-import { GLTFLoader } from './lib/GLTFLoader.js?v=20261222d';
+import { GLTFLoader } from './lib/GLTFLoader.js?v=20261223a';
 import * as SkeletonUtils from './lib/SkeletonUtils.js';
-import * as P from './progress.js?v=20261222d';
+import * as P from './progress.js?v=20261223a';
 // 試玩新功能開關（家長專區開啟，只存在這台裝置；孩子的裝置預設關閉）：特殊關卡、星光通行證、營地家園
 const BETA = (() => { try { return localStorage.getItem('heroBeta') === '1' || /[?&]beta=1/.test(location.search); } catch (_) { return false; } })();
 P.setBeta(BETA);
-import { buildWorld as buildStageWorld, STAR_TEX } from './world.js?v=20261222d';
-import { BUILD } from './monsters.js?v=20261222d';
-import * as AU from './audio.js?v=20261222d';
-import * as Study from './study/study.js?v=20261222d';
-import * as NewHero from './newhero.js?v=20261222d';
-import * as WING3D from './wings3d.js?v=20261222d';
-import * as PETS3D from './pets3d.js?v=20261222d';
-import * as BOSS3D from './boss3d.js?v=20261222d';
-import { createSpecialManager, buildMimic } from './special.js?v=20261222d';
+import { buildWorld as buildStageWorld, STAR_TEX } from './world.js?v=20261223a';
+import { BUILD } from './monsters.js?v=20261223a';
+import * as AU from './audio.js?v=20261223a';
+import * as Study from './study/study.js?v=20261223a';
+import * as NewHero from './newhero.js?v=20261223a';
+import * as WING3D from './wings3d.js?v=20261223a';
+import * as PETS3D from './pets3d.js?v=20261223a';
+import * as BOSS3D from './boss3d.js?v=20261223a';
+import { createSpecialManager, buildMimic } from './special.js?v=20261223a';
 BUILD.mimic = buildMimic;
-import * as HOME3D from './home3d.js?v=20261222d';
-import { createHomeWalkManager } from './homewalk.js?v=20261222d';
+import * as HOME3D from './home3d.js?v=20261223a';
+import { createHomeWalkManager } from './homewalk.js?v=20261223a';
 
 // ================= 平衡數值（之後 100 關都從這裡調） =================
 const CLASSES = {
@@ -94,7 +94,7 @@ const ENEMY = {
   sprite:   { name: '小樹精',   hp: 100, atk: 22, def: 1, speed: 2.8, radius: 0.8, build: 'sprite', moves: ['swing'] },
   bee:      { name: '蜜蜂兵',   hp: 110, atk: 24, def: 1, speed: 3.0, radius: 0.7, build: 'bee', moves: ['charge'], fly: true },
   snail:    { name: '糖果蝸牛', hp: 220, atk: 26, def: 6, speed: 1.8, radius: 0.8, build: 'snail', moves: ['shot'], shot: 'candy', kite: true, n: 3 },
-  beeCaptain:{ name: '毒刺蜂隊長', hp: 5200, atk: 40, def: 8, speed: 3.4, radius: 1.2, build: 'beeCaptain', big: true, fly: true, moves: ['charge', 'charge', 'volley'], shot: 'sting', summon: 'bee' },
+  beeCaptain:{ name: '毒刺蜂隊長', hp: 5200, atk: 35, def: 8, speed: 3.4, radius: 1.2, build: 'beeCaptain', big: true, fly: true, moves: ['charge', 'volley', 'swing'], shot: 'sting', summon: 'bee' },
   treeGuard:{ name: '古樹守衛', hp: 5200, atk: 40, def: 10, speed: 2.4, radius: 1.6, build: 'treeGuard', big: true, moves: ['swing', 'slam', 'nova'], shot: 'spore', summon: 'sprite' },
   queenTree:{ name: '蜂后巨樹', hp: 4900, atk: 42, def: 10, speed: 2.0, radius: 2.0, build: 'queenTree', big: true, moves: ['volley', 'nova', 'swing', 'summonOnly'], shot: 'sting', summon: 'bee', summonCd: 14 },
   // 第 3 章 晶鹽沙海
@@ -102,13 +102,13 @@ const ENEMY = {
   archer:   { name: '骷髏弓手',   hp: 110, atk: 24, def: 2, speed: 2.6, radius: 0.6, kay: 'Skeleton_Rogue', tint: ['#ffe0a8', 0.2], moves: ['shot'], shot: 'bone', kite: true },
   scorpion: { name: '沙蠍',       hp: 220, atk: 30, def: 6, speed: 3.0, radius: 0.9, build: 'scorpion', moves: ['charge', 'swing'] },
   skMage:   { name: '骷髏法師',   hp: 4600, atk: 40, def: 6, speed: 2.6, radius: 1.1, kay: 'Skeleton_Mage', scale: 1.35, tint: ['#b98cff', 0.3], big: true, kite: true, moves: ['volley', 'nova', 'nova'], shot: 'dark', summon: 'archer' },
-  rockScorpion:{ name: '岩甲蠍王', hp: 5200, atk: 40, def: 12, speed: 3.0, radius: 1.6, build: 'rockScorpion', big: true, moves: ['charge', 'swing', 'slam'], summon: 'scorpion' },
-  hourglassLord:{ name: '砂漏領主', hp: 5480, atk: 41, def: 10, speed: 2.2, radius: 1.6, build: 'hourglassLord', big: true, moves: ['nova', 'volley', 'slam'], shot: 'sand', summon: 'scorpion' },
+  rockScorpion:{ name: '岩甲蠍王', hp: 5200, atk: 34, def: 12, speed: 3.0, radius: 1.6, build: 'rockScorpion', big: true, moves: ['charge', 'swing', 'slam'], slamMul: 1.5, summon: 'scorpion' },
+  hourglassLord:{ name: '砂漏領主', hp: 5480, atk: 37, def: 10, speed: 2.2, radius: 1.6, build: 'hourglassLord', big: true, moves: ['nova', 'volley', 'slam'], slamMul: 1.5, shot: 'sand', summon: 'scorpion' },
   // 第 4 章 雪絨高地
   snowball: { name: '雪球怪', hp: 100, atk: 22, def: 1, speed: 2.8, radius: 0.8, build: 'snowball', moves: ['hop'], burst: '#ffffff' },
   iceSpirit:{ name: '冰靈',   hp: 120, atk: 24, def: 2, speed: 2.4, radius: 0.8, build: 'iceSpirit', moves: ['shot'], shot: 'ice', kite: true, fly: true },
   penguin:  { name: '企鵝兵', hp: 220, atk: 30, def: 5, speed: 3.0, radius: 0.7, build: 'penguin', moves: ['charge', 'swing'] },
-  iceWolf:  { name: '冰晶狼', hp: 5200, atk: 40, def: 8, speed: 3.6, radius: 1.3, build: 'iceWolf', scale: 1.3, big: true, moves: ['charge', 'swing', 'volley'], shot: 'ice', summon: 'snowball', burst: '#bfe9ff' },
+  iceWolf:  { name: '冰晶狼', hp: 5200, atk: 33, def: 8, speed: 3.2, radius: 1.3, build: 'iceWolf', scale: 1.3, big: true, moves: ['charge', 'swing', 'volley'], shot: 'ice', summon: 'snowball', burst: '#bfe9ff' },
   snowman:  { name: '雪人大叔', hp: 5200, atk: 40, def: 10, speed: 2.2, radius: 1.5, build: 'snowman', big: true, moves: ['volley', 'slam', 'nova'], shot: 'ice', summon: 'snowball', burst: '#ffffff' },
   frostColossus:{ name: '霜角巨像', hp: 5600, atk: 42, def: 12, speed: 2.0, radius: 1.8, build: 'frostColossus', big: true, moves: ['slam', 'swing', 'nova'], shot: 'ice', summon: 'penguin', burst: '#bfe9ff' },
   // 第 5 章 星塵要塞
@@ -1891,6 +1891,12 @@ function disposePlayer(pl) {
   if (pl.titleBar) { pl.titleBar.remove(); pl.titleBar = null; }
   if (pl.helpEl) { pl.helpEl.remove(); pl.helpEl = null; }
   disposeReviveRing(pl);
+  if (pl.blockFx) {
+    scene.remove(pl.blockFx.sp);
+    pl.blockFx.F.dispose();
+    pl.blockFx.sp.traverse(o => { if (o.isSprite) o.material.dispose(); });
+    pl.blockFx = null;
+  }
   if (pl.a.isNewHero) NewHero.disposeArmorFx(pl.a.model);
   scene.remove(pl.a.root); pl.a.mixer.stopAllAction(); pl.a.mixer.uncacheRoot(pl.a.model);
   pl.a.root.traverse(o => {
@@ -3375,7 +3381,7 @@ function killEnemy(e, killer = null) {
   const kp = killer || player;
   if (kp && kp.adv === 'berserker' && kp.advT >= 2 && isAlivePlayer(kp) && state === 'play' && !isNetGuest()) heal(Math.round(kp.maxHp * 0.04), kp);
   if (e.tele) e.tele.dead = true;
-  e.bar && e.bar.remove();
+  if (e.bar) { e.bar.remove(); e.bar = null; }
   burst(new THREE.Vector3(e.pos.x, 0.8, e.pos.z), e.d.burst || '#ffd6e6', e.boss ? 40 : 18, e.boss ? 9 : 6, e.boss ? 2 : 1.4);
   if (e.boss) { ring(e.pos, '#ffe066', 6, 0.7); shake = Math.max(shake, 0.4); AU.sfx('bossKill'); if (state === 'play') startBossSlow(); } else AU.sfx('kill');
   if (e.tele) { e.tele.dead = true; e.tele = null; }
@@ -3519,7 +3525,7 @@ function updateFx(dt) {
   for (let i = fxs.length - 1; i >= 0; i--) {
     const f = fxs[i]; f.t += dt; const k = Math.min(1, f.t / f.life);
     f.upd(f.obj, k, dt);
-    if (k >= 1) { scene.remove(f.obj); f.obj.traverse(o => { if (o.isMesh) { o.geometry.dispose(); o.material.dispose(); } else if (o.isSprite) o.material.dispose(); }); fxs.splice(i, 1); }
+    if (k >= 1) { scene.remove(f.obj); f.obj.traverse(o => { if (o.isMesh) { if (o.userData && o.userData.tex) { o.userData.tex.dispose(); o.userData.tex = null; } o.geometry.dispose(); o.material.dispose(); } else if (o.isSprite) { if (o.userData && o.userData.ownTex) { o.userData.ownTex.dispose(); o.userData.ownTex = null; } o.material.dispose(); } }); fxs.splice(i, 1); }
   }
 }
 // 柔光貼圖
@@ -3860,7 +3866,7 @@ function tornado(follow, dur, rad = 1, gold = false) {
 const FX_SHEETS = {};
 const FX_N = { tornado_blue: 23, spin_gold: 24, spin_fire: 24, judge: 24, bash: 24, roar: 24, leap: 24, spin_lv1: 24, mage_fire: 24, mage_fire_blue: 24, mage_nova: 24, mage_heal: 24, mage_heal_gold: 24, mage_blink: 24, mage_storm: 24, knight_crush: 24, knight_crush_aw: 24, knight_flame: 24, knight_flame_aw: 24, mage_chain: 24, mage_chain_aw: 24, mage_vortex: 24, mage_vortex_aw: 24, dodge: 24, perfect_dodge: 24, perfect_block: 24, block_shield: 24 };   // 每張序列圖的格數（6×4）
 function fxSheet(name, cols, rows, n) {
-  if (!FX_SHEETS[name]) { const t = new THREE.TextureLoader().load(`assets/fx/${name}.webp?v=20261222d`); t.colorSpace = THREE.SRGBColorSpace; FX_SHEETS[name] = { t, cols, rows, n }; }
+  if (!FX_SHEETS[name]) { const t = new THREE.TextureLoader().load(`assets/fx/${name}.webp?v=20261223a`); t.colorSpace = THREE.SRGBColorSpace; FX_SHEETS[name] = { t, cols, rows, n }; }
   return FX_SHEETS[name];
 }
 // 序列圖：整張一個 sprite（不再拆上下兩層，避免中間一條切線、怪物一半在前一半在後）。
@@ -3873,6 +3879,7 @@ function fxDuo(S) {
   const t1 = mk(), t2 = mk();
   const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: t1, transparent: true, depthWrite: false }));
   const sp2 = new THREE.Sprite(new THREE.SpriteMaterial({ map: t2, transparent: true, depthWrite: false, opacity: 0 }));
+  sp.userData.ownTex = t1; sp2.userData.ownTex = t2;
   sp2.renderOrder = 1; sp.add(sp2);   // 子 sprite 跟著母 sprite 的位置與大小
   const off = (t, f) => t.offset.set((f % S.cols) / S.cols, 1 - (Math.floor(f / S.cols) + 1) / S.rows);
   let a = 1, mix = 0;
@@ -3887,7 +3894,10 @@ function fxDuo(S) {
     center(x, y) { sp.center.set(x, y); sp2.center.set(x, y); },
     rotation(r) { sp.material.rotation = r; sp2.material.rotation = r; },
     noDepth() { sp.material.depthTest = false; sp2.material.depthTest = false; sp.renderOrder = 5; sp2.renderOrder = 6; },
-    dispose() { t1.dispose(); t2.dispose(); },
+    dispose() {
+      if (sp.userData.ownTex) { t1.dispose(); sp.userData.ownTex = null; }
+      if (sp2.userData.ownTex) { t2.dispose(); sp2.userData.ownTex = null; }
+    },
   };
   return D;
 }
@@ -3897,7 +3907,7 @@ function splitSheet(name, size, cy) {
   const g = new THREE.Group(); g.add(sp);
   let w0 = size, h0 = size;
   const place = () => {   // 每幀：依鏡頭角度把 sprite 往鏡頭拉、等比縮小
-    g.getWorldPosition(_fxW); _fxV.copy(camera.position).sub(_fxW);
+    _fxW.copy(g.position); _fxV.copy(camera.position).sub(_fxW);
     const D = _fxV.length() || 1, sinP = Math.max(0.2, Math.min(1, _fxV.y / D)), cosP = Math.sqrt(1 - sinP * sinP);
     const d = Math.min(D * 0.6, h0 * cy * cosP / sinP + 0.25), k = (D - d) / D;
     sp.position.copy(_fxV).multiplyScalar(d / D);
@@ -3915,8 +3925,8 @@ function splitSheet(name, size, cy) {
 function sheetFx(name, follow, dur, size, fps = 12, cy = 0.3) {   // 循環播放、跟著主角（主角在龍捲風中心）
   const L = splitSheet(name, size, cy);
   return addFx(L.g, dur, (o, k) => {
-    L.frame((k * dur * fps) % L.S.n, true);
     o.position.set(follow.x, 0, follow.z);
+    L.frame((k * dur * fps) % L.S.n, true);
     const grow = Math.min(1, k / 0.12), fade = k < 0.85 ? 1 : (1 - k) / 0.15;
     L.size(size * (0.7 + 0.3 * grow), size * grow); L.opacity(fade);
     if (k >= 1) L.dispose();
@@ -5829,7 +5839,7 @@ function updateHUD() {
     setCd('b-pot', p.potionCd, P.POTION.cd);
     pb.querySelector('.pot-cd').textContent = p.potionCd > 0 ? Math.ceil(p.potionCd) : '';
   }
-  const bossList = enemies.filter(e => e.boss && e.bar), bossTop = bossList.length ? Math.round($('ptop').getBoundingClientRect().bottom + 8) : 0;   // Boss 血條固定在畫面上方（主角血條下面），不跟著頭頂跑，免得和主角疊在一起
+  const bossList = enemies.filter(e => e.alive && e.boss && e.bar), bossTop = bossList.length ? Math.round($('ptop').getBoundingClientRect().bottom + 8) : 0;   // Boss 血條固定在畫面上方（主角血條下面），不跟著頭頂跑，免得和主角疊在一起
   for (const e of enemies) {
     if (!e.bar) continue;
     const bi = e.boss ? bossList.indexOf(e) : -1;
@@ -6435,7 +6445,7 @@ function cleanup() {
   sparks.forEach(k => { scene.remove(k.m); k.m.material.dispose(); }); sparks.length = 0;
   rings.forEach(r => { scene.remove(r.m); r.m.traverse(o => { o.geometry.dispose(); o.material.dispose(); }); }); rings.length = 0;
   teles.forEach(t => (t.dead = true)); updateTeles(0);
-  fxs.forEach(f => { scene.remove(f.obj); f.obj.traverse(o => { if (o.isMesh) { o.geometry.dispose(); o.material.dispose(); } else if (o.isSprite) o.material.dispose(); }); }); fxs.length = 0; fxLight.intensity = 0;
+  fxs.forEach(f => { scene.remove(f.obj); f.obj.traverse(o => { if (o.isMesh) { if (o.userData && o.userData.tex) { o.userData.tex.dispose(); o.userData.tex = null; } o.geometry.dispose(); o.material.dispose(); } else if (o.isSprite) { if (o.userData && o.userData.ownTex) { o.userData.ownTex.dispose(); o.userData.ownTex = null; } o.material.dispose(); } }); }); fxs.length = 0; fxLight.intensity = 0;
   enemies = []; projectiles = []; pickups = []; hitstop = 0; bossSlow = 0; localHitstop = 0; localBossSlow = 0; shake = 0; clearHazards(); clearSkillBtnFx();
   lootDrops.forEach(d => disposeLootDrop(d)); lootDrops = []; lootCollected = []; lootCollecting = false; lastLootPos = null;
   $('lootbar').classList.add('hidden'); $('loot-alert').classList.add('hidden'); $('btns').classList.remove('hidden');
@@ -10954,7 +10964,7 @@ setWorld(sv ? sv.stage : 1, false);
 loop();
 
 // ================= Service Worker 離線快取與背景預先下載 =================
-const SW_APP_VER = '20261222d';
+const SW_APP_VER = '20261223a';
 const SW_CORE_CACHE = `hero-core-${SW_APP_VER}`;
 const SW_ASSET_CACHE = `hero-assets-${SW_APP_VER}`;
 const SW_META_CACHE = 'hero-meta-v1';
@@ -12202,7 +12212,7 @@ function handleCoopMessage(type, data) {
 async function loadCoopMod() {
   if (coopMod) return coopMod;
   if (!coopModPromise) {
-    coopModPromise = import('./coop.js?v=20261222d').then((m) => {
+    coopModPromise = import('./coop.js?v=20261223a').then((m) => {
       coopMod = m;
       if (!coopMsgWired) {
         coopMsgWired = true;

@@ -1142,7 +1142,7 @@ export const normalizeGender = (g) => (g === 'female' ? 'female' : 'male');
 const KEY = 'hero-save-v1';
 export function newSave(cls, hairColor = '', gender = 'male') {
   return {
-    v: 1, cls, gender: normalizeGender(gender), level: 1, exp: 0, statPts: 0, stats: { str: 0, int: 0, vit: 0, agi: 0 },
+    v: 1, cls, clsChanges: 0, gender: normalizeGender(gender), level: 1, exp: 0, statPts: 0, stats: { str: 0, int: 0, vit: 0, agi: 0 },
     skillPts: 2, sl: {}, coins: 100, stones: 3, potions: 0, stage: 1, fails: 0, cleared: 0,
     born: today(), startDate: SEMESTER_START, endDate: SEMESTER_END, noWeekend: false, capAdj: 0, bossTry: '', helpDay: '', helpWeek: '', helpWeekCount: 0, bonus: null, dateWarn: '', endless: null, bestWave: 0,
     day: '', battleUsed: 0, campUsed: 0, failPaid: false, stoneBuy: 0, wingGot: false, wingAwakened: false, wingRerolls: 0, freeWingRerolls: 0, wingPending: null, practiceLootUsed: 0, farm: {}, adv: null, advT: 0,
@@ -1227,6 +1227,7 @@ export function load() {
     }
     const sv = {
       ...d, ...s,
+      clsChanges: Math.max(0, Math.floor(Number(s.clsChanges) || 0)),
       stats: { ...d.stats, ...s.stats },
       equip: { ...d.equip, ...s.equip, wing: eqWing },
       sl: s.sl || {},
@@ -1366,15 +1367,16 @@ export function changeClass(sv, cls) {
     for (const slot of SLOTS) if (sv.equip[slot]) refund += val(sv.equip[slot]);
     for (const it of sv.bag) refund += val(it);
   }
-  const spent = Object.values(sv.sl).reduce((a, b) => a + Math.max(0, (b || 1) - 1), 0);
+  const spent = Object.values(sv.sl || {}).reduce((a, b) => a + Math.max(0, (b || 1) - 1), 0);
   sv.adv = null; sv.advT = 0;
   sv.cls = cls; sv.statPts = (sv.level - 1) * STAT_PER_LV; sv.stats = { str: 0, int: 0, vit: 0, agi: 0 };
   sv.skillPts += spent; sv.sl = {}; sv.skSlots = [];
   sv.clsChanges = (sv.clsChanges || 0) + 1;
   if (!free) {
     sv.coins += refund; sv.bag = [];
-    sv.equip = { weapon: makeItem('weapon', 1, 0, 0, true), armor: makeItem('armor', 1, 0, 0, true), off: makeItem('off', 1, 0, 0, true), acc: null, wing: sv.equip.wing || null };
+    sv.equip = { weapon: makeItem('weapon', 1, 0, 0, true), armor: makeItem('armor', 1, 0, 0, true), off: makeItem('off', 1, 0, 0, true), acc: makeItem('acc', 1, 0, 0, true), wing: sv.equip.wing || null };
   }
+  if (BETA) ensureOwnedColors(sv);
   return { free, refund };
 }
 
