@@ -9350,11 +9350,11 @@ function campAction(act, k, n) {
       badge: '更換職業',
       icon: to === 'knight' ? '⚔️' : '🔮',
       title: `確定換成${CLASSES[to].name}？`,
-      msg: '能力點與技能點會全部退回，現在的裝備會以 6 成價格換成金幣。',
+      msg: P.freeClassChange(sv) ? '能力點與技能點會全部退回。\n第一次換職業免費：身上和背包的裝備全部保留，自動變成新職業同等級的裝備。\n（之後再換，裝備會以 9 成價格換成金幣）' : '能力點與技能點會全部退回，現在的裝備會以 9 成價格換成金幣，並送一套見習裝。',
       okText: `換成${CLASSES[to].name}`,
       okCls: 'alt',
     }, () => {
-      ensureModels([CLASSES[to].model], '下載角色中…').then(async ok => { if (!ok) return; await ensureHeroGender(to, sv.gender); const g = P.changeClass(sv, to); refreshCampPlayer(true); toast(`變成${CLASSES[to].name}了！（退回 🪙${g}）`); finish(); });
+      ensureModels([CLASSES[to].model], '下載角色中…').then(async ok => { if (!ok) return; await ensureHeroGender(to, sv.gender); const g = P.changeClass(sv, to); refreshCampPlayer(true); toast(g.free ? `變成${CLASSES[to].name}了！裝備全部保留` : `變成${CLASSES[to].name}了！（退回 🪙${g.refund}）`); finish(); });
     });
     return;
   }
