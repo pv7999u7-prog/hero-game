@@ -3867,11 +3867,33 @@ function fxSheet(name, cols, rows, n) {
 // 地面點以下那段會被地板吃掉 → 把整張往鏡頭方向拉近 d（剛好讓最底邊在地面上），再縮小抵銷近大遠小，
 // 螢幕上的位置與大小不變；深度一致：比主角還靠近鏡頭的怪會擋住特效，其餘被特效蓋住。
 const _fxV = new THREE.Vector3(), _fxW = new THREE.Vector3();
+// 兩張疊在一起的 sprite：目前格＋下一格依小數部分淡入 → 24 格的序列圖播起來不會一格一格跳
+function fxDuo(S) {
+  const mk = () => { const t = S.t.clone(); t.needsUpdate = true; t.repeat.set(1 / S.cols, 1 / S.rows); return t; };
+  const t1 = mk(), t2 = mk();
+  const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: t1, transparent: true, depthWrite: false }));
+  const sp2 = new THREE.Sprite(new THREE.SpriteMaterial({ map: t2, transparent: true, depthWrite: false, opacity: 0 }));
+  sp2.renderOrder = 1; sp.add(sp2);   // 子 sprite 跟著母 sprite 的位置與大小
+  const off = (t, f) => t.offset.set((f % S.cols) / S.cols, 1 - (Math.floor(f / S.cols) + 1) / S.rows);
+  let a = 1, mix = 0;
+  const D = {
+    sp,
+    frame(ff, loop = false) {   // ff 可以有小數
+      const n = S.n, f0 = Math.floor(ff); let f1 = f0 + 1;
+      if (f1 >= n) f1 = loop ? 0 : n - 1;
+      off(t1, Math.min(n - 1, f0)); off(t2, f1); mix = f1 === f0 ? 0 : ff - f0; D.opacity(a);
+    },
+    opacity(v) { a = v; sp.material.opacity = v; sp2.material.opacity = v * mix; },
+    center(x, y) { sp.center.set(x, y); sp2.center.set(x, y); },
+    rotation(r) { sp.material.rotation = r; sp2.material.rotation = r; },
+    noDepth() { sp.material.depthTest = false; sp2.material.depthTest = false; sp.renderOrder = 5; sp2.renderOrder = 6; },
+    dispose() { t1.dispose(); t2.dispose(); },
+  };
+  return D;
+}
 function splitSheet(name, size, cy) {
-  const S = fxSheet(name, 6, 4, FX_N[name] || 24);
-  const tex = S.t.clone(); tex.needsUpdate = true; tex.repeat.set(1 / S.cols, 1 / S.rows);
-  const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, transparent: true, depthWrite: false }));
-  sp.center.set(0.5, cy);
+  const S = fxSheet(name, 6, 4, FX_N[name] || 24), F = fxDuo(S), sp = F.sp;
+  F.center(0.5, cy);
   const g = new THREE.Group(); g.add(sp);
   let w0 = size, h0 = size;
   const place = () => {   // 每幀：依鏡頭角度把 sprite 往鏡頭拉、等比縮小
@@ -3883,17 +3905,17 @@ function splitSheet(name, size, cy) {
   };
   return {
     g, S,
-    frame(f) { tex.offset.set((f % S.cols) / S.cols, 1 - (Math.floor(f / S.cols) + 1) / S.rows); place(); },
+    frame(f, loop) { F.frame(f, loop); place(); },
     size(w, h) { w0 = w; h0 = h; place(); },
-    opacity(a) { sp.material.opacity = a; },
-    noDepth() { sp.material.depthTest = false; sp.renderOrder = 5; },   // 很大的特效（星隕）：整張蓋在最上面
-    dispose() { tex.dispose(); },
+    opacity(a) { F.opacity(a); },
+    noDepth() { F.noDepth(); },   // 很大的特效（星隕）：整張蓋在最上面
+    dispose() { F.dispose(); },
   };
 }
 function sheetFx(name, follow, dur, size, fps = 12, cy = 0.3) {   // 循環播放、跟著主角（主角在龍捲風中心）
   const L = splitSheet(name, size, cy);
   return addFx(L.g, dur, (o, k) => {
-    L.frame(Math.floor(k * dur * fps) % L.S.n);
+    L.frame((k * dur * fps) % L.S.n, true);
     o.position.set(follow.x, 0, follow.z);
     const grow = Math.min(1, k / 0.12), fade = k < 0.85 ? 1 : (1 - k) / 0.15;
     L.size(size * (0.7 + 0.3 * grow), size * grow); L.opacity(fade);
@@ -3906,9 +3928,9 @@ function sheetOnce(name, at, dur, size, cy = 0.1, f0 = 0, slowIn = null, opt = {
   L.g.position.set(at.x, 0, at.z); L.size(size, size); if (opt.noDepth) L.noDepth();
   return addFx(L.g, dur, (o, k) => {
     let fr;
-    if (slowIn) { const t = k * dur, [ts, fs] = slowIn; fr = t < ts ? Math.floor(t / ts * fs) : Math.floor(fs + (t - ts) / (dur - ts) * (L.S.n - fs)); }
-    else fr = f0 + Math.floor(k * (L.S.n - f0));
-    L.frame(Math.min(L.S.n - 1, fr));
+    if (slowIn) { const t = k * dur, [ts, fs] = slowIn; fr = t < ts ? t / ts * fs : fs + (t - ts) / (dur - ts) * (L.S.n - fs); }
+    else fr = f0 + k * (L.S.n - f0);
+    fr = Math.min(L.S.n - 1, fr); L.frame(fr);
     if (opt.size2 && slowIn) { const z = fr >= slowIn[1] ? opt.size2 : size; L.size(z, z); }
     L.opacity(k < 0.9 ? 1 : (1 - k) / 0.1);
     if (k >= 1) L.dispose();
@@ -3916,31 +3938,27 @@ function sheetOnce(name, at, dur, size, cy = 0.1, f0 = 0, slowIn = null, opt = {
 }
 // 浮在空中的序列圖（只播一次）：中心點在 pos（含高度），一般深度
 function floatFx(name, pos, dur, size) {
-  const S = fxSheet(name, 6, 4, FX_N[name] || 24), tex = S.t.clone(); tex.needsUpdate = true; tex.repeat.set(1 / S.cols, 1 / S.rows);
-  const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, transparent: true, depthWrite: false }));
-  sp.center.set(0.5, 0.5); sp.scale.set(size, size, 1); sp.position.copy(pos);
+  const S = fxSheet(name, 6, 4, FX_N[name] || 24), F = fxDuo(S), sp = F.sp;
+  F.center(0.5, 0.5); sp.scale.set(size, size, 1); sp.position.copy(pos);
   return addFx(sp, dur, (o, k) => {
-    const f = Math.min(S.n - 1, Math.floor(k * S.n));
-    tex.offset.set((f % S.cols) / S.cols, 1 - (Math.floor(f / S.cols) + 1) / S.rows);
-    o.material.opacity = k < 0.85 ? 1 : (1 - k) / 0.15;
-    if (k >= 1) tex.dispose();
+    F.frame(Math.min(S.n - 1, k * S.n));
+    F.opacity(k < 0.85 ? 1 : (1 - k) / 0.15);
+    if (k >= 1) F.dispose();
   });
 }
 // 有方向的序列圖（只播一次）：跟著主角，依面向在螢幕上旋轉；圖中前端朝右、在 x=cx 處
 function dirFx(name, p, dur, size, cx = 0.8, y = 0.9) {
-  const S = fxSheet(name, 6, 4, FX_N[name] || 24), tex = S.t.clone(); tex.needsUpdate = true; tex.repeat.set(1 / S.cols, 1 / S.rows);
-  const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, transparent: true, depthWrite: false }));
-  sp.center.set(cx, 0.5); sp.scale.set(size, size, 1);
+  const S = fxSheet(name, 6, 4, FX_N[name] || 24), F = fxDuo(S), sp = F.sp;
+  F.center(cx, 0.5); sp.scale.set(size, size, 1);
   const a = new THREE.Vector3(), b = new THREE.Vector3();
   return addFx(sp, dur, (o, k) => {
-    const f = Math.min(S.n - 1, Math.floor(k * S.n));
-    tex.offset.set((f % S.cols) / S.cols, 1 - (Math.floor(f / S.cols) + 1) / S.rows);
+    F.frame(Math.min(S.n - 1, k * S.n));
     const fw = forward(p);
     o.position.set(p.pos.x, y, p.pos.z);
     a.set(p.pos.x, y, p.pos.z).project(camera); b.set(p.pos.x + fw.x, y, p.pos.z + fw.z).project(camera);
-    o.material.rotation = Math.atan2((b.y - a.y) * innerHeight, (b.x - a.x) * innerWidth);
-    o.material.opacity = k < 0.85 ? 1 : (1 - k) / 0.15;
-    if (k >= 1) tex.dispose();
+    F.rotation(Math.atan2((b.y - a.y) * innerHeight, (b.x - a.x) * innerWidth));
+    F.opacity(k < 0.85 ? 1 : (1 - k) / 0.15);
+    if (k >= 1) F.dispose();
   });
 }
 // 劍士格擋：盾前半透明藍色能量盾（Gemini 序列圖循環），側身時變窄
@@ -3948,19 +3966,17 @@ function updateBlockShield(p, dt) {
   const on = p.key === 'knight' && p.state === 'block' && isAlivePlayer(p);
   if (!p.blockFx) {
     if (!on) return;
-    const S = fxSheet('block_shield', 6, 4, FX_N.block_shield), tex = S.t.clone(); tex.needsUpdate = true; tex.repeat.set(1 / S.cols, 1 / S.rows);
-    const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, transparent: true, depthWrite: false, opacity: 0 }));
-    sp.center.set(0.5, 0.5); scene.add(sp); p.blockFx = { sp, tex, S, t: 0, a: 0 };
+    const S = fxSheet('block_shield', 6, 4, FX_N.block_shield), F = fxDuo(S), sp = F.sp;
+    F.center(0.5, 0.5); F.opacity(0); scene.add(sp); p.blockFx = { sp, F, S, t: 0, a: 0 };
   }
   const B = p.blockFx, S = B.S;
   B.a += ((on ? 0.85 : 0) - B.a) * Math.min(1, dt * 14); B.t += dt;
   B.sp.visible = B.a > 0.02; if (!B.sp.visible) return;
-  const f = Math.floor(B.t * 12) % S.n;
-  B.tex.offset.set((f % S.cols) / S.cols, 1 - (Math.floor(f / S.cols) + 1) / S.rows);
+  B.F.frame((B.t * 12) % S.n, true);
   const fw = forward(p), vx = camera.position.x - p.pos.x, vz = camera.position.z - p.pos.z, vl = Math.hypot(vx, vz) || 1;
   const face = Math.max(0.3, Math.abs((fw.x * vx + fw.z * vz) / vl)), pop = 0.85 + 0.15 * Math.min(1, B.a / 0.85);
   B.sp.position.set(p.pos.x + fw.x * 0.75, 1.0, p.pos.z + fw.z * 0.75);
-  B.sp.scale.set(2.4 * face * pop, 2.4 * pop, 1); B.sp.material.opacity = B.a;
+  B.sp.scale.set(2.4 * face * pop, 2.4 * pop, 1); B.F.opacity(B.a);
 }
 // 完美格擋：盾前爆出金色火花和衝擊波
 function perfectBlockFx(p) {
@@ -3969,22 +3985,7 @@ function perfectBlockFx(p) {
   floatFx('perfect_block', new THREE.Vector3(p.pos.x + fw.x * 0.9, 1.1, p.pos.z + fw.z * 0.9), 0.8, 3.6);
 }
 // 盾擊衝鋒序列圖：跟著主角，依衝刺方向在螢幕上旋轉（圖中盾牌朝右、在 x=0.8 處）
-function bashFx(p, dur, size) {
-  const S = fxSheet('bash', 6, 4, FX_N.bash), tex = S.t.clone(); tex.needsUpdate = true; tex.repeat.set(1 / S.cols, 1 / S.rows);
-  const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, transparent: true, depthWrite: false }));
-  sp.center.set(0.8, 0.5); sp.scale.set(size, size, 1);
-  const a = new THREE.Vector3(), b = new THREE.Vector3();
-  return addFx(sp, dur, (o, k) => {
-    const f = Math.min(S.n - 1, Math.floor(k * S.n));
-    tex.offset.set((f % S.cols) / S.cols, 1 - (Math.floor(f / S.cols) + 1) / S.rows);
-    const fw = forward(p);
-    o.position.set(p.pos.x, 0.9, p.pos.z);
-    a.set(p.pos.x, 0.9, p.pos.z).project(camera); b.set(p.pos.x + fw.x, 0.9, p.pos.z + fw.z).project(camera);
-    o.material.rotation = Math.atan2((b.y - a.y) * innerHeight, (b.x - a.x) * innerWidth);
-    o.material.opacity = k < 0.85 ? 1 : (1 - k) / 0.15;
-    if (k >= 1) tex.dispose();
-  });
-}
+function bashFx(p, dur, size) { return dirFx('bash', p, dur, size, 0.8, 0.9); }
 // 旋風（跟著玩家轉）
 function whirl(follow, dur) {
   const g = new THREE.Group();
