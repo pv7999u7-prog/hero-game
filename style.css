@@ -154,6 +154,7 @@ html,body{margin:0;height:100%;overflow:hidden;-webkit-text-size-adjust:100%;tex
 .ebar.elite b{display:block;font-size:14px;font-weight:900;color:#ffe9a8;text-shadow:0 1px 0 #6a3a00,0 0 4px rgba(0,0,0,.6);margin-bottom:2px;white-space:nowrap}
 .ebar.elite div{height:13px;border:2px solid #ffe066;box-shadow:0 0 8px rgba(255,200,60,.7)}
 .ebar.elite i{background:linear-gradient(#ff8fa3,#e0335a)}
+.ebar.boss-pin{transform:none;width:min(230px,38vw);margin-left:calc(min(230px,38vw) / -2);z-index:3}
 .pbar{position:absolute;width:110px;margin-left:-55px;transform:translateY(-100%);text-align:center;pointer-events:none}
 .pbar b{display:block;font-size:12px;font-weight:900;color:#dff8ff;text-shadow:0 1px 0 #102a4c,0 0 4px rgba(0,0,0,.75);margin-bottom:2px;white-space:nowrap}
 .pbar div{height:8px;border-radius:5px;background:rgba(0,0,0,.5);border:1.5px solid #9fe8ff;overflow:hidden}

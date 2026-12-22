@@ -3863,27 +3863,35 @@ function fxSheet(name, cols, rows, n) {
   if (!FX_SHEETS[name]) { const t = new THREE.TextureLoader().load(`assets/fx/${name}.webp?v=20261222c`); t.colorSpace = THREE.SRGBColorSpace; FX_SHEETS[name] = { t, cols, rows, n }; }
   return FX_SHEETS[name];
 }
-// 序列圖拆上下兩層：同一位置、同一大小。上層（split 以上）正常深度 → 在主角後面；
-// 下層（split 以下，含地面圈）不做深度測試 → 蓋在主角腳前，也不會被地面切掉
-function splitSheet(name, size, cy, split) {
+// 序列圖：整張一個 sprite（不再拆上下兩層，避免中間一條切線、怪物一半在前一半在後）。
+// 地面點以下那段會被地板吃掉 → 把整張往鏡頭方向拉近 d（剛好讓最底邊在地面上），再縮小抵銷近大遠小，
+// 螢幕上的位置與大小不變；深度一致：比主角還靠近鏡頭的怪會擋住特效，其餘被特效蓋住。
+const _fxV = new THREE.Vector3(), _fxW = new THREE.Vector3();
+function splitSheet(name, size, cy) {
   const S = fxSheet(name, 6, 4, FX_N[name] || 24);
-  const tb = S.t.clone(); tb.needsUpdate = true; tb.repeat.set(1 / S.cols, (1 - split) / S.rows);
-  const tf = S.t.clone(); tf.needsUpdate = true; tf.repeat.set(1 / S.cols, split / S.rows);
-  const back = new THREE.Sprite(new THREE.SpriteMaterial({ map: tb, transparent: true, depthWrite: false }));
-  const front = new THREE.Sprite(new THREE.SpriteMaterial({ map: tf, transparent: true, depthWrite: false, depthTest: false }));
-  back.center.set(0.5, (cy - split) / (1 - split)); front.center.set(0.5, cy / split); front.renderOrder = 5;
-  const g = new THREE.Group(); g.add(back, front);
+  const tex = S.t.clone(); tex.needsUpdate = true; tex.repeat.set(1 / S.cols, 1 / S.rows);
+  const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, transparent: true, depthWrite: false }));
+  sp.center.set(0.5, cy);
+  const g = new THREE.Group(); g.add(sp);
+  let w0 = size, h0 = size;
+  const place = () => {   // 每幀：依鏡頭角度把 sprite 往鏡頭拉、等比縮小
+    g.getWorldPosition(_fxW); _fxV.copy(camera.position).sub(_fxW);
+    const D = _fxV.length() || 1, sinP = Math.max(0.2, Math.min(1, _fxV.y / D)), cosP = Math.sqrt(1 - sinP * sinP);
+    const d = Math.min(D * 0.6, h0 * cy * cosP / sinP + 0.25), k = (D - d) / D;
+    sp.position.copy(_fxV).multiplyScalar(d / D);
+    sp.scale.set(w0 * k, h0 * k, 1);
+  };
   return {
     g, S,
-    frame(f) { const ox = (f % S.cols) / S.cols, oy = 1 - (Math.floor(f / S.cols) + 1) / S.rows; tb.offset.set(ox, oy + split / S.rows); tf.offset.set(ox, oy); },
-    size(w, h) { back.scale.set(w, h * (1 - split), 1); front.scale.set(w, h * split, 1); },
-    opacity(a) { back.material.opacity = a; front.material.opacity = a; },
-    noDepth() { back.material.depthTest = false; back.renderOrder = 5; },   // 很大的特效：上層也不做深度測試，避免被地面切出一條接縫
-    dispose() { tb.dispose(); tf.dispose(); },
+    frame(f) { tex.offset.set((f % S.cols) / S.cols, 1 - (Math.floor(f / S.cols) + 1) / S.rows); place(); },
+    size(w, h) { w0 = w; h0 = h; place(); },
+    opacity(a) { sp.material.opacity = a; },
+    noDepth() { sp.material.depthTest = false; sp.renderOrder = 5; },   // 很大的特效（星隕）：整張蓋在最上面
+    dispose() { tex.dispose(); },
   };
 }
 function sheetFx(name, follow, dur, size, fps = 12, cy = 0.3) {   // 循環播放、跟著主角（主角在龍捲風中心）
-  const L = splitSheet(name, size, cy, Math.max(0.36, Math.min(0.9, cy + 0.08)));   // 分層線要在地面點之上，否則上層會被地面切出橫縫
+  const L = splitSheet(name, size, cy);
   return addFx(L.g, dur, (o, k) => {
     L.frame(Math.floor(k * dur * fps) % L.S.n);
     o.position.set(follow.x, 0, follow.z);
@@ -3894,7 +3902,7 @@ function sheetFx(name, follow, dur, size, fps = 12, cy = 0.3) {   // 循環播�
 }
 // 序列圖特效（只播一次）：cy = 地面點在貼圖由下往上的比例
 function sheetOnce(name, at, dur, size, cy = 0.1, f0 = 0, slowIn = null, opt = {}) {   // slowIn=[秒, 格]：前段放慢（例如隕石落下）；opt.size2＝慢段之後改用的大小，opt.noDepth＝整張不被地面切
-  const L = splitSheet(name, size, cy, Math.min(0.9, cy + 0.08));
+  const L = splitSheet(name, size, cy);
   L.g.position.set(at.x, 0, at.z); L.size(size, size); if (opt.noDepth) L.noDepth();
   return addFx(L.g, dur, (o, k) => {
     let fr;
@@ -5820,10 +5828,18 @@ function updateHUD() {
     setCd('b-pot', p.potionCd, P.POTION.cd);
     pb.querySelector('.pot-cd').textContent = p.potionCd > 0 ? Math.ceil(p.potionCd) : '';
   }
+  const bossList = enemies.filter(e => e.boss && e.bar), bossTop = bossList.length ? Math.round($('ptop').getBoundingClientRect().bottom + 8) : 0;   // Boss 血條固定在畫面上方（主角血條下面），不跟著頭頂跑，免得和主角疊在一起
   for (const e of enemies) {
     if (!e.bar) continue;
-    const [x, y, vis] = toScreen(tmpV.set(e.pos.x, e.height, e.pos.z).clone());
-    e.bar.style.left = x + 'px'; e.bar.style.top = Math.max(e.boss ? 84 : 70, y) + 'px'; e.bar.style.display = vis ? '' : 'none';
+    const bi = e.boss ? bossList.indexOf(e) : -1;
+    e.bar.classList.toggle('boss-pin', bi >= 0);
+    if (bi >= 0) {
+      const n = bossList.length, gap = Math.min(250, innerWidth * 0.8 / n);
+      e.bar.style.left = (innerWidth / 2 + (bi - (n - 1) / 2) * gap) + 'px'; e.bar.style.top = bossTop + 'px'; e.bar.style.display = '';
+    } else {
+      const [x, y, vis] = toScreen(tmpV.set(e.pos.x, e.height, e.pos.z).clone());
+      e.bar.style.left = x + 'px'; e.bar.style.top = Math.max(70, y) + 'px'; e.bar.style.display = vis ? '' : 'none';
+    }
     e.bar.querySelector('i').style.width = (e.hp / e.maxHp * 100) + '%';
   }
   for (const pl of players) {
