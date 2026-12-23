@@ -1,7 +1,7 @@
 // 每日學習 UI 與流程控制（時間預算、交錯練習、第二次機會、數字輸入／排序／英文打字／手寫生字、段考分段、家長統計）
 import * as E from './engine.js';
 import * as Push from './push.js';
-import { SLOT, reviewInfo, spinsLeft } from '../progress.js?v=20261224a';
+import { SLOT, reviewInfo, spinsLeft } from '../progress.js?v=20261224b';
 
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 

@@ -4,7 +4,7 @@
 import * as THREE from 'three';
 
 const TAU = Math.PI * 2;
-const MAX_RIBBONS = 11;   // 0～6 風柱外圈的環繞風帶，7～10 地面外圍四道風刃
+const MAX_RIBBONS = 22;   // 0～12 風柱外圈的白色環繞風帶，13～16 地面外圍四道風刃，17～21 夾在風刃之間的白色地面風帶
 const RIBBON_SEG_U = 48;
 const POINT_COUNT = 180;
 const PEBBLE_COUNT = 24;
@@ -43,14 +43,14 @@ const TIER_CFG = {
     flat: 1.0,
   },
   s3: {
-    ribbons: 6,
+    ribbons: 10,
     height: 4.3,
     rBottom: 1.0,
     rTop: 1.95,
     groundR: 3.5,
     wobble: 0.42,
     spinSpeed: 7.8,
-    ribbonWidth: 0.62,
+    ribbonWidth: 0.86,
     veilOpacity: 0.93,
     ribbonOpacity: 0.94,
     dustOpacity: 0.70,
@@ -74,14 +74,14 @@ const TIER_CFG = {
     flat: 0.0,
   },
   gold: {
-    ribbons: 7,
+    ribbons: 13,
     height: 5.1,
     rBottom: 1.12,
     rTop: 2.25,
     groundR: 3.7,
     wobble: 0.52,
     spinSpeed: 8.5,
-    ribbonWidth: 0.7,
+    ribbonWidth: 0.98,
     veilOpacity: 0.94,
     ribbonOpacity: 0.96,
     dustOpacity: 0.76,
@@ -105,14 +105,14 @@ const TIER_CFG = {
     flat: 0.0,
   },
   fire: {
-    ribbons: 7,
+    ribbons: 13,
     height: 5.0,
     rBottom: 1.1,
     rTop: 2.2,
     groundR: 3.7,
     wobble: 0.6,
     spinSpeed: 9.2,
-    ribbonWidth: 0.7,
+    ribbonWidth: 0.98,
     veilOpacity: 0.94,
     ribbonOpacity: 0.96,
     dustOpacity: 0.80,
@@ -169,10 +169,21 @@ function buildRibbonGeometry() {
     { phase: 1.1, h0: 0.30, span: 0 },
     { phase: 5.4, h0: 0.64, span: 0 },
     { phase: 0.7, h0: 1.00, span: 0 },
+    { phase: 2.7, h0: 0.20, span: 0 },
+    { phase: 5.9, h0: 0.86, span: 0 },
+    { phase: 1.6, h0: 0.40, span: 0 },
+    { phase: 3.9, h0: 0.71, span: 0 },
+    { phase: 0.4, h0: 0.57, span: 0 },
+    { phase: 4.9, h0: 0.92, span: 0 },
     { phase: 0.0, h0: 0, span: 1 },
     { phase: 1.5708, h0: 0, span: 1 },
     { phase: 3.1416, h0: 0, span: 1 },
     { phase: 4.7124, h0: 0, span: 1 },
+    { phase: 0.9, h0: 0.10, span: 1 },   // 地面白風帶：h0＝離中心遠近（0.1 最外～1 最內）
+    { phase: 2.3, h0: 0.45, span: 1 },
+    { phase: 3.6, h0: 0.75, span: 1 },
+    { phase: 4.8, h0: 0.28, span: 1 },
+    { phase: 5.9, h0: 0.95, span: 1 },
   ];
 
   let vOff = 0;
@@ -392,7 +403,8 @@ void main() {
   float h0 = aMeta.z;
   float hSpan = aMeta.w;
 
-  vActive = max(step(id + 0.5, uRibbonCount), hSpan);
+  float gw = step(16.5, id);   // 地面白風帶（一般等級不用）
+  vActive = max(step(id + 0.5, uRibbonCount), hSpan) * (1.0 - gw * uFlat);
   vUv = uv;
   vId = id;
 
@@ -416,7 +428,7 @@ void main() {
   // 風柱環：接近水平、繞約 3/4 圈，微微上揚
   float hC = clamp(h0 + (u - 0.5) * 0.09, 0.03, 1.04);
   float angC = phase - uTime * uSpinSpeed * (1.0 + mod(id * 1.7, 3.0) * 0.16) + u * mix(5.0, 4.2, uFlat);
-  float wC = uRibbonWidth * crescent;
+  float wC = uRibbonWidth * crescent * mix(0.62 + 0.38 * sin(id * 2.4 + 1.0) * sin(id * 2.4 + 1.0), 1.0, uFlat);
   float rC = funnelRadius(hC, uRBot, uRTop) * mix(1.10 + 0.10 * hC, 1.0, uFlat) + vSigned * wC * mix(0.42, 0.75, uFlat) + 0.10 * sin(u * 3.14159) + flick;
   float wild = 1.0 - uFlat;
   rC *= mix(1.0, gust(hC, uTime), wild);
@@ -424,10 +436,10 @@ void main() {
   float yC = wild * (0.22 + 0.10 * hC) * sin(angC + id * 2.3 + uTime * 2.1) + hC * uHeight + vSigned * wC * mix(0.42, 0.22, uFlat);
 
   // 地面外圍風刃：四道大彎刀，貼著傷害範圍外圈轉
-  float angO = phase - uTime * uSpinSpeed * 0.62 + u * mix(1.45, 1.9, uFlat);
-  float wO = mix(0.95, 1.05, uFlat) * crescent;
-  float rO = uGroundR * (0.90 - 0.10 * u) + vSigned * wO * 0.8;
-  float yO = mix(0.42, 0.62, uFlat) + vSigned * wO * 0.42 + 0.16 * sin(u * 3.14159);
+  float angO = phase - uTime * uSpinSpeed * mix(0.62, 0.74 + 0.16 * h0, gw) + u * mix(mix(1.45, 1.9, uFlat), 2.7, gw);
+  float wO = mix(mix(0.95, 1.05, uFlat), 0.34, gw) * crescent;
+  float rO = uGroundR * (mix(0.90, 1.0 - 0.36 * h0, gw) - 0.10 * u) + gw * 0.10 * sin(u * 9.0 - uTime * 4.0 + id) + vSigned * wO * 0.8;
+  float yO = mix(0.42, 0.62, uFlat) + gw * (0.14 + 0.12 * sin(uTime * 3.0 + id * 2.0)) + vSigned * wO * 0.42 + 0.16 * sin(u * 3.14159);
 
   float ang = mix(angC, angO, outer);
   float r = mix(rC, rO, outer) * g + uScatter * (0.9 + hC * 0.9);
@@ -490,22 +502,40 @@ void main() {
   vec3 col = mix(uColLo, uColMid, smoothstep(0.06, 0.54, v + vH * 0.20));
   col = mix(col, uColHi, smoothstep(0.50, 0.90, ridge));
 
-  if (vId > 6.5 || uFlat > 0.5) {   // 刀光：俐落彎刀，深色內緣、主色刀身、亮白外緣，不出現斷續條紋
+  if (vId > 12.5 || uFlat > 0.5) {   // 刀光：俐落彎刀，深色內緣、主色刀身、亮白外緣，不出現斷續條紋
     edgeFade = smoothstep(0.0, 0.10, v) * smoothstep(1.0, 0.93, v);
     streak = 0.95 + 0.05 * flow1; flameEdge = 1.0;
     float grain = 0.10 * sin(v * 23.0 + u * 7.0 - uTime * 5.0);
     col = mix(uColLo, uColMid, smoothstep(0.08, 0.52, v + grain));
     col = mix(col, uColHi, smoothstep(0.62, 0.86, v + grain));
   }
+  float soft = 1.0;
+  if (vId > 12.5 && uFlat < 0.5) {   // 地面風刃：顏色放淡、半透明，刀身裡夾一絲一絲的白風；17 號以後整條是白風帶
+    vec3 white = mix(uColHi, vec3(1.0), 0.72);
+    if (vId > 16.5) {
+      col = mix(uColMid, white, smoothstep(0.12, 0.32, v));
+      soft = 0.90;
+    } else {
+      float wisp = smoothstep(0.55, 0.95, sin(v * 19.0 + 1.6 * sin(u * 5.0 - uTime * 4.0 + vId)));
+      vec3 tint = mix(mix(uColMid, uColLo, 0.10), white, 0.20 + 0.25 * v);   // 不用深色內緣，整片柔和
+      col = mix(tint, white, wisp * 0.90);
+      soft = mix(0.66, 0.88, wisp);
+    }
+  }
   // 風柱外圈的環是亮白色的風，地面風刃與一般等級維持主色
-  if (vId < 6.5 && uFlat < 0.5) col = mix(col, uColHi, 0.62);
+if (vId < 12.5 && uFlat < 0.5) {   // 白色風帶：帶身實白、下緣留一道主色細邊，淺色地板上也看得出來
+    edgeFade = smoothstep(0.0, 0.10, v) * smoothstep(1.0, 0.88, v);
+    streak = 0.96 + 0.04 * flow1; flameEdge = 1.0;
+    vec3 white = mix(uColHi, vec3(1.0), 0.72);
+    col = mix(mix(uColMid, uColLo, 0.25), white, smoothstep(0.16, 0.34, v + 0.05 * flow2));
+  }
 
   if (uDoubleLayer > 0.5) {
     float glint = smoothstep(0.62, 0.96, 0.5 + 0.5 * sin(u * 16.0 - uTime * 13.0 + vId * 1.7));
     col = mix(col, uColHi * 1.10, glint * 0.32);
   }
 
-  float alpha = endFade * edgeFade * flameEdge * clamp(streak, 0.42, 1.0) * uOpacity * uFade * vFrontMask;
+  float alpha = endFade * edgeFade * flameEdge * clamp(streak, 0.42, 1.0) * uOpacity * uFade * vFrontMask * soft;
   if (alpha < 0.01) discard;
 
   gl_FragColor = vec4(col, alpha);
