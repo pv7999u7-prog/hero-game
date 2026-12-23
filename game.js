@@ -460,6 +460,18 @@ const BLACK = new THREE.Color('#000000');
 const fxLayer = $('fx');
 const floats = [];
 const tmpV = new THREE.Vector3();
+// 頭頂血條：數值沒變就不寫 DOM（每幀幾十條，減少重新排版）
+function setBarPos(el, x, y, vis) {
+  x = Math.round(x); y = Math.round(y);
+  if (el._x !== x) { el._x = x; el.style.left = x + 'px'; }
+  if (el._y !== y) { el._y = y; el.style.top = y + 'px'; }
+  if (el._v !== vis) { el._v = vis; el.style.display = vis ? '' : 'none'; }
+}
+function setBarFill(el, f) {
+  const w = Math.round(Math.max(0, Math.min(1, f)) * 1000) / 10;
+  if (el._f === w && el._i && el._i.isConnected) return;
+  el._f = w; if (!el._i || !el._i.isConnected) el._i = el.querySelector('i'); if (el._i) el._i.style.width = w + '%';
+}
 function toScreen(pos) {
   tmpV.copy(pos).project(camera);
   return [(tmpV.x * 0.5 + 0.5) * innerWidth, (-tmpV.y * 0.5 + 0.5) * innerHeight, tmpV.z < 1];
@@ -5839,25 +5851,25 @@ function updateHUD() {
     setCd('b-pot', p.potionCd, P.POTION.cd);
     pb.querySelector('.pot-cd').textContent = p.potionCd > 0 ? Math.ceil(p.potionCd) : '';
   }
-  const bossList = enemies.filter(e => e.alive && e.boss && e.bar), bossTop = bossList.length ? Math.round($('ptop').getBoundingClientRect().bottom + 8) : 0;   // Boss 血條固定在畫面上方（主角血條下面），不跟著頭頂跑，免得和主角疊在一起
+  const bossList = enemies.filter(e => e.alive && e.boss && e.bar), bossTop = bossList.length ? hudBossTop() : 0;   // Boss 血條固定在畫面上方（主角血條下面），不跟著頭頂跑，免得和主角疊在一起
   for (const e of enemies) {
     if (!e.bar) continue;
     const bi = e.boss ? bossList.indexOf(e) : -1;
-    e.bar.classList.toggle('boss-pin', bi >= 0);
+    if (e.bar._pin !== (bi >= 0)) { e.bar._pin = bi >= 0; e.bar.classList.toggle('boss-pin', bi >= 0); }
     if (bi >= 0) {
       const n = bossList.length, gap = Math.min(250, innerWidth * 0.8 / n);
-      e.bar.style.left = (innerWidth / 2 + (bi - (n - 1) / 2) * gap) + 'px'; e.bar.style.top = bossTop + 'px'; e.bar.style.display = '';
+      setBarPos(e.bar, innerWidth / 2 + (bi - (n - 1) / 2) * gap, bossTop, true);
     } else {
-      const [x, y, vis] = toScreen(tmpV.set(e.pos.x, e.height, e.pos.z).clone());
-      e.bar.style.left = x + 'px'; e.bar.style.top = Math.max(70, y) + 'px'; e.bar.style.display = vis ? '' : 'none';
+      const [x, y, vis] = toScreen(tmpV.set(e.pos.x, e.height, e.pos.z));
+      setBarPos(e.bar, x, Math.max(70, y), vis);
     }
-    e.bar.querySelector('i').style.width = (e.hp / e.maxHp * 100) + '%';
+    setBarFill(e.bar, e.hp / e.maxHp);
   }
   for (const pl of players) {
     if (pl.bar) {
-      const [x, y, vis] = toScreen(tmpV.set(pl.pos.x, 2.35, pl.pos.z).clone());
-      pl.bar.style.left = x + 'px'; pl.bar.style.top = Math.max(70, y) + 'px'; pl.bar.style.display = vis ? '' : 'none';
-      pl.bar.querySelector('i').style.width = (Math.max(0, pl.hp) / pl.maxHp * 100) + '%';
+      const [x, y, vis] = toScreen(tmpV.set(pl.pos.x, 2.35, pl.pos.z));
+      setBarPos(pl.bar, x, Math.max(70, y), vis);
+      setBarFill(pl.bar, Math.max(0, pl.hp) / pl.maxHp);
     }
     if (pl.titleBar) {
       const [x, y, vis] = toScreen(tmpV.set(pl.pos.x, 2.32, pl.pos.z).clone());
@@ -6621,6 +6633,13 @@ function updateCampNameplate() {
   el.classList.remove('hidden');
 }
 
+let _bossTopCache = 0, _bossTopW = 0, _bossTopH = 0;
+function hudBossTop() {   // Boss 血條固定位置：只在畫面大小改變時量一次，避免每幀強迫重新排版
+  if (!_bossTopCache || _bossTopW !== innerWidth || _bossTopH !== innerHeight) {
+    const r = $('ptop').getBoundingClientRect(); if (r.bottom > 0) { _bossTopCache = Math.round(r.bottom + 8); _bossTopW = innerWidth; _bossTopH = innerHeight; }
+  }
+  return _bossTopCache || 66;
+}
 function endGame(win, timeout = false) {
   if (state !== 'play' && state !== 'loot') return;
   const wasNetGuest = isNetGuest() || coopMatch.role === 'guest';
@@ -6736,8 +6755,10 @@ function endGame(win, timeout = false) {
     state = 'result';
     $('hud').classList.add('hidden');
     $('rtitle').textContent = firstClear ? '🏆 恭喜破關！' : win ? '🎉 過關！' : timeout === 'day' ? '⏰ 今天時間到' : (timeout ? '⏰ 時間到' : '💫 倒下了');
-    const lines = [win ? `第 ${curStage} 關・用時 ${mm}・擊倒 ${kills} 隻・完美格擋 ${stats.perfect || 0} 次・完美閃避 ${stats.perfectDodge || 0} 次` : `第 ${curStage} 關・擊倒 ${kills} 隻・撐了 ${mm}`,
-      helperRun ? `經驗 +${rw.exp}　遊戲幣 +${rw.coins}` : (`經驗 +${rw.exp}　遊戲幣 +${rw.coins}　強化石 ×${rw.stones}` + (rw.sp ? `　技能點 +${rw.sp}` : ''))];
+    const rwChip = (ic, label, v) => `<span class="rw-chip"><i>${ic}</i>${label}<b>${v}</b></span>`;
+    const rwRow = `<div class="rw-row">${rwChip('⭐', '經驗', '+' + rw.exp)}${rwChip('🪙', '遊戲幣', '+' + rw.coins)}${helperRun ? '' : rwChip('💎', '強化石', '×' + rw.stones)}${!helperRun && rw.sp ? rwChip('📘', '技能點', '+' + rw.sp) : ''}</div>`;
+    const statRow = win ? `<div class="rs-stats">第 ${curStage} 關・用時 ${mm}・擊倒 ${kills} 隻${(stats.perfect || 0) + (stats.perfectDodge || 0) ? `・完美格擋 ${stats.perfect || 0}・完美閃避 ${stats.perfectDodge || 0}` : ''}</div>` : `<div class="rs-stats">第 ${curStage} 關・擊倒 ${kills} 隻・撐了 ${mm}</div>`;
+    const lines = [statRow + rwRow];
     if (battleRating) {
       const gCls = battleRating.grade === 'S+' ? 'g-sp' : battleRating.grade === 'S' ? 'g-s' : battleRating.grade === 'A' ? 'g-a' : 'g-b';
       const bestTag = bestRes.isNewGrade || bestRes.isNewTime ? '<span class="rate-new">🏆 新紀錄！</span>' : '';

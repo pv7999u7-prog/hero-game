@@ -5252,3 +5252,48 @@ html,body{margin:0;height:100%;overflow:hidden;-webkit-text-size-adjust:100%;tex
 }
 .ebar.shadow-bar b{color:#ebd0ff!important;text-shadow:0 1px 4px rgba(22,6,48,.95)}
 .ebar.shadow-bar i{background:linear-gradient(90deg,#9b5cff,#ff66c4)!important}
+
+/* ===== 12/23 介面優化：戰鬥 HUD 對比、平板放大、結算卡片 ===== */
+#hud{--u:min(1vmin,7.2px)}
+/* 技能鈕：顏色加深、字更清楚（原本半透明粉色在亮背景上看不清） */
+#btns button{border:2.5px solid rgba(255,255,255,.8);box-shadow:0 3px 8px rgba(40,10,70,.35),inset 0 0 10px rgba(255,255,255,.3);text-shadow:0 1px 2px rgba(30,0,40,.85),0 0 6px rgba(30,0,40,.45);letter-spacing:.5px}
+.big{background:radial-gradient(circle at 35% 30%,rgba(255,150,190,.9),rgba(222,62,124,.86))}
+#b-guard{background:radial-gradient(circle at 35% 30%,rgba(120,214,245,.9),rgba(30,140,200,.86))}
+.sk{background:radial-gradient(circle at 35% 30%,rgba(190,160,255,.9),rgba(116,70,206,.86))}
+.mv{background:radial-gradient(circle at 35% 30%,rgba(120,232,180,.9),rgba(28,160,112,.86))}
+.ult{background:radial-gradient(circle at 35% 30%,rgba(255,214,100,.96),rgba(214,112,8,.92))!important;border-color:#fff6c8!important}
+#b-s6{background:radial-gradient(circle at 35% 30%,rgba(130,230,255,.92),rgba(30,140,220,.88))!important}
+#b-pot{background:radial-gradient(circle at 35% 30%,rgba(255,150,176,.92),rgba(210,40,86,.88))!important}
+/* 主角血條／名字、時間與波數：加深底色更好讀 */
+#pname{font-size:19px;text-shadow:0 1px 2px rgba(30,0,40,.8),0 0 8px rgba(30,0,40,.4)}
+#ptop .hpbar{height:24px;border-width:2.5px;box-shadow:0 3px 8px rgba(40,10,70,.3)}
+#ptop .hpbar span{font-size:14px;line-height:19px;text-shadow:0 1px 2px rgba(0,60,20,.9)}
+#timer,#wave{background:rgba(48,20,84,.42);border-radius:14px;padding:2px 12px;text-shadow:0 1px 2px rgba(0,0,0,.6)}
+#wave{top:calc(50px + env(safe-area-inset-top));font-size:15px}
+/* 怪物頭頂血條稍大 */
+.ebar{width:68px;margin-left:-34px}
+.ebar div{height:9px;border-width:2px;box-shadow:0 1px 3px rgba(0,0,0,.35)}
+/* Boss 固定血條：深色底牌、名字更大 */
+.ebar.boss-pin{background:rgba(48,20,84,.55);border-radius:14px;padding:4px 10px 7px;width:min(300px,42vw);margin-left:calc(min(300px,42vw) / -2);box-sizing:border-box;box-shadow:0 4px 12px rgba(30,0,50,.35)}
+.ebar.boss-pin b{font-size:16px;margin-bottom:4px}
+.ebar.boss-pin div{height:15px}
+/* 大字提示（第 N 波／Boss 來襲）：加描邊，亮背景也看得清 */
+#banner{top:24%;-webkit-text-stroke:1.5px rgba(120,30,90,.55);text-shadow:0 4px 0 #e0558f,0 0 2px #7a1f55,0 8px 18px rgba(0,0,0,.45)}
+/* 結算：獎勵改成一排小卡片，按鈕固定在底部（手機橫放不會被擠到看不見） */
+#rbody .rs-stats{font-size:15px;opacity:.85;margin:2px 0 8px}
+#rbody .rw-row{display:flex;flex-wrap:wrap;justify-content:center;gap:8px;margin:4px 0 6px}
+#rbody .rw-chip{display:inline-flex;align-items:center;gap:5px;background:linear-gradient(#fff,#f6efff);border:2px solid #e6d6ff;border-radius:999px;padding:5px 12px 5px 8px;font-size:15px;font-weight:800;color:#5a4590;box-shadow:0 2px 0 #e0d0fa}
+#rbody .rw-chip i{font-style:normal;font-size:18px}
+#rbody .rw-chip b{color:#e0447e;font-size:17px;margin-left:2px}
+#result .panel{position:relative}
+#result #again{position:sticky;bottom:-2px;margin-top:12px;box-shadow:0 -10px 16px 4px #fff,0 4px 0 #c93a72}
+@media (max-height:500px){
+  #result .panel{padding:14px 22px;max-height:96vh}
+  #result .panel h2{font-size:26px;margin-bottom:8px}
+  #rbody .rate-box{padding:8px 12px}
+  #rbody .rw-chip{font-size:13px;padding:3px 10px 3px 6px}
+  #ptop .hpbar{height:20px}
+  #ptop .hpbar span{font-size:12px;line-height:15px}
+  #pname{font-size:15px}
+  #banner{top:34%}
+}
