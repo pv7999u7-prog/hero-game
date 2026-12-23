@@ -1,7 +1,7 @@
 // 星光勇者 · 2D 立牌資產載入器（按需載入、底部對齊地面、alphaTest 去鋸齒、淡淡圓形陰影、載入失敗自動退回程式造型）
 import * as THREE from 'three';
 
-const SPRITE_VER = '20261224d';
+const SPRITE_VER = '20261224e';
 
 export const SPRITE_ASPECT = {
   // 營地家園（16 件）

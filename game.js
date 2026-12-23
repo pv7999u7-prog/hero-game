@@ -1,26 +1,26 @@
 // 星光勇者 · 試玩版（第 1 章第 1 關）
 // 角色／骷髏模型：KayKit (Kay Lousberg) CC0；史萊姆、菇菇、場景為程式生成原創造型
 import * as THREE from 'three';
-import { GLTFLoader } from './lib/GLTFLoader.js?v=20261224d';
+import { GLTFLoader } from './lib/GLTFLoader.js?v=20261224e';
 import * as SkeletonUtils from './lib/SkeletonUtils.js';
-import * as P from './progress.js?v=20261224d';
+import * as P from './progress.js?v=20261224e';
 // 試玩新功能開關（家長專區開啟，只存在這台裝置；孩子的裝置預設關閉）：特殊關卡、星光通行證、營地家園
 const BETA = (() => { try { return localStorage.getItem('heroBeta') === '1' || /[?&]beta=1/.test(location.search); } catch (_) { return false; } })();
 P.setBeta(BETA);
-import { buildWorld as buildStageWorld, STAR_TEX } from './world.js?v=20261224d';
-import { BUILD } from './monsters.js?v=20261224d';
-import * as AU from './audio.js?v=20261224d';
-import * as Study from './study/study.js?v=20261224d';
-import * as NewHero from './newhero.js?v=20261224d';
-import * as WING3D from './wings3d.js?v=20261224d';
-import * as PETS3D from './pets3d.js?v=20261224d';
-import * as BOSS3D from './boss3d.js?v=20261224d';
-import { createSpecialManager, buildMimic } from './special.js?v=20261224d';
+import { buildWorld as buildStageWorld, STAR_TEX } from './world.js?v=20261224e';
+import { BUILD } from './monsters.js?v=20261224e';
+import * as AU from './audio.js?v=20261224e';
+import * as Study from './study/study.js?v=20261224e';
+import * as NewHero from './newhero.js?v=20261224e';
+import * as WING3D from './wings3d.js?v=20261224e';
+import * as PETS3D from './pets3d.js?v=20261224e';
+import * as BOSS3D from './boss3d.js?v=20261224e';
+import { createSpecialManager, buildMimic } from './special.js?v=20261224e';
 BUILD.mimic = buildMimic;
-import * as HOME3D from './home3d.js?v=20261224d';
-import { createHomeWalkManager } from './homewalk.js?v=20261224d';
-import { windFx, precompileWindFx, getWindFxPoolStats } from './windfx.js?v=20261224d';
-import { skillFx, precompileSkillFx, skillFxStats, bossShotMesh, tickBossShots } from './skillfx.js?v=20261224d';
+import * as HOME3D from './home3d.js?v=20261224e';
+import { createHomeWalkManager } from './homewalk.js?v=20261224e';
+import { windFx, precompileWindFx, getWindFxPoolStats } from './windfx.js?v=20261224e';
+import { skillFx, precompileSkillFx, skillFxStats, bossShotMesh, tickBossShots } from './skillfx.js?v=20261224e';
 
 // ================= 平衡數值（之後 100 關都從這裡調） =================
 const CLASSES = {
@@ -494,45 +494,17 @@ function updateFloats(dt) {
   }
 }
 
-const sparkGeo = new THREE.OctahedronGeometry(0.12);
 const BOLT = { core: new THREE.SphereGeometry(0.3, 10, 8), glow: new THREE.SphereGeometry(0.62, 10, 8), cm: new THREE.MeshBasicMaterial({ color: '#e8fbff' }), gm: new THREE.MeshBasicMaterial({ color: '#5fb8ff', transparent: true, opacity: 0.5, depthWrite: false, blending: THREE.AdditiveBlending }) };
 const SPORE = { core: new THREE.SphereGeometry(0.3, 10, 8), glow: new THREE.SphereGeometry(0.5, 10, 8), cm: new THREE.MeshBasicMaterial({ color: '#c58cff' }), gm: new THREE.MeshBasicMaterial({ color: '#e3c2ff', transparent: true, opacity: 0.35, depthWrite: false }) };
 const makeBall = (k) => { const m = new THREE.Mesh(k.core, k.cm); m.add(new THREE.Mesh(k.glow, k.gm)); return m; };
-const sparks = [];
-function burst(pos, color, n = 10, spd = 5, size = 1, grav = 12) {
-  n = Math.min(n, 320 - sparks.length);   // iPad 效能：同時最多 320 顆
-  for (let i = 0; i < n; i++) {
-    const m = new THREE.Sprite(new THREE.SpriteMaterial({ map: STAR_TEX, color, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, rotation: rand(0, 3) }));
-    m.position.copy(pos); m.scale.setScalar(0.42 * size * rand(0.7, 1.4));
-    const a = rand(0, Math.PI * 2), up = rand(0.3, 1);
-    sparks.push({ m, grav, v: new THREE.Vector3(Math.cos(a) * spd * rand(0.4, 1), up * spd, Math.sin(a) * spd * rand(0.4, 1)), t: 0, life: rand(0.35, 0.6) });
-    scene.add(m);
-  }
-}
-function updateSparks(dt) {
-  for (let i = sparks.length - 1; i >= 0; i--) {
-    const s = sparks[i]; s.t += dt;
-    s.v.y -= s.grav * dt; s.m.position.addScaledVector(s.v, dt);
-    s.m.material.opacity = 1 - s.t / s.life; s.m.material.rotation += dt * 4;
-    if (s.t > s.life) { scene.remove(s.m); s.m.material.dispose(); sparks.splice(i, 1); }
-  }
+const hexOf = (c) => typeof c === 'string' && c[0] === '#' && c.length === 7 ? c : '#' + new THREE.Color(c).getHexString();   // 特效顏色統一成 #rrggbb（配色表用它當鑰匙）
+const inBattleFx = () => fxs.length < 260;   // 保險：同時特效太多就先不加裝飾用的
+function burst(pos, color, n = 10, spd = 5, size = 1, grav = 12) {   // 爆開的光點：整把一次畫完（原本每顆畫一次）
+  if (n < 1 || !inBattleFx()) return;
+  skFx('uBurst', pos, { x: Math.min(60, Math.round(n)), th: hexOf(color), tick: (U, t) => { if (t === 0) U.uTo.value.set(spd, size, grav); } });
 }
 // 擴散光環（技能）
-const rings = [];
-function ring(pos, color, maxR, life = 0.45) {
-  const m = new THREE.Mesh(new THREE.RingGeometry(0.85, 1, 40), new THREE.MeshBasicMaterial({ color, transparent: true, side: THREE.DoubleSide, depthWrite: false, blending: THREE.AdditiveBlending }));
-  const dk = new THREE.Mesh(new THREE.RingGeometry(0.72, 1.06, 40), new THREE.MeshBasicMaterial({ color: new THREE.Color(color).multiplyScalar(0.28), transparent: true, opacity: 0.5, side: THREE.DoubleSide, depthWrite: false }));
-  dk.position.z = -0.01; m.add(dk);
-  m.rotation.x = -Math.PI / 2; m.position.set(pos.x, 0.06, pos.z);
-  scene.add(m); rings.push({ m, t: 0, life, maxR });
-}
-function updateRings(dt) {
-  for (let i = rings.length - 1; i >= 0; i--) {
-    const r = rings[i]; r.t += dt; const k = r.t / r.life;
-    r.m.scale.setScalar(0.2 + k * r.maxR); r.m.material.opacity = 1 - k; r.m.children[0].material.opacity = 0.5 * (1 - k);
-    if (k >= 1) { scene.remove(r.m); r.m.geometry.dispose(); r.m.material.dispose(); r.m.children[0].geometry.dispose(); r.m.children[0].material.dispose(); rings.splice(i, 1); }
-  }
-}
+function ring(pos, color, maxR, life = 0.45) { skFx('uRing', pos, { y: 0, R: maxR + 0.2, dur: life, th: hexOf(color) }); }
 // 紅色預警圈（圓形或扇形），fill 隨時間長大
 function telegraph(pos, radius, dur, opts = {}) {
   const g = new THREE.Group();
@@ -1905,12 +1877,7 @@ function disposePlayer(pl) {
   if (pl.titleBar) { pl.titleBar.remove(); pl.titleBar = null; }
   if (pl.helpEl) { pl.helpEl.remove(); pl.helpEl = null; }
   disposeReviveRing(pl);
-  if (pl.blockFx) {
-    scene.remove(pl.blockFx.sp);
-    pl.blockFx.F.dispose();
-    pl.blockFx.sp.traverse(o => { if (o.isSprite) o.material.dispose(); });
-    pl.blockFx = null;
-  }
+  if (pl.blockFx) { pl.blockFx.off = true; pl.blockFx = null; }
   if (pl.a.isNewHero) NewHero.disposeArmorFx(pl.a.model);
   scene.remove(pl.a.root); pl.a.mixer.stopAllAction(); pl.a.mixer.uncacheRoot(pl.a.model);
   pl.a.root.traverse(o => {
@@ -2958,10 +2925,10 @@ function damageEnemyByAlly(e, al, mult, opts = {}) {
 }
 function shootAllyBolt(al, target) {
   const f = new THREE.Vector3(Math.sin(al.facing), 0, Math.cos(al.facing));
-  const m = makeBall(BOLT);
+  const th = HERO_COL.bolt, m = bossShotMesh(th, 0.95); m.rotation.y = al.facing;
   m.position.set(al.pos.x + f.x * 0.8, 1.3, al.pos.z + f.z * 0.8);
   scene.add(m);
-  projectiles.push({ m, friendly: true, ally: al, v: f.multiplyScalar(17), target, life: 1.2, mult: 1, color: '#9fe8ff', pierce: 0, hit: new Set() });
+  projectiles.push({ m, th, friendly: true, ally: al, v: f.multiplyScalar(17), target, life: 1.2, mult: 1, color: '#9fe8ff', pierce: 0, hit: new Set() });
 }
 function castSummon() {
   if (BETA && SP.isAttackLocked()) return false;
@@ -3098,7 +3065,7 @@ function updateAlly(dt) {
         if (ally.key === 'knight') {
           const third = ally.combo % 3 === 2;
           const f = new THREE.Vector3(Math.sin(ally.facing), 0, Math.cos(ally.facing));
-          slashArc(ally.pos, ally.facing, { r1: third ? 3.4 : 2.9, arc: Math.PI / 2, color: third ? '#ffd04d' : '#ffe8a8', tilt: [0.25, -0.25, 0][ally.combo % 3] });
+          skFx('aSlash', ally.pos, { R: third ? 3.4 : 2.9, rot: ally.facing, arc: Math.PI * 0.6, combo: ally.combo % 3, th: third ? HERO_COL.third : HERO_COL.knight, follow: ally.pos });
           for (const e of enemies) {
             if (!e.alive || e.state === 'spawn') continue;
             const dx = e.pos.x - ally.pos.x, dz = e.pos.z - ally.pos.z, dd = Math.hypot(dx, dz);
@@ -3355,7 +3322,8 @@ function damageEnemy(e, mult, opts = {}, pl = null) {
   if (guarded && (e.guardTxt || 0) < e.age) { e.guardTxt = e.age + 1.2; floatText('🛡️ 擋！繞到背後打', e.pos, 'info'); }
   const passFxCol = (BETA && opts.skill && isLocal(att) && sv && sv.pass && sv.pass.eq && sv.pass.eq.skillFx && P.SKILL_FX_COLORS[sv.pass.eq.skillFx]) ? P.SKILL_FX_COLORS[sv.pass.eq.skillFx].color : null;
   if (BETA && opts.skill && isLocal(att) && !demoBak && sv) recordPassAndToast('skill_atk', 1);
-  burst(new THREE.Vector3(e.pos.x, 1, e.pos.z), passFxCol || opts.color || '#fff6b0', crit ? 12 : 7, 5);
+  if (opts.basic && !passFxCol) skFx('aHit', e.pos, { R: (crit ? 1.7 : 1.2) * (e.boss ? 1.4 : 1), th: opts.pl && opts.pl.key === 'mage' ? boltCol(opts.pl) : opts.heavy || crit ? HERO_COL.third : gearTrail(opts.pl) || HERO_COL.knight });   // 普攻命中火花（一次繪製，比原本 7～12 個貼圖省）
+  else burst(new THREE.Vector3(e.pos.x, 1, e.pos.z), passFxCol || opts.color || '#fff6b0', crit ? 12 : 7, 5);
   if (passFxCol) ring(e.pos, passFxCol, 1.8, 0.25);
   if (e.actor) e.actor.flash(); else { e.flashT = 0.1; e.mats.forEach(m => m.emissive && m.emissive.set('#ffffff')); }
   if (opts.stun) {
@@ -3567,28 +3535,11 @@ const GLOW_TEX = (() => {
   g.fillStyle = gr; g.fillRect(0, 0, 64, 64); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
 })();
 // 大片光暈（永遠面向鏡頭）
-function flare(pos, color, size = 4, life = 0.4, grow = 0.8) {
-  const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: GLOW_TEX, color, blending: THREE.AdditiveBlending, transparent: true, depthWrite: false }));
-  sp.position.copy(pos);
-  return addFx(sp, life, (o, k) => { o.scale.setScalar(size * (0.6 + k * grow)); o.material.opacity = (1 - k) * (k < 0.1 ? k / 0.1 : 1); });
-}
+function flare(pos, color, size = 4, life = 0.4) { skFx('uFlash', pos, { R: size * 0.34, dur: life, th: hexOf(color) }); }
 // 立起來的衝擊波牆
-function shockwave(pos, color, maxR = 5, h = 1.4, life = 0.45) {
-  const m = new THREE.Mesh(new THREE.CylinderGeometry(1, 1, h, 48, 1, true), addMat(color, 0.75));
-  m.position.set(pos.x, h / 2, pos.z);
-  return addFx(m, life, (o, k) => { const r = 0.3 + maxR * (1 - (1 - k) * (1 - k)); o.scale.set(r, 1 - k * 0.75, r); o.position.y = h / 2 * (1 - k * 0.75); o.material.opacity = 0.75 * (1 - k); });
-}
+function shockwave(pos, color, maxR = 5, h = 1.4, life = 0.45) { skFx('uShock', pos, { y: 0, R: maxR, dur: life, th: hexOf(color) }); }
 // 地面放射光芒
-function rays(pos, color, n = 10, len = 5, life = 0.55, y = 0.15) {
-  const g = new THREE.Group();
-  for (let i = 0; i < n; i++) {
-    const m = new THREE.Mesh(new THREE.ConeGeometry(0.28, 1, 4), addMat(color, 0.9));
-    m.geometry.translate(0, 0.5, 0); m.rotation.z = -Math.PI / 2;
-    const h = new THREE.Group(); h.rotation.y = i / n * Math.PI * 2 + rand(-0.15, 0.15); h.add(m); h.userData.l = len * rand(0.6, 1.1); g.add(h);
-  }
-  g.position.set(pos.x, y, pos.z);
-  return addFx(g, life, (o, k) => o.children.forEach(h => { const m = h.children[0]; m.scale.set(1 - k * 0.6, h.userData.l * Math.min(1, k * 4), 1 - k * 0.6); m.material.opacity = 0.9 * (1 - k); }));
-}
+function rays(pos, color, n = 10, len = 5, life = 0.55, y = 0.15) { skFx('uRays', pos, { y: 0, R: len, dur: life, th: hexOf(color) }); }
 // 天上落下的細光束
 function beams(pos, color, n = 6, r = 3, life = 0.7, h = 10) {
   for (let i = 0; i < n; i++) {
@@ -3599,27 +3550,9 @@ function beams(pos, color, n = 6, r = 3, life = 0.7, h = 10) {
   }
 }
 // 螺旋上升光帶（治癒、戰吼）
-function spiral(follow, color, life = 1.0, r = 1.6, h = 4) {
-  const g = new THREE.Group();
-  for (let s = 0; s < 2; s++) for (let i = 0; i < 14; i++) {
-    const m = new THREE.Mesh(new THREE.OctahedronGeometry(0.16), addMat(color, 1));
-    m.userData = { a: i * 0.45 + s * Math.PI, y: i / 14 }; g.add(m);
-  }
-  return addFx(g, life, (o, k) => {
-    o.position.set(follow.x, 0, follow.z);
-    o.children.forEach(m => { const t = (m.userData.y + k * 1.2) % 1, a = m.userData.a + k * 9, rr = r * (1 - t * 0.5);
-      m.position.set(Math.cos(a) * rr, t * h, Math.sin(a) * rr); m.material.opacity = (1 - t) * (1 - k * k); });
-  });
-}
+function spiral(follow, color, life = 1.0, r = 1.6, h = 4) { return skFx('uSpiral', follow, { y: 0, R: r, h, dur: life, th: hexOf(color), follow }); }
 // 殘影（閃現、衝鋒）
-function afterimage(from, to, color, n = 6, life = 0.4) {
-  for (let i = 0; i < n; i++) {
-    const t = i / (n - 1), pt = from.clone().lerp(to, t);
-    const m = new THREE.Mesh(new THREE.CapsuleGeometry(0.45, 1.1, 4, 10), addMat(color, 0.5));
-    m.position.set(pt.x, 1.0, pt.z);
-    addFx(m, life, (o, k) => { const kk = clamp(k * 1.4 - t * 0.4, 0, 1); o.material.opacity = 0.5 * (1 - kk); o.scale.setScalar(1 + kk * 0.4); });
-  }
-}
+function afterimage(from, to, color, n = 6, life = 0.4) { skFx('uDash', from, { y: 0, to, dur: life, th: hexOf(color) }); }
 // Boss 攻擊出手前約 0.3 秒：主角盾牌／身上閃光提示「現在格擋／閃避」
 function findShieldAnchor(p, out) {
   let shield = null;
@@ -3701,8 +3634,7 @@ function perfectDodgeFx(p, fromPos = null) {
       o.position.y = kk * 0.14;
     });
   }
-  floatFx('perfect_dodge', new THREE.Vector3(p.pos.x, 1.0, p.pos.z), 0.9, 4.2);   // Gemini 藍色時鐘光圈（時間變慢）
-  burst(new THREE.Vector3(p.pos.x, 1.0, p.pos.z), '#9fd8ff', 20, 6.5, 1.25);
+  skFx('dClock', p.pos, { R: 2.5 });   // 藍色時鐘（時間變慢）
   if (p.a) p.a.flash('#9fd8ff', 0.15);
 }
 function triggerPerfectDodge(p = player) {
@@ -3728,64 +3660,16 @@ function triggerPerfectDodge(p = player) {
   }
 }
 // 扇形刀光（朝 facing）
-function slashArc(pos, facing, { r0 = 1.0, r1 = 3.0, arc = 2.4, color = '#ffffff', life = 0.2, y = 1.0, tilt = 0 } = {}) {
-  const g = new THREE.Group();
-  const m = new THREE.Mesh(new THREE.RingGeometry(r0, r1 * 1.12, 32, 1, -arc / 2, arc), addMat(color, 0.85));
-  const core = new THREE.Mesh(new THREE.RingGeometry(r1 * 0.86, r1 * 1.02, 32, 1, -arc / 2, arc), addMat('#ffffff', 1));
-  const wide = new THREE.Mesh(new THREE.RingGeometry(r0 * 0.8, r1 * 1.35, 32, 1, -arc * 0.6, arc * 1.2), addMat(color, 0.35));
-  [m, core, wide].forEach(x => { x.rotation.x = -Math.PI / 2 + tilt; g.add(x); });
-  g.position.set(pos.x, y, pos.z); g.rotation.y = facing - Math.PI / 2;
-  return addFx(g, life * 1.4, (o, k) => { m.material.opacity = 0.85 * (1 - k); core.material.opacity = 1 - k * 1.3; wide.material.opacity = 0.35 * (1 - k); o.scale.setScalar(1 + k * 0.3); });
-}
 // 光柱
-function pillar(pos, color, { r = 1.2, h = 7, life = 0.8 } = {}) {
-  const m = new THREE.Mesh(new THREE.CylinderGeometry(r * 1.3, r * 1.3, h, 28, 1, true), addMat(color, 0.6));
-  m.add(new THREE.Mesh(new THREE.CylinderGeometry(r * 0.45, r * 0.45, h, 16, 1, true), addMat('#ffffff', 0.9)));
-  m.position.set(pos.x, h / 2, pos.z);
-  return addFx(m, life, (o, k) => { const s = k < 0.15 ? k / 0.15 : 1 - (k - 0.15) * 0.9; o.scale.set(s, 1, s); o.material.opacity = 0.6 * (1 - k); o.children[0].material.opacity = 0.9 * (1 - k); o.rotation.y += 0.08; });
-}
+function pillar(pos, color, { r = 1.2, h = 7, life = 0.8 } = {}) { return skFx('uPillar', pos, { y: 0, R: r, dur: life, th: hexOf(color) }); }
 // 地面魔法陣
-function magicCircle(pos, color, r = 1.6, life = 0.6, follow = null) {
-  r *= 1.2; const g = new THREE.Group();
-  const a = new THREE.Mesh(new THREE.RingGeometry(r * 0.88, r, 40), addMat(color, 0.9));
-  const b = new THREE.Mesh(new THREE.RingGeometry(r * 0.5, r * 0.56, 6), addMat(color, 0.9));
-  const c = new THREE.Mesh(new THREE.RingGeometry(r * 0.62, r * 0.7, 3), addMat(color, 0.8));
-  const d = new THREE.Mesh(new THREE.RingGeometry(r * 1.12, r * 1.18, 48), addMat(color, 0.7));
-  const fill = new THREE.Mesh(new THREE.CircleGeometry(r * 1.2, 40), new THREE.MeshBasicMaterial({ color: new THREE.Color(color).multiplyScalar(0.25), transparent: true, opacity: 0.4, depthWrite: false }));
-  [a, b, c, d, fill].forEach(m => { m.rotation.x = -Math.PI / 2; g.add(m); });
-  for (let i = 0; i < 8; i++) { const s = new THREE.Mesh(new THREE.OctahedronGeometry(r * 0.06), addMat('#ffffff', 0.9)); s.position.set(Math.cos(i * 0.785) * r * 1.15, 0.05, Math.sin(i * 0.785) * r * 1.15); g.add(s); }
-  g.position.set(pos.x, 0.07, pos.z);
-  return addFx(g, life, (o, k, dt) => {
-    if (follow) o.position.set(follow.x, 0.07, follow.z);
-    b.rotation.z += dt * 3; c.rotation.z -= dt * 4; o.rotation.y += dt * 1.2;
-    const s = k < 0.15 ? k / 0.15 : 1; o.scale.setScalar(s);
-    o.children.forEach(m => (m.material.opacity = (m === fill ? 0.4 : 0.9) * (k > 0.7 ? (1 - k) / 0.3 : 1)));
-  });
-}
+function magicCircle(pos, color, r = 1.6, life = 0.6, follow = null) { return skFx('uRune', pos, { y: 0, R: r * 1.25, dur: life, th: hexOf(color), follow }); }
 // 擴散的發光球（爆炸閃光）
-function flash(pos, color, maxR, life = 0.35) {
-  const m = new THREE.Mesh(new THREE.SphereGeometry(1, 20, 14), addMat(color, 0.9));
-  m.position.copy(pos); flare(pos, color, maxR * 2.6, life * 1.3);
-  return addFx(m, life, (o, k) => { o.scale.setScalar(0.2 + maxR * 1.15 * Math.sqrt(k)); o.material.opacity = 0.9 * (1 - k); });
-}
+function flash(pos, color, maxR, life = 0.35) { return skFx('uFlash', pos, { R: maxR * 0.95, dur: life, th: hexOf(color) }); }
 // 上升的小粒子（治癒、戰吼）
-function rise(pos, color, n = 14, r = 1.4, shape = 'dot') {
-  for (let i = 0; i < n; i++) {
-    const geo = shape === 'plus' ? new THREE.BoxGeometry(0.28, 0.08, 0.08) : new THREE.OctahedronGeometry(0.1);
-    const m = new THREE.Mesh(geo, addMat(color, 1));
-    if (shape === 'plus') m.add(new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.28, 0.08), m.material));
-    const a = rand(0, 7), d = rand(0.2, r), delay = rand(0, 0.4), sp = rand(2, 4);
-    m.position.set(pos.x + Math.cos(a) * d, 0.2, pos.z + Math.sin(a) * d);
-    const y0 = m.position.y;
-    addFx(m, 1.1, (o, k) => { const kk = Math.max(0, k - delay / 1.1); o.position.y = y0 + kk * sp * 1.1; o.rotation.y += 0.1; o.material.opacity = kk > 0 ? 1 - k : 0; });
-  }
-}
+function rise(pos, color, n = 14, r = 1.4, shape = 'dot') { skFx(shape === 'plus' ? 'uPlus' : 'uRise', pos, { y: 0, R: r, th: hexOf(color) }); }
 // 焦痕
-function scorch(pos, r, color = '#3a2010', life = 1.8) {
-  const m = new THREE.Mesh(new THREE.CircleGeometry(r, 24), new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.45, depthWrite: false }));
-  m.rotation.x = -Math.PI / 2; m.position.set(pos.x, 0.03, pos.z);
-  return addFx(m, life, (o, k) => (o.material.opacity = 0.45 * (1 - k)));
-}
+function scorch(pos, r, color, life = 1.8) { return skFx('uScorch', pos, { y: 0, R: r, dur: life }); }
 // 隕石火球從天而降
 // 隕石：岩石核心＋火焰外層＋長尾巴；size 越大越壯觀（技能升級會變大）
 function meteor(target, dur, blue = false, size = 1) {
@@ -3897,7 +3781,7 @@ function tornado(follow, dur, rad = 1, gold = false) {
 const FX_SHEETS = {};
 const FX_N = { tornado_blue: 23, spin_gold: 24, spin_fire: 24, judge: 24, bash: 24, roar: 24, leap: 24, spin_lv1: 24, mage_fire: 24, mage_fire_blue: 24, mage_nova: 24, mage_heal: 24, mage_heal_gold: 24, mage_blink: 24, mage_storm: 24, knight_crush: 24, knight_crush_aw: 24, knight_flame: 24, knight_flame_aw: 24, mage_chain: 24, mage_chain_aw: 24, mage_vortex: 24, mage_vortex_aw: 24, dodge: 24, perfect_dodge: 24, perfect_block: 24, block_shield: 24 };   // 每張序列圖的格數（6×4）
 function fxSheet(name, cols, rows, n) {
-  if (!FX_SHEETS[name]) { const t = new THREE.TextureLoader().load(`assets/fx/${name}.webp?v=20261224d`); t.colorSpace = THREE.SRGBColorSpace; FX_SHEETS[name] = { t, cols, rows, n }; }
+  if (!FX_SHEETS[name]) { const t = new THREE.TextureLoader().load(`assets/fx/${name}.webp?v=20261224e`); t.colorSpace = THREE.SRGBColorSpace; FX_SHEETS[name] = { t, cols, rows, n }; }
   return FX_SHEETS[name];
 }
 // 序列圖：整張一個 sprite（不再拆上下兩層，避免中間一條切線、怪物一半在前一半在後）。
@@ -4007,25 +3891,19 @@ function dirFx(name, p, dur, size, cx = 0.8, y = 0.9) {
 // 劍士格擋：盾前半透明藍色能量盾（Gemini 序列圖循環），側身時變窄
 function updateBlockShield(p, dt) {
   const on = p.key === 'knight' && p.state === 'block' && isAlivePlayer(p);
-  if (!p.blockFx) {
-    if (!on) return;
-    const S = fxSheet('block_shield', 6, 4, FX_N.block_shield), F = fxDuo(S), sp = F.sp;
-    F.center(0.5, 0.5); F.opacity(0); scene.add(sp); p.blockFx = { sp, F, S, t: 0, a: 0 };
-  }
-  const B = p.blockFx, S = B.S;
-  B.a += ((on ? 0.85 : 0) - B.a) * Math.min(1, dt * 14); B.t += dt;
-  B.sp.visible = B.a > 0.02; if (!B.sp.visible) return;
-  B.F.frame((B.t * 12) % S.n, true);
-  const fw = forward(p), vx = camera.position.x - p.pos.x, vz = camera.position.z - p.pos.z, vl = Math.hypot(vx, vz) || 1;
-  const face = Math.max(0.3, Math.abs((fw.x * vx + fw.z * vz) / vl)), pop = 0.85 + 0.15 * Math.min(1, B.a / 0.85);
-  B.sp.position.set(p.pos.x + fw.x * 0.75, 1.0, p.pos.z + fw.z * 0.75);
-  B.sp.scale.set(2.4 * face * pop, 2.4 * pop, 1); B.F.opacity(B.a);
+  if (!on || p.blockFx) return;
+  const B = p.blockFx = { a: 0, off: false };
+  skFx('dShield', p.pos, { R: 1.4, rot: p.facing, follow: p.pos, rotFn: () => p.facing, tick: (U, t, o, d = 0) => {   // 放開格擋就淡出收掉
+    const hold = !B.off && p.state === 'block' && isAlivePlayer(p);
+    B.a += ((hold ? 1 : 0) - B.a) * Math.min(1, d * 14); U.uTo.value.x = B.a;
+    if (!hold && B.a < 0.03) { if (p.blockFx === B) p.blockFx = null; return t === 0 ? undefined : false; }
+  } });
 }
 // 完美格擋：盾前爆出金色火花和衝擊波
 function perfectBlockFx(p) {
   if (!p || !p.pos) return;
   const fw = forward(p);
-  floatFx('perfect_block', new THREE.Vector3(p.pos.x + fw.x * 0.9, 1.1, p.pos.z + fw.z * 0.9), 0.8, 3.6);
+  skFx('dPerfect', new THREE.Vector3(p.pos.x + fw.x * 0.9, 0, p.pos.z + fw.z * 0.9), { R: 2.0 });
 }
 // 盾擊衝鋒序列圖：跟著主角，依衝刺方向在螢幕上旋轉（圖中盾牌朝右、在 x=0.8 處）
 function bashFx(p, dur, r) { return skFx('bash', p.pos, { R: r, dur, follow: p.pos, rot: p.facing, rotFn: () => p.facing }); }
@@ -4191,13 +4069,14 @@ function doAttack(pl = player, inp = pl?.input) {
     netSend('act', { kind: 'attack', k: p.combo, x: +p.pos.x.toFixed(2), z: +p.pos.z.toFixed(2), r: +p.facing.toFixed(2) }, { reliable: true });
   }
 }
+const HERO_COL = { knight: '#2f8cff', third: '#ffb81e', holy: '#ffc83a', bolt: '#3fa8ff', star: '#8f7bff', elem: '#ff8a2a' };
+const boltCol = (p) => gearTrail(p) || (p && p.adv === 'star' ? HERO_COL.star : HERO_COL.bolt);
 function attackHit(pl = player) {
   const p = pl;
   if (p.key === 'knight') {
     const f = forward(p); const hitSet = new Set();
     const third = p.combo % 3 === 2;
-    slashArc(p.pos, p.facing, { r1: third ? 4.3 : 3.7, arc: Math.PI * 0.76, color: gearTrail(p) || (third ? '#ffd04d' : '#9fd8ff'), tilt: [0.25, -0.25, 0][p.combo % 3] });
-    if (third) { const f0 = forward(p); flare(new THREE.Vector3(p.pos.x + f0.x * 2, 1, p.pos.z + f0.z * 2), '#ffe066', 4.5, 0.28); }
+    skFx('aSlash', p.pos, { R: third ? 4.3 : 3.7, rot: p.facing, arc: Math.PI * (third ? 0.95 : 0.76), combo: p.combo % 3, th: gearTrail(p) || (third ? HERO_COL.third : HERO_COL.knight), follow: p.pos });
     for (const e of enemies) {
       if (!e.alive || e.state === 'spawn') continue;
       const dx = e.pos.x - p.pos.x, dz = e.pos.z - p.pos.z, d = Math.hypot(dx, dz);
@@ -4209,10 +4088,10 @@ function attackHit(pl = player) {
     if (third) {
       const c = p.pos.clone().addScaledVector(f, 1.5);
       if (p.adv === 'paladin' && p.advT >= 2) {   // 光輝聖騎士：第 3 刀升級成大聖光波
-        shockwave(c, '#ffe066', 4.4, 1.4, 0.42); ring(c, '#fff1a8', 4.1, 0.36); rays(c, '#ffe066', 8, 4.1, 0.35);
+        skFx('aWave', c, { R: 3.9, th: HERO_COL.holy });
         for (const e of near(c, 3.8)) { damageEnemy(e, hitSet.has(e) ? 0.85 : 0.95, { color: '#ffe066', kb: 0.4, basic: true, pl: p }); hitSet.add(e); }
       } else {                                    // 全劍士第 3 刀小範圍震波
-        shockwave(c, '#ffd04d', 3.0, 0.9, 0.32); ring(c, '#ffe8a0', 2.8, 0.28);
+        skFx('aWave', c, { R: 2.7, th: gearTrail(p) || HERO_COL.third });
         for (const e of near(c, 2.8)) {
           if (e.state === 'spawn') continue;
           if (!hitSet.has(e)) { damageEnemy(e, 0.85, { color: '#ffe8a0', kb: 0.4, basic: true, pl: p }); hitSet.add(e); }
@@ -4241,10 +4120,10 @@ function attackHit(pl = player) {
 }
 function shootBolt(target, pl = player) {
   const p = pl, f = forward(p);
-  const m = makeBall(BOLT);
+  const th = boltCol(p), m = bossShotMesh(th, 0.95); m.rotation.y = p.facing;
   m.position.set(p.pos.x + f.x * 0.8, 1.3, p.pos.z + f.z * 0.8);
-  scene.add(m);
-  projectiles.push({ m, friendly: true, owner: p, v: f.multiplyScalar(17), target, life: 1.2, mult: p.mult, color: '#9fe8ff', pierce: p.adv === 'star' ? 1 : 0, hit: new Set() });
+  scene.add(m); skFx('bCast', new THREE.Vector3(p.pos.x + f.x * 0.7, 0, p.pos.z + f.z * 0.7), { R: 0.62, rot: p.facing, dur: 0.28, th });
+  projectiles.push({ m, th, friendly: true, owner: p, v: f.multiplyScalar(17), target, life: 1.2, mult: p.mult, color: '#9fe8ff', pierce: p.adv === 'star' ? 1 : 0, hit: new Set() });
 }
 
 // 技能瞄準：拖曳方向（螢幕）→ 世界方向；沒拖曳就用搖桿方向或目前面向
@@ -4630,7 +4509,7 @@ function updatePlayer(pl, inp, dt) {
     AU.sfx('dodge'); setState(p, 'dodge'); p.dur = 0.42; p.iframe = 0.38; p.dodgeCd = 0.9;
     p.dodgeStart = p.pos.clone(); p.perfectDodged = false;
     p.a.play(p.c.anim.dodge, { loop: false, speed: 2.2, fade: 0.05 });
-    burst(new THREE.Vector3(p.pos.x, 0.2, p.pos.z), '#ffffff', 5, 2); dirFx('dodge', p, 0.5, 4.5, 0.88, 0.6);   // Gemini 衝刺風痕
+    skFx('dDodge', p.pos, { R: 1.0, dur: 0.5, th: '#5fb8ff', rot: p.facing, follow: p.pos, rotFn: () => p.facing });   // 翻滾風痕
     if (net.active && isLocal(p) && !net.inRemoteFx) {
       netSend('act', { kind: 'dodge', x: +p.pos.x.toFixed(2), z: +p.pos.z.toFixed(2), r: +p.facing.toFixed(2) }, { reliable: true });
     }
@@ -5525,7 +5404,7 @@ function updateProjectiles(dt) {
     }
     b.m.position.addScaledVector(b.v, dt);
     if (b.th) b.m.rotation.y = Math.atan2(b.v.x, b.v.z);
-    if (b.friendly) burst(b.m.position, Math.random() < 0.5 ? '#bff4ff' : '#ffffff', 1, 0.6, 1.3, 0);
+    if (b.friendly && !b.th) burst(b.m.position, Math.random() < 0.5 ? '#bff4ff' : '#ffffff', 1, 0.6, 1.3, 0);
     let gone = b.life <= 0;
     if (b.friendly) {
       const owner = b.owner || player;
@@ -5534,7 +5413,7 @@ function updateProjectiles(dt) {
         if (b.hit && b.hit.has(e)) continue;
         if (Math.hypot(e.pos.x - b.m.position.x, e.pos.z - b.m.position.z) < e.radius + 0.45) {
           if (b.ally) {
-            damageEnemyByAlly(e, b.ally, b.mult, { color: b.color, kb: 0.25 }); flash(b.m.position.clone(), '#9fe8ff', 0.8, 0.2); burst(b.m.position, '#bff4ff', 6, 3.5, 1.1);
+            damageEnemyByAlly(e, b.ally, b.mult, { color: b.color, kb: 0.25 }); skFx('aHit', b.m.position.clone().setY(0.3), { R: 1.2, th: b.th });
             gone = true; break;
           }
           if (b.pet) {
@@ -5548,9 +5427,9 @@ function updateProjectiles(dt) {
             flash(b.m.position.clone(), b.color || '#ffe078', 0.7, 0.18); burst(b.m.position, b.color || '#ffe078', 6, 3.2, 1.0);
             gone = true; break;
           }
-          damageEnemy(e, b.mult, { color: b.color, kb: 0.4, basic: true, pl: owner }); flash(b.m.position.clone(), '#9fe8ff', 0.9, 0.2); burst(b.m.position, '#bff4ff', 8, 4, 1.2);
+          damageEnemy(e, b.mult, { color: b.color, kb: 0.4, basic: true, pl: owner }); if (!b.th) { flash(b.m.position.clone(), '#9fe8ff', 0.9, 0.2); burst(b.m.position, '#bff4ff', 8, 4, 1.2); }
           if (owner && owner.adv === 'elem') {   // 元素大法師：普攻小爆炸
-            const c = b.m.position.clone().setY(0); flash(c.clone().setY(0.8), '#ff9a3d', 1.7, 0.25); ring(c, '#ffb066', 1.9, 0.3);
+            const c = b.m.position.clone().setY(0); skFx('aWave', c, { R: 1.9, th: HERO_COL.elem });
             for (const o of near(c, 1.8)) if (o !== e) damageEnemy(o, b.mult * 0.5, { color: '#ffb066', kb: 0.3, basic: true, pl: owner });
           }
           if (b.pierce > 0) {   // 星辰祭司：穿透，轉向下一隻
@@ -5562,8 +5441,7 @@ function updateProjectiles(dt) {
         }
       }
       if (!gone && BETA && SP.onPlayerProjectileHit(b)) {
-        flash(b.m.position.clone(), '#9fe8ff', 0.8, 0.18);
-        burst(b.m.position, '#bff4ff', 6, 3.5, 1.1);
+        skFx('aHit', b.m.position.clone().setY(0.3), { R: 1.2, th: b.th || HERO_COL.bolt });
         gone = true;
       }
     } else if (!b.noHit && !isNetGuest()) {
@@ -6180,7 +6058,7 @@ function loop() {
     }
     if (!spBlocked) {
       updatePet(simDt);
-      updateSparks(vfxDt); updateRings(vfxDt); updateTeles(simDt); updateFx(simDt); updateFxLight(simDt);
+      updateTeles(simDt); updateFx(simDt); updateFxLight(simDt);
     }
   }
   if (player && state === 'petpick') {
@@ -6279,7 +6157,7 @@ function loop() {
   }
   updateFloats(dt);
   updateCampNameplate();
-  if (!player) { updateSparks(dt); updateRings(dt); updateTeles(dt); }
+  if (!player) { updateTeles(dt); updateFx(dt); }
   if (bannerT > 0) { bannerT -= dt || 0.016; if (bannerT <= 0) $('banner').classList.remove('show'); }
   if (resFxT > 0) { resFxT -= rawDt || 0.016; if (resFxT <= 0) { const rfx = $('res-fx'); if (rfx) { rfx.classList.remove('show'); rfx.classList.add('hidden'); } } }
   renderer.render(scene, camera);
@@ -6479,8 +6357,6 @@ function cleanup() {
   enemies.forEach(e => { disposeEnemy(e); e.bar && e.bar.remove(); });
   projectiles.forEach(b => scene.remove(b.m)); pickups.forEach(k => scene.remove(k.g));
   floats.forEach(f => f.el.remove()); floats.length = 0;
-  sparks.forEach(k => { scene.remove(k.m); k.m.material.dispose(); }); sparks.length = 0;
-  rings.forEach(r => { scene.remove(r.m); r.m.traverse(o => { o.geometry.dispose(); o.material.dispose(); }); }); rings.length = 0;
   teles.forEach(t => (t.dead = true)); updateTeles(0);
   fxs.forEach(f => disposeFxObj(f.obj)); fxs.length = 0; fxLight.intensity = 0;
   enemies = []; projectiles = []; pickups = []; hitstop = 0; bossSlow = 0; localHitstop = 0; localBossSlow = 0; shake = 0; clearHazards(); clearSkillBtnFx();
@@ -10949,7 +10825,7 @@ document.addEventListener('visibilitychange', () => {
 });
 
 // 測試用：網址加 ?test 可用 window.__game 查狀態
-window.__game = { P, NewHero, BETA, renderer, scene, camera, fxs, sheetFx, sheetOnce, skFx, bossShotMesh, tickBossShots, bossFx, skillFxStats, windFx: (o) => windFx({ addFx, camera, renderer, ...o }), precompileWindFx: () => precompileWindFx(renderer, camera, scene), getWindFxPoolStats, castSkill, get special() { return SP; }, get homeWalk() { return HW; }, get stageScale() { return stageScale; }, renderParent, CAMP2, openDailySpecialModal, closeDailySpecialModal, maybeAutoDailySpecialPopup, openGearTip, closeGearTip, openSkillTip, closeSkillTip, buildSkillDetail, sbxStart: () => sbxStart(), sbxEnd: () => sbxEnd(), COOP, spawnEnemy: (t, x, z, el, bb) => spawnEnemy(t, new THREE.Vector3(x, 0, z), el, bb), forceMove: (e, m) => startMove(e, m), stageMon, CHAPTER_POOL, get hazards() { return hazards; }, setSave: (x) => { sv = x; }, get sv() { return sv; }, openCamp, openPetPick, selectPickPet, spawnPet, openWingCmpModal, chooseWingPending, get pet() { return petObj; }, get peerPet() { return peerPetObj; }, startStage, tab: (t) => { if (CAMP2) { if (!t) { camp2PanelOpen = false; } else { camp2Tab = t === 'char' ? 'stat' : t; camp2PanelOpen = true; camp2ShopOpen = false; } renderCamp(); } else { campTab = t; renderCamp(); } }, closeCamp2Panel: () => { camp2PanelOpen = false; camp2InspectId = null; if (CAMP2) renderCamp(); }, setCamp2Shop: (v) => { if (!v) { clearDyePreview(true); closeShopDetail(true); } else { camp2PanelOpen = false; } camp2ShopOpen = !!v; if (CAMP2) renderCamp(); }, openPassModal, closePassModal, openHomeEdit, closeHomeEdit, selectHomeSlot, openBossShelf, closeBossShelf, recordPassQuest: recordPassAndToast, get homeWorld() { return world && world.isHome ? world : null; }, get campHomeEdit() { return campHomeEdit; }, get camp2PassOpen() { return camp2PassOpen; }, openShopDetail, closeShopDetail, startDyePreview, clearDyePreview, get dyePreview() { return dyePreview; }, setCamp2Inspect: (id) => { camp2InspectId = id; if (CAMP2) renderCamp(); }, campAction, refreshCampPlayer, renderClassInfo, showTitle, updateTitlePreview, inheritHintText, teles, get projectiles() { return projectiles; }, get player() { return player; }, get players() { return players; }, get coopMode() { return coopMode; }, get isHelper() { return isHelper; }, get net() { return net; }, get coop() { return coopMod; }, openCoopModal, checkCoopStartEligible, updateCoopBot, addPeer, removePeer, makeCoopBotProfile, get ally() { return ally; }, castSummon, usePotion, startUltStorm, SUMMON_DUR, SUMMON_CD, get enemies() { return enemies; }, get lootDrops() { return lootDrops; }, get lootCollected() { return lootCollected; }, get timeLeft() { return timeLeft; }, get stageTime() { return stageTime; }, get curStage() { return curStage; }, get waveIdx() { return waveIdx; }, get graceLeft() { return graceLeft; }, setGraceLeft: (v) => { graceLeft = v; }, collectAllLoot, get state() { return state; }, get stats() { return stats; }, get lastRating() { return lastBattleRating; }, get lastCoopCards() { return lastCoopCards; }, get coopMatch() { return coopMatch; }, triggerStarResonance, get hitstop() { return hitstop; }, get bossSlow() { return bossSlow; }, get localHitstop() { return localHitstop; }, get localBossSlow() { return localBossSlow; }, triggerBossWarnFlash: () => bossParryFlash(player), triggerPerfectDodge: () => triggerPerfectDodge(player), triggerSkillReady, hurtPlayer, input, startGame, get wave() { return waveIdx; }, jump: (i) => { enemies.forEach(e => { disposeEnemy(e); e.bar && e.bar.remove(); }); enemies.length = 0; startWave(i); }, ENEMY, stageWaves, endGame, renderDaily };
+window.__game = { fx: { burst, ring, flash, flare, shockwave, rays, spiral, pillar, magicCircle, rise, scorch, afterimage, perfectBlockFx }, P, NewHero, BETA, renderer, scene, camera, fxs, sheetFx, sheetOnce, skFx, bossShotMesh, tickBossShots, bossFx, skillFxStats, windFx: (o) => windFx({ addFx, camera, renderer, ...o }), precompileWindFx: () => precompileWindFx(renderer, camera, scene), getWindFxPoolStats, castSkill, get special() { return SP; }, get homeWalk() { return HW; }, get stageScale() { return stageScale; }, renderParent, CAMP2, openDailySpecialModal, closeDailySpecialModal, maybeAutoDailySpecialPopup, openGearTip, closeGearTip, openSkillTip, closeSkillTip, buildSkillDetail, sbxStart: () => sbxStart(), sbxEnd: () => sbxEnd(), COOP, spawnEnemy: (t, x, z, el, bb) => spawnEnemy(t, new THREE.Vector3(x, 0, z), el, bb), forceMove: (e, m) => startMove(e, m), stageMon, CHAPTER_POOL, get hazards() { return hazards; }, setSave: (x) => { sv = x; }, get sv() { return sv; }, openCamp, openPetPick, selectPickPet, spawnPet, openWingCmpModal, chooseWingPending, get pet() { return petObj; }, get peerPet() { return peerPetObj; }, startStage, tab: (t) => { if (CAMP2) { if (!t) { camp2PanelOpen = false; } else { camp2Tab = t === 'char' ? 'stat' : t; camp2PanelOpen = true; camp2ShopOpen = false; } renderCamp(); } else { campTab = t; renderCamp(); } }, closeCamp2Panel: () => { camp2PanelOpen = false; camp2InspectId = null; if (CAMP2) renderCamp(); }, setCamp2Shop: (v) => { if (!v) { clearDyePreview(true); closeShopDetail(true); } else { camp2PanelOpen = false; } camp2ShopOpen = !!v; if (CAMP2) renderCamp(); }, openPassModal, closePassModal, openHomeEdit, closeHomeEdit, selectHomeSlot, openBossShelf, closeBossShelf, recordPassQuest: recordPassAndToast, get homeWorld() { return world && world.isHome ? world : null; }, get campHomeEdit() { return campHomeEdit; }, get camp2PassOpen() { return camp2PassOpen; }, openShopDetail, closeShopDetail, startDyePreview, clearDyePreview, get dyePreview() { return dyePreview; }, setCamp2Inspect: (id) => { camp2InspectId = id; if (CAMP2) renderCamp(); }, campAction, refreshCampPlayer, renderClassInfo, showTitle, updateTitlePreview, inheritHintText, teles, get projectiles() { return projectiles; }, get player() { return player; }, get players() { return players; }, get coopMode() { return coopMode; }, get isHelper() { return isHelper; }, get net() { return net; }, get coop() { return coopMod; }, openCoopModal, checkCoopStartEligible, updateCoopBot, addPeer, removePeer, makeCoopBotProfile, get ally() { return ally; }, castSummon, usePotion, startUltStorm, SUMMON_DUR, SUMMON_CD, get enemies() { return enemies; }, get lootDrops() { return lootDrops; }, get lootCollected() { return lootCollected; }, get timeLeft() { return timeLeft; }, get stageTime() { return stageTime; }, get curStage() { return curStage; }, get waveIdx() { return waveIdx; }, get graceLeft() { return graceLeft; }, setGraceLeft: (v) => { graceLeft = v; }, collectAllLoot, get state() { return state; }, get stats() { return stats; }, get lastRating() { return lastBattleRating; }, get lastCoopCards() { return lastCoopCards; }, get coopMatch() { return coopMatch; }, triggerStarResonance, get hitstop() { return hitstop; }, get bossSlow() { return bossSlow; }, get localHitstop() { return localHitstop; }, get localBossSlow() { return localBossSlow; }, triggerBossWarnFlash: () => bossParryFlash(player), triggerPerfectDodge: () => triggerPerfectDodge(player), triggerSkillReady, hurtPlayer, input, startGame, get wave() { return waveIdx; }, jump: (i) => { enemies.forEach(e => { disposeEnemy(e); e.bar && e.bar.remove(); }); enemies.length = 0; startWave(i); }, ENEMY, stageWaves, endGame, renderDaily };
 
 function syncStudyReview() {
   if (!sv) return;
@@ -11010,7 +10886,7 @@ setWorld(sv ? sv.stage : 1, false);
 loop();
 
 // ================= Service Worker 離線快取與背景預先下載 =================
-const SW_APP_VER = '20261224d';
+const SW_APP_VER = '20261224e';
 const SW_CORE_CACHE = `hero-core-${SW_APP_VER}`;
 const SW_ASSET_CACHE = `hero-assets-${SW_APP_VER}`;
 const SW_META_CACHE = 'hero-meta-v1';
@@ -11177,7 +11053,6 @@ loadAll().then(() => {
   clearTimeout(window.__bootT); window.__bootDone = true;
   precompileWindFx(renderer, camera, scene); precompileSkillFx(renderer, camera, scene);
   // 按需載入：開機不預抓全部 10 隻 Boss 與 7 款翅膀；等畫面穩定後再背景補快取
-  setTimeout(() => Object.keys(FX_N).forEach(n => fxSheet(n, 6, 4, FX_N[n])), 4000);
   if (!TEST && swState.supported) setTimeout(() => swDownloadAll({ silent: true, concurrency: 2 }), 6500);
   $('loading').classList.add('hidden'); showTitle();
   if (!STUDY_BYPASS && (Study.needsGrade() || Study.isLocked())) {
@@ -12246,7 +12121,7 @@ function handleCoopMessage(type, data) {
 async function loadCoopMod() {
   if (coopMod) return coopMod;
   if (!coopModPromise) {
-    coopModPromise = import('./coop.js?v=20261224d').then((m) => {
+    coopModPromise = import('./coop.js?v=20261224e').then((m) => {
       coopMod = m;
       if (!coopMsgWired) {
         coopMsgWired = true;
