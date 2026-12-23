@@ -60,12 +60,13 @@ function acquire(name) {
 }
 
 /** 放一個招式特效。at＝位置；R＝傷害半徑；tier＝0 一般／1 強化／2 覺醒；follow＝跟著誰（可省略） */
-export function skillFx(name, { addFx, camera, renderer, at, R = 1, tier = 0, dur, rot = 0, follow = null, x = 1, to = null, rotFn = null }) {
+export function skillFx(name, { addFx, camera, renderer, at, R = 1, tier = 0, dur, rot = 0, follow = null, x = 1, to = null, rotFn = null, th = 'arcane', arc = 2.36, tick = null }) {
   const def = DEFS[name], rig = acquire(name), U = rig.U, D = dur || def.dur;
   U.uDur.value = D; U.uR.value = R; U.uTier.value = tier; U.uSeed.value = Math.random() * 50; U.uT.value = 0; U.uX.value = x; if (to) U.uTo.value.set(to.x - at.x, to.y - (at.y || 0), to.z - at.z);
   rig.group.position.set(at.x, at.y || 0, at.z); rig.group.rotation.y = rot;
-  if (def.setup) def.setup(rig, { R, tier, rot });
-  return addFx(rig.group, D, (o, k) => {
+  if (def.setup) def.setup(rig, { R, tier, rot, th, arc, x });
+  return addFx(rig.group, D, (o, k, dt) => {
+    if (tick && tick(U, k * D, o, dt) === false) return false;   // Boss 招式：招式中斷就提早收掉
     if (follow) o.position.set(follow.x, 0, follow.z);
     if (rotFn) o.rotation.y = rotFn();
     U.uT.value = k * D;
@@ -75,6 +76,7 @@ export function skillFx(name, { addFx, camera, renderer, at, R = 1, tier = 0, du
 /** 開場先把所有 shader 編譯好，第一次放招才不會卡 */
 export function precompileSkillFx(renderer, camera, scene) {
   for (const name in DEFS) {
+    if (DEFS[name].late) continue;   // Boss 招式不佔開場時間，留給下面的背景預熱
     try { const rig = acquire(name); scene.add(rig.group); renderer.compile(rig.group, camera, scene); scene.remove(rig.group); rig.inUse = false; } catch (_) { /* 編譯失敗就等用到時再編 */ }
   }
   // 只編譯還不夠：顯示卡第一次「畫」才會準備好，所以開場後每 80 毫秒在畫面外偷畫一招（1 個像素、不清畫面，看不到）
@@ -650,7 +652,8 @@ varying vec2 vP; void main(){ vec2 q = vP * vec2(2.6, 4.4), c = q - vec2(0.0, 1.
 
 // ================= 星隕風暴（單顆，1.3 秒落地） =================
 const STORM_PAL = [{ gDark: '#241447', gCol: '#8a4dff', gHi: '#f8eaff', dCol: '#a56bff', dHi: '#fdf3ff', sLo: '#3b1f86', sMid: '#9a66ff', sHi: '#f2e2ff', mCol: '#a24dff', mHi: '#ffd9ff', mRock: '#2c2150', f0: '#2f22a8', f1: '#7a48ff', f2: '#d99bff', f3: '#fff0ff' },
-  { gDark: '#3d2608', gCol: '#f2a81e', gHi: '#fff8da', dCol: '#ffb01e', dHi: '#fff7d0', sLo: '#8a4e0c', sMid: '#f5b02c', sHi: '#fff4c4', mCol: '#ff9a1c', mHi: '#fff0a8', mRock: '#43290f', f0: '#a23c0a', f1: '#ff9416', f2: '#ffd850', f3: '#fffbe2' }];
+  { gDark: '#3d2608', gCol: '#f2a81e', gHi: '#fff8da', dCol: '#ffb01e', dHi: '#fff7d0', sLo: '#8a4e0c', sMid: '#f5b02c', sHi: '#fff4c4', mCol: '#ff9a1c', mHi: '#fff0a8', mRock: '#43290f', f0: '#a23c0a', f1: '#ff9416', f2: '#ffd850', f3: '#fffbe2' },
+  { gDark: '#26061f', gCol: '#e0269a', gHi: '#ffe8f6', dCol: '#ff4ab0', dHi: '#ffe9f6', sLo: '#3a0f38', sMid: '#b0308a', sHi: '#ffb0dc', mCol: '#ff2f8a', mHi: '#ffc9e4', mRock: '#1d0f22', f0: '#4a0a4e', f1: '#d01f8a', f2: '#ff6ab8', f3: '#ffeaf6' }];
 const st = (...k) => Object.fromEntries(k.map(x => [x, STORM_PAL[0][x]]));
 DEFS.storm = {
   dur: 2.5,
@@ -668,7 +671,7 @@ varying vec2 vUv; void main(){ float y = vUv.y, n = fbm(vec2(vUv.x * 2.6, y * 3.
     kChunks(rig, 'stormShard', st('sLo', 'sMid', 'sHi'), { n: 70, seed: 152, t0: T, size: [0.14, 0.46], r0: 0.2, spd: 0.95, up: 7, life: 0.85 });
     kDots(rig, 'stormDots', st('dCol', 'dHi'), { n: 56, seed: 153, t0: T, size: 0.30, spd: 1.2, up: 6.5, life: 0.95 });
   },
-  setup(rig, { tier }) { PAL(rig, STORM_PAL[tier >= 2 ? 1 : 0]); },
+  setup(rig, { tier }) { PAL(rig, STORM_PAL[tier === 9 ? 2 : tier >= 2 ? 1 : 0]); },
 };
 
 // ================= 勇氣戰吼（獅頭紋章沿用原本的圖） =================
@@ -680,7 +683,7 @@ DEFS.roar = {
 attribute vec4 aA; varying vec2 vUv; varying float vA; void main(){ vUv = position.xy; float t = uT - aA.z * 0.10, g = 1.0 - pow(1.0 - clamp(t / 0.22, 0.0, 1.0), 3.0); vA = g * (1.0 - smoothstep(0.40, 0.95, t)); float r = uR * (0.42 + 0.22 * smoothstep(0.1, 0.9, t)); vec4 w = modelMatrix * vec4(cos(aA.x) * r, 0.05, sin(aA.x) * r, 1.0); vec2 c = normalize(cameraPosition.xz - w.xz);
   w.xyz += vec3(c.y, 0.0, -c.x) * position.x * 0.46 * (1.0 - position.y * 0.85) + normalize(vec3(cos(aA.x) * 0.45, 1.0, sin(aA.x) * 0.45)) * position.y * 2.9 * aA.y * g; gl_Position = projectionMatrix * viewMatrix * w; }`, /* glsl */ `
 varying vec2 vUv; varying float vA; void main(){ float x = abs(vUv.x), a = smoothstep(1.0, 0.5, x) * (1.0 - vUv.y) * vA; if (a < 0.01) discard; gl_FragColor = vec4(mix(pCol, pHi, smoothstep(0.7, 0.1, x)), a);${OUT}}`)), 2);
-    const tex = new THREE.TextureLoader().load('assets/fx/roar.webp?v=20261224c'); tex.colorSpace = THREE.SRGBColorSpace;
+    const tex = new THREE.TextureLoader().load('assets/fx/roar.webp?v=20261224d'); tex.colorSpace = THREE.SRGBColorSpace;
     const m = mat(rig.U, au('pCol', 'pHi'), /* glsl */ `
 varying vec2 vUv; varying float vA; void main(){ vUv = position.xy; float t = uT - 0.22, g = clamp(t / 0.24, 0.0, 1.0) - 1.0, s = 1.0 + 2.6 * g * g * g + 1.6 * g * g; vA = step(0.0, t) * smoothstep(0.0, 0.10, t) * (1.0 - smoothstep(0.95, 1.45, t)); vec4 w = modelMatrix * vec4(0.0, 1.95 + 0.30 * smoothstep(0.0, 1.4, t), 0.0, 1.0); vec2 c = normalize(cameraPosition.xz - w.xz); vec3 up = normalize(vec3(-c.x * 0.6, 1.0, -c.y * 0.6));
   w.xyz += vec3(c.y, 0.0, -c.x) * position.x * 1.15 * s + up * position.y * 3.04 * s; gl_Position = t <= 0.0 ? vec4(2.0, 2.0, 2.0, 1.0) : projectionMatrix * viewMatrix * w; }`, /* glsl */ `
@@ -739,3 +742,214 @@ varying vec2 vP; void main(){ float k = uT / uDur, sz = mix(1.0, 0.10, smoothste
     kDots(rig, 'blinkDots', { dCol: '#8a5cff', dHi: '#fbf4ff' }, { n: 34, seed: 192, t0: 0.18, size: 0.20, spd: 1.2, up: 4, life: 0.42 });
   },
 };
+
+// ████████████████ Boss 招式 ████████████████
+// 每招一套動作，依 Boss 屬性（th）換配色與碎片造型。傷害判定與預警圈都在 game.js，這裡只管畫面。
+// sLo/sMid/sHi＝尖刺碎片、kLo/kHi＝煙塵、gDark/gCol/gHi＝地面、dCol/dHi＝光點、f0～f3＝火焰般的能量由外到內；spike＝重踏時會不會竄出尖刺
+const BT = (gDark, gCol, gHi, s, k, spike, shape) => ({ gDark, gCol, gHi, sLo: s[0], sMid: s[1], sHi: s[2], kLo: k[0], kHi: k[1], dCol: gCol, dHi: gHi, f0: gDark, f1: gCol, f2: s[2], f3: gHi, spike, shape });
+export const BOSS_TH = {
+  soul:  BT('#2b2150', '#8b6cf0', '#f1eaff', ['#4a4258', '#a79bb8', '#f0eadf'], ['#4a4468', '#9d94c4'], 1, 0),
+  slime: BT('#0f5f86', '#29b6e8', '#eafaff', ['#1377a8', '#4cc9f2', '#e2f8ff'], ['#7cc8e6', '#dff5ff'], 0, 7),
+  leaf:  BT('#1f4a1e', '#58b83a', '#f4ffd8', ['#2c5a22', '#6fae3c', '#d3ec8e'], ['#8a7a58', '#d8cba4'], 1, 2),
+  honey: BT('#6a3c06', '#f2a516', '#fff6cf', ['#8a4d08', '#f0a51e', '#ffe9a0'], ['#b08a4a', '#f0d9a2'], 1, 3),
+  sand:  BT('#5f4216', '#dba63a', '#fff3cc', ['#7a5a2c', '#c79a55', '#f2dca8'], ['#b59463', '#ecd9ae'], 1, 8),
+  ice:   BT('#13507f', '#38aee8', '#f2fcff', ['#0b62bb', '#46bff2', '#e2f9ff'], ['#8fc4dc', '#eaf8ff'], 1, 1),
+  dark:  BT('#1c0c3a', '#8a3df0', '#f6e2ff', ['#2a1452', '#7a3fd0', '#e3b8ff'], ['#3b2a5c', '#8a72b4'], 1, 0),
+  shadow:BT('#2a0a2c', '#d0307e', '#ffe4f2', ['#1d1030', '#6a2358', '#ff8ac0'], ['#33203e', '#80607e'], 1, 0),
+  sun:   BT('#6b2406', '#ff8a1e', '#fff6cc', ['#9a3a0a', '#ff9a2e', '#fff0b0'], ['#8a5a3e', '#dcb48c'], 1, 6),
+  moon:  BT('#141f56', '#5a7cf2', '#eef3ff', ['#1f2f7a', '#6f8ff5', '#e6eeff'], ['#5a68a0', '#b4c0ea'], 1, 4),
+  fire:  BT('#7a1604', '#ff6a10', '#fff4bc', ['#5a2a1a', '#a8502a', '#ffc070'], ['#6a534b', '#b09a8c'], 1, 6),
+  blue:  BT('#0f35b0', '#1f86ff', '#effdff', ['#173a86', '#3f8ff0', '#cfeeff'], ['#6d78a6', '#c3cbe8'], 1, 6),
+  hell:  BT('#2c0a52', '#b02cf0', '#ffe6fb', ['#2a1040', '#7a2ab0', '#ff9ae8'], ['#46305c', '#94789e'], 1, 6),
+};
+Object.assign(BOSS_TH.fire, { f2: '#ffc42e' }); Object.assign(BOSS_TH.blue, { f2: '#6fd8ff' }); Object.assign(BOSS_TH.hell, { f2: '#ff6ae0' });
+const TH = (rig, th) => { const t = BOSS_TH[th] || BOSS_TH.dark; PAL(rig, t); return t; };
+const T0 = BOSS_TH.dark, tk = (...k) => Object.fromEntries(k.map(x => [x, T0[x]]));
+const G3 = tk('gDark', 'gCol', 'gHi'), S3 = tk('sLo', 'sMid', 'sHi'), K2 = tk('kLo', 'kHi'), D2 = tk('dCol', 'dHi'), F4 = tk('f0', 'f1', 'f2', 'f3');
+const LIT = `float l = dot(normalize(vN), normalize(vec3(-0.45, 0.75, 0.5))) * 0.5 + 0.5;`;
+
+// 尖刺從地面竄出（冰晶／荊棘／岩柱共用，靠配色區分）
+function kSpikes(rig, key, { n = 26, seed = 1, r0 = 0.45, r1 = 0.95, h = [0.9, 2.0], t0 = 0, spread = 0.12, hold = 0.55, tilt = 0.45, fat = 2.0 } = {}) {
+  return part(rig, new THREE.Mesh(geo(key, () => instanced(crystalGeo(), n, seed, { aA: (i, R) => [i * 2.39996 + R() * 0.3, r0 + (r1 - r0) * Math.sqrt((i + 0.5) / n), h[0] + R() * (h[1] - h[0]), tilt * (0.6 + R() * 0.8)], aB: (i, R) => [R(), fat * (0.75 + R() * 0.6), R() * TAU, R()] })), mat(rig.U, S3, ROT + /* glsl */ `
+attribute vec4 aA, aB; varying vec3 vN; varying float vH, vS;
+void main(){ float t = uT - ${F(t0)} - aA.y * ${F(spread)} - aB.x * 0.04, x = clamp(t / 0.13, 0.0, 1.0) - 1.0, g = (1.0 + 2.9 * x * x * x + 1.9 * x * x) * (1.0 - smoothstep(0.0, 0.22, t - ${F(hold)} - aB.w * 0.12)), sc = 0.55 + 0.45 * uR / 3.2;
+  if (t <= 0.0) g = 0.0; mat3 M = rY(-aA.x) * rZ(-aA.w) * rY(aB.z); vec3 p = M * (position * vec3(aB.y * sc, aA.z * sc, aB.y * sc) * vec3(min(1.0, g * 1.5), g, min(1.0, g * 1.5))) + vec3(cos(aA.x) * aA.y * uR, -0.05, sin(aA.x) * aA.y * uR);
+  if (g < 0.01) p = vec3(0.0, -60.0, 0.0); vN = mat3(modelMatrix) * M * normal; vH = position.y; vS = aB.x; gl_Position = projectionMatrix * modelViewMatrix * vec4(p, 1.0); }`, /* glsl */ `
+varying vec3 vN; varying float vH, vS; void main(){ ${LIT} vec3 c = mix(sLo, sMid, smoothstep(0.12, 0.62, l + vH * 0.3)); c = mix(c, sHi, smoothstep(0.72, 1.06, l * 0.7 + vH * 0.45)); gl_FragColor = vec4(c, 1.0);${OUT}}`, { solid: true })), 0);
+}
+
+// ---------- 橫掃／甩尾：揮過去的能量刃＋三道爪痕；uTo.x＝扇形角度、uTo.y＝1 爪痕／0 單刃、uTo.z＝揮動秒數 ----------
+const arcGeo = () => geo('slashArc', () => { const P = [], I = [], S = 72; for (let i = 0; i <= S; i++) for (let j = 0; j < 2; j++) P.push(i / S, j, 0); for (let i = 0; i < S; i++) { const a = i * 2; I.push(a, a + 2, a + 1, a + 1, a + 2, a + 3); } const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(P), 3)); g.setIndex(I); g.boundingSphere = BOUND; return g; });
+function kSlash(rig, ground, order) {
+  return part(rig, new THREE.Mesh(arcGeo(), mat(rig.U, F4, /* glsl */ `
+varying vec2 vUv; void main(){ vUv = position.xy; float a = (position.x - 0.5) * uTo.x, r = uR * mix(0.30, 1.03, position.y); vec3 p = vec3(sin(a) * r, ${ground ? '0.09' : '0.55 + 0.75 * position.y + 0.35 * sin(position.x * 3.14159)'}, cos(a) * r); gl_Position = projectionMatrix * modelViewMatrix * vec4(p, 1.0); }`, NOISE + /* glsl */ `
+varying vec2 vUv; void main(){ float hd = clamp(uT / uTo.z, 0.0, 1.0) * 1.05, u = 1.0 - vUv.x, back = hd - u, v = vUv.y; if (back < 0.0) discard;   // 刃頭掃過的地方才有
+  float n = fbm(vec2(u * uTo.x * 3.0, v * 5.0 + uSeed)), n2 = fbm(vec2(u * uTo.x * 2.0 - uT * 3.0, v * 14.0 + uSeed)), out1 = 1.0 - smoothstep(uTo.z ${ground ? '+ 0.25, uDur' : '+ 0.04, uTo.z + 0.30'}, uT), a, core;
+  ${ground ? `float w = 0.045, d = uTo.y > 0.5 ? min(min(abs(v - 0.50), abs(v - 0.70)), abs(v - 0.90)) : abs(v - 0.84); d += (n - 0.5) * 0.05; core = smoothstep(w * 0.7, 0.0, d); a = smoothstep(w, w * 0.4, d) * 0.75 * out1 * smoothstep(0.0, 0.2, vUv.x) * smoothstep(1.0, 0.8, vUv.x) * step(0.30, n); vec3 c = mix(f0, f2, core * (1.0 - smoothstep(0.1, 0.45, uT - uTo.z)));`
+  : `float len = 0.95, tr = 1.0 - smoothstep(0.0, len, back);
+  float cl = max(max(smoothstep(0.13, 0.05, abs(v - 0.86)), smoothstep(0.115, 0.045, abs(v - 0.60))), smoothstep(0.10, 0.035, abs(v - 0.35))), bl = smoothstep(1.0, 0.95, v) * smoothstep(0.30 + 0.45 * back, 0.98, v);
+  core = uTo.y > 0.5 ? cl : bl; float veil = smoothstep(1.0, 0.93, v) * smoothstep(0.05, 0.75, v) * (0.45 + 0.9 * n2); a = max(core * (0.45 + 0.75 * tr), veil * 0.9 * tr) * smoothstep(0.0, 0.04, vUv.x) * smoothstep(0.0, 0.025, u) * out1; a *= smoothstep(0.08, 0.35, tr + n * 0.5);
+  vec3 c = mix(f0, f1, smoothstep(0.15, 0.55, a + n2 * 0.2)); c = mix(c, f2, smoothstep(0.45, 0.85, core * tr)); c = mix(c, f3, smoothstep(0.75, 1.0, core * tr) + smoothstep(0.05, 0.0, back) * 0.9);`}
+  if (a < 0.015) discard; gl_FragColor = vec4(c, min(a, 0.97));${OUT}}`)), order);
+}
+const BLADE = { soul: 1, shadow: 1, dark: 1 };
+DEFS.bSwing = {
+  late: 1, dur: 0.7,
+  build(rig) {
+    kSlash(rig, true, 1); kSlash(rig, false, 4);
+    rig.hit = [kChunks(rig, 'bSwChunk', S3, { n: 26, seed: 201, t0: 0.05, size: [0.12, 0.34], spd: 0.55, up: 5.5, life: 0.6 }), kPuffs(rig, 'bSwPuff', K2, { n: 12, seed: 202, t0: 0.04, r0: 0.1, r1: 0.5, size: 1.2, life: 0.55, op: 0.6 }), kDots(rig, 'bSwDots', D2, { n: 26, seed: 203, t0: 0.03, size: 0.24, spd: 0.7, up: 5, life: 0.6 })];
+  },
+  setup(rig, { R, th, arc }) { TH(rig, th); rig.U.uTo.value.set(arc, BLADE[th] ? 0 : 1, 0.17); for (const h of rig.hit) h.position.set(0, 0, R * 0.62); },
+};
+DEFS.bTail = {
+  late: 1, dur: 1.0,
+  build(rig) { kSlash(rig, true, 1); kSlash(rig, false, 4); kPuffs(rig, 'bTailPuff', K2, { n: 36, seed: 205, t0: 0.12, r0: 0.55, r1: 1.0, size: 1.8, life: 0.7, op: 0.55 }); kChunks(rig, 'bTailChunk', S3, { n: 60, seed: 206, t0: 0.14, size: [0.16, 0.5], r0: 0.75, spd: 0.4, up: 6.5, life: 0.75, base: 'rock', bounce: 1 }); kDots(rig, 'bTailDots', D2, { n: 50, seed: 207, t0: 0.1, size: 0.3, r0: 0.8, spd: 0.35, up: 5, life: 0.7 }); },
+  setup(rig, { th }) { TH(rig, th); rig.U.uTo.value.set(TAU, 0, 0.36); },
+};
+
+// ---------- 重踏：地面炸裂、尖刺竄出、碎石煙塵 ----------
+DEFS.bSlam = {
+  late: 1, dur: 1.35,
+  build(rig) {
+    kGround(rig, G3, { rays: 15, waves: 2, waveR: 1.22, waveT: 0.42, fade: [0.7, 1.3], scorch: 0.75, hot: 1.1 });
+    rig.spk = kSpikes(rig, 'bSlSpk', { n: 26, seed: 211 });
+    kChunks(rig, 'bSlRock', S3, { n: 44, seed: 212, size: [0.16, 0.5], r0: 0.4, spd: 0.75, up: 7.5, life: 0.95, base: 'rock', bounce: 1 });
+    kPuffs(rig, 'bSlPuff', K2, { n: 30, seed: 213, r0: 0.45, r1: 1.2, size: 1.8, life: 0.85, op: 0.6 });
+    kDots(rig, 'bSlDots', D2, { n: 44, seed: 214, size: 0.28, spd: 1.0, up: 7, life: 0.8 });
+    rig.goo = kDots(rig, 'bSlGoo', S3G(), { n: 40, seed: 215, size: 0.75, r0: 0.4, spd: 0.75, up: 9, g: 11, life: 0.85 }, 2);
+  },
+  setup(rig, { th }) { const t = TH(rig, th); rig.spk.visible = !!t.spike; rig.goo.visible = !t.spike; const u = rig.goo.material.uniforms; u.dCol.value.set(t.sMid); u.dHi.value.set(t.sHi); },
+};
+function S3G() { return { dCol: T0.sMid, dHi: T0.sHi }; }
+
+// ---------- 震波：一圈往外推的能量牆；半徑＝uR + uX × 進度，和傷害判定同一條公式 ----------
+DEFS.bWave = {
+  late: 1, dur: 1.5,
+  build(rig) {
+    const RAD = 'float rad(){ return uR + uX * uT / uDur; } float fade(){ return smoothstep(0.0, 0.08, uT) * (1.0 - smoothstep(uDur - 0.22, uDur, uT)); }\n';
+    part(rig, new THREE.Mesh(geo('waveBand', () => { const g = arcGeo().clone(); g.boundingSphere = BOUND; return g; }), mat(rig.U, F4, RAD + /* glsl */ `
+varying vec2 vUv; void main(){ vUv = position.xy; float a = position.x * 6.2831853, r = rad() + (position.y - 0.72) * 3.0; gl_Position = projectionMatrix * modelViewMatrix * vec4(cos(a) * r, 0.09, sin(a) * r, 1.0); }`, RAD + NOISE + /* glsl */ `
+varying vec2 vUv; void main(){ float a = vUv.x * 6.2831853, r = rad(), n = fbm(vec2(cos(a), sin(a)) * r * 0.55 + uSeed), d = (vUv.y - 0.72) * 3.0, body = smoothstep(-2.0 + n * 1.2, -0.1, d) * smoothstep(0.75, 0.45, d), ln = smoothstep(0.55, 0.25, abs(d)); vec3 c = mix(f0, f1, smoothstep(0.2, 0.7, body)); c = mix(c, f3, ln * 0.9);
+  float al = max(body * 0.65, ln) * fade(); if (al < 0.01) discard; gl_FragColor = vec4(c, al);${OUT}}`)), 1);
+    part(rig, new THREE.Mesh(geo('waveTongue', () => instanced(tongueGeo(), 84, 221, { aA: (i, R) => [i / 84 * TAU + (R() - 0.5) * 0.05, 0.75 + R() * 0.6, R(), (R() - 0.5) * 0.5] }, r => Math.sin(r.aA[0]))), mat(rig.U, F4, RAD + /* glsl */ `
+attribute vec4 aA; varying vec2 vUv; varying float vS; void main(){ vUv = position.xy; vS = aA.z; float r = rad() + aA.w; vec4 w = modelMatrix * vec4(cos(aA.x) * r, 0.0, sin(aA.x) * r, 1.0); vec2 c = normalize(cameraPosition.xz - w.xz); w.xyz += vec3(c.y, 0.0, -c.x) * position.x * (0.55 + 0.045 * r) * aA.y + vec3(-c.x * 0.35, 1.0, -c.y * 0.35) * position.y * 1.75 * aA.y * fade(); gl_Position = projectionMatrix * viewMatrix * w; }`, RAD + FLAME + /* glsl */ `
+varying vec2 vUv; varying float vS; void main(){ vec4 c = flameCol(vUv.x, vUv.y, uT, vS, 0.0, f0, f1, f2, f3); c.a *= fade() * smoothstep(0.0, 0.2, vUv.y) * 0.95; if (c.a < 0.02) discard; gl_FragColor = c;${OUT}}`)), 3);
+  },
+  setup(rig, { th }) { TH(rig, th); },
+};
+
+// ---------- 蓄力：能量往身上聚集（彈幕、環形彈、噴火、隕石前） ----------
+DEFS.bGather = {
+  late: 1, dur: 1,
+  build(rig) {
+    part(rig, new THREE.Points(geo('gatherPts', () => points(70, 231, { aA: (i, R) => [R() * TAU, R(), R(), 0.6 + R() * 0.8], aB: (i, R) => [R(), R(), R(), i === 0 ? 1 : 0] })), mat(rig.U, D2, EMIT + /* glsl */ `
+attribute vec4 aA, aB; varying float vA, vC; void main(){ float per = 0.5, ph = uT / per + aA.y, k = fract(ph), on = step(1.0, ph) * smoothstep(uDur, uDur - 0.08, uT), a = aA.x + k * 2.6, r = uR * (1.05 - k) * (0.6 + 0.6 * aB.x), y = mix(0.2 + 3.0 * aA.z, uX, k); vA = on * smoothstep(0.0, 0.25, k); vC = k; float s = 0.26 * aA.w * (1.2 - 0.5 * k); vec3 p = vec3(cos(a) * r, y, sin(a) * r);
+  if (aB.w > 0.5) { float g = uT / uDur; p = vec3(0.0, uX, 0.0); s = uR * 0.85 * g * (0.92 + 0.08 * sin(uT * 40.0)); vA = 0.9 * smoothstep(uDur, uDur - 0.05, uT); vC = 0.5; } emitPt(vA <= 0.0 ? vec3(0.0, -60.0, 0.0) : p, s, 260.0); }`, /* glsl */ `
+varying float vA, vC; void main(){ float d = length(gl_PointCoord * 2.0 - 1.0), a = smoothstep(1.0, 0.35, d) * vA; if (a < 0.01) discard; gl_FragColor = vec4(mix(dCol, dHi, smoothstep(0.7, 0.15, d)), a);${OUT}}`)), 4);
+    kGround(rig, G3, { scorch: 0, crack: 0, rune: 1, waves: 0, hot: 0, fade: [8, 9], spin: 1.6, fill: 1.2 });
+  },
+  setup(rig, { th }) { TH(rig, th); },
+};
+// ---------- 環形彈放出的瞬間 ----------
+DEFS.bNova = {
+  late: 1, dur: 1.0,
+  build(rig) {
+    kGround(rig, G3, { rays: 17, waves: 3, waveR: 1.25, waveT: 0.45, fade: [0.45, 0.95], scorch: 0.45, hot: 1.2 });
+    rig.spk = kSpikes(rig, 'bNoSpk', { n: 28, seed: 241, r0: 0.35, r1: 0.8, h: [0.7, 1.5], hold: 0.3, tilt: 0.75, spread: 0.2, fat: 1.7 });
+    kPuffs(rig, 'bNoPuff', K2, { n: 22, seed: 242, r0: 0.25, r1: 1.05, size: 1.7, life: 0.7, op: 0.65 }); kDots(rig, 'bNoDots', D2, { n: 60, seed: 243, size: 0.28, spd: 1.15, up: 5, life: 0.75 });
+  },
+  setup(rig, { th }) { rig.spk.visible = !!TH(rig, th).spike; },
+};
+// ---------- 彈幕發射：身前立起的法陣 ----------
+DEFS.bCast = {
+  late: 1, dur: 0.55,
+  build(rig) {
+    part(rig, new THREE.Mesh(planeGeo(), mat(rig.U, G3, /* glsl */ `
+varying vec2 vP; void main(){ vP = position.xz; float k = 1.0 - pow(1.0 - clamp(uT / 0.12, 0.0, 1.0), 3.0); vec4 w = modelMatrix * vec4(0.0, 1.5, 0.0, 1.0); vec3 fw = normalize(mat3(modelMatrix) * vec3(0.0, 0.0, 1.0)), sd = vec3(fw.z, 0.0, -fw.x), up = normalize(vec3(0.0, 1.0, 0.0) - fw * 0.35); w.xyz += (sd * vP.x + up * vP.y) * uR * (0.4 + 0.6 * k + 0.25 * uT / uDur) + fw * uT * 1.2; gl_Position = projectionMatrix * viewMatrix * w; }`, NOISE + SEG + /* glsl */ `
+varying vec2 vP; void main(){ float r = length(vP), a = atan(vP.y, vP.x) + uT * 3.0, l = min(min(abs(r - 0.94), abs(r - 0.74)), abs(r - 0.36)), ln = smoothstep(0.045, 0.02, l), tri = 9.0; vec2 q = vec2(cos(a), sin(a)) * r; for (int i = 0; i < 3; i++) { float b = float(i) * 2.0943951; tri = min(tri, segd(q, vec2(cos(b), sin(b)) * 0.74, vec2(cos(b + 2.0943951), sin(b + 2.0943951)) * 0.74)); } ln = max(ln, smoothstep(0.04, 0.015, tri)); ln = max(ln, step(0.5, fract(a / 6.2831853 * 18.0)) * smoothstep(0.05, 0.03, abs(r - 0.84)));
+  float core = smoothstep(0.7, 0.0, r) * (1.0 - smoothstep(0.05, 0.3, uT)), f = 1.0 - smoothstep(0.22, uDur, uT), al = max(max(ln, core), smoothstep(1.0, 0.97, r) * 0.28) * f; if (al < 0.01) discard; gl_FragColor = vec4(mix(gCol, gHi, max(ln * 0.7, core)), al);${OUT}}`)), 4);
+    kDots(rig, 'bCastDots', D2, { n: 30, seed: 245, size: 0.24, spd: 1.2, up: 6, life: 0.45 });
+  },
+  setup(rig, { th }) { TH(rig, th); },
+};
+// ---------- 召喚 ----------
+DEFS.bSummon = {
+  late: 1, dur: 1.5,
+  build(rig) { kGround(rig, G3, { scorch: 0, crack: 0, rune: 1, waves: 2, waveR: 1.2, waveT: 0.5, hot: 0.8, fade: [1.0, 1.45], spin: 1.4, fill: 1.8 }); kHelix(rig, 'bSumHelix', { wCol: T0.gCol, wHi: T0.gHi }, { n: 3, t1: 1.4, r: 0.55, h: 4.5, turns: 1.2, spin: 5, w: 0.32, flare: 0.1 }); kDots(rig, 'bSumRise', D2, { n: 60, seed: 247, mode: 'rise', loop: 1, size: 0.26, r0: 0.1, spd: 0.85, h: 4, life: 0.8, end: 1.45, swirl: 1.4 }); },
+  setup(rig, { th }) { const t = TH(rig, th); PAL(rig, { wCol: t.gCol, wHi: t.gHi }); },
+};
+// ---------- 狂暴 ----------
+DEFS.bRage = {
+  late: 1, dur: 1.6,
+  build(rig) { const g = { gDark: '#5a0a0a', gCol: '#ff3b1e', gHi: '#fff0c0' }; kGround(rig, g, { rays: 19, waves: 3, waveR: 1.3, waveT: 0.6, fade: [0.8, 1.5], scorch: 0.6, hot: 1.2 }); kHelix(rig, 'bRageHelix', { wCol: '#ff4a22', wHi: '#ffe9a8' }, { n: 4, t1: 1.5, r: 0.45, h: 5.5, turns: 1.1, spin: 8, w: 0.4, flare: 0.25 }); kDots(rig, 'bRageDots', { dCol: '#ff4a1e', dHi: '#ffe6a0' }, { n: 70, seed: 249, mode: 'rise', loop: 1, size: 0.3, r0: 0.15, spd: 0.8, h: 5, life: 0.7, end: 1.55, swirl: 1 }); },
+};
+
+// ---------- 衝撞：地面犁出一條溝，煙塵碎塊沿路炸開，頭前有破風面。uTo.x＝已衝距離、uTo.y＝1 衝刺中、uX＝速度、uR＝半寬 ----------
+DEFS.bCharge = {
+  late: 1, dur: 2.2,
+  build(rig) {
+    part(rig, new THREE.Mesh(planeGeo(), mat(rig.U, G3, /* glsl */ `
+varying vec2 vP; void main(){ float z = (position.z * 0.5 + 0.5) * (uTo.x + 0.4); vP = vec2(position.x, z); gl_Position = projectionMatrix * modelViewMatrix * vec4(position.x * uR * 1.15, 0.08, z, 1.0); }`, NOISE + /* glsl */ `
+varying vec2 vP; void main(){ float x = abs(vP.x), n = fbm(vec2(vP.x * 2.5, vP.y * 1.3) + uSeed), age = uT - vP.y / uX, hot = 1.0 - smoothstep(0.05, 0.5, age), e = cellEdge(vec2(vP.x * 2.2, vP.y * 1.1) + uSeed), cr = smoothstep(0.12, 0.03, e), body = smoothstep(0.95, 0.45, x + (n - 0.5) * 0.9), al = body * (0.5 + 0.45 * cr) * smoothstep(0.0, 1.4, vP.y + (n - 0.5) * 1.2) * smoothstep(uTo.x + 0.4, uTo.x - 1.2, vP.y + (n - 0.5) * 1.2) * (1.0 - smoothstep(0.55, 1.15, age)); vec3 c = mix(gDark, gCol, cr * (0.35 + 0.65 * hot)); c = mix(c, gHi, hot * cr * 0.8); if (al < 0.01) discard; gl_FragColor = vec4(c, al);${OUT}}`)), 1);
+    part(rig, new THREE.Points(geo('chPuff', () => points(64, 251, { aA: (i, R) => [i / 64 * 15.5, i % 2 ? 1 : -1, R(), 0.7 + R() * 0.7], aB: (i, R) => [R(), R(), R(), i % 3 === 0 ? 1 : 0] })), mat(rig.U, tk('kLo', 'kHi', 'dCol', 'dHi'), EMIT + /* glsl */ `
+attribute vec4 aA, aB; varying float vE, vS, vD, vO; void main(){ float t = uT - aA.x / uX, lf = 0.55 + 0.4 * aB.x, k = clamp(t / lf, 0.0, 1.0), ez = 1.0 - pow(1.0 - k, 2.2), on = step(aA.x, uTo.x) * step(0.0, t) * step(k, 0.999); vD = aB.w; vE = smoothstep(0.2, 1.0, k); vS = aB.y; vO = on; float x = aA.y * uR * (0.45 + (vD > 0.5 ? 1.5 : 0.95) * ez * (0.6 + 0.6 * aB.z)), y = vD > 0.5 ? max(0.1, 0.3 + 5.0 * aB.y * t - 8.0 * t * t) : 0.35 + 0.9 * k;
+  emitPt(on < 0.5 ? vec3(0.0, -60.0, 0.0) : vec3(x, y, aA.x - 0.4 + aB.z * 0.6), vD > 0.5 ? 0.30 * aA.w * (1.0 - k * k) : 1.5 * aA.w * (0.45 + 0.7 * ez), 240.0); }`, NOISE + PUFF + /* glsl */ `
+varying float vE, vS, vD, vO; void main(){ vec2 p = gl_PointCoord * 2.0 - 1.0; vec4 c; if (vD > 0.5) { float d = length(p); c = vec4(mix(dCol, dHi, smoothstep(0.7, 0.2, d)), smoothstep(1.0, 0.5, d)); } else { c = puffCol(p, vS, vE, kLo, kHi); c.a *= 0.78; } if (c.a < 0.02) discard; gl_FragColor = c;${OUT}}`)), 2);
+    part(rig, new THREE.Mesh(geo('chChunk', () => instanced(shardGeo(), 46, 252, { aA: (i, R) => [i / 46 * 15.5, i % 2 ? 1 : -1, 0.13 + R() * 0.24, 0.6 + R() * 0.8], aB: (i, R) => [R() * TAU, R(), R(), R()] })), mat(rig.U, S3, ROT + /* glsl */ `
+attribute vec4 aA, aB; varying vec3 vN; void main(){ float t = uT - aA.x / uX, lf = 0.6 + 0.3 * aB.y, k = clamp(t / lf, 0.0, 1.0), on = step(aA.x, uTo.x) * step(0.0, t), s = aA.z * on * (1.0 - smoothstep(0.7, 1.0, k)); mat3 M = rY(aB.x + t * 6.0) * rX(aB.x * 3.0 + t * 9.0); vec3 p = s < 0.001 ? vec3(0.0, -60.0, 0.0) : M * position * s + vec3(aA.y * uR * (0.6 + 1.3 * k * aA.w), max(0.1, 0.2 + 5.5 * aA.w * t - 9.5 * t * t), aA.x + k * 0.8); vN = M * normal; gl_Position = projectionMatrix * modelViewMatrix * vec4(p, 1.0); }`, /* glsl */ `
+varying vec3 vN; void main(){ ${LIT} gl_FragColor = vec4(mix(mix(sLo, sMid, smoothstep(0.18, 0.55, l)), sHi, smoothstep(0.62, 0.92, l)), 1.0);${OUT}}`, { solid: true })), 0);
+    // 破風面：包住前方的半圓能量罩＋往後拖的風紋
+    part(rig, new THREE.Mesh(geo('chBow', () => { const g = new THREE.SphereGeometry(1, 26, 12, 0, TAU, 0, Math.PI * 0.5); g.rotateX(Math.PI / 2); g.boundingSphere = BOUND; return g; }), mat(rig.U, tk('f0', 'f1', 'f2', 'f3'), /* glsl */ `
+varying vec3 vP; varying float vF; void main(){ vP = position; vec3 p = position * vec3(1.15, 1.25, 1.3) * uR; p.z *= p.z > 0.0 ? 1.0 : 1.0; p += vec3(0.0, 1.0, uTo.x - 0.1); vec4 w = modelMatrix * vec4(p, 1.0); vF = 1.0 - abs(dot(normalize(mat3(modelMatrix) * normal), normalize(cameraPosition - w.xyz))); gl_Position = projectionMatrix * viewMatrix * w; }`, NOISE + /* glsl */ `
+varying vec3 vP; varying float vF; void main(){ float a = atan(vP.y, vP.x), n = fbm(vec2(a * 2.4, vP.z * 2.0 + uT * 9.0)), st = smoothstep(0.42, 0.75, n), al = (0.12 + 0.55 * st + 0.45 * pow(vF, 2.0)) * smoothstep(0.0, 0.35, vP.z) * uTo.y * smoothstep(0.0, 0.06, uT) * 0.85; if (al < 0.01) discard; gl_FragColor = vec4(mix(f1, f3, clamp(st * 0.6 + vF * vF * 0.6, 0.0, 1.0)), min(al, 0.85));${OUT}}`)), 4);
+  },
+  setup(rig, { th }) { TH(rig, th); rig.U.uTo.value.set(0, 1, 0); },
+};
+
+// ---------- 噴火：從嘴巴噴出的火流（每個頭一組）。uX＝長度、uTo.x＝半角、uTo.y＝嘴巴高度 ----------
+DEFS.bBreath = {
+  late: 1, dur: 1.3,
+  build(rig) {
+    part(rig, new THREE.Mesh(arcGeo(), mat(rig.U, F4, /* glsl */ `
+varying vec2 vUv; void main(){ vUv = position.xy; float a = (position.x - 0.5) * 2.0 * uTo.x * 1.1, r = position.y * uX; vec4 w = modelMatrix * vec4(sin(a) * r, 0.0, cos(a) * r, 1.0); w.y = 0.09; gl_Position = projectionMatrix * viewMatrix * w; }`, NOISE + /* glsl */ `
+varying vec2 vUv; void main(){ float x = abs(vUv.x - 0.5) * 2.0, r = vUv.y * uX, a = (vUv.x - 0.5) * 2.0 * uTo.x; vec2 q = vec2(sin(a), cos(a)) * r; float n = fbm(q * 0.8 + vec2(0.0, -uT * 2.5)), on = smoothstep(vUv.y * 0.5, vUv.y * 0.5 + 0.12, uT) * (1.0 - smoothstep(uDur - 0.3, uDur, uT)), al = smoothstep(1.0, 0.6, x + (n - 0.5) * 0.5) * smoothstep(0.22, 0.45, vUv.y) * smoothstep(1.0, 0.86, vUv.y) * on * (0.45 + 0.5 * n); if (al < 0.01) discard; gl_FragColor = vec4(mix(mix(f0, f1, smoothstep(0.3, 0.6, n)), f2, smoothstep(0.6, 0.8, n)), al);${OUT}}`)), 1);
+    part(rig, new THREE.Points(geo('breathPts', () => points(90, 261, { aA: (i, R) => [R(), (R() + R() - 1), (R() + R() - 1), 0.7 + R() * 0.6], aB: (i, R) => [R(), R(), R(), i % 5 === 0 ? 1 : 0] })), mat(rig.U, { ...F4, ...K2 }, EMIT + /* glsl */ `
+attribute vec4 aA, aB; varying float vK, vS, vD; void main(){ float per = 0.56 + 0.12 * aB.y, ph = uT / per + fract(aA.x + uSeed * 3.7), k = fract(ph), birth = uT - k * per; vK = k; vS = fract(aB.x + uSeed); vD = aB.w; float on = step(0.0, birth) * step(birth, uDur - 0.42), ez = 1.0 - pow(1.0 - k, 1.35), r = uX * ez * (vD > 0.5 ? 0.85 + 0.25 * aB.z : 0.96), a = aA.y * uTo.x * (0.55 + 0.45 * k), y = mix(0.0, -uTo.y + 0.9, smoothstep(0.0, 0.75, ez)) + aA.z * r * 0.10 + (vD > 0.5 ? 0.5 * sin(uT * 9.0 + aB.x * 40.0) : 0.35 * k * k);
+  emitPt(on < 0.5 ? vec3(0.0, -90.0, 0.0) : vec3(sin(a) * r, y, cos(a) * r), vD > 0.5 ? 0.26 * aA.w * (1.0 - 0.6 * k) : (0.50 + 1.75 * ez) * aA.w, 260.0); }`, NOISE + /* glsl */ `
+varying float vK, vS, vD; void main(){ vec2 p = gl_PointCoord * 2.0 - 1.0; float d = length(p); if (vD > 0.5) { float a = smoothstep(1.0, 0.4, d) * (1.0 - vK * vK); if (a < 0.02) discard; gl_FragColor = vec4(mix(f2, f3, smoothstep(0.6, 0.1, d)), a);${OUT} return; }
+  float n = fbm(p * 1.15 + vS * 11.0 + vec2(0.0, uT * 2.4)), v = 1.0 - d + (n - 0.5) * 0.80 - vK * 0.12; if (v < 0.03) discard; float h = v * 0.85 - vK * 0.30 + 0.20 + (n - 0.5) * 0.35; vec3 c = mix(f0, f1, smoothstep(-0.12, 0.16, h)); c = mix(c, f2, smoothstep(0.36, 0.58, h)); c = mix(c, f3, smoothstep(0.66, 0.92, h)); gl_FragColor = vec4(c, smoothstep(0.03, 0.55, v) * mix(0.85, 0.40, smoothstep(0.2, 0.75, vK)) * (1.0 - smoothstep(0.70, 1.0, vK)));${OUT}}`)), 4);
+  },
+  setup(rig, { th, arc }) { TH(rig, th); rig.U.uTo.value.set(arc, 3, 0); },
+};
+
+// ================= Boss 子彈：一張朝鏡頭的面片，頭部造型依屬性不同，後面拖著光尾。所有子彈共用材質 =================
+const shotT = { value: 0 }, SHOT_MAT = {};
+export const tickBossShots = (t) => { shotT.value = t % 1000; };
+export function bossShotMesh(th, size = 1) {
+  const t = BOSS_TH[th] || BOSS_TH.dark;
+  if (!SHOT_MAT[th]) {
+    const m = mat({ uT: shotT, uDur: { value: 1 }, uR: { value: 1 }, uSeed: { value: 0 }, uPix: { value: 1 }, uTier: { value: t.shape }, uX: { value: 1 }, uTo: { value: new THREE.Vector3() } }, { f0: t.f0, f1: t.f1, f2: t.f2, f3: t.f3 }, /* glsl */ `
+varying vec2 vP; varying float vS; void main(){ vec4 o = modelMatrix * vec4(0.0, 0.0, 0.0, 1.0); float sc = length(modelMatrix[0].xyz); vS = fract(o.x * 0.013 + o.z * 0.017) * 0.0 + sc; vec3 f = normalize(mat3(modelMatrix) * vec3(0.0, 0.0, 1.0)), v = normalize(cameraPosition - o.xyz), sd = normalize(cross(f, v) + 1e-4), up = normalize(cross(v, sd)); vP = vec2(position.x, position.y); vec2 L = position.y > 0.0 ? vec2(0.62, 0.72) : vec2(0.62, 2.5);
+  vP *= L; o.xyz += (sd * vP.x + up * vP.y) * sc; vP /= 0.45; gl_Position = projectionMatrix * viewMatrix * o; }`, NOISE + /* glsl */ `
+varying vec2 vP; varying float vS;
+void main(){ vec2 p = vP; float r = length(p), al = 0.0, sh = uTier; vec3 c = f1;
+  float y = max(0.0, -p.y) / 5.2, n = fbm(vec2(p.x * 1.5, p.y * 0.9 + uT * 7.0)), w = 0.95 * (1.0 - y) * (0.7 + 0.6 * n), tl = smoothstep(w, w * 0.35, abs(p.x)) * step(p.y, 0.0) * (1.0 - smoothstep(0.45, 1.0, y)); al = tl * 0.85; c = mix(f0, f1, smoothstep(0.1, 0.6, tl)); c = mix(c, f2, smoothstep(0.55, 1.0, tl) * (1.0 - y));   // 光尾
+  float halo = smoothstep(1.38, 0.75, r) * 0.6; c = mix(c, mix(f0, f1, 0.6), halo * (1.0 - al)); al = max(al, halo);
+  float a = uT * 7.0, d; vec2 q = mat2(cos(a), -sin(a), sin(a), cos(a)) * p; vec3 k;   // 頭部
+  if (sh < 0.5) { d = r - 0.82; float s = 0.5 + 0.5 * sin(atan(q.y, q.x) * 3.0 + r * 7.0); k = mix(f0, f1, s); k = mix(k, f3, smoothstep(0.5, 0.0, r)); }
+  else if (sh < 1.5) { d = abs(p.x) * 1.55 + abs(p.y) * 0.72 - 0.86; k = p.x < 0.0 ? mix(f2, f3, 0.6) : mix(f1, f2, 0.35); k = mix(k, f3, smoothstep(0.10, 0.02, abs(p.x))); }
+  else if (sh < 2.5) { vec2 e = vec2(abs(q.x) + 0.55, q.y); d = length(e) - 1.12; k = mix(f1, f2, smoothstep(-0.3, 0.4, q.x)); k = mix(k, f3, smoothstep(0.09, 0.03, abs(q.x))); }
+  else if (sh < 3.5) { float ww = 0.55 * smoothstep(1.15, -0.55, p.y); d = max(abs(p.x) - ww, -p.y - 0.75); k = mix(f1, f0, step(0.5, fract(p.y * 1.7 + 0.2)) * step(p.y, 0.35)); k = mix(k, f3, smoothstep(0.35, 0.75, p.y)); }
+  else if (sh < 4.5) { float an = atan(q.x, q.y), m = 1.2566371, b = abs(mod(an + m * 0.5, m) - m * 0.5); d = r * cos(b) + r * sin(b) * 1.55 - 0.62; k = mix(f2, f3, smoothstep(0.7, 0.1, r)); }
+  else if (sh < 6.5) { d = r - 0.80 - (n - 0.5) * 0.5; k = mix(f1, f2, smoothstep(0.85, 0.45, r)); k = mix(k, f3, smoothstep(0.55, 0.15, r)); }
+  else if (sh < 7.5) { d = r - 0.84; k = mix(f1, f2, smoothstep(-0.7, 0.7, p.y - p.x * 0.5)); k = mix(k, f3, smoothstep(0.30, 0.18, length(p - vec2(-0.28, 0.34)))); }
+  else { d = r - 0.78 - 0.12 * sin(atan(q.y, q.x) * 5.0); k = mix(f0, f1, smoothstep(0.25, 0.6, vnoise(q * 3.0))); k = mix(k, f2, smoothstep(0.6, 0.0, length(p - vec2(-0.2, 0.3)))); }
+  float hd = smoothstep(0.05, -0.05, d), rim = smoothstep(0.17, 0.07, abs(d + 0.02)); k = mix(k, f0, rim * 0.65); c = mix(c, k, hd); al = max(al, hd); if (al < 0.01) discard; gl_FragColor = vec4(c, al);${OUT}}`);
+    m.userData.shared = true; SHOT_MAT[th] = m;
+  }
+  const o = new THREE.Mesh(geo('shotQuad', () => { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(new Float32Array([-1, -1, 0, 1, -1, 0, 1, 1, 0, -1, 1, 0]), 3)); g.setIndex([0, 1, 2, 0, 2, 3]); g.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 4); return g; }), SHOT_MAT[th]);
+  o.renderOrder = 3; o.scale.setScalar(size); o.userData.bshot = true; return o;
+}
+// 子彈打中
+DEFS.bPop = { late: 1, dur: 0.5, build(rig) { kChunks(rig, 'bPopCh', S3, { n: 14, seed: 271, size: [0.08, 0.22], spd: 1.0, up: 4, life: 0.45 }); kDots(rig, 'bPopDots', D2, { n: 22, seed: 272, size: 0.26, spd: 1.1, up: 4, life: 0.45 }); }, setup(rig, { th }) { TH(rig, th); } };
+DEFS.bShot = { late: 1, dur: 0.3, build(rig) { rig.group.add(bossShotMesh('dark')); } };   // 只給背景預熱用
