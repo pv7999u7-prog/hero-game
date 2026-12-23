@@ -5274,7 +5274,7 @@ html,body{margin:0;height:100%;overflow:hidden;-webkit-text-size-adjust:100%;tex
 .ebar{width:68px;margin-left:-34px}
 .ebar div{height:9px;border-width:2px;box-shadow:0 1px 3px rgba(0,0,0,.35)}
 /* Boss 固定血條：深色底牌、名字更大 */
-.ebar.boss-pin{background:rgba(48,20,84,.55);border-radius:14px;padding:4px 10px 7px;width:min(300px,42vw);margin-left:calc(min(300px,42vw) / -2);box-sizing:border-box;box-shadow:0 4px 12px rgba(30,0,50,.35)}
+.ebar.boss-pin{background:rgba(48,20,84,.55);border-radius:14px;padding:4px 10px 7px;width:var(--bw,min(300px,42vw));margin-left:calc(var(--bw,min(300px,42vw)) / -2);box-sizing:border-box;box-shadow:0 4px 12px rgba(30,0,50,.35)}
 .ebar.boss-pin b{font-size:16px;margin-bottom:4px}
 .ebar.boss-pin div{height:15px}
 /* 大字提示（第 N 波／Boss 來襲）：加描邊，亮背景也看得清 */
