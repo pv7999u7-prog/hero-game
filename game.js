@@ -1,25 +1,26 @@
 // 星光勇者 · 試玩版（第 1 章第 1 關）
 // 角色／骷髏模型：KayKit (Kay Lousberg) CC0；史萊姆、菇菇、場景為程式生成原創造型
 import * as THREE from 'three';
-import { GLTFLoader } from './lib/GLTFLoader.js?v=20261224b';
+import { GLTFLoader } from './lib/GLTFLoader.js?v=20261224c';
 import * as SkeletonUtils from './lib/SkeletonUtils.js';
-import * as P from './progress.js?v=20261224b';
+import * as P from './progress.js?v=20261224c';
 // 試玩新功能開關（家長專區開啟，只存在這台裝置；孩子的裝置預設關閉）：特殊關卡、星光通行證、營地家園
 const BETA = (() => { try { return localStorage.getItem('heroBeta') === '1' || /[?&]beta=1/.test(location.search); } catch (_) { return false; } })();
 P.setBeta(BETA);
-import { buildWorld as buildStageWorld, STAR_TEX } from './world.js?v=20261224b';
-import { BUILD } from './monsters.js?v=20261224b';
-import * as AU from './audio.js?v=20261224b';
-import * as Study from './study/study.js?v=20261224b';
-import * as NewHero from './newhero.js?v=20261224b';
-import * as WING3D from './wings3d.js?v=20261224b';
-import * as PETS3D from './pets3d.js?v=20261224b';
-import * as BOSS3D from './boss3d.js?v=20261224b';
-import { createSpecialManager, buildMimic } from './special.js?v=20261224b';
+import { buildWorld as buildStageWorld, STAR_TEX } from './world.js?v=20261224c';
+import { BUILD } from './monsters.js?v=20261224c';
+import * as AU from './audio.js?v=20261224c';
+import * as Study from './study/study.js?v=20261224c';
+import * as NewHero from './newhero.js?v=20261224c';
+import * as WING3D from './wings3d.js?v=20261224c';
+import * as PETS3D from './pets3d.js?v=20261224c';
+import * as BOSS3D from './boss3d.js?v=20261224c';
+import { createSpecialManager, buildMimic } from './special.js?v=20261224c';
 BUILD.mimic = buildMimic;
-import * as HOME3D from './home3d.js?v=20261224b';
-import { createHomeWalkManager } from './homewalk.js?v=20261224b';
-import { windFx, precompileWindFx, getWindFxPoolStats } from './windfx.js?v=20261224b';
+import * as HOME3D from './home3d.js?v=20261224c';
+import { createHomeWalkManager } from './homewalk.js?v=20261224c';
+import { windFx, precompileWindFx, getWindFxPoolStats } from './windfx.js?v=20261224c';
+import { skillFx, precompileSkillFx, skillFxStats } from './skillfx.js?v=20261224c';
 
 // ================= 平衡數值（之後 100 關都從這裡調） =================
 const CLASSES = {
@@ -3896,7 +3897,7 @@ function tornado(follow, dur, rad = 1, gold = false) {
 const FX_SHEETS = {};
 const FX_N = { tornado_blue: 23, spin_gold: 24, spin_fire: 24, judge: 24, bash: 24, roar: 24, leap: 24, spin_lv1: 24, mage_fire: 24, mage_fire_blue: 24, mage_nova: 24, mage_heal: 24, mage_heal_gold: 24, mage_blink: 24, mage_storm: 24, knight_crush: 24, knight_crush_aw: 24, knight_flame: 24, knight_flame_aw: 24, mage_chain: 24, mage_chain_aw: 24, mage_vortex: 24, mage_vortex_aw: 24, dodge: 24, perfect_dodge: 24, perfect_block: 24, block_shield: 24 };   // 每張序列圖的格數（6×4）
 function fxSheet(name, cols, rows, n) {
-  if (!FX_SHEETS[name]) { const t = new THREE.TextureLoader().load(`assets/fx/${name}.webp?v=20261224b`); t.colorSpace = THREE.SRGBColorSpace; FX_SHEETS[name] = { t, cols, rows, n }; }
+  if (!FX_SHEETS[name]) { const t = new THREE.TextureLoader().load(`assets/fx/${name}.webp?v=20261224c`); t.colorSpace = THREE.SRGBColorSpace; FX_SHEETS[name] = { t, cols, rows, n }; }
   return FX_SHEETS[name];
 }
 // 序列圖：整張一個 sprite（不再拆上下兩層，避免中間一條切線、怪物一半在前一半在後）。
@@ -3976,6 +3977,8 @@ function sheetOnce(name, at, dur, size, cy = 0.1, f0 = 0, slowIn = null, opt = {
     if (k >= 1) L.dispose();
   });
 }
+// 即時粒子招式特效（skillfx.js）
+const skFx = (name, at, opt = {}) => skillFx(name, { addFx, camera, renderer, at, ...opt });
 // 浮在空中的序列圖（只播一次）：中心點在 pos（含高度），一般深度
 function floatFx(name, pos, dur, size) {
   const S = fxSheet(name, 6, 4, FX_N[name] || 24), F = fxDuo(S), sp = F.sp;
@@ -4025,7 +4028,7 @@ function perfectBlockFx(p) {
   floatFx('perfect_block', new THREE.Vector3(p.pos.x + fw.x * 0.9, 1.1, p.pos.z + fw.z * 0.9), 0.8, 3.6);
 }
 // 盾擊衝鋒序列圖：跟著主角，依衝刺方向在螢幕上旋轉（圖中盾牌朝右、在 x=0.8 處）
-function bashFx(p, dur, size) { return dirFx('bash', p, dur, size, 0.8, 0.9); }
+function bashFx(p, dur, r) { return skFx('bash', p.pos, { R: r, dur, follow: p.pos, rot: p.facing, rotFn: () => p.facing }); }
 // 旋風（跟著玩家轉）
 function whirl(follow, dur) {
   const g = new THREE.Group();
@@ -4072,12 +4075,10 @@ function startFlameScar(pl, f, m, s3, aw) {   // 烈焰劍痕：先瞬斬重擊�
     const dx = e.pos.x - from.x, dz = e.pos.z - from.z, along = dx * f.x + dz * f.z, side = Math.abs(dx * f.z - dz * f.x);
     if (along > -0.5 && along < len + e.radius && side < w + e.radius) damageEnemy(e, 1.25 * m, { kb: 0.5, slow: slowDur, skill: true, sid: 'flame', color: aw ? '#bfe6ff' : '#ffb066', pl });
   }
-  if (fxSheetReady(aw ? 'knight_flame_aw' : 'knight_flame')) (aw ? [0.3, 0.78] : [0.17, 0.5, 0.83]).forEach((u, k) => later(k * 0.08, () => sheetFx(aw ? 'knight_flame_aw' : 'knight_flame', from.clone().addScaledVector(f, len * u), dur - k * 0.08, aw ? 4.2 : 4.2, 10, aw ? 0.24 : 0.27)));   // Gemini 烈焰：沿裂痕放 3 團火
-  if (!fxSheetReady(aw ? 'knight_flame_aw' : 'knight_flame')) for (let k = 0; k <= 6; k++) { const pt = from.clone().addScaledVector(f, len * k / 6); scorch(pt, w * 1.1, '#3a1408', dur); later(k * 0.04, () => burst(pt.clone().setY(0.3), col, 10, 4, 1.4)); }
+  skFx('flame', from, { R: w, x: len, rot: Math.atan2(f.x, f.z), tier: aw ? 2 : s3 ? 1 : 0, dur });
   const ticks = Math.round(dur / 0.5);
   for (let t = 1; t <= ticks; t++) later(t * 0.5, () => {
     if (!plAlive(pl)) return;
-    if (!fxSheetReady(aw ? 'knight_flame_aw' : 'knight_flame')) for (let k = 0; k < 4; k++) { const pt = from.clone().addScaledVector(f, Math.random() * len); burst(pt.clone().setY(0.4), col, 4, 2.5, 1.2); }
     for (const e of enemies) {
       if (!e.alive || e.hidden) continue;
       const dx = e.pos.x - from.x, dz = e.pos.z - from.z, along = dx * f.x + dz * f.z, side = Math.abs(dx * f.z - dz * f.x);
@@ -4097,9 +4098,8 @@ function startChain(pl, m, s3, aw) {   // 雷光鎖鏈：跳 4／5／6 隻，爆
     hit.add(e); jumps++;
     later(k * 0.08, () => {
       if (!plAlive(pl)) return;
-      afterimage(a, b, col, 4, 0.3);
-      if (!fxSheetReady(aw ? 'mage_chain_aw' : 'mage_chain')) { flash(b, col, 1.3, 0.22); rays(e.pos, '#ffffff', 6, 1.8, 0.25, 1); }
-      else sheetOnce(aw ? 'mage_chain_aw' : 'mage_chain', e.pos, 0.9, k === 0 ? 4.5 : 3.6, aw ? 0.38 : 0.43);   // Gemini 雷光鎖鏈
+      const ft = aw ? 2 : s3 ? 1 : 0;
+      skFx('link', a, { to: b, tier: ft }); skFx('zap', e.pos, { R: k === 0 ? 2.3 : 1.8, tier: ft });   // 雷光鎖鏈：目標之間真的連著閃電
       if (e.alive) {
         if (k === 0 && isLocal(pl)) stopFrame(0.035);
         damageEnemy(e, (k === 0 ? 1.85 : 1.25) * m, { critAdd: pl.crit, stun: Math.random() < (aw ? 0.35 : 0.2) ? 0.8 : 0, kb: 0.25, skill: true, sid: 'chain', color: col, pl });
@@ -4113,7 +4113,7 @@ function startChain(pl, m, s3, aw) {   // 雷光鎖鏈：跳 4／5／6 隻，爆
     extras.forEach((em, idx) => later(0.18 + idx * 0.16, () => {
       if (!plAlive(pl) || !first.alive) return;
       const b = new THREE.Vector3(first.pos.x, 1, first.pos.z);
-      flash(b, col, 1.5, 0.24); rays(first.pos, '#ffffff', 6, 2.2, 0.26, 1);
+      skFx('link', b.clone().setY(11), { to: b, tier: aw ? 2 : 0 }); skFx('zap', first.pos, { R: 2.3, tier: aw ? 2 : 0 });
       AU.sfx('thunder');
       damageEnemy(first, em * m, { critAdd: pl.crit, stun: Math.random() < (aw ? 0.3 : 0.15) ? 0.6 : 0, kb: 0.2, skill: true, sid: 'chain', color: col, pl });
     }));
@@ -4122,11 +4122,9 @@ function startChain(pl, m, s3, aw) {   // 雷光鎖鏈：跳 4／5／6 隻，爆
 }
 function startVortex(pl, at, m, r, s3, aw) {   // 星塵漩渦：3 秒吸怪＋每 0.5 秒傷害與緩速；覺醒結束時強力爆炸
   const R0 = AOE_R.vortex * r * (s3 ? 1.15 : 1), pull = s3 ? 2.6 : 1.8, col = aw ? '#ffd04d' : '#9a7cff', dur = 3;
-  if (fxSheetReady(aw ? 'mage_vortex_aw' : 'mage_vortex')) sheetFx(aw ? 'mage_vortex_aw' : 'mage_vortex', at, dur, R0 * 2.3, 12, aw ? 0.43 : 0.47);   // Gemini 星塵漩渦
-  else magicCircle(at, col, R0, dur);
+  skFx('vortex', at, { R: R0, tier: aw ? 2 : s3 ? 1 : 0, dur });
   if (BETA && SP.isActive()) SP.onPlayerHit(at, R0, m, null, true);
   const tl = telegraph(at, R0, 0.4); tl.friendly = true; tl.g.children.forEach(c => c.material.color.set(col));
-  if (!fxSheetReady(aw ? 'mage_vortex_aw' : 'mage_vortex')) for (let t = 0; t < dur; t += 0.5) later(t, () => spiral(at, col, 0.6, R0 * 0.6, 1));
   addFx(new THREE.Group(), dur, (o, k, dt) => {   // 每幀把怪往中心拉（Boss 不吸；合作時只由主機算位置）
     if (!plAlive(pl) || k >= 1 || !(dt > 0) || isNetGuest()) return;
     for (const e of near(at, R0 + 1)) { if (e.boss) continue; const dx = at.x - e.pos.x, dz = at.z - e.pos.z, L = Math.hypot(dx, dz) || 1; if (L > 0.6) { const s = Math.min(L - 0.5, pull * dt); e.pos.x += dx / L * s; e.pos.z += dz / L * s; } }
@@ -4148,7 +4146,7 @@ function startUltStorm(center, lv = 1, extra = 0, pl = player) {
       const a = rand(0, 7), d = Math.sqrt(Math.random()) * 4.5 * P.skillRad(lv);
       const pt = new THREE.Vector3(center.x + Math.cos(a) * d, 0, center.z + Math.sin(a) * d);
       const tl = telegraph(pt, 2.5, 1.3); tl.friendly = true; tl.g.children.forEach(c => c.material.color.set(sc));
-      sheetOnce('mage_storm', pt, 2.5, 12.5 * Math.min(ms, 1.5), 0.34, 0, [1.3, 12], { size2: 9.5 * Math.min(ms, 1.5), noDepth: true });   // Gemini 星隕：大顆隕石慢慢落下 1.3 秒，爆炸用較小尺寸（對準落地傷害）→爆炸；數量減半、每顆傷害加倍，總傷害不變
+      skFx('storm', pt, { R: aw ? 3.4 : lv >= 3 ? 3.0 : 2.7, tier: aw ? 2 : lv >= 3 ? 1 : 0 });   // 1.3 秒落地，對準落地傷害
       later(1.3, () => {
         if (!plAlive(pl)) return;
         
@@ -4319,7 +4317,7 @@ function castSkill(i, aim, pl = player, inp = pl?.input) {
     case 'bash': {
       p.facing = Math.atan2(dir.x, dir.z); p.a.root.rotation.y = p.facing;
       p.dur = 0.45; p.a.play('Block_Attack', { loop: false, speed: 2 }); p.iframe = 0.5; p.hitSet = new Set(); p.bashWaveT = 0;
-      p.bashFrom = p.pos.clone(); bashFx(p, p.dur + 0.15, 6.5 * sr);   // Gemini 盾擊序列圖
+      p.bashFrom = p.pos.clone(); bashFx(p, p.dur + 0.15, 1.25 * sr);
       break;
     }
     case 'roar':
@@ -4332,7 +4330,7 @@ function castSkill(i, aim, pl = player, inp = pl?.input) {
       { const n = (aw ? 3 : s3 ? 2 : 1) + (p.adv === 'elem' && p.advT >= 2 ? 1 : 0), side = new THREE.Vector3(-dir.z, 0, dir.x), fc = aw ? '#5fb8ff' : '#ff7a2e';
         p.fireTargets = [target, target.clone().addScaledVector(side, 2.2), target.clone().addScaledVector(side, -2.2), target.clone().addScaledVector(dir, 2.4)].slice(0, n);
         magicCircle(p.pos, aw ? '#5fb8ff' : '#ff9a3d', 1.6, p.dur, p.pos);
-        p.fireTargets.forEach((t, k) => { magicCircle(t, fc, 2.6 * sr, p.dur * 0.5 + k * 0.15); const tl = telegraph(t, 2.8 * sr, p.dur * 0.45 + k * 0.15); tl.friendly = true; tl.g.children.forEach(c => c.material.color.set(aw ? '#7fd4ff' : '#ffb347')); const md = p.dur * 0.45; later(Math.max(0, md - 0.3) + k * 0.15, () => { if (state === 'play') sheetOnce(aw ? 'mage_fire_blue' : 'mage_fire', t, 1.9, 7.5 * sr, 0.345); }); }); }   // Gemini 火球落下→爆炸（第 0.3 秒落地）
+        p.fireTargets.forEach((t, k) => { magicCircle(t, fc, 2.6 * sr, p.dur * 0.5 + k * 0.15); const tl = telegraph(t, 2.8 * sr, p.dur * 0.45 + k * 0.15); tl.friendly = true; tl.g.children.forEach(c => c.material.color.set(aw ? '#7fd4ff' : '#ffb347')); const md = p.dur * 0.45; later(Math.max(0, md - 0.3) + k * 0.15, () => { if (state === 'play') skFx('fire', t, { R: 2.8 * sr, tier: aw ? 2 : s3 ? 1 : 0 }); }); }); }   // 火球落下→爆炸（第 0.3 秒落地）
       break;
     case 'nova':
       p.dur = p.a.play('Spellcast_Raise', { loop: false, speed: 2 });
@@ -4346,13 +4344,13 @@ function castSkill(i, aim, pl = player, inp = pl?.input) {
       p.facing = Math.atan2(dir.x, dir.z); p.a.root.rotation.y = p.facing;
       p.from = p.pos.clone(); p.to = target; p.dur = 0.55; p.iframe = 0.6;
       p.a.play('Jump_Full_Short', { loop: false, speed: 1.8 });
-      burst(new THREE.Vector3(p.pos.x, 0.2, p.pos.z), '#e8dcc8', 14, 4); sheetOnce('leap', target, 1.5, 8.5 * sr, 0.65);   // Gemini 躍擊序列圖：第 0.55 秒落地
+      burst(new THREE.Vector3(p.pos.x, 0.2, p.pos.z), '#e8dcc8', 14, 4); skFx('leap', target, { R: 3.8 * sr });   // 第 0.55 秒落地
       break;
     case 'blink':
       p.facing = Math.atan2(dir.x, dir.z); p.a.root.rotation.y = p.facing;
       p.from = p.pos.clone(); p.to = target; p.dur = 0.3; p.iframe = 0.45;
       p.a.play('Spellcast_Shoot', { loop: false, speed: 3 });
-      flash(new THREE.Vector3(p.pos.x, 1, p.pos.z), '#b98cff', 1.6, 0.3); sheetOnce('mage_blink', p.pos, 0.7, 4.5, 0.348);   // Gemini 閃現：原地收縮消失
+      flash(new THREE.Vector3(p.pos.x, 1, p.pos.z), '#b98cff', 1.6, 0.3); skFx('blink', p.pos, { R: 2.0 });   // 閃現：原地收縮消失
       break;
     case 'judge':
       p.facing = Math.atan2(dir.x, dir.z); p.a.root.rotation.y = p.facing;
@@ -4360,9 +4358,9 @@ function castSkill(i, aim, pl = player, inp = pl?.input) {
       p.a.play('Jump_Full_Long', { loop: false, speed: 1.1 });
       if (isLocal(p)) { banner('聖劍審判！', 1.2); edgeFlash('#ffe066'); }
       const jtl = telegraph(target, 4.5 * sr, 1.0); jtl.friendly = true; jtl.g.children.forEach(c => c.material.color.set('#ffd04d'));
-      sheetOnce('judge', target, 3.0, 16 * sr, 0.444);   // Gemini 聖劍序列圖：第 1.0 秒落地，對齊落地傷害
+      skFx('judge', target, { R: 4.5 * sr, tier: aw ? 2 : 0 });   // 聖劍：第 1.0 秒落地，對齊落地傷害
       if (aw) { const side = new THREE.Vector3(-dir.z, 0, dir.x); p.extraSwords = [target.clone().addScaledVector(side, 3.2), target.clone().addScaledVector(side, -3.2)];
-        p.extraSwords.forEach(t => { sheetOnce('judge', t, 3.0, 10, 0.444); const tl = telegraph(t, 3, 1.0); tl.friendly = true; tl.g.children.forEach(c => c.material.color.set('#ffd04d')); }); } else p.extraSwords = null;
+        p.extraSwords.forEach(t => { skFx('judge', t, { R: 3 * sr, tier: 2 }); const tl = telegraph(t, 3, 1.0); tl.friendly = true; tl.g.children.forEach(c => c.material.color.set('#ffd04d')); }); } else p.extraSwords = null;
       break;
     case 'crush':   // 破甲重斬：蓄力後重劈前方，必定爆擊
       p.facing = Math.atan2(dir.x, dir.z); p.a.root.rotation.y = p.facing; p.crushDir = dir.clone();
@@ -4428,7 +4426,7 @@ function skillTick(pl = player, inp = pl?.input) {
       p.hitDone = true;
       for (let n = 0; n < 8; n++) burst(p.from.clone().lerp(p.to, n / 7).setY(1), '#c9a8ff', 3, 1.5, 1.4, 0); afterimage(p.from, p.to, '#b98cff', 6, 0.45);
       p.pos.x = p.to.x; p.pos.z = p.to.z;
-      flash(new THREE.Vector3(p.pos.x, 1, p.pos.z), '#b98cff', 1.8, 0.3); sheetOnce('mage_blink', p.pos, 0.9, 6 * sr, 0.348, 4); lightFlash(p.pos, '#b98cff', 20, 0.3);   // Gemini 閃現：到達點爆開
+      flash(new THREE.Vector3(p.pos.x, 1, p.pos.z), '#b98cff', 1.8, 0.3); skFx('blink', p.pos, { R: 2.4 * sr }); lightFlash(p.pos, '#b98cff', 20, 0.3);   // 閃現：到達點爆開
       for (const e of near(p.pos, 2.2 * sr)) damageEnemy(e, 0.6 * sd, { slow: 2, kb: 1.4, color: '#e3c2ff', skill: true, pl: p });
       if (aw) { const a = p.from.clone(), b = p.to.clone(), m = sd; [0.25, 0.5, 0.75].forEach((t, k) => later(0.12 * (k + 1), () => { if (!plAlive(p)) return; const c = a.clone().lerp(b, t);
         flash(c.clone().setY(0.8), '#e3c2ff', 1.8, 0.3); rays(c, '#ffffff', 8, 2.6, 0.35); ring(c, '#c58cff', 2.4, 0.35);
@@ -4497,8 +4495,7 @@ function skillTick(pl = player, inp = pl?.input) {
     case 'crush': {   // 必定爆擊：critAdd 100
       const f = p.crushDir || forward(p), len = CRUSH_LEN * sr, w = CRUSH_W * sr, c = p.pos.clone().addScaledVector(f, len * 0.55);
       AU.sfx('bigBoom'); if (loc) { shake = Math.max(shake, aw ? 0.7 : 0.5); stopFrame(0.1); }
-      if (!fxSheetReady(aw ? 'knight_crush_aw' : 'knight_crush')) { lightFlash(c, aw ? '#ff5a4a' : '#ffe066', 25, 0.3); burst(c.clone().setY(0.4), aw ? '#ff8a6a' : '#ffe9a8', 30, 8, 1.6); scorch(c, 2.2 * sr, '#3a2a10', 1.5); rays(c, aw ? '#ff5a4a' : '#ffe066', 10, 4 * sr, 0.35); shockwave(c, aw ? '#ff5a4a' : '#ffd04d', 3 * sr, 1.2, 0.35); }
-      else sheetOnce(aw ? 'knight_crush_aw' : 'knight_crush', c, 1.4, 9.5 * sr, 0.36);   // Gemini 破甲重斬（覺醒版由金色轉赤紅）
+      lightFlash(c, aw ? '#ff5a4a' : '#ffe066', 25, 0.3); skFx('crush', c, { R: 3.0 * sr, tier: aw ? 2 : s3 ? 1 : 0 });
       if (BETA && SP.isActive()) SP.onPlayerHit(c, len * 0.6, sd, f, true);
       for (const e of enemies) {
         if (!e.alive || e.hidden) continue;
@@ -4522,7 +4519,7 @@ function skillTick(pl = player, inp = pl?.input) {
       heal(Math.round(p.maxHp * (s3 ? 0.20 : 0.15)), p); p.buff = s3 ? 10 : 8; p.buffMul = s3 ? 1.35 : 1.28; if (loc) banner(aw ? '攻擊提升＋受傷減少！' : '攻擊力提升！', 1);
       if (BETA) SP.onPlayerHealSkill(p);
       if (aw) { p.guard = p.buff; const au = magicCircle(p.pos, '#ffd04d', 1.4, p.buff, p.pos); }
-      sheetOnce('roar', p.pos, 2.0, 6.5 * sr, 0.52);   // Gemini 勇氣戰吼序列圖（光柱→獅頭紋章）
+      skFx('roar', p.pos, { R: 3.0 * sr, follow: p.pos });   // 勇氣戰吼（光柱→獅頭紋章）
       rise(p.pos, '#ffe066', 26, 2); lightFlash(p.pos, '#ffd04d', 40, 0.5); if (loc) shake = 0.2;
       break;
     case 'fire':
@@ -4530,18 +4527,18 @@ function skillTick(pl = player, inp = pl?.input) {
         p.fireTargets.forEach((t, k) => later(k * 0.15, () => { if (plAlive(p)) fireBoom(t, m, r, aw, hitCnt, p); })); }
       break;
     case 'nova':
-      sheetOnce('mage_nova', p.pos, 1.8, 10.5 * sr, 0.353); flash(new THREE.Vector3(p.pos.x, 0.6, p.pos.z), '#bff4ff', 2.0, 0.3);   // Gemini 冰霜新星序列圖
+      skFx('nova', p.pos, { R: 4.2 * sr, tier: aw ? 2 : s3 ? 1 : 0 }); flash(new THREE.Vector3(p.pos.x, 0.6, p.pos.z), '#bff4ff', 2.0, 0.3);
       burst(new THREE.Vector3(p.pos.x, 0.5, p.pos.z), '#ffffff', 36, 8, 1.5); if (loc) { shake = 0.28; stopFrame(0.035); }
       rise(p.pos, '#dff8ff', 20, 4); lightFlash(p.pos, '#7fd4ff', 45, 0.5);
       AU.sfx('ice'); for (const e of near(p.pos, 4.2 * sr)) damageEnemy(e, 1.55 * sd, { stun: (s3 ? 2.5 : 1.5) + (p.adv === 'elem' && p.advT >= 2 ? 1 : 0), slow: 3, color: '#bff4ff', kb: 0.8, freeze: true, skill: true, sid: 'nova', pl: p });
       if (BETA && SP.isActive()) SP.onPlayerHit(p.pos, 4.2 * sr, sd, forward(p), true);
-      if (aw) { const c = p.pos.clone(), m = sd, r = sr; later(0.5, () => { if (!plAlive(p)) return; sheetOnce('mage_nova', c, 1.8, 14 * r, 0.353); lightFlash(c, '#7fd4ff', 45, 0.5); if (loc) shake = Math.max(shake, 0.3);
+      if (aw) { const c = p.pos.clone(), m = sd, r = sr; later(0.5, () => { if (!plAlive(p)) return; skFx('nova', c, { R: 6 * r, tier: 2 }); lightFlash(c, '#7fd4ff', 45, 0.5); if (loc) shake = Math.max(shake, 0.3);
         for (const e of near(c, 6 * r)) damageEnemy(e, 1.05 * m, { stun: 1.5, slow: 3, color: '#bff4ff', freeze: true, skill: true, sid: 'nova', pl: p }); }); }
       break;
     case 'heal':
       heal(Math.round(p.maxHp * ((s3 ? 0.34 : 0.28) + (p.adv === 'star' ? 0.08 : 0))), p); if (aw) p.regen = 5;
       if (BETA) SP.onPlayerHealSkill(p);
-      sheetOnce(aw ? 'mage_heal_gold' : 'mage_heal', p.pos, 2.0, aw ? 7.5 : 6.5, aw ? 0.318 : 0.274);   // Gemini 治癒之光序列圖
+      skFx('heal', p.pos, { R: aw ? 2.8 : 2.4, tier: aw ? 2 : s3 ? 1 : 0, follow: p.pos });
       rise(p.pos, aw ? '#ffe066' : '#ffd8e8', 18, 1.6, 'plus'); lightFlash(p.pos, aw ? '#ffe066' : '#ffe8f0', 30, 0.6);
       break;
   }
@@ -10947,7 +10944,7 @@ document.addEventListener('visibilitychange', () => {
 });
 
 // 測試用：網址加 ?test 可用 window.__game 查狀態
-window.__game = { P, NewHero, BETA, renderer, scene, camera, fxs, sheetFx, windFx: (o) => windFx({ addFx, camera, renderer, ...o }), precompileWindFx: () => precompileWindFx(renderer, camera, scene), getWindFxPoolStats, castSkill, get special() { return SP; }, get homeWalk() { return HW; }, get stageScale() { return stageScale; }, renderParent, CAMP2, openDailySpecialModal, closeDailySpecialModal, maybeAutoDailySpecialPopup, openGearTip, closeGearTip, openSkillTip, closeSkillTip, buildSkillDetail, sbxStart: () => sbxStart(), sbxEnd: () => sbxEnd(), COOP, spawnEnemy: (t, x, z, el, bb) => spawnEnemy(t, new THREE.Vector3(x, 0, z), el, bb), forceMove: (e, m) => startMove(e, m), stageMon, CHAPTER_POOL, get hazards() { return hazards; }, setSave: (x) => { sv = x; }, get sv() { return sv; }, openCamp, openPetPick, selectPickPet, spawnPet, openWingCmpModal, chooseWingPending, get pet() { return petObj; }, get peerPet() { return peerPetObj; }, startStage, tab: (t) => { if (CAMP2) { if (!t) { camp2PanelOpen = false; } else { camp2Tab = t === 'char' ? 'stat' : t; camp2PanelOpen = true; camp2ShopOpen = false; } renderCamp(); } else { campTab = t; renderCamp(); } }, closeCamp2Panel: () => { camp2PanelOpen = false; camp2InspectId = null; if (CAMP2) renderCamp(); }, setCamp2Shop: (v) => { if (!v) { clearDyePreview(true); closeShopDetail(true); } else { camp2PanelOpen = false; } camp2ShopOpen = !!v; if (CAMP2) renderCamp(); }, openPassModal, closePassModal, openHomeEdit, closeHomeEdit, selectHomeSlot, openBossShelf, closeBossShelf, recordPassQuest: recordPassAndToast, get homeWorld() { return world && world.isHome ? world : null; }, get campHomeEdit() { return campHomeEdit; }, get camp2PassOpen() { return camp2PassOpen; }, openShopDetail, closeShopDetail, startDyePreview, clearDyePreview, get dyePreview() { return dyePreview; }, setCamp2Inspect: (id) => { camp2InspectId = id; if (CAMP2) renderCamp(); }, campAction, refreshCampPlayer, renderClassInfo, showTitle, updateTitlePreview, inheritHintText, teles, get projectiles() { return projectiles; }, get player() { return player; }, get players() { return players; }, get coopMode() { return coopMode; }, get isHelper() { return isHelper; }, get net() { return net; }, get coop() { return coopMod; }, openCoopModal, checkCoopStartEligible, updateCoopBot, addPeer, removePeer, makeCoopBotProfile, get ally() { return ally; }, castSummon, usePotion, startUltStorm, SUMMON_DUR, SUMMON_CD, get enemies() { return enemies; }, get lootDrops() { return lootDrops; }, get lootCollected() { return lootCollected; }, get timeLeft() { return timeLeft; }, get stageTime() { return stageTime; }, get curStage() { return curStage; }, get waveIdx() { return waveIdx; }, get graceLeft() { return graceLeft; }, setGraceLeft: (v) => { graceLeft = v; }, collectAllLoot, get state() { return state; }, get stats() { return stats; }, get lastRating() { return lastBattleRating; }, get lastCoopCards() { return lastCoopCards; }, get coopMatch() { return coopMatch; }, triggerStarResonance, get hitstop() { return hitstop; }, get bossSlow() { return bossSlow; }, get localHitstop() { return localHitstop; }, get localBossSlow() { return localBossSlow; }, triggerBossWarnFlash: () => bossParryFlash(player), triggerPerfectDodge: () => triggerPerfectDodge(player), triggerSkillReady, hurtPlayer, input, startGame, get wave() { return waveIdx; }, jump: (i) => { enemies.forEach(e => { disposeEnemy(e); e.bar && e.bar.remove(); }); enemies.length = 0; startWave(i); }, ENEMY, stageWaves, endGame, renderDaily };
+window.__game = { P, NewHero, BETA, renderer, scene, camera, fxs, sheetFx, sheetOnce, skFx, skillFxStats, windFx: (o) => windFx({ addFx, camera, renderer, ...o }), precompileWindFx: () => precompileWindFx(renderer, camera, scene), getWindFxPoolStats, castSkill, get special() { return SP; }, get homeWalk() { return HW; }, get stageScale() { return stageScale; }, renderParent, CAMP2, openDailySpecialModal, closeDailySpecialModal, maybeAutoDailySpecialPopup, openGearTip, closeGearTip, openSkillTip, closeSkillTip, buildSkillDetail, sbxStart: () => sbxStart(), sbxEnd: () => sbxEnd(), COOP, spawnEnemy: (t, x, z, el, bb) => spawnEnemy(t, new THREE.Vector3(x, 0, z), el, bb), forceMove: (e, m) => startMove(e, m), stageMon, CHAPTER_POOL, get hazards() { return hazards; }, setSave: (x) => { sv = x; }, get sv() { return sv; }, openCamp, openPetPick, selectPickPet, spawnPet, openWingCmpModal, chooseWingPending, get pet() { return petObj; }, get peerPet() { return peerPetObj; }, startStage, tab: (t) => { if (CAMP2) { if (!t) { camp2PanelOpen = false; } else { camp2Tab = t === 'char' ? 'stat' : t; camp2PanelOpen = true; camp2ShopOpen = false; } renderCamp(); } else { campTab = t; renderCamp(); } }, closeCamp2Panel: () => { camp2PanelOpen = false; camp2InspectId = null; if (CAMP2) renderCamp(); }, setCamp2Shop: (v) => { if (!v) { clearDyePreview(true); closeShopDetail(true); } else { camp2PanelOpen = false; } camp2ShopOpen = !!v; if (CAMP2) renderCamp(); }, openPassModal, closePassModal, openHomeEdit, closeHomeEdit, selectHomeSlot, openBossShelf, closeBossShelf, recordPassQuest: recordPassAndToast, get homeWorld() { return world && world.isHome ? world : null; }, get campHomeEdit() { return campHomeEdit; }, get camp2PassOpen() { return camp2PassOpen; }, openShopDetail, closeShopDetail, startDyePreview, clearDyePreview, get dyePreview() { return dyePreview; }, setCamp2Inspect: (id) => { camp2InspectId = id; if (CAMP2) renderCamp(); }, campAction, refreshCampPlayer, renderClassInfo, showTitle, updateTitlePreview, inheritHintText, teles, get projectiles() { return projectiles; }, get player() { return player; }, get players() { return players; }, get coopMode() { return coopMode; }, get isHelper() { return isHelper; }, get net() { return net; }, get coop() { return coopMod; }, openCoopModal, checkCoopStartEligible, updateCoopBot, addPeer, removePeer, makeCoopBotProfile, get ally() { return ally; }, castSummon, usePotion, startUltStorm, SUMMON_DUR, SUMMON_CD, get enemies() { return enemies; }, get lootDrops() { return lootDrops; }, get lootCollected() { return lootCollected; }, get timeLeft() { return timeLeft; }, get stageTime() { return stageTime; }, get curStage() { return curStage; }, get waveIdx() { return waveIdx; }, get graceLeft() { return graceLeft; }, setGraceLeft: (v) => { graceLeft = v; }, collectAllLoot, get state() { return state; }, get stats() { return stats; }, get lastRating() { return lastBattleRating; }, get lastCoopCards() { return lastCoopCards; }, get coopMatch() { return coopMatch; }, triggerStarResonance, get hitstop() { return hitstop; }, get bossSlow() { return bossSlow; }, get localHitstop() { return localHitstop; }, get localBossSlow() { return localBossSlow; }, triggerBossWarnFlash: () => bossParryFlash(player), triggerPerfectDodge: () => triggerPerfectDodge(player), triggerSkillReady, hurtPlayer, input, startGame, get wave() { return waveIdx; }, jump: (i) => { enemies.forEach(e => { disposeEnemy(e); e.bar && e.bar.remove(); }); enemies.length = 0; startWave(i); }, ENEMY, stageWaves, endGame, renderDaily };
 
 function syncStudyReview() {
   if (!sv) return;
@@ -11008,7 +11005,7 @@ setWorld(sv ? sv.stage : 1, false);
 loop();
 
 // ================= Service Worker 離線快取與背景預先下載 =================
-const SW_APP_VER = '20261224b';
+const SW_APP_VER = '20261224c';
 const SW_CORE_CACHE = `hero-core-${SW_APP_VER}`;
 const SW_ASSET_CACHE = `hero-assets-${SW_APP_VER}`;
 const SW_META_CACHE = 'hero-meta-v1';
@@ -11173,7 +11170,7 @@ window.__swCache = { getState: () => ({ ...swState }), refreshStatus: swRefreshS
 
 loadAll().then(() => {
   clearTimeout(window.__bootT); window.__bootDone = true;
-  precompileWindFx(renderer, camera, scene);
+  precompileWindFx(renderer, camera, scene); precompileSkillFx(renderer, camera, scene);
   // 按需載入：開機不預抓全部 10 隻 Boss 與 7 款翅膀；等畫面穩定後再背景補快取
   setTimeout(() => Object.keys(FX_N).forEach(n => fxSheet(n, 6, 4, FX_N[n])), 4000);
   if (!TEST && swState.supported) setTimeout(() => swDownloadAll({ silent: true, concurrency: 2 }), 6500);
@@ -12257,7 +12254,7 @@ function handleCoopMessage(type, data) {
 async function loadCoopMod() {
   if (coopMod) return coopMod;
   if (!coopModPromise) {
-    coopModPromise = import('./coop.js?v=20261224b').then((m) => {
+    coopModPromise = import('./coop.js?v=20261224c').then((m) => {
       coopMod = m;
       if (!coopMsgWired) {
         coopMsgWired = true;
