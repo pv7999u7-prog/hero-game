@@ -1,24 +1,25 @@
 // 星光勇者 · 試玩版（第 1 章第 1 關）
 // 角色／骷髏模型：KayKit (Kay Lousberg) CC0；史萊姆、菇菇、場景為程式生成原創造型
 import * as THREE from 'three';
-import { GLTFLoader } from './lib/GLTFLoader.js?v=20261223c';
+import { GLTFLoader } from './lib/GLTFLoader.js?v=20261224a';
 import * as SkeletonUtils from './lib/SkeletonUtils.js';
-import * as P from './progress.js?v=20261223c';
+import * as P from './progress.js?v=20261224a';
 // 試玩新功能開關（家長專區開啟，只存在這台裝置；孩子的裝置預設關閉）：特殊關卡、星光通行證、營地家園
 const BETA = (() => { try { return localStorage.getItem('heroBeta') === '1' || /[?&]beta=1/.test(location.search); } catch (_) { return false; } })();
 P.setBeta(BETA);
-import { buildWorld as buildStageWorld, STAR_TEX } from './world.js?v=20261223c';
-import { BUILD } from './monsters.js?v=20261223c';
-import * as AU from './audio.js?v=20261223c';
-import * as Study from './study/study.js?v=20261223c';
-import * as NewHero from './newhero.js?v=20261223c';
-import * as WING3D from './wings3d.js?v=20261223c';
-import * as PETS3D from './pets3d.js?v=20261223c';
-import * as BOSS3D from './boss3d.js?v=20261223c';
-import { createSpecialManager, buildMimic } from './special.js?v=20261223c';
+import { buildWorld as buildStageWorld, STAR_TEX } from './world.js?v=20261224a';
+import { BUILD } from './monsters.js?v=20261224a';
+import * as AU from './audio.js?v=20261224a';
+import * as Study from './study/study.js?v=20261224a';
+import * as NewHero from './newhero.js?v=20261224a';
+import * as WING3D from './wings3d.js?v=20261224a';
+import * as PETS3D from './pets3d.js?v=20261224a';
+import * as BOSS3D from './boss3d.js?v=20261224a';
+import { createSpecialManager, buildMimic } from './special.js?v=20261224a';
 BUILD.mimic = buildMimic;
-import * as HOME3D from './home3d.js?v=20261223c';
-import { createHomeWalkManager } from './homewalk.js?v=20261223c';
+import * as HOME3D from './home3d.js?v=20261224a';
+import { createHomeWalkManager } from './homewalk.js?v=20261224a';
+import { windFx, precompileWindFx, getWindFxPoolStats } from './windfx.js?v=20261224a';
 
 // ================= 平衡數值（之後 100 關都從這裡調） =================
 const CLASSES = {
@@ -3532,12 +3533,29 @@ function forward(pl = player) { return new THREE.Vector3(Math.sin(pl.facing), 0,
 // ================= 技能特效 =================
 const fxs = [];
 const addMat = (color, opacity = 1) => new THREE.MeshBasicMaterial({ color, transparent: true, opacity, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide });
+function disposeFxObj(obj) {
+  scene.remove(obj);
+  if (obj.userData && typeof obj.userData.onDispose === 'function') {
+    obj.userData.onDispose();
+    return;
+  }
+  obj.traverse(o => {
+    if (o.isMesh || o.isPoints) {
+      if (o.userData && o.userData.tex) { o.userData.tex.dispose(); o.userData.tex = null; }
+      if (!(o.userData && o.userData.keepGeo) && o.geometry) o.geometry.dispose();
+      if (!(o.userData && o.userData.keepMat) && o.material) o.material.dispose();
+    } else if (o.isSprite) {
+      if (o.userData && o.userData.ownTex) { o.userData.ownTex.dispose(); o.userData.ownTex = null; }
+      if (!(o.userData && o.userData.keepMat) && o.material) o.material.dispose();
+    }
+  });
+}
 function addFx(obj, life, upd) { scene.add(obj); fxs.push({ obj, t: 0, life, upd }); upd(obj, 0, 0); return obj; }
 function updateFx(dt) {
   for (let i = fxs.length - 1; i >= 0; i--) {
     const f = fxs[i]; f.t += dt; const k = Math.min(1, f.t / f.life);
-    f.upd(f.obj, k, dt);
-    if (k >= 1) { scene.remove(f.obj); f.obj.traverse(o => { if (o.isMesh) { if (o.userData && o.userData.tex) { o.userData.tex.dispose(); o.userData.tex = null; } o.geometry.dispose(); o.material.dispose(); } else if (o.isSprite) { if (o.userData && o.userData.ownTex) { o.userData.ownTex.dispose(); o.userData.ownTex = null; } o.material.dispose(); } }); fxs.splice(i, 1); }
+    const keep = f.upd(f.obj, k, dt);
+    if (k >= 1 || keep === false) { disposeFxObj(f.obj); fxs.splice(i, 1); }
   }
 }
 // 柔光貼圖
@@ -3878,7 +3896,7 @@ function tornado(follow, dur, rad = 1, gold = false) {
 const FX_SHEETS = {};
 const FX_N = { tornado_blue: 23, spin_gold: 24, spin_fire: 24, judge: 24, bash: 24, roar: 24, leap: 24, spin_lv1: 24, mage_fire: 24, mage_fire_blue: 24, mage_nova: 24, mage_heal: 24, mage_heal_gold: 24, mage_blink: 24, mage_storm: 24, knight_crush: 24, knight_crush_aw: 24, knight_flame: 24, knight_flame_aw: 24, mage_chain: 24, mage_chain_aw: 24, mage_vortex: 24, mage_vortex_aw: 24, dodge: 24, perfect_dodge: 24, perfect_block: 24, block_shield: 24 };   // 每張序列圖的格數（6×4）
 function fxSheet(name, cols, rows, n) {
-  if (!FX_SHEETS[name]) { const t = new THREE.TextureLoader().load(`assets/fx/${name}.webp?v=20261223c`); t.colorSpace = THREE.SRGBColorSpace; FX_SHEETS[name] = { t, cols, rows, n }; }
+  if (!FX_SHEETS[name]) { const t = new THREE.TextureLoader().load(`assets/fx/${name}.webp?v=20261224a`); t.colorSpace = THREE.SRGBColorSpace; FX_SHEETS[name] = { t, cols, rows, n }; }
   return FX_SHEETS[name];
 }
 // 序列圖：整張一個 sprite（不再拆上下兩層，避免中間一條切線、怪物一半在前一半在後）。
@@ -4288,12 +4306,16 @@ function castSkill(i, aim, pl = player, inp = pl?.input) {
   if (BETA && isLocal(p) && i >= 2 && !demoBak && sv) recordPassAndToast('skill_ctrl', 1);
   const sr = SR(p), s3 = S3(p), aw = AW(p);
   switch (sk.id) {
-    case 'spin':
+    case 'spin': {
       p.dur = p.a.play('2H_Melee_Attack_Spin', { loop: false, speed: 1.6 });
       p.spinTick = 0; p.fireSpin = p.adv === 'berserker' && p.advT >= 2;
-      // 各等級旋風斬都用 Gemini 序列圖（自帶塵土與刀光），不另畫地面光圈
-      if (p.fireSpin) sheetFx('spin_fire', p.pos, p.dur + 0.25, 8.2 * sr); else if (s3 && !aw) sheetFx('tornado_blue', p.pos, p.dur + 0.25, 7.5 * sr); else if (s3) sheetFx('spin_gold', p.pos, p.dur + 0.25, 8.2 * sr); else sheetFx('spin_lv1', p.pos, p.dur + 0.25, 7 * sr);
+      const tier = p.fireSpin ? 'fire' : (s3 && !aw) ? 's3' : s3 ? 'gold' : 'lv1';
+      windFx({
+        addFx, camera, renderer, follow: p.pos, dur: p.dur + 0.25, sr, tier,
+        isAlive: () => isAlivePlayer(p),   // 打倒最後一隻怪（撿寶／結算階段）也要讓旋風自然散開；切場景由 fxs 統一清除
+      });
       break;
+    }
     case 'bash': {
       p.facing = Math.atan2(dir.x, dir.z); p.a.root.rotation.y = p.facing;
       p.dur = 0.45; p.a.play('Block_Attack', { loop: false, speed: 2 }); p.iframe = 0.5; p.hitSet = new Set(); p.bashWaveT = 0;
@@ -6458,7 +6480,7 @@ function cleanup() {
   sparks.forEach(k => { scene.remove(k.m); k.m.material.dispose(); }); sparks.length = 0;
   rings.forEach(r => { scene.remove(r.m); r.m.traverse(o => { o.geometry.dispose(); o.material.dispose(); }); }); rings.length = 0;
   teles.forEach(t => (t.dead = true)); updateTeles(0);
-  fxs.forEach(f => { scene.remove(f.obj); f.obj.traverse(o => { if (o.isMesh) { if (o.userData && o.userData.tex) { o.userData.tex.dispose(); o.userData.tex = null; } o.geometry.dispose(); o.material.dispose(); } else if (o.isSprite) { if (o.userData && o.userData.ownTex) { o.userData.ownTex.dispose(); o.userData.ownTex = null; } o.material.dispose(); } }); }); fxs.length = 0; fxLight.intensity = 0;
+  fxs.forEach(f => disposeFxObj(f.obj)); fxs.length = 0; fxLight.intensity = 0;
   enemies = []; projectiles = []; pickups = []; hitstop = 0; bossSlow = 0; localHitstop = 0; localBossSlow = 0; shake = 0; clearHazards(); clearSkillBtnFx();
   lootDrops.forEach(d => disposeLootDrop(d)); lootDrops = []; lootCollected = []; lootCollecting = false; lastLootPos = null;
   $('lootbar').classList.add('hidden'); $('loot-alert').classList.add('hidden'); $('btns').classList.remove('hidden');
@@ -10925,7 +10947,7 @@ document.addEventListener('visibilitychange', () => {
 });
 
 // 測試用：網址加 ?test 可用 window.__game 查狀態
-window.__game = { P, NewHero, BETA, get special() { return SP; }, get homeWalk() { return HW; }, get stageScale() { return stageScale; }, renderParent, CAMP2, openDailySpecialModal, closeDailySpecialModal, maybeAutoDailySpecialPopup, openGearTip, closeGearTip, openSkillTip, closeSkillTip, buildSkillDetail, sbxStart: () => sbxStart(), sbxEnd: () => sbxEnd(), COOP, spawnEnemy: (t, x, z, el, bb) => spawnEnemy(t, new THREE.Vector3(x, 0, z), el, bb), forceMove: (e, m) => startMove(e, m), stageMon, CHAPTER_POOL, get hazards() { return hazards; }, setSave: (x) => { sv = x; }, get sv() { return sv; }, openCamp, openPetPick, selectPickPet, spawnPet, openWingCmpModal, chooseWingPending, get pet() { return petObj; }, get peerPet() { return peerPetObj; }, startStage, tab: (t) => { if (CAMP2) { if (!t) { camp2PanelOpen = false; } else { camp2Tab = t === 'char' ? 'stat' : t; camp2PanelOpen = true; camp2ShopOpen = false; } renderCamp(); } else { campTab = t; renderCamp(); } }, closeCamp2Panel: () => { camp2PanelOpen = false; camp2InspectId = null; if (CAMP2) renderCamp(); }, setCamp2Shop: (v) => { if (!v) { clearDyePreview(true); closeShopDetail(true); } else { camp2PanelOpen = false; } camp2ShopOpen = !!v; if (CAMP2) renderCamp(); }, openPassModal, closePassModal, openHomeEdit, closeHomeEdit, selectHomeSlot, openBossShelf, closeBossShelf, recordPassQuest: recordPassAndToast, get homeWorld() { return world && world.isHome ? world : null; }, get campHomeEdit() { return campHomeEdit; }, get camp2PassOpen() { return camp2PassOpen; }, openShopDetail, closeShopDetail, startDyePreview, clearDyePreview, get dyePreview() { return dyePreview; }, setCamp2Inspect: (id) => { camp2InspectId = id; if (CAMP2) renderCamp(); }, campAction, refreshCampPlayer, renderClassInfo, showTitle, updateTitlePreview, inheritHintText, teles, get projectiles() { return projectiles; }, get player() { return player; }, get players() { return players; }, get coopMode() { return coopMode; }, get isHelper() { return isHelper; }, get net() { return net; }, get coop() { return coopMod; }, openCoopModal, checkCoopStartEligible, updateCoopBot, addPeer, removePeer, makeCoopBotProfile, get ally() { return ally; }, castSummon, usePotion, startUltStorm, SUMMON_DUR, SUMMON_CD, get enemies() { return enemies; }, get lootDrops() { return lootDrops; }, get lootCollected() { return lootCollected; }, get timeLeft() { return timeLeft; }, get stageTime() { return stageTime; }, get curStage() { return curStage; }, get waveIdx() { return waveIdx; }, get graceLeft() { return graceLeft; }, setGraceLeft: (v) => { graceLeft = v; }, collectAllLoot, get state() { return state; }, get stats() { return stats; }, get lastRating() { return lastBattleRating; }, get lastCoopCards() { return lastCoopCards; }, get coopMatch() { return coopMatch; }, triggerStarResonance, get hitstop() { return hitstop; }, get bossSlow() { return bossSlow; }, get localHitstop() { return localHitstop; }, get localBossSlow() { return localBossSlow; }, triggerBossWarnFlash: () => bossParryFlash(player), triggerPerfectDodge: () => triggerPerfectDodge(player), triggerSkillReady, hurtPlayer, input, startGame, get wave() { return waveIdx; }, jump: (i) => { enemies.forEach(e => { disposeEnemy(e); e.bar && e.bar.remove(); }); enemies.length = 0; startWave(i); }, ENEMY, stageWaves, endGame, renderDaily };
+window.__game = { P, NewHero, BETA, renderer, scene, camera, fxs, sheetFx, windFx: (o) => windFx({ addFx, camera, renderer, ...o }), precompileWindFx: () => precompileWindFx(renderer, camera, scene), getWindFxPoolStats, castSkill, get special() { return SP; }, get homeWalk() { return HW; }, get stageScale() { return stageScale; }, renderParent, CAMP2, openDailySpecialModal, closeDailySpecialModal, maybeAutoDailySpecialPopup, openGearTip, closeGearTip, openSkillTip, closeSkillTip, buildSkillDetail, sbxStart: () => sbxStart(), sbxEnd: () => sbxEnd(), COOP, spawnEnemy: (t, x, z, el, bb) => spawnEnemy(t, new THREE.Vector3(x, 0, z), el, bb), forceMove: (e, m) => startMove(e, m), stageMon, CHAPTER_POOL, get hazards() { return hazards; }, setSave: (x) => { sv = x; }, get sv() { return sv; }, openCamp, openPetPick, selectPickPet, spawnPet, openWingCmpModal, chooseWingPending, get pet() { return petObj; }, get peerPet() { return peerPetObj; }, startStage, tab: (t) => { if (CAMP2) { if (!t) { camp2PanelOpen = false; } else { camp2Tab = t === 'char' ? 'stat' : t; camp2PanelOpen = true; camp2ShopOpen = false; } renderCamp(); } else { campTab = t; renderCamp(); } }, closeCamp2Panel: () => { camp2PanelOpen = false; camp2InspectId = null; if (CAMP2) renderCamp(); }, setCamp2Shop: (v) => { if (!v) { clearDyePreview(true); closeShopDetail(true); } else { camp2PanelOpen = false; } camp2ShopOpen = !!v; if (CAMP2) renderCamp(); }, openPassModal, closePassModal, openHomeEdit, closeHomeEdit, selectHomeSlot, openBossShelf, closeBossShelf, recordPassQuest: recordPassAndToast, get homeWorld() { return world && world.isHome ? world : null; }, get campHomeEdit() { return campHomeEdit; }, get camp2PassOpen() { return camp2PassOpen; }, openShopDetail, closeShopDetail, startDyePreview, clearDyePreview, get dyePreview() { return dyePreview; }, setCamp2Inspect: (id) => { camp2InspectId = id; if (CAMP2) renderCamp(); }, campAction, refreshCampPlayer, renderClassInfo, showTitle, updateTitlePreview, inheritHintText, teles, get projectiles() { return projectiles; }, get player() { return player; }, get players() { return players; }, get coopMode() { return coopMode; }, get isHelper() { return isHelper; }, get net() { return net; }, get coop() { return coopMod; }, openCoopModal, checkCoopStartEligible, updateCoopBot, addPeer, removePeer, makeCoopBotProfile, get ally() { return ally; }, castSummon, usePotion, startUltStorm, SUMMON_DUR, SUMMON_CD, get enemies() { return enemies; }, get lootDrops() { return lootDrops; }, get lootCollected() { return lootCollected; }, get timeLeft() { return timeLeft; }, get stageTime() { return stageTime; }, get curStage() { return curStage; }, get waveIdx() { return waveIdx; }, get graceLeft() { return graceLeft; }, setGraceLeft: (v) => { graceLeft = v; }, collectAllLoot, get state() { return state; }, get stats() { return stats; }, get lastRating() { return lastBattleRating; }, get lastCoopCards() { return lastCoopCards; }, get coopMatch() { return coopMatch; }, triggerStarResonance, get hitstop() { return hitstop; }, get bossSlow() { return bossSlow; }, get localHitstop() { return localHitstop; }, get localBossSlow() { return localBossSlow; }, triggerBossWarnFlash: () => bossParryFlash(player), triggerPerfectDodge: () => triggerPerfectDodge(player), triggerSkillReady, hurtPlayer, input, startGame, get wave() { return waveIdx; }, jump: (i) => { enemies.forEach(e => { disposeEnemy(e); e.bar && e.bar.remove(); }); enemies.length = 0; startWave(i); }, ENEMY, stageWaves, endGame, renderDaily };
 
 function syncStudyReview() {
   if (!sv) return;
@@ -10986,7 +11008,7 @@ setWorld(sv ? sv.stage : 1, false);
 loop();
 
 // ================= Service Worker 離線快取與背景預先下載 =================
-const SW_APP_VER = '20261223c';
+const SW_APP_VER = '20261224a';
 const SW_CORE_CACHE = `hero-core-${SW_APP_VER}`;
 const SW_ASSET_CACHE = `hero-assets-${SW_APP_VER}`;
 const SW_META_CACHE = 'hero-meta-v1';
@@ -11151,6 +11173,7 @@ window.__swCache = { getState: () => ({ ...swState }), refreshStatus: swRefreshS
 
 loadAll().then(() => {
   clearTimeout(window.__bootT); window.__bootDone = true;
+  precompileWindFx(renderer, camera, scene);
   // 按需載入：開機不預抓全部 10 隻 Boss 與 7 款翅膀；等畫面穩定後再背景補快取
   setTimeout(() => Object.keys(FX_N).forEach(n => fxSheet(n, 6, 4, FX_N[n])), 4000);
   if (!TEST && swState.supported) setTimeout(() => swDownloadAll({ silent: true, concurrency: 2 }), 6500);
@@ -12234,7 +12257,7 @@ function handleCoopMessage(type, data) {
 async function loadCoopMod() {
   if (coopMod) return coopMod;
   if (!coopModPromise) {
-    coopModPromise = import('./coop.js?v=20261223c').then((m) => {
+    coopModPromise = import('./coop.js?v=20261224a').then((m) => {
       coopMod = m;
       if (!coopMsgWired) {
         coopMsgWired = true;
