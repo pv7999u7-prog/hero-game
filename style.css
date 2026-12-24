@@ -5277,8 +5277,8 @@ html,body{margin:0;height:100%;overflow:hidden;-webkit-text-size-adjust:100%;tex
 .ebar.boss-pin{background:rgba(48,20,84,.55);border-radius:14px;padding:4px 10px 7px;width:var(--bw,min(300px,42vw));margin-left:calc(var(--bw,min(300px,42vw)) / -2);box-sizing:border-box;box-shadow:0 4px 12px rgba(30,0,50,.35)}
 .ebar.boss-pin b{font-size:16px;margin-bottom:4px}
 .ebar.boss-pin div{height:15px}
-/* 大字提示（第 N 波／Boss 來襲）：加描邊，亮背景也看得清 */
-#banner{top:24%;-webkit-text-stroke:1.5px rgba(120,30,90,.55);text-shadow:0 4px 0 #e0558f,0 0 2px #7a1f55,0 8px 18px rgba(0,0,0,.45)}
+/* 大字提示（第 N 波／Boss 來襲）：深色底框＋純白字，不描邊，任何背景都看得清 */
+#banner{top:22%;left:50%;right:auto;transform:translateX(-50%);box-sizing:border-box;width:max-content;max-width:min(86vw,760px);padding:9px 26px 11px;border-radius:18px;background:rgba(30,18,58,.84);border:2px solid rgba(255,226,140,.85);font-size:clamp(20px,4.6vmin,34px);line-height:1.35;letter-spacing:1px;text-shadow:0 1px 2px rgba(0,0,0,.6);pointer-events:none}
 /* 結算：獎勵改成一排小卡片，按鈕固定在底部（手機橫放不會被擠到看不見） */
 #rbody .rs-stats{font-size:15px;opacity:.85;margin:2px 0 8px}
 #rbody .rw-row{display:flex;flex-wrap:wrap;justify-content:center;gap:8px;margin:4px 0 6px}
@@ -5297,7 +5297,40 @@ html,body{margin:0;height:100%;overflow:hidden;-webkit-text-size-adjust:100%;tex
   #pname{font-size:15px}
   #banner{top:34%}
 }
+/* 戰鬥浮動字：深色細外框，取代原本的紅邊 */
+.dmg,.dmg.crit,.dmg.hurt,.dmg.heal,.dmg.info,.dmg.skill,.dmg.rare,.dmg.legendary,.dmg.dodge-perfect{text-shadow:-1.5px -1.5px 0 #24143f,1.5px -1.5px 0 #24143f,-1.5px 1.5px 0 #24143f,1.5px 1.5px 0 #24143f,0 2px 0 #24143f,0 -2px 0 #24143f,2px 0 0 #24143f,-2px 0 0 #24143f,0 3px 5px rgba(0,0,0,.45)}
+.dmg.hurt{color:#ff97a2}
+#pv-plan{z-index:46;background:rgba(16,12,38,.58);backdrop-filter:blur(4px)}
+#pv-plan .dsp-btn{width:100%}
+.pvp-row{display:flex;align-items:center;gap:10px;margin:8px 0;padding:9px 12px;border-radius:14px;background:rgba(255,255,255,.1);text-align:left}
+.pvp-row i{font-style:normal;font-size:26px}
+.pvp-row div{flex:1}
+.pvp-row b{display:block;font-size:17px;color:#fff}
+.pvp-row small{display:block;font-size:13px;line-height:1.4;color:#ddd2ff}
+.pvp-row em{font-style:normal;font-weight:900;font-size:15px;color:#ffe888;white-space:nowrap}
+.pvp-row.done em{color:#8bf2c0}
+#pvp-time{margin:10px 0 12px;font-size:14px;line-height:1.5;color:#f4f0ff}
+#pvp-time b{color:#ffe888}
+#pv-plan-btn{flex:1 1 auto;padding:4px 10px;border:1.5px solid rgba(255,226,140,.8);border-radius:10px;background:rgba(255,226,140,.16);color:#ffe694;font:inherit;font-weight:900;cursor:pointer}
 .pv-card{margin:0 0 12px;padding:4px 12px;border-radius:14px;background:#f3eefc}
 .pv-card .prow:last-child{border-bottom:0}
 .pv-pick-note{margin:10px 0 0;text-align:center;font-weight:700;color:#6b5a92}
 #title.pv-pick .howto{display:none}
+@media (max-height:500px){
+  #pv-plan .panel{padding:10px 18px;max-height:96vh;width:min(620px,92vw)}
+  #pv-plan .dsp-badge{display:none}
+  #pv-plan h2{font-size:19px;margin:0}
+  .pvp-row{margin:5px 0;padding:5px 12px}
+  .pvp-row b{font-size:15px}
+  .pvp-row small{font-size:12px}
+  #pvp-time{margin:6px 0;font-size:13px}
+  #pvp-time br{display:none}
+  #camp.pv-on #b-coop{display:none}
+  #camp.pv-on #pv-plan-btn{padding:2px 8px}
+}
+/* 精英怪提示：純白字＋深紅邊 */
+#banner.elite{background:none;border-color:transparent;font-size:clamp(26px,6vmin,44px);color:#fff;text-shadow:3.0px 0.0px 0 #8b0016,2.8px 1.1px 0 #8b0016,2.1px 2.1px 0 #8b0016,1.1px 2.8px 0 #8b0016,0.0px 3.0px 0 #8b0016,-1.1px 2.8px 0 #8b0016,-2.1px 2.1px 0 #8b0016,-2.8px 1.1px 0 #8b0016,-3.0px 0.0px 0 #8b0016,-2.8px -1.1px 0 #8b0016,-2.1px -2.1px 0 #8b0016,-1.1px -2.8px 0 #8b0016,-0.0px -3.0px 0 #8b0016,1.1px -2.8px 0 #8b0016,2.1px -2.1px 0 #8b0016,2.8px -1.1px 0 #8b0016,1.5px 0.0px 0 #8b0016,1.1px 1.1px 0 #8b0016,0.0px 1.5px 0 #8b0016,-1.1px 1.1px 0 #8b0016,-1.5px 0.0px 0 #8b0016,-1.1px -1.1px 0 #8b0016,-0.0px -1.5px 0 #8b0016,1.1px -1.1px 0 #8b0016,0 5px 8px rgba(0,0,0,.45)}
+.ebar.elite:not(.boss-pin):not(.shadow-bar) b{font-size:17px;color:#fff;letter-spacing:.5px;margin-bottom:3px;text-shadow:2.0px 0.0px 0 #8b0016,1.7px 1.0px 0 #8b0016,1.0px 1.7px 0 #8b0016,0.0px 2.0px 0 #8b0016,-1.0px 1.7px 0 #8b0016,-1.7px 1.0px 0 #8b0016,-2.0px 0.0px 0 #8b0016,-1.7px -1.0px 0 #8b0016,-1.0px -1.7px 0 #8b0016,-0.0px -2.0px 0 #8b0016,1.0px -1.7px 0 #8b0016,1.7px -1.0px 0 #8b0016,1.0px 0.0px 0 #8b0016,0.7px 0.7px 0 #8b0016,0.0px 1.0px 0 #8b0016,-0.7px 0.7px 0 #8b0016,-1.0px 0.0px 0 #8b0016,-0.7px -0.7px 0 #8b0016,-0.0px -1.0px 0 #8b0016,0.7px -0.7px 0 #8b0016,0 2px 4px rgba(0,0,0,.4)}
+/* 角色血條貼近畫面最上面，名字放在血條下方 */
+#ptop{display:flex;flex-direction:column-reverse;top:calc(4px + env(safe-area-inset-top))}
+#pname{margin:2px 0 0;font-size:15px;line-height:1.25}

@@ -1360,6 +1360,12 @@ export const previewDay = (sv) => Math.max(1, Math.floor(Number(sv && sv.pv && s
 // 每天最多打到第幾關：第 1～3 天各 2～3 關（到 31），第 4 天只打第 32 關 Boss，之後每天 2 關
 export const previewCap = (n) => (n < PREVIEW.bossDay ? PREVIEW.from + 2 * n : Math.min(PREVIEW.to, PREVIEW.boss + 2 * (n - PREVIEW.bossDay)));
 export const previewSpecial = (sv) => { const id = PREVIEW_SPECIALS[(previewDay(sv) - 1) % PREVIEW_SPECIALS.length]; return isSpecialLoaded(id) ? id : 'crystal'; };
+// 今天的主線：從第幾關到第幾關、共幾關、已過幾關
+export function previewPlan(sv) {
+  const n = previewDay(sv), to = previewCap(n), from = Math.min(to, Math.max(PREVIEW.from, Number(sv.pv && sv.pv.start) || (n > 1 ? previewCap(n - 1) + 1 : PREVIEW.from)));
+  const total = (sv.pv && sv.pv.start === PREVIEW.to && sv.cleared >= PREVIEW.to && n > 1 && previewCap(n - 1) >= PREVIEW.to) ? 0 : to - from + 1;
+  return { n, from, to, total, done: Math.max(0, Math.min(total, sv.cleared - from + 1)) };
+}
 // 下一個會解鎖的小遊戲：搶先玩每天第一次打完主線就開；平常照關卡排程
 export function upcomingSpecial(sv) {
   if (!preview) return specialScheduledAt(sv.stage);
@@ -1394,7 +1400,7 @@ export function newPreviewSave(cls, hair = '', gender = 'male') {
   sv.cleared = PREVIEW.from - 1; sv.coins = 500; sv.stones = 8; sv.potions = 3;
   sv.pets = []; sv.activePet = ''; sv.petPicked = false; sv.petPickPending = true;   // 讓孩子自己挑第一隻寵物
   if (HAIR_COLORS[hair]) sv.hairColor = hair;
-  sv.gender = normalizeGender(gender); sv.pv = { day: today(), n: 1, cls: {} };
+  sv.gender = normalizeGender(gender); sv.pv = { day: today(), n: 1, start: PREVIEW.from, cls: {} };
   return sv;
 }
 // 每天換職業：等級、裝備、金幣、關卡共用；能力點與技能各職業分開記，第一次換過去自動配好
@@ -1420,6 +1426,7 @@ export function pickPreviewClass(sv, cls, hair = '', gender = 'male') {
     }
   }
   if (HAIR_COLORS[hair]) sv.hairColor = hair;
+  if (pv.day !== today()) pv.start = sv.stage;
   sv.gender = normalizeGender(gender); pv.day = today();
 }
 export function addExp(sv, n) {

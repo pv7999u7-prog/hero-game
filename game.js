@@ -1,26 +1,26 @@
 // DailyStudy · 遊戲主程式
 // 角色／骷髏模型：KayKit (Kay Lousberg) CC0；史萊姆、菇菇、場景為程式生成原創造型
 import * as THREE from 'three';
-import { GLTFLoader } from './lib/GLTFLoader.js?v=20261224g';
+import { GLTFLoader } from './lib/GLTFLoader.js?v=20261224h';
 import * as SkeletonUtils from './lib/SkeletonUtils.js';
-import * as P from './progress.js?v=20261224g';
+import * as P from './progress.js?v=20261224h';
 // 試玩新功能開關（家長專區開啟，只存在這台裝置；孩子的裝置預設關閉）：特殊關卡、星光通行證、營地家園
 const BETA = P.preview || (() => { try { return localStorage.getItem('heroBeta') === '1' || /[?&]beta=1/.test(location.search); } catch (_) { return false; } })();
 P.setBeta(BETA);
-import { buildWorld as buildStageWorld, STAR_TEX } from './world.js?v=20261224g';
-import { BUILD } from './monsters.js?v=20261224g';
-import * as AU from './audio.js?v=20261224g';
-import * as Study from './study/study.js?v=20261224g';
-import * as NewHero from './newhero.js?v=20261224g';
-import * as WING3D from './wings3d.js?v=20261224g';
-import * as PETS3D from './pets3d.js?v=20261224g';
-import * as BOSS3D from './boss3d.js?v=20261224g';
-import { createSpecialManager, buildMimic } from './special.js?v=20261224g';
+import { buildWorld as buildStageWorld, STAR_TEX } from './world.js?v=20261224h';
+import { BUILD } from './monsters.js?v=20261224h';
+import * as AU from './audio.js?v=20261224h';
+import * as Study from './study/study.js?v=20261224h';
+import * as NewHero from './newhero.js?v=20261224h';
+import * as WING3D from './wings3d.js?v=20261224h';
+import * as PETS3D from './pets3d.js?v=20261224h';
+import * as BOSS3D from './boss3d.js?v=20261224h';
+import { createSpecialManager, buildMimic } from './special.js?v=20261224h';
 BUILD.mimic = buildMimic;
-import * as HOME3D from './home3d.js?v=20261224g';
-import { createHomeWalkManager } from './homewalk.js?v=20261224g';
-import { windFx, precompileWindFx, getWindFxPoolStats } from './windfx.js?v=20261224g';
-import { skillFx, precompileSkillFx, skillFxStats, bossShotMesh, tickBossShots } from './skillfx.js?v=20261224g';
+import * as HOME3D from './home3d.js?v=20261224h';
+import { createHomeWalkManager } from './homewalk.js?v=20261224h';
+import { windFx, precompileWindFx, getWindFxPoolStats } from './windfx.js?v=20261224h';
+import { skillFx, precompileSkillFx, skillFxStats, bossShotMesh, tickBossShots } from './skillfx.js?v=20261224h';
 
 // ================= 平衡數值（之後 100 關都從這裡調） =================
 const CLASSES = {
@@ -3276,7 +3276,7 @@ function updateTimers(dt) {
 }
 let bannerT = 0;
 function banner(text, t = 1.8, localOnly = false) {
-  const b = $('banner'); b.textContent = text; b.classList.add('show'); bannerT = t;
+  const b = $('banner'); b.textContent = text; b.classList.toggle('elite', String(text).includes('精英')); b.classList.add('show'); bannerT = t;
   if (!localOnly && isNetHost() && !net.inRemoteFx) netEmit('banner', { text, t });
 }
 
@@ -3781,7 +3781,7 @@ function tornado(follow, dur, rad = 1, gold = false) {
 const FX_SHEETS = {};
 const FX_N = { tornado_blue: 23, spin_gold: 24, spin_fire: 24, judge: 24, bash: 24, roar: 24, leap: 24, spin_lv1: 24, mage_fire: 24, mage_fire_blue: 24, mage_nova: 24, mage_heal: 24, mage_heal_gold: 24, mage_blink: 24, mage_storm: 24, knight_crush: 24, knight_crush_aw: 24, knight_flame: 24, knight_flame_aw: 24, mage_chain: 24, mage_chain_aw: 24, mage_vortex: 24, mage_vortex_aw: 24, dodge: 24, perfect_dodge: 24, perfect_block: 24, block_shield: 24 };   // 每張序列圖的格數（6×4）
 function fxSheet(name, cols, rows, n) {
-  if (!FX_SHEETS[name]) { const t = new THREE.TextureLoader().load(`assets/fx/${name}.webp?v=20261224g`); t.colorSpace = THREE.SRGBColorSpace; FX_SHEETS[name] = { t, cols, rows, n }; }
+  if (!FX_SHEETS[name]) { const t = new THREE.TextureLoader().load(`assets/fx/${name}.webp?v=20261224h`); t.colorSpace = THREE.SRGBColorSpace; FX_SHEETS[name] = { t, cols, rows, n }; }
   return FX_SHEETS[name];
 }
 // 序列圖：整張一個 sprite（不再拆上下兩層，避免中間一條切線、怪物一半在前一半在後）。
@@ -5964,7 +5964,7 @@ function loop() {
   const subs = inSlow ? 1 : SPEED;
   if (player && !frozen) for (let sub = 0; sub < subs; sub++) {
     let spBlocked = false;
-    if (state === 'camp') { if (!CAMP2) player.a.root.rotation.y += simDt * 0.35; if (!TEST) sv.campUsed += simDt; }
+    if (state === 'camp') { if (!CAMP2) player.a.root.rotation.y += simDt * 0.35; if (!TEST && !pvPlanOpen) sv.campUsed += simDt; }
     else if (state === 'petpick') { player.a.root.rotation.y = 0.25 + Math.sin(clock.elapsedTime * 0.6) * 0.10; }
     else if (state === 'title') { if (!titleRotDrag) player.a.root.rotation.y += simDt * 0.42; }
     else if (state === 'play') {
@@ -6728,7 +6728,7 @@ function endGame(win, timeout = false) {
     if (practice) lines.push(`<small>Boss 挑戰 ${'★'.repeat(chalStar)}：獎勵 ×${P.CHALLENGE[chalStar - 1].rw}・傳說掉率 ${P.CHALLENGE_DROP_RARITY.clear[chalStar][3]}%${win ? '，已記錄星級' : ''}</small>`);
     if (!win && bossMain) lines.push('<b style="color:#f0a020">Boss 一天只能挑戰一次，明天帶著祝福再來！今天可以去無盡練功</b>');
     if (helperRun) lines.push('<small>（幫忙不扣今日戰鬥時間，也不影響自己的進度）</small>');
-    if (P.preview && !demoBak) { if (win && !practice && !helperRun) lines.push(sv.cleared >= P.PREVIEW.to ? '<b style="color:#49c96d">🏁 假期搶先玩全部打完了！下學期正式冒險時，打贏這隻 Boss 會得到翅膀</b>' : P.mainStatus(sv).ok ? '<b style="color:#49c96d">今天還可以繼續打下一關！</b>' : '<b style="color:#49c96d">今天的主線完成了！剩下的時間可以玩小遊戲或無盡練功</b>'); }
+    if (P.preview && !demoBak) { if (win && !practice && !helperRun) lines.push(sv.cleared >= P.PREVIEW.to ? '<b style="color:#49c96d">🏁 假期搶先玩全部打完了！下學期正式冒險時，打贏這隻 Boss 會得到翅膀</b>' : P.mainStatus(sv).ok && sv.pv ? `<b style="color:#49c96d">今天的主線還有 ${P.previewPlan(sv).total - P.previewPlan(sv).done} 關，繼續加油！</b>` : '<b style="color:#49c96d">今天的主線完成了！剩下的時間可以玩小遊戲或無盡練功</b>'); }
     else if (win && !practice && !helperRun && !TEST) { const k = P.behind(sv); lines.push(k > 0 ? `<b style="color:#f0729f">還落後 ${k} 關，有時間可以繼續追進度！</b>` : sv.cleared < P.STAGES ? '<b style="color:#49c96d">今天的進度完成了！剩下的時間可以無盡練功</b>' : ''); }
     if (!TEST && !helperRun && P.battleLeft(sv) <= 0) lines.push(`<b style="color:#f0729f">今天的戰鬥時間用完了，回營地整理裝備吧（營地還有 ${Math.ceil(P.campLeft(sv) / 60)} 分鐘）</b>`);
     $('rbody').innerHTML = lines.join('<br>');
@@ -6918,7 +6918,7 @@ function openCampNow() {
   camp2PanelOpen = false; camp2ShopOpen = false; camp2ShopDetail = null; camp2InspectId = null; camp2ShopTab = 'all'; dyePreview = null;
   camp2PassOpen = false; campHomeEdit = false; campHomeSlot = null; campBossShelfOpen = false;
   $('camp').classList.remove('dye-previewing', 'detail-3d-open', 'panel-open', 'pass-open', 'home-editing');
-  $('camp').classList.toggle('beta-on', BETA);
+  $('camp').classList.toggle('beta-on', BETA); $('camp').classList.toggle('pv-on', P.preview);
   $('c2-pass-btn')?.classList.toggle('hidden', !BETA);
   $('c2-home-btn')?.classList.toggle('hidden', !BETA);
   $('c2-walk-btn')?.classList.toggle('hidden', !BETA);
@@ -6938,9 +6938,31 @@ function openCampNow() {
   if (P.hasWingPending(sv)) openWingCmpModal();
   else {
     $('wing-cmp-modal').classList.add('hidden');
-    if (BETA && sv && !demoBak) maybeAutoDailySpecialPopup(fromMain);
+    if (P.preview && !demoBak && !sbxBak && sv.pv && sv.pv.plan !== sv.day) openPvPlan();
+    else if (BETA && sv && !demoBak) maybeAutoDailySpecialPopup(fromMain);
   }
 }
+// 假期搶先玩：每天第一次進營地說明今天可以玩什麼，之後按「今日任務」可再看
+let pvPlanOpen = false;
+function openPvPlan() {
+  const d = P.previewPlan(sv), ms = P.mainStatus(sv), ds = P.ensureDailySpecial(sv), m = P.SPECIAL_META[P.dailySpecialType(sv) || P.previewSpecial(sv)];
+  const boss = [P.PREVIEW.boss, 40, 48].find(b => b >= d.from && b <= d.to);
+  const range = d.from === d.to ? `第 ${d.from} 關` : `第 ${d.from}～${d.to} 關`;
+  const row = (ic, name, txt, st, ok) => `<div class="pvp-row${ok ? ' done' : ''}"><i>${ic}</i><div><b>${name}</b><small>${txt}</small></div><em>${st}</em></div>`;
+  $('pvp-title').textContent = `第 ${d.n} 天可以玩什麼`; $('pvp-badge').textContent = `🎮 假期搶先玩，開放到 ${((P.previewCfg() || {}).to || '').slice(5).replace('-', '/')}`;
+  $('pvp-rows').innerHTML = (d.total
+      ? row('⚔️', `主線 ${d.total} 關`, `${range}${boss ? `，第 ${boss} 關是 👑 Boss（一天只能挑戰一次）` : ''}`, `${d.done} / ${d.total}`, d.done >= d.total)
+      : row('⚔️', '主線', '第 2 章已經全部打完了', '完成', true))
+    + (d.total || P.dailySpecialType(sv) ? row(m.icon, `小遊戲 1 種：${escHtml(m.name)}`, `${boss && d.from === boss ? '挑戰完 Boss' : '打完今天第一關主線'}就開放；第一次有獎勵，之後可以練習`, ds.settled ? '已領獎' : P.dailySpecialType(sv) ? '可以玩' : '未開放', ds.settled) : '')
+    + row('♾️', '無盡練功', '今天的主線打完就開放，不限次數', !ms.ok && ms.why !== 'date' ? '可以玩' : '未開放', false);
+  $('pvp-time').innerHTML = `⏱️ 以上三種合計 <b>${P.battleBase() / 60} 分鐘</b>（剩 ${mmss(P.battleLeft(sv))}）<br>🛒 營地 <b>${P.DAY.camp / 60} 分鐘</b>（剩 ${mmss(P.campLeft(sv))}）`;
+  pvPlanOpen = true; $('pv-plan').classList.remove('hidden');
+}
+$('pvp-ok').addEventListener('click', () => {
+  pvPlanOpen = false; $('pv-plan').classList.add('hidden');
+  if (sv && sv.pv) { sv.pv.plan = sv.day; P.save(sv); }
+});
+$('daily').addEventListener('click', (ev) => { if (P.preview && sv && sv.pv && !demoBak && !sbxBak && ev.target.closest('#pv-plan-btn')) openPvPlan(); });
 function refreshCampPlayer(keepRot = false, rotOverride = null) {
   if (!sv || !CLASSES[sv.cls] || !assets[CLASSES[sv.cls].model]) return;
   const prevRot = typeof rotOverride === 'number'
@@ -9035,13 +9057,14 @@ function renderDaily() {     // 營地右下：進度、今日剩餘時間、出
   const bl = TEST ? P.battleBase() : P.battleLeft(sv), cl = TEST ? P.DAY.camp : P.campLeft(sv);
   const cap = TEST ? P.STAGES : P.progressCap(sv), lag = TEST ? 0 : Math.max(0, cap - sv.cleared - 1);
   const ms = TEST ? { ok: sv.cleared < P.STAGES } : P.mainStatus(sv);
-  const prog = P.preview ? '<span class="ok">🎮 假期搶先玩</span>' : sv.cleared >= P.STAGES
+  const pvd = P.preview && sv.pv ? P.previewPlan(sv) : null;
+  const prog = P.preview ? `<span class="ok">🎮 ${pvd && pvd.total ? `今天主線 <b>${pvd.done}/${pvd.total}</b>` : '假期搶先玩'}</span>` : sv.cleared >= P.STAGES
     ? '<span>🏆 全破</span>'
     : lag > 0
       ? `<span class="warn">📅 落後 <b>${lag}</b> 天</span>`
       : '<span class="ok">📅 進度剛好</span>';
   $('daily').innerHTML = `${prog}<span class="${bl < 60 ? 'warn' : ''}">⚔️ 戰鬥 <b>${mmss(bl)}</b></span><span class="${cl < 60 ? 'warn' : ''}">🛒 營地 <b>${mmss(cl)}</b></span>`
-    + (P.preview ? `<small>（開放到 ${((P.previewCfg() || {}).to || '').slice(5).replace('-', '/')}，不影響正式進度）</small>` : !TEST && P.trial(sv) ? `<small>（試玩期：${sv.startDate.slice(5).replace('-', '/')} 開學後正式開始）</small>` : '');
+    + (P.preview ? `${pvd ? '<button type="button" id="pv-plan-btn">📋 今日任務</button>' : ''}` : !TEST && P.trial(sv) ? `<small>（試玩期：${sv.startDate.slice(5).replace('-', '/')} 開學後正式開始）</small>` : '');
   const go = $('b-go');
   const stLocked = studyMainLocked() && sv.cleared < P.STAGES;
   go.classList.toggle('study-locked', stLocked);
@@ -9250,6 +9273,7 @@ function closeDailySpecialModal(markShown = true) {
 }
 function maybeAutoDailySpecialPopup(fromMainFinish = false) {
   if (!BETA || !sv || demoBak || state !== 'camp') return false;
+  if (P.preview && P.mainStatus(sv).ok) return false;   // 搶先玩：當天主線還沒打完先不跳，免得以為主線結束了
   const ds = P.ensureDailySpecial(sv);
   const spId = P.dailySpecialType(sv);
   if (!spId) return false;
@@ -10966,7 +10990,7 @@ setWorld(sv ? sv.stage : 1, false);
 loop();
 
 // ================= Service Worker 離線快取與背景預先下載 =================
-const SW_APP_VER = '20261224g';
+const SW_APP_VER = '20261224h';
 const SW_CORE_CACHE = `hero-core-${SW_APP_VER}`;
 const SW_ASSET_CACHE = `hero-assets-${SW_APP_VER}`;
 const SW_META_CACHE = 'hero-meta-v1';
@@ -12201,7 +12225,7 @@ function handleCoopMessage(type, data) {
 async function loadCoopMod() {
   if (coopMod) return coopMod;
   if (!coopModPromise) {
-    coopModPromise = import('./coop.js?v=20261224g').then((m) => {
+    coopModPromise = import('./coop.js?v=20261224h').then((m) => {
       coopMod = m;
       if (!coopMsgWired) {
         coopMsgWired = true;
