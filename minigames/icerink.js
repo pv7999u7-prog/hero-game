@@ -1,7 +1,7 @@
 // 小遊戲 5：⛸️ 冰湖滑行（icerink）— 僅在 BETA 開啟時運作
 // 在滑溜冰面慣性滑行收集寶石，外圈冰環會出現紅紋裂開並掉落冰湖，別滑出邊緣落水！
 import * as THREE from 'three';
-import { gemModel } from '../props3d.js?v=20261224k';
+import { gemModel } from '../props3d.js?v=20261224l';
 
 export const id = 'icerink';
 export const attackLocked = true;
