@@ -1,14 +1,14 @@
 // 星光勇者 · 特殊關卡（原有 6 種＋新小遊戲外掛）— 僅在試玩開關 BETA 開啟時運作
 import * as THREE from 'three';
-import { GLTFLoader } from './lib/GLTFLoader.js?v=20261224r';
-import * as mgStarfall from './minigames/starfall.js?v=20261224r';
-import * as mgWhack from './minigames/whack.js?v=20261224r';
-import * as mgRhythm from './minigames/rhythm.js?v=20261224r';
-import * as mgShadow from './minigames/shadow.js?v=20261224r';
-import * as mgIcerink from './minigames/icerink.js?v=20261224r';
-import * as mgMelontower from './minigames/melontower.js?v=20261224r';
-import * as mgSneeze from './minigames/sneeze.js?v=20261224r';
-import * as mgBoarbump from './minigames/boarbump.js?v=20261224r';
+import { GLTFLoader } from './lib/GLTFLoader.js?v=20261224s';
+import * as mgStarfall from './minigames/starfall.js?v=20261224s';
+import * as mgWhack from './minigames/whack.js?v=20261224s';
+import * as mgRhythm from './minigames/rhythm.js?v=20261224s';
+import * as mgShadow from './minigames/shadow.js?v=20261224s';
+import * as mgIcerink from './minigames/icerink.js?v=20261224s';
+import * as mgMelontower from './minigames/melontower.js?v=20261224s';
+import * as mgSneeze from './minigames/sneeze.js?v=20261224s';
+import * as mgBoarbump from './minigames/boarbump.js?v=20261224s';
 const MINIGAMES = {
   starfall: mgStarfall,
   whack: mgWhack,
@@ -56,7 +56,7 @@ function loadSpecialTex(filename, onLoaded) {
   }
   spTexCache.set(filename, null);
   spTexLoader.load(
-    `assets/special/${filename}?v=20261224r`,
+    `assets/special/${filename}?v=20261224s`,
     (tex) => {
       tex.flipY = false;
       tex.colorSpace = THREE.SRGBColorSpace;
@@ -85,7 +85,7 @@ function notifySpGlbReady() {
 function requestSpecialGlb(key) {
   if (!SP_GLB_KEY_SET.has(key) || spGlbCache.has(key)) return;
   spGlbCache.set(key, null);
-  spGlbLoader.loadAsync(`assets/special/${key}.glb?v=20261224r`).then(g => {
+  spGlbLoader.loadAsync(`assets/special/${key}.glb?v=20261224s`).then(g => {
     g.scene.traverse(o => {
       if (o.isMesh) {
         if (o.geometry && !o.geometry.attributes.normal) o.geometry.computeVertexNormals();

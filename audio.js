@@ -68,7 +68,7 @@ function noise(out, { type = 'bandpass', f = 1000, to = null, q = 1, vol = 0.3, 
 
 // ---------- 音效 ----------
 // 強化的 8 聲「登」：由慢到快，第幾秒響、第幾秒揭曉；畫面跟著同一份時間
-export const ENH_AT = [0, 0.8, 1.48, 2.06, 2.56, 2.98, 3.33, 3.64], ENH_END = 3.9;
+export const ENH_AT = [0, 0.72, 1.33, 1.85, 2.3, 2.68, 2.99, 3.27], ENH_END = 3.5;
 const lastPlay = {};
 const THR_KEY = { crit: 'hit', bigBoom: 'boom', thunder: 'boom', ice: 'boom', kill: 'kill', bossKill: 'kill' };
 const THR_GAP = { hit: 0.06, boom: 0.12, kill: 0.07, bossWarn: 0.35 };   // 同類聲音最短間隔（一招打一群不會疊到爆音）
