@@ -1,6 +1,6 @@
 // 星光勇者 · 小怪精緻版造型（12 隻整隻重做；其餘由 finish 統一加上漸層、邊緣光與描邊）
 import * as THREE from 'three';
-import { part, ball, cyl, cone, torus, lathe, tube, extr, rbox, crystal, puffStarGeo, grass, face, model } from './kit.js?v=20261224l';
+import { part, ball, cyl, cone, torus, lathe, tube, extr, rbox, crystal, puffStarGeo, grass, face, model } from './kit.js?v=20261224m';
 
 const G = () => new THREE.Group(), S2 = [-1, 1];
 
