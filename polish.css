@@ -395,3 +395,19 @@ body:has(#result.win:not(.hidden)) #fx{display:none}
   #ui-confirm-modal.build .ui-cfm-ic,#ui-confirm-modal.build .ui-cfm-badge{display:none}
   .cfm-build{gap:5px;margin-bottom:7px}.cfm-build span{padding:2px 9px;font-size:13px}
 }
+/* 角色名字 */
+#camp.camp2 .c2-rename{display:flex;align-items:center;gap:7px;margin:0 0 3px;padding:0;border:0;background:none;color:#d9cdf7;font:inherit;font-size:13px;font-weight:800;line-height:1.5;cursor:pointer;white-space:nowrap}
+#camp.camp2 .c2-rename i{font-style:normal;font-size:12px;padding:1px 8px;border-radius:99px;background:rgba(255,255,255,.16);border:1px solid rgba(255,230,160,.6);color:#ffe9b0}
+#hero-name-in{display:block;width:100%;box-sizing:border-box;margin:2px 0 10px;padding:11px 14px;border-radius:14px;border:2.5px solid #c9b4f0;background:#fff;color:#3b2462;font:inherit;font-size:22px;font-weight:900;text-align:center;user-select:text;-webkit-user-select:text}
+#hero-name-in:focus{outline:none;border-color:#9b68ec}
+.coop-myname{display:flex;align-items:center;justify-content:center;gap:10px;width:100%;margin:4px 0 8px;padding:9px 12px;border-radius:14px;border:2px solid #dccff5;background:#fff;color:#5b4688;font:inherit;font-size:16px;font-weight:800;cursor:pointer}
+.coop-myname i{font-style:normal;font-size:13px;color:#8a5ad0}
+.coop-nm{display:block;font-size:1.25em;color:#b0457a}
+.pbar b{font-size:14px}
+@media (max-height:500px){#ui-confirm-modal.name{justify-content:flex-start;align-items:center;padding-top:8px}#camp.camp2 .c2-rename{font-size:12px;gap:4px}#camp.camp2 .c2-rename i{padding:0 5px;font-size:11px}#ui-confirm-modal.name .ui-cfm-ic,#ui-confirm-modal.name .ui-cfm-badge{display:none}}
+.pet-rename{padding:3px 10px;border-radius:99px;border:1.5px solid #dccff5;background:#fff;color:#7a4fc0;font:inherit;font-size:12px;font-weight:800;cursor:pointer;white-space:nowrap}
+.pet-nm{position:fixed;z-index:5;transform:translate(-50%,-100%);pointer-events:none;padding:1px 9px;border-radius:99px;background:rgba(30,72,92,.78);color:#e6fbff;font-size:12px;font-weight:900;white-space:nowrap;text-shadow:0 1px 2px rgba(0,0,0,.6)}
+.coop-pet{display:block;font-size:15px;color:#5b7f95}
+#camp.camp2 #c2-head .c2-cls-txt{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}#camp.camp2 .c2-head-info{min-width:0}
+#camp.camp2 .c2-rename,.pet-rename{position:relative}#camp.camp2 .c2-rename::after,.pet-rename::after{content:"";position:absolute;inset:-9px -10px}
+#camp.camp2.home-editing #c2-head,#camp.camp2.home-editing #c2-head *,#camp.camp2.pass-open #c2-head,#camp.camp2.pass-open #c2-head *{visibility:hidden;pointer-events:none}

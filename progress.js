@@ -1039,6 +1039,8 @@ export function coopProfileStats(sv) {
   const auraId = sv.auraStyle && isAuraUnlocked(sv, sv.auraStyle) ? sv.auraStyle : '';
   return {
     cls,
+    name: cleanName(sv.name),
+    petName: sv.activePet ? petNick(sv, sv.activePet) : '',
     clsName: cls === 'knight' ? '劍士' : '法師',
     gender: normalizeGender(sv.gender),
     lv: sv.level,
@@ -1175,6 +1177,12 @@ export const normalizeGender = (g) => (g === 'female' ? 'female' : 'male');
 
 // ---- 存檔 ----
 const KEY = 'hero-save-v1';
+// 角色名字：最多 8 個字，去掉控制字元、角括號和多餘空白（隊友傳來的名字也走這裡）
+export const NAME_MAX = 8;
+export const cleanName = (s) => [...String(s ?? '').replace(/[\u0000-\u001f\u007f-\u009f\u200b-\u200f\u2028-\u202e\u2066-\u2069\ufeff<>]/g, '').replace(/\s+/g, ' ').trim()].slice(0, NAME_MAX).join('').trim();
+// 寵物名字：每隻各自一個，沒取就用原本的種類名
+export const petNick = (sv, id) => (sv && sv.petNames && cleanName(sv.petNames[id])) || '';
+export const petName = (sv, id) => petNick(sv, id) || (PETS[id] ? PETS[id].name : '');
 export function newSave(cls, hairColor = '', gender = 'male') {
   return {
     v: 1, cls, clsChanges: 0, gender: normalizeGender(gender), level: 1, exp: 0, statPts: 0, stats: { str: 0, int: 0, vit: 0, agi: 0 },
@@ -1276,6 +1284,8 @@ export function load() {
       pets, activePet, petPicked,
       petPickPending: Boolean(s.petPickPending && !petPicked),
       summonGot: Boolean(s.summonGot || (Number(s.cleared) || 0) >= SUMMON_STAGE),
+      name: cleanName(s.name),
+      petNames: Object.fromEntries(Object.keys(PETS).map(id => [id, cleanName(s.petNames && s.petNames[id])]).filter(([, n]) => n)),
       gender: normalizeGender(s.gender),
       hairColor: s.hairColor && HAIR_COLORS[s.hairColor] ? s.hairColor : defaultHairColor(s.cls),
       wingColor: s.wingColor && WING_COLORS[s.wingColor] ? s.wingColor : 'ice',

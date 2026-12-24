@@ -1,30 +1,30 @@
 // DailyStudy · 遊戲主程式
 // 角色／骷髏模型：KayKit (Kay Lousberg) CC0；史萊姆、菇菇、場景為程式生成原創造型
 import * as THREE from 'three';
-import { GLTFLoader } from './lib/GLTFLoader.js?v=20261224v';
+import { GLTFLoader } from './lib/GLTFLoader.js?v=20261224w';
 import * as SkeletonUtils from './lib/SkeletonUtils.js';
-import * as P from './progress.js?v=20261224v';
+import * as P from './progress.js?v=20261224w';
 // 試玩新功能開關（家長專區開啟，只存在這台裝置；孩子的裝置預設關閉）：特殊關卡、星光通行證、營地家園
 // 小遊戲、星光通行證、營地家園：預設開啟，家長可在「家長專區 → 遊戲」對這台裝置關閉
 const BETA = P.preview || /[?&]beta=1/.test(location.search) || (() => { try { return localStorage.getItem('heroFeatOff') !== '1'; } catch (_) { return true; } })();
 const BETA_TOOLS = /[?&]beta=1/.test(location.search);   // 測試工具只有網址加 beta=1 才顯示
 P.setBeta(BETA);
-import { buildWorld as buildStageWorld, STAR_TEX } from './world.js?v=20261224v';
-import { BUILD } from './monsters.js?v=20261224v';
-import * as AU from './audio.js?v=20261224v';
-import * as Study from './study/study.js?v=20261224v';
-import * as NewHero from './newhero.js?v=20261224v';
-import * as WING3D from './wings3d.js?v=20261224v';
-import * as PETS3D from './pets3d.js?v=20261224v';
-import * as BOSS3D from './boss3d.js?v=20261224v';
-import { createSpecialManager, buildMimic } from './special.js?v=20261224v';
+import { buildWorld as buildStageWorld, STAR_TEX } from './world.js?v=20261224w';
+import { BUILD } from './monsters.js?v=20261224w';
+import * as AU from './audio.js?v=20261224w';
+import * as Study from './study/study.js?v=20261224w';
+import * as NewHero from './newhero.js?v=20261224w';
+import * as WING3D from './wings3d.js?v=20261224w';
+import * as PETS3D from './pets3d.js?v=20261224w';
+import * as BOSS3D from './boss3d.js?v=20261224w';
+import { createSpecialManager, buildMimic } from './special.js?v=20261224w';
 BUILD.mimic = buildMimic;
-import * as HOME3D from './home3d.js?v=20261224v';
-import { createHomeWalkManager } from './homewalk.js?v=20261224v';
-import { windFx, precompileWindFx, getWindFxPoolStats } from './windfx.js?v=20261224v';
-import { skillFx, precompileSkillFx, skillFxStats, bossShotMesh, tickBossShots } from './skillfx.js?v=20261224v';
-import { buildLoot } from './props3d.js?v=20261224v';
-import { SKILL_ICO, GEAR_ICO, ICO } from './icons.js?v=20261224v';
+import * as HOME3D from './home3d.js?v=20261224w';
+import { createHomeWalkManager } from './homewalk.js?v=20261224w';
+import { windFx, precompileWindFx, getWindFxPoolStats } from './windfx.js?v=20261224w';
+import { skillFx, precompileSkillFx, skillFxStats, bossShotMesh, tickBossShots } from './skillfx.js?v=20261224w';
+import { buildLoot } from './props3d.js?v=20261224w';
+import { SKILL_ICO, GEAR_ICO, ICO } from './icons.js?v=20261224w';
 
 // ================= 平衡數值（之後 100 關都從這裡調） =================
 const CLASSES = {
@@ -2065,7 +2065,7 @@ function newPlayer(key, xray = false, custom = null) {
   if (!local) {
     bar = document.createElement('div');
     bar.className = 'pbar';
-    const dispName = custom.name || `Lv.${custom.lv || 1} ${custom.advName || c.name}`;
+    const dispName = custom.heroName ? `${custom.heroName}　Lv.${custom.lv || 1}` : custom.name || `Lv.${custom.lv || 1} ${custom.advName || c.name}`;
     bar.innerHTML = '<span class="pbar-title"></span><b></b><div><i></i></div>';
     const tb = bar.querySelector('.pbar-title');
     if (pTitle) tb.textContent = `✦ ${pTitle}`; else tb.style.display = 'none';
@@ -2081,14 +2081,14 @@ function newPlayer(key, xray = false, custom = null) {
     isLocal: local,
     input: local ? input : makePeerInput(),
     lv: custom ? (custom.lv || 1) : sv.level,
-    name: custom ? (custom.name || `Lv.${custom.lv || 1} ${custom.advName || c.name}`) : `Lv.${sv.level} ${P.advName(sv)}`,
+    name: custom ? (custom.heroName || custom.name || `Lv.${custom.lv || 1} ${custom.advName || c.name}`) : sv.name || `Lv.${sv.level} ${P.advName(sv)}`,
     titleText: pTitle, auraStyle: auraId,
     bar, titleBar, helpEl: null, revRing: null, reviveT: 0,
     cStat: { bossDmg: 0, totalDmg: 0, revives: 0, perfectBlock: 0, perfectDodge: 0, minHpFrac: 1, survived: true, ults: 0 },
     adv: ad ? advId : '', advT: ad ? at : 0, aura, starCd: 0,
     a, c, key, bubble, hp: st.hp, maxHp: st.hp, atk: st.atk, def: st.def, crit: st.crit ?? 10, cdr: st.cdr ?? 0, skillBonus: st.skill ?? 0, bless: st.bless ?? 1,
     dmgPct: st.dmgPct || 0, aspd: st.aspd || 0, wingRegen: st.regen || 0, dr: st.dr || 0, wingRegenAcc: 0, wingRegenTicks: 0, wingRegenShown: 0,
-    activePet: custom ? (custom.activePet || '') : ((sv && sv.activePet && P.PETS[sv.activePet]) ? sv.activePet : ''), pet: null,
+    activePet: custom ? (custom.activePet || '') : ((sv && sv.activePet && P.PETS[sv.activePet]) ? sv.activePet : ''), pet: null, petName: custom ? custom.petName || '' : '',
     sl: Object.fromEntries(P.SKILL_IDS[key].map(id => [id, P.skLvOf(lvNow, srcSl, id)])), regen: 0, guard: 0, petShield: false, petGuard: 0,
     pos: a.root.position, facing: 0, state: 'idle', st: 0, dur: 0,
     combo: 0, queued: false, hitDone: false, iframe: 0, blockT: 0, dodgeCd: 0,
@@ -2161,12 +2161,13 @@ function addPeer(profile = {}) {
     adv: advId,
     advT,
     advName,
-    name: profile.name || `Lv.${lv} ${advName}`,
+    heroName: P.cleanName(profile.name), name: `Lv.${lv} ${advName}`,
     gender: P.normalizeGender(profile.gender),
     equip: profile.equip || {},
     hairColor: profile.hairColor || P.defaultHairColor(key),
     wingColor: profile.wingColor || 'ice',
     activePet: profile.activePet && P.PETS[profile.activePet] ? profile.activePet : '',
+    petName: P.cleanName(profile.petName),
     title: profile.title || '',
     titleText: profile.titleText || P.titleNameById(profile.title) || '',
     auraStyle: profile.auraStyle && P.AURA_STYLES[profile.auraStyle] ? profile.auraStyle : '',
@@ -2228,7 +2229,7 @@ function makeCoopBotProfile() {
     botSv.equip.wing = { slot: 'wing', kind: P.wingKindOf(sv.equip.wing), awakened: !!sv.equip.wing.awakened, affixes: (sv.equip.wing.affixes || []).map(x => ({ k: x.k, v: x.v })) };
   }
   const prof = P.coopProfileStats(botSv);
-  prof.name = `Lv.${prof.lv} ${prof.advName}`;
+  prof.name = '';
   return prof;
 }
 
@@ -3860,7 +3861,7 @@ function tornado(follow, dur, rad = 1, gold = false) {
 const FX_SHEETS = {};
 const FX_N = { tornado_blue: 23, spin_gold: 24, spin_fire: 24, judge: 24, bash: 24, roar: 24, leap: 24, spin_lv1: 24, mage_fire: 24, mage_fire_blue: 24, mage_nova: 24, mage_heal: 24, mage_heal_gold: 24, mage_blink: 24, mage_storm: 24, knight_crush: 24, knight_crush_aw: 24, knight_flame: 24, knight_flame_aw: 24, mage_chain: 24, mage_chain_aw: 24, mage_vortex: 24, mage_vortex_aw: 24, dodge: 24, perfect_dodge: 24, perfect_block: 24, block_shield: 24 };   // 每張序列圖的格數（6×4）
 function fxSheet(name, cols, rows, n) {
-  if (!FX_SHEETS[name]) { const t = new THREE.TextureLoader().load(`assets/fx/${name}.webp?v=20261224v`); t.colorSpace = THREE.SRGBColorSpace; FX_SHEETS[name] = { t, cols, rows, n }; }
+  if (!FX_SHEETS[name]) { const t = new THREE.TextureLoader().load(`assets/fx/${name}.webp?v=20261224w`); t.colorSpace = THREE.SRGBColorSpace; FX_SHEETS[name] = { t, cols, rows, n }; }
   return FX_SHEETS[name];
 }
 // 序列圖：整張一個 sprite（不再拆上下兩層，避免中間一條切線、怪物一半在前一半在後）。
@@ -6262,7 +6263,7 @@ function loop() {
     updateHUD();
   }
   updateFloats(dt);
-  updateCampNameplate();
+  updateCampNameplate(); updatePetTags();
   if (!player) { updateTeles(dt); updateFx(dt); }
   if (bannerT > 0) { bannerT -= dt || 0.016; if (bannerT <= 0) $('banner').classList.remove('show'); }
   if (resFxT > 0) { resFxT -= rawDt || 0.016; if (resFxT <= 0) { const rfx = $('res-fx'); if (rfx) { rfx.classList.remove('show'); rfx.classList.add('hidden'); } } }
@@ -6457,7 +6458,7 @@ function startStageNow(opts = {}) {
   if (peerObj && peerObj.activePet) spawnPeerPet(peerObj, peerObj.activePet);
   camZoom = 1; camera.position.copy(player.pos).add(CAM_OFF);
   const titleTxt = P.titleText(sv);
-  $('pname').textContent = (titleTxt ? `「${titleTxt}」 ` : '') + `Lv.${sv.level} ${P.advName(sv)}` + (player.bless > 1 ? `　祝福 +${Math.round((player.bless - 1) * 100)}%` : '');
+  $('pname').textContent = (titleTxt ? `「${titleTxt}」 ` : '') + (sv.name ? `${sv.name}　` : '') + `Lv.${sv.level} ${P.advName(sv)}` + (player.bless > 1 ? `　祝福 +${Math.round((player.bless - 1) * 100)}%` : '');
   player.c.skills.forEach((sk, i) => { const b = $('b-s' + (i + 1)); b.querySelector('span').innerHTML = player.sl[sk.id] > 0 ? btnFace(sk.name) : `🔒<br>Lv${P.skLearnLv(sk.id)}`; b.classList.toggle('sk-locked', !(player.sl[sk.id] > 0)); });
   $('b-guard').querySelector('span').innerHTML = key === 'mage' ? btnFace('閃避護盾') : btnFace('閃避格擋');
   $('b-atk').innerHTML = '攻擊';
@@ -6674,6 +6675,19 @@ function buildCoopCards() {
   };
 }
 
+// 寵物名牌：營地看得到自己的，合作時兩隻都看得到；沒取名字就不顯示
+function updatePetTags() {
+  const coop = coopMode && (state === 'play' || state === 'loot'), camp = state === 'camp' && !$('camp-nameplate').classList.contains('hidden');
+  [[petObj, coop || camp ? P.petNick(sv, petObj && petObj.id) : ''], [peerPetObj, coop && peerPetObj ? peerPetObj.owner.petName : '']].forEach(([pt, nm], i) => {
+    let el = updatePetTags['e' + i];
+    if (!pt || !nm) { if (el) el.style.display = 'none'; return; }
+    if (!el) { el = updatePetTags['e' + i] = document.createElement('div'); el.className = 'pet-nm'; }
+    const box = state === 'camp' ? $('camp') : fxLayer; if (el.parentNode !== box) box.appendChild(el);
+    if (el.textContent !== nm) el.textContent = nm;
+    const [x, y, vis] = toScreen(tmpV.set(pt.pos.x, pt.pos.y + (pt.fly ? 2.05 : 0.95), pt.pos.z).clone());
+    el.style.left = x + 'px'; el.style.top = y + 'px'; el.style.display = vis ? '' : 'none';
+  });
+}
 function updateCampNameplate() {
   const el = $('camp-nameplate');
   if (!el) return;
@@ -6682,10 +6696,10 @@ function updateCampNameplate() {
     return;
   }
   const t = P.titleText(sv);
-  if (!t) { el.classList.add('hidden'); return; }
+  if (!t && !sv.name && !P.petNick(sv, sv.activePet)) { el.classList.add('hidden'); return; }
   const [x, y, vis] = toScreen(tmpV.set(0, 2.92, 0).clone());
   if (!vis) { el.classList.add('hidden'); return; }
-  const txt = `✦ ${t}`;
+  const txt = [sv.name, t && `✦ ${t}`].filter(Boolean).join('　') || P.advName(sv);
   if (el.textContent !== txt) el.textContent = txt;
   el.style.left = x + 'px';
   el.style.top = Math.max(54, y) + 'px';
@@ -8379,7 +8393,8 @@ function renderCamp2() {
         <span class="c2-lv-txt">Lv.${sv.level}</span>
         ${tTxt ? `<em class="c2-hd-title">✦ ${escHtml(tTxt)}</em>` : ''}
       </div>
-      <div class="c2-cls-txt">${P.advName(sv)}</div>
+      <div class="c2-cls-txt">${sv.name ? escHtml(sv.name) : P.advName(sv)}</div>
+      <button type="button" class="c2-rename" data-rename>${sv.name ? `${P.advName(sv)}<i>✏️改名</i>` : '<i>✏️ 取名字</i>'}</button>
       <div class="c2-xp-wrap"><div class="xp"><i style="width:${xpPct}%"></i></div><span class="c2-xp-txt">${sv.level >= P.MAX_LV ? 'MAX' : `${xpPct}%`}</span></div>
     </div>`;
 
@@ -8498,12 +8513,12 @@ function renderCamp2() {
     const pet = P.activePetOf(sv), ownedPets = sv.pets || [];
     if (pet) {
       const pills = ownedPets.length > 1
-        ? `<div class="pet-switch-row">${ownedPets.map(id => { const p = P.PETS[id]; return `<button class="pet-pill ${id === pet.id ? 'on' : ''}" data-act="equipPet" data-k="${id}">${p.icon}${p.name}</button>`; }).join('')}</div>`
+        ? `<div class="pet-switch-row">${ownedPets.map(id => { const p = P.PETS[id]; return `<button class="pet-pill ${id === pet.id ? 'on' : ''}" data-act="equipPet" data-k="${id}">${p.icon}${escHtml(P.petName(sv, id))}</button>`; }).join('')}</div>`
         : '';
       h += `<div class="c2-eq-card pet" data-slot="pet">
         <div class="c2-eq-ic pet-ic" style="--pc:${pet.color}">${pet.icon}</div>
         <div class="c2-eq-info">
-          <div class="c2-eq-top"><span class="pet-tag">寵物</span><b>${pet.name}</b><span class="c2-wc-tag" style="--wc:${pet.color}">${pet.move === 'fly' ? '飛行' : '奔跑'}</span></div>
+          <div class="c2-eq-top"><span class="pet-tag">寵物</span><b>${escHtml(P.petName(sv, pet.id))}</b><button type="button" class="pet-rename" data-act="petName" data-k="${pet.id}">✏️ ${P.petNick(sv, pet.id) ? '改名' : '取名字'}</button></div>
           <div class="pet-desc">${pet.desc}</div>
           ${pills}
         </div>
@@ -9347,7 +9362,7 @@ function openConfirmModal(opts, onOk, onCancel) {
     else if (onCancel) onCancel();
     return;
   }
-  modal.classList.toggle('enh', opts.cls === 'enh'); modal.classList.toggle('build', opts.cls === 'build');
+  modal.classList.toggle('enh', opts.cls === 'enh'); modal.classList.toggle('build', opts.cls === 'build'); modal.classList.toggle('name', opts.cls === 'name');
   const badgeEl = $('ui-cfm-badge');
   if (opts.badge) {
     badgeEl.textContent = opts.badge;
@@ -9513,7 +9528,7 @@ function playEnhance(ic, it, res) {
 }
 function campAction(act, k, n) {
   const C = CLASSES[sv.cls];
-  if (!TEST && P.campLeft(sv) <= 0 && act !== 'wear' && act !== 'auto' && act !== 'equipPet' && act !== 'equipTitle' && act !== 'equipAura') { toast('今天的營地時間用完了'); return; }
+  if (!TEST && P.campLeft(sv) <= 0 && act !== 'wear' && act !== 'auto' && act !== 'petName' && act !== 'equipPet' && act !== 'equipTitle' && act !== 'equipAura') { toast('今天的營地時間用完了'); return; }
   const finish = () => { if (!TEST) P.save(sv); renderCamp(); refreshGearTipIfOpen(); refreshSkillTipIfOpen(); };
   if (act === 'stat') {
     const add = () => { const m = Math.min(+n, sv.statPts); sv.stats[k] += m; sv.statPts -= m; };
@@ -9870,11 +9885,12 @@ function campAction(act, k, n) {
     openWingCmpModal();
     return;
   }
+  else if (act === 'petName') { askPetName(k); return; }
   else if (act === 'equipPet') {
     const p = P.PETS[k]; if (!p || !(sv.pets || []).includes(k)) return;
     sv.activePet = k;
     spawnPet(k);
-    toast(`${p.icon} 換成「${p.name}」陪你出戰！`);
+    toast(`${p.icon} 換成「${P.petName(sv, k)}」陪你出戰！`);
     rise(new THREE.Vector3(1.1, 0.4, 0.2), p.color, 16, 0.9);
   }
   else if (act === 'buyPet') {
@@ -10036,8 +10052,42 @@ $('ctabs').addEventListener('click', (ev) => { const b = ev.target.closest('butt
 $('b-go').addEventListener('click', () => { if (studyMainLocked() && sv && sv.cleared < P.STAGES) { Study.openStudy(); return; } startStage(); });
 
 // ---- 新版營地（CAMP2）互動：底部大按鈕、面板彈窗、商城與商品詳情、人物拖曳旋轉、背包拖拉換裝 ----
-$('c2-head').addEventListener('click', () => {
+// 取名字（角色、寵物共用）：存在存檔裡，合作時會傳給隊友
+function askName({ badge, icon, title, cur, note, save }) {
+  openConfirmModal({
+    cls: 'name', badge, iconHtml: icon, title,
+    msgHtml: `<input id="hero-name-in" type="text" maxlength="${P.NAME_MAX}" autocomplete="off" autocorrect="off" spellcheck="false" enterkeyhint="done" placeholder="最多 ${P.NAME_MAX} 個字" value="${escHtml(cur).replace(/"/g, '&quot;')}"><p class="cfm-note">${note}</p>`,
+    okText: '就叫這個！',
+  }, () => {
+    const nm = P.cleanName($('hero-name-in').value); $('hero-name-in').blur();
+    if (nm !== cur) { save(nm); if (!TEST) P.save(sv); }
+    if (state === 'camp') renderCamp2();
+    if (!$('coop-modal').classList.contains('hidden') && coopView === 'menu') renderCoopModal();
+  });
+}
+function askHeroName() {
+  askName({
+    badge: '角色名字', icon: '✏️', title: sv.name ? '改名字' : '幫你的勇者取名字', cur: sv.name || '',
+    note: '合作打 Boss 時隊友會看到。<br>請取暱稱，不要用真實姓名。',
+    save: (nm) => { sv.name = nm; toast(nm ? `你好，${nm}！` : '已清除名字'); },
+  });
+}
+function askPetName(id) {
+  const p = P.PETS[id]; if (!p || !(sv.pets || []).includes(id)) return;
+  askName({
+    badge: '寵物名字', icon: p.icon, title: `幫${p.name}取名字`, cur: P.petNick(sv, id),
+    note: '合作打 Boss 時隊友會看到。<br>清空就變回原本的名字。',
+    save: (nm) => { sv.petNames = { ...sv.petNames }; if (nm) sv.petNames[id] = nm; else delete sv.petNames[id]; toast(nm ? `${p.icon} ${nm}，請多指教！` : `${p.icon} 變回「${p.name}」了`); },
+  });
+}
+document.addEventListener('keydown', (ev) => {   // 打字時不要觸發遊戲快捷鍵；注音選字的 Enter 不算送出
+  if (ev.target.id !== 'hero-name-in') return;
+  if (ev.key === 'Enter' && !ev.isComposing && ev.keyCode !== 229) { ev.preventDefault(); $('ui-confirm-ok').click(); }
+  if (ev.key !== 'Escape') ev.stopPropagation();
+});
+$('c2-head').addEventListener('click', (ev) => {
   if (!CAMP2 || state !== 'camp') return;
+  if (ev.target.closest('[data-rename]')) { askHeroName(); return; }
   closeShopDetail(true); clearDyePreview(true); camp2ShopOpen = false;
   camp2Tab = 'stat'; camp2PanelOpen = true; renderCamp2();
   const bd = $('c2-body'); if (bd) bd.scrollTop = 0;
@@ -11269,7 +11319,7 @@ setWorld(sv ? sv.stage : 1, false);
 loop();
 
 // ================= Service Worker 離線快取與背景預先下載 =================
-const SW_APP_VER = '20261224v';
+const SW_APP_VER = '20261224w';
 const SW_CORE_CACHE = `hero-core-${SW_APP_VER}`;
 const SW_ASSET_CACHE = `hero-assets-${SW_APP_VER}`;
 const SW_META_CACHE = 'hero-meta-v1';
@@ -12477,7 +12527,7 @@ function handleCoopMessage(type, data) {
 async function loadCoopMod() {
   if (coopMod) return coopMod;
   if (!coopModPromise) {
-    coopModPromise = import('./coop.js?v=20261224v').then((m) => {
+    coopModPromise = import('./coop.js?v=20261224w').then((m) => {
       coopMod = m;
       if (!coopMsgWired) {
         coopMsgWired = true;
@@ -12622,7 +12672,8 @@ function formatPeerLine(peer) {
   const st = Number(peer?.stage) || 1;
   const tTxt = peer?.titleText || P.titleNameById(peer?.title) || '';
   const tPart = tTxt ? `<span class="title-badge">✦ ${escHtml(tTxt)}</span> ` : '';
-  return `${tPart}${clsName} Lv.${lv}${advPart} 第 ${st} 關`;
+  const nm = P.cleanName(peer?.name), pd = P.PETS[peer?.activePet], pn = P.cleanName(peer?.petName), pet = pd && pn ? `<small class="coop-pet">${pd.icon} 寵物：${escHtml(pn)}</small>` : '';
+  return `${tPart}${nm ? `<b class="coop-nm">${escHtml(nm)}</b>` : ''}${clsName} Lv.${lv}${advPart} 第 ${st} 關${pet}`;
 }
 
 function renderCoopModal() {
@@ -12633,7 +12684,8 @@ function renderCoopModal() {
       ? `<div class="coop-sub">本週幫忙獎勵剩 <b>${P.helpRewardsLeft(sv)}</b> 次（每週上限 ${P.HELP_WEEKLY_LIMIT} 次）</div>`
       : '';
     body.innerHTML = `
-      <div class="coop-sub">跟另一台 iPad 用 4 碼房號連線</div>
+      <button type="button" class="coop-myname" data-coop="name">${sv?.name ? `我的名字：<b>${escHtml(sv.name)}</b>` : '<b>先取個名字吧</b>'}<i>✏️ ${sv?.name ? '改名' : '取名字'}</i></button>
+      <div class="coop-sub">跟另一台 iPad 用 4 碼房號連線，隊友會看到你的名字</div>
       ${helpNote}
       <button type="button" class="btn" data-coop="host">🏠 開房間</button>
       <button type="button" class="btn coop-btn-alt" data-coop="join">🔢 輸入房號</button>
@@ -12675,7 +12727,7 @@ function renderCoopModal() {
     const role = coopMod ? coopMod.getState().role : null;
     const mode = coopMod ? coopMod.transport() : coopTransportMode;
     const el = checkCoopStartEligible(coopPeer, role);
-    const peerClsName = escHtml(coopPeer?.clsName || (coopPeer?.cls === 'mage' ? '法師' : '劍士'));
+    const peerClsName = escHtml(P.cleanName(coopPeer?.name) || coopPeer?.clsName || (coopPeer?.cls === 'mage' ? '法師' : '劍士'));
     let helpBannerHtml = '';
     if (el.ok && el.mode === 'help') {
       const remHelp = P.helpRewardsLeft(sv);
@@ -12893,7 +12945,8 @@ $('coop-modal').addEventListener('click', (ev) => {
   const actBtn = ev.target.closest('button[data-coop]');
   if (!actBtn || actBtn.disabled) return;
   const act = actBtn.dataset.coop;
-  if (act === 'host') startCoopHost();
+  if (act === 'name') askHeroName();
+  else if (act === 'host') startCoopHost();
   else if (act === 'join') { coopInput = ''; coopErr = ''; coopBusy = false; coopView = 'keypad'; renderCoopModal(); }
   else if (act === 'submit') submitCoopJoin();
   else if (act === 'start') hostClickStartCoop();

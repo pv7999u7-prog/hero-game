@@ -166,6 +166,8 @@ function cleanProfile(profile) {
   const cls = profile?.cls === 'mage' ? 'mage' : 'knight';
   const out = {
     cls,
+    name: [...String(profile?.name || '')].slice(0, 8).join(''),
+    petName: [...String(profile?.petName || '')].slice(0, 8).join(''),
     clsName: String(profile?.clsName || (cls === 'mage' ? '法師' : '劍士')),
     gender: profile?.gender === 'female' ? 'female' : 'male',
     lv: num(profile?.lv, 1),
