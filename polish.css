@@ -36,22 +36,22 @@
   #title.home-3d .logo{font-size:30px}#title.home-3d .sub{display:none}
 }
 
-/* ---------- 戰鬥按鈕：圖示＋小字、冷卻秒數 ---------- */
+/* ---------- 戰鬥按鈕：純文字 ---------- */
 #btns button{border:3px solid rgba(255,255,255,.82);box-shadow:0 3px 10px rgba(20,8,48,.34),inset 0 -6px 12px rgba(20,8,60,.22),inset 0 3px 8px rgba(255,255,255,.35)}
-#btns .ico{width:auto;height:58%;display:block;margin:0 auto;filter:drop-shadow(0 2px 2px rgba(20,8,48,.35))}
-#btns button>span,#b-atk{display:flex;flex-direction:column;align-items:center;justify-content:center}
-#btns button>span{position:absolute;inset:0}
-#btns em{font-style:normal;font-size:calc(var(--u)*2.1);line-height:1.1;margin-top:-1px;white-space:nowrap;letter-spacing:-.3px;text-shadow:0 1px 2px #33205c,0 0 4px #33205c}
-#btns .big em{font-size:calc(var(--u)*3.1)}
-#btns .ult em{font-size:calc(var(--u)*2.4)}
+#btns .ico{width:auto;height:58%;display:block;margin:0 auto}
+#btns button>span{position:absolute;inset:0;z-index:3;display:flex;align-items:center;justify-content:center;text-align:center}
+#btns .pot>span{flex-direction:column}
+#btns .t3{font-size:calc(var(--u)*3.3)}
+#btns .sk:not(.pot),#btns .mid{font-size:calc(var(--u)*3.7)!important;line-height:1.12;letter-spacing:0;text-shadow:0 1px 2px #33205c,0 0 4px #33205c}
+#btns .sk:not(.ult):not(.pot){width:calc(var(--u)*13);height:calc(var(--u)*13)}
+#btns .sk.ult{font-size:calc(var(--u)*4.4)!important}
+#btns .big{font-size:calc(var(--u)*6)}
 #b-atk{background:radial-gradient(circle at 35% 28%,rgba(255,190,214,.86),rgba(236,95,147,.74))}
 #b-guard{background:radial-gradient(circle at 35% 28%,rgba(190,240,255,.86),rgba(58,160,224,.74))}
 #btns .sk{background:radial-gradient(circle at 35% 28%,rgba(214,192,255,.86),rgba(122,84,214,.76))}
 #btns .sk.mv{background:radial-gradient(circle at 35% 28%,rgba(186,250,216,.86),rgba(40,170,122,.76))}
 #btns .ult{background:radial-gradient(circle at 35% 28%,rgba(255,238,160,.9),rgba(238,150,28,.82))!important}
 .cd{background:conic-gradient(rgba(24,14,52,.68) calc(var(--p,0)*1turn),transparent 0);z-index:2}
-#btns .cd[data-n]::after{content:attr(data-n);position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font-style:normal;font-size:calc(var(--u)*5);font-weight:900;color:#fff;text-shadow:0 2px 4px rgba(0,0,0,.85)}
-#btns .cooling:not(#b-pot) .ico{filter:grayscale(.7) brightness(.8)}
 #pausebtn{display:flex;align-items:center;justify-content:center;background:rgba(40,24,80,.5)}
 #timer,#wave{z-index:1}
 
@@ -378,3 +378,5 @@ body:has(#result.win:not(.hidden)) #fx{display:none}
 #camp.camp2.home-editing #c2-top,#camp.camp2.home-editing #c2-top *,#camp.camp2.pass-open #c2-top,#camp.camp2.pass-open #c2-top *{visibility:hidden;pointer-events:none}
 .c2-home-tr{display:flex;align-items:center;gap:8px;flex:none;pointer-events:auto}
 #c2-home-done{white-space:nowrap}
+/* 左上角：時間、波數、今日剩餘三行分開，不再疊在一起 */
+#today{top:calc(80px + env(safe-area-inset-top));padding-left:12px;z-index:1}

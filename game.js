@@ -1,30 +1,30 @@
 // DailyStudy · 遊戲主程式
 // 角色／骷髏模型：KayKit (Kay Lousberg) CC0；史萊姆、菇菇、場景為程式生成原創造型
 import * as THREE from 'three';
-import { GLTFLoader } from './lib/GLTFLoader.js?v=20261224t';
+import { GLTFLoader } from './lib/GLTFLoader.js?v=20261224u';
 import * as SkeletonUtils from './lib/SkeletonUtils.js';
-import * as P from './progress.js?v=20261224t';
+import * as P from './progress.js?v=20261224u';
 // 試玩新功能開關（家長專區開啟，只存在這台裝置；孩子的裝置預設關閉）：特殊關卡、星光通行證、營地家園
 // 小遊戲、星光通行證、營地家園：預設開啟，家長可在「家長專區 → 遊戲」對這台裝置關閉
 const BETA = P.preview || /[?&]beta=1/.test(location.search) || (() => { try { return localStorage.getItem('heroFeatOff') !== '1'; } catch (_) { return true; } })();
 const BETA_TOOLS = /[?&]beta=1/.test(location.search);   // 測試工具只有網址加 beta=1 才顯示
 P.setBeta(BETA);
-import { buildWorld as buildStageWorld, STAR_TEX } from './world.js?v=20261224t';
-import { BUILD } from './monsters.js?v=20261224t';
-import * as AU from './audio.js?v=20261224t';
-import * as Study from './study/study.js?v=20261224t';
-import * as NewHero from './newhero.js?v=20261224t';
-import * as WING3D from './wings3d.js?v=20261224t';
-import * as PETS3D from './pets3d.js?v=20261224t';
-import * as BOSS3D from './boss3d.js?v=20261224t';
-import { createSpecialManager, buildMimic } from './special.js?v=20261224t';
+import { buildWorld as buildStageWorld, STAR_TEX } from './world.js?v=20261224u';
+import { BUILD } from './monsters.js?v=20261224u';
+import * as AU from './audio.js?v=20261224u';
+import * as Study from './study/study.js?v=20261224u';
+import * as NewHero from './newhero.js?v=20261224u';
+import * as WING3D from './wings3d.js?v=20261224u';
+import * as PETS3D from './pets3d.js?v=20261224u';
+import * as BOSS3D from './boss3d.js?v=20261224u';
+import { createSpecialManager, buildMimic } from './special.js?v=20261224u';
 BUILD.mimic = buildMimic;
-import * as HOME3D from './home3d.js?v=20261224t';
-import { createHomeWalkManager } from './homewalk.js?v=20261224t';
-import { windFx, precompileWindFx, getWindFxPoolStats } from './windfx.js?v=20261224t';
-import { skillFx, precompileSkillFx, skillFxStats, bossShotMesh, tickBossShots } from './skillfx.js?v=20261224t';
-import { buildLoot } from './props3d.js?v=20261224t';
-import { SKILL_ICO, GEAR_ICO, ICO } from './icons.js?v=20261224t';
+import * as HOME3D from './home3d.js?v=20261224u';
+import { createHomeWalkManager } from './homewalk.js?v=20261224u';
+import { windFx, precompileWindFx, getWindFxPoolStats } from './windfx.js?v=20261224u';
+import { skillFx, precompileSkillFx, skillFxStats, bossShotMesh, tickBossShots } from './skillfx.js?v=20261224u';
+import { buildLoot } from './props3d.js?v=20261224u';
+import { SKILL_ICO, GEAR_ICO, ICO } from './icons.js?v=20261224u';
 
 // ================= 平衡數值（之後 100 關都從這裡調） =================
 const CLASSES = {
@@ -3860,7 +3860,7 @@ function tornado(follow, dur, rad = 1, gold = false) {
 const FX_SHEETS = {};
 const FX_N = { tornado_blue: 23, spin_gold: 24, spin_fire: 24, judge: 24, bash: 24, roar: 24, leap: 24, spin_lv1: 24, mage_fire: 24, mage_fire_blue: 24, mage_nova: 24, mage_heal: 24, mage_heal_gold: 24, mage_blink: 24, mage_storm: 24, knight_crush: 24, knight_crush_aw: 24, knight_flame: 24, knight_flame_aw: 24, mage_chain: 24, mage_chain_aw: 24, mage_vortex: 24, mage_vortex_aw: 24, dodge: 24, perfect_dodge: 24, perfect_block: 24, block_shield: 24 };   // 每張序列圖的格數（6×4）
 function fxSheet(name, cols, rows, n) {
-  if (!FX_SHEETS[name]) { const t = new THREE.TextureLoader().load(`assets/fx/${name}.webp?v=20261224t`); t.colorSpace = THREE.SRGBColorSpace; FX_SHEETS[name] = { t, cols, rows, n }; }
+  if (!FX_SHEETS[name]) { const t = new THREE.TextureLoader().load(`assets/fx/${name}.webp?v=20261224u`); t.colorSpace = THREE.SRGBColorSpace; FX_SHEETS[name] = { t, cols, rows, n }; }
   return FX_SHEETS[name];
 }
 // 序列圖：整張一個 sprite（不再拆上下兩層，避免中間一條切線、怪物一半在前一半在後）。
@@ -5776,7 +5776,8 @@ function triggerSkillReady(id) {
   clearTimeout(btn._rdT);
   btn._rdT = setTimeout(() => btn.classList.remove('cd-ready'), 520);
 }
-const btnFace = (ic, lb) => `${ic}<em>${String(lb).replace(/<br\s*\/?>/g, '')}</em>`;
+// 戰鬥按鈕：純文字，四個字排成兩行、字才夠大
+const btnFace = (lb) => (lb.length === 4 ? `${lb.slice(0, 2)}<br>${lb.slice(2)}` : lb.length === 3 ? `<b class="t3">${lb}</b>` : lb);
 function clearSkillBtnFx() {
   prevBtnCd = {};
   for (let i = 1; i <= 6; i++) {
@@ -5799,12 +5800,7 @@ function updateHUD() {
   }
   const boss = enemies.find(e => e.boss && e.alive);
   if (boss) window.__bossHp = Math.round(boss.hp / boss.maxHp * 100);
-  const setCd = (id, v, max) => {
-    const btn = $(id), b = btn.querySelector('.cd'); b.style.setProperty('--p', max ? Math.max(0, v / max) : 0);
-    if (max < 1.5 || id === 'b-pot') return;
-    const n = v > 0 ? Math.ceil(v) : '';   // 冷卻剩幾秒
-    if (btn._cn !== n) { btn._cn = n; b.dataset.n = n; btn.classList.toggle('cooling', n !== ''); }
-  };
+  const setCd = (id, v, max) => { $(id).querySelector('.cd').style.setProperty('--p', max ? Math.max(0, v / max) : 0); };
   const canCast = state === 'play' && isAlivePlayer(p);
   setCd('b-guard', p.dodgeCd, 0.9);
   p.c.skills.forEach((sk, i) => {
@@ -6462,13 +6458,13 @@ function startStageNow(opts = {}) {
   camZoom = 1; camera.position.copy(player.pos).add(CAM_OFF);
   const titleTxt = P.titleText(sv);
   $('pname').textContent = (titleTxt ? `「${titleTxt}」 ` : '') + `Lv.${sv.level} ${P.advName(sv)}` + (player.bless > 1 ? `　祝福 +${Math.round((player.bless - 1) * 100)}%` : '');
-  player.c.skills.forEach((sk, i) => { const b = $('b-s' + (i + 1)); b.querySelector('span').innerHTML = player.sl[sk.id] > 0 ? btnFace(SKILL_ICO[sk.id], sk.name) : btnFace(ICO.lock, `Lv${P.skLearnLv(sk.id)}`); b.classList.toggle('sk-locked', !(player.sl[sk.id] > 0)); });
-  $('b-guard').querySelector('span').innerHTML = key === 'mage' ? btnFace(SKILL_ICO.bubble, '閃避護盾') : btnFace(SKILL_ICO.guard, '閃避格擋');
-  $('b-atk').innerHTML = btnFace(key === 'mage' ? SKILL_ICO.staffAtk : SKILL_ICO.basic, '攻擊');
+  player.c.skills.forEach((sk, i) => { const b = $('b-s' + (i + 1)); b.querySelector('span').innerHTML = player.sl[sk.id] > 0 ? btnFace(sk.name) : `🔒<br>Lv${P.skLearnLv(sk.id)}`; b.classList.toggle('sk-locked', !(player.sl[sk.id] > 0)); });
+  $('b-guard').querySelector('span').innerHTML = key === 'mage' ? btnFace('閃避護盾') : btnFace('閃避格擋');
+  $('b-atk').innerHTML = '攻擊';
   const sb = $('b-s6');
   sb.classList.toggle('hidden', !P.canSummon(sv));
   sb.classList.remove('active');
-  sb.querySelector('span').innerHTML = btnFace(SKILL_ICO.summon, key === 'knight' ? '召喚法師' : '召喚劍士');
+  sb.querySelector('span').innerHTML = btnFace(key === 'knight' ? '召喚法師' : '召喚劍士');
   $('title').classList.add('hidden'); $('result').classList.add('hidden'); $('pet-pick').classList.add('hidden'); $('wing-cmp-modal').classList.add('hidden');
   $('hud').classList.remove('hidden'); $('btns').classList.remove('hidden');
   $('lootbar').classList.add('hidden'); $('loot-alert').classList.add('hidden');
@@ -11243,7 +11239,7 @@ setWorld(sv ? sv.stage : 1, false);
 loop();
 
 // ================= Service Worker 離線快取與背景預先下載 =================
-const SW_APP_VER = '20261224t';
+const SW_APP_VER = '20261224u';
 const SW_CORE_CACHE = `hero-core-${SW_APP_VER}`;
 const SW_ASSET_CACHE = `hero-assets-${SW_APP_VER}`;
 const SW_META_CACHE = 'hero-meta-v1';
@@ -12451,7 +12447,7 @@ function handleCoopMessage(type, data) {
 async function loadCoopMod() {
   if (coopMod) return coopMod;
   if (!coopModPromise) {
-    coopModPromise = import('./coop.js?v=20261224t').then((m) => {
+    coopModPromise = import('./coop.js?v=20261224u').then((m) => {
       coopMod = m;
       if (!coopMsgWired) {
         coopMsgWired = true;
