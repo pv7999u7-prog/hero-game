@@ -2022,3 +2022,5 @@
   .st-q-text { font-size: 27px; }
   .st-opt { font-size: 22px; min-height: 64px; }
 }
+
+.st-order-slots.compact .st-slot-ph { display: none; }

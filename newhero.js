@@ -2,11 +2,11 @@
 // 沿用 KayKit 41 骨骨架與既有 AnimationClip，支援 weapons.js 武器掛點、progress.js 髮色切換、
 // 以及依章節（set 1～5）與稀有度（rarity 0～3）即時換色與周圍發光特效（applyArmorLook / updateArmorFx）
 import * as THREE from 'three';
-import { GLTFLoader } from './lib/GLTFLoader.js?v=20261224m';
+import { GLTFLoader } from './lib/GLTFLoader.js?v=20261224n';
 import * as SkeletonUtils from './lib/SkeletonUtils.js';
-import * as P from './progress.js?v=20261224m';
-import { buildSword, buildShield, buildStaff, buildBook, WEAPON_FIT, BOOK_FLOAT_CH, isFloatingBook, animateWeapon, tickGlint } from './weapons.js?v=20261224m';
-import * as W3D from './weapons3d.js?v=20261224m';
+import * as P from './progress.js?v=20261224n';
+import { buildSword, buildShield, buildStaff, buildBook, WEAPON_FIT, BOOK_FLOAT_CH, isFloatingBook, animateWeapon, tickGlint } from './weapons.js?v=20261224n';
+import * as W3D from './weapons3d.js?v=20261224n';
 
 // 女生角色（女劍士／女法師）3D 模型就緒開關：待 knightgirl_rigged.glb 與 magegirl_rigged.glb 轉檔烘焙驗證完成後設為 true 即可全面啟用
 export const FEMALE_HERO_READY = true;
@@ -20,42 +20,42 @@ export function resolveHeroKey(cls = 'knight', gender = 'male', allowUnready = f
 }
 
 const DEFAULT_MODEL_URL              = new URL('./assets/hero/knight_rigged.glb', import.meta.url).href;
-const DEFAULT_MASK_URL               = new URL('./assets/hero/knight_hairmask.png?v=20261224m', import.meta.url).href;
+const DEFAULT_MASK_URL               = new URL('./assets/hero/knight_hairmask.png?v=20261224n', import.meta.url).href;
 const DEFAULT_MAGE_MODEL_URL         = new URL('./assets/hero/mage_rigged.glb', import.meta.url).href;
-const DEFAULT_MAGE_MASK_URL          = new URL('./assets/hero/mage_hairmask.png?v=20261224m', import.meta.url).href;
-const DEFAULT_MAGE_BROW_MASK_URL     = new URL('./assets/hero/mage_browmask.png?v=20261224m', import.meta.url).href;
-const DEFAULT_KNIGHTGIRL_MODEL_URL   = new URL('./assets/hero/knightgirl_rigged.glb?v=20261224m', import.meta.url).href;
-const DEFAULT_KNIGHTGIRL_MASK_URL    = new URL('./assets/hero/knightgirl_hairmask.png?v=20261224m', import.meta.url).href;
-const DEFAULT_KNIGHTGIRL_BROW_URL    = new URL('./assets/hero/knightgirl_browmask.png?v=20261224m', import.meta.url).href;
-const DEFAULT_MAGEGIRL_MODEL_URL     = new URL('./assets/hero/magegirl_rigged.glb?v=20261224m', import.meta.url).href;
-const DEFAULT_MAGEGIRL_MASK_URL      = new URL('./assets/hero/magegirl_hairmask.png?v=20261224m', import.meta.url).href;
-const DEFAULT_MAGEGIRL_BROW_URL      = new URL('./assets/hero/magegirl_browmask.png?v=20261224m', import.meta.url).href;
+const DEFAULT_MAGE_MASK_URL          = new URL('./assets/hero/mage_hairmask.png?v=20261224n', import.meta.url).href;
+const DEFAULT_MAGE_BROW_MASK_URL     = new URL('./assets/hero/mage_browmask.png?v=20261224n', import.meta.url).href;
+const DEFAULT_KNIGHTGIRL_MODEL_URL   = new URL('./assets/hero/knightgirl_rigged.glb?v=20261224n', import.meta.url).href;
+const DEFAULT_KNIGHTGIRL_MASK_URL    = new URL('./assets/hero/knightgirl_hairmask.png?v=20261224n', import.meta.url).href;
+const DEFAULT_KNIGHTGIRL_BROW_URL    = new URL('./assets/hero/knightgirl_browmask.png?v=20261224n', import.meta.url).href;
+const DEFAULT_MAGEGIRL_MODEL_URL     = new URL('./assets/hero/magegirl_rigged.glb?v=20261224n', import.meta.url).href;
+const DEFAULT_MAGEGIRL_MASK_URL      = new URL('./assets/hero/magegirl_hairmask.png?v=20261224n', import.meta.url).href;
+const DEFAULT_MAGEGIRL_BROW_URL      = new URL('./assets/hero/magegirl_browmask.png?v=20261224n', import.meta.url).href;
 
 // 盔甲／法袍分區遮罩路徑（載入後於前端合併為單張 RGBA Texture，Shader 只採樣一次，對 iPad 最友善）
 export const ARMOR_MASK_URLS = {
   knight: {
-    armor: new URL('./assets/hero/knight_armormask.png?v=20261224m', import.meta.url).href,
-    trim:  new URL('./assets/hero/knight_trimmask.png?v=20261224m', import.meta.url).href,
-    cloth: new URL('./assets/hero/knight_clothmask.png?v=20261224m', import.meta.url).href,
-    gem:   new URL('./assets/hero/knight_gemmask.png?v=20261224m', import.meta.url).href,
+    armor: new URL('./assets/hero/knight_armormask.png?v=20261224n', import.meta.url).href,
+    trim:  new URL('./assets/hero/knight_trimmask.png?v=20261224n', import.meta.url).href,
+    cloth: new URL('./assets/hero/knight_clothmask.png?v=20261224n', import.meta.url).href,
+    gem:   new URL('./assets/hero/knight_gemmask.png?v=20261224n', import.meta.url).href,
   },
   mage: {
-    armor: new URL('./assets/hero/mage_robemask.png?v=20261224m', import.meta.url).href,
-    trim:  new URL('./assets/hero/mage_trimmask.png?v=20261224m', import.meta.url).href,
-    cloth: new URL('./assets/hero/mage_innermask.png?v=20261224m', import.meta.url).href,
-    gem:   new URL('./assets/hero/mage_gemmask.png?v=20261224m', import.meta.url).href,
+    armor: new URL('./assets/hero/mage_robemask.png?v=20261224n', import.meta.url).href,
+    trim:  new URL('./assets/hero/mage_trimmask.png?v=20261224n', import.meta.url).href,
+    cloth: new URL('./assets/hero/mage_innermask.png?v=20261224n', import.meta.url).href,
+    gem:   new URL('./assets/hero/mage_gemmask.png?v=20261224n', import.meta.url).href,
   },
   knightgirl: {
-    armor: new URL('./assets/hero/knightgirl_armormask.png?v=20261224m', import.meta.url).href,
-    trim:  new URL('./assets/hero/knightgirl_trimmask.png?v=20261224m', import.meta.url).href,
-    cloth: new URL('./assets/hero/knightgirl_clothmask.png?v=20261224m', import.meta.url).href,
-    gem:   new URL('./assets/hero/knightgirl_gemmask.png?v=20261224m', import.meta.url).href,
+    armor: new URL('./assets/hero/knightgirl_armormask.png?v=20261224n', import.meta.url).href,
+    trim:  new URL('./assets/hero/knightgirl_trimmask.png?v=20261224n', import.meta.url).href,
+    cloth: new URL('./assets/hero/knightgirl_clothmask.png?v=20261224n', import.meta.url).href,
+    gem:   new URL('./assets/hero/knightgirl_gemmask.png?v=20261224n', import.meta.url).href,
   },
   magegirl: {
-    armor: new URL('./assets/hero/magegirl_robemask.png?v=20261224m', import.meta.url).href,
-    trim:  new URL('./assets/hero/magegirl_trimmask.png?v=20261224m', import.meta.url).href,
-    cloth: new URL('./assets/hero/magegirl_innermask.png?v=20261224m', import.meta.url).href,
-    gem:   new URL('./assets/hero/magegirl_gemmask.png?v=20261224m', import.meta.url).href,
+    armor: new URL('./assets/hero/magegirl_robemask.png?v=20261224n', import.meta.url).href,
+    trim:  new URL('./assets/hero/magegirl_trimmask.png?v=20261224n', import.meta.url).href,
+    cloth: new URL('./assets/hero/magegirl_innermask.png?v=20261224n', import.meta.url).href,
+    gem:   new URL('./assets/hero/magegirl_gemmask.png?v=20261224n', import.meta.url).href,
   },
 };
 

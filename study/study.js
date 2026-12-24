@@ -3,7 +3,7 @@ import * as E from './engine.js';
 import * as Push from './push.js';
 import * as PUI from './parent-ui.js';
 import { APP_NAME } from './config.js';
-import { SLOT, reviewInfo, spinsLeft, preview, previewCfg } from '../progress.js?v=20261224m';
+import { SLOT, reviewInfo, spinsLeft, preview, previewCfg } from '../progress.js?v=20261224n';
 
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
@@ -456,7 +456,7 @@ function prepareDisplayCard(card) {
 }
 
 function normSpell(s) {
-  return String(s ?? '').trim().toLowerCase().replace(/\s+/g, ' ');
+  return String(s ?? '').trim().toLowerCase().replace(/[‘’ʼ′]/g, "'").replace(/\s+/g, ' ');
 }
 
 function resetItemTransientState() {
@@ -2086,7 +2086,7 @@ function renderQuestionBodyHtml(cur, answered, letters) {
   if (cur.mode === 'order') {
     const usedIds = new Set(quiz.orderSlots.map(s => s.id));
     const slotResults = quiz.orderSlotResults;
-    const isShort = cur.opts.every(s => String(s).length <= 4);
+    const isShort = cur.q.join === ' ' || cur.opts.every(s => String(s).length <= 4);
     return `
       <div class="st-order-wrap">
         <div class="st-order-lbl">依序放入答案區（點一下移回）：</div>
@@ -2403,7 +2403,7 @@ function renderQuiz(el) {
           <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap">
             ${quiz.isChallenge && qSubj ? `<span class="st-chip st-card-tag">${qSubj.icon} ${esc(qSubj.name)}</span>` : ''}
             <span class="st-chip">${esc(chObj ? chObj.name : curData.chNames[q.ch] || '')}${secObj ? `・${esc(secObj.id)} ${esc(secObj.name)}` : (q.sec ? `・${esc(q.sec)}` : '')}</span>
-            ${modeLabelMap[cur.mode] ? `<span class="st-chip st-mode-tag">${modeLabelMap[cur.mode]}</span>` : ''}
+            ${modeLabelMap[cur.mode] ? `<span class="st-chip st-mode-tag">${cur.mode === 'order' && q.join === ' ' ? '🧩 重組句子' : modeLabelMap[cur.mode]}</span>` : ''}
             ${sourceTag}
           </div>
           <span class="st-chip lv">${E.STUDY.diffStars[q.lv || 1]} ${E.STUDY.diffName[q.lv || 1]}</span>
