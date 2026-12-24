@@ -3,7 +3,7 @@ import * as E from './engine.js';
 import * as Push from './push.js';
 import * as PUI from './parent-ui.js';
 import { APP_NAME } from './config.js';
-import { SLOT, reviewInfo, spinsLeft, preview, previewCfg } from '../progress.js?v=20261224o';
+import { SLOT, reviewInfo, spinsLeft, preview, previewCfg } from '../progress.js?v=20261224p';
 
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
@@ -277,6 +277,12 @@ async function openStudyNow(opts) {
   }
 }
 
+export const isOpen = () => Boolean(screenEl && !screenEl.classList.contains('hidden'));
+export function todayProgress() {
+  if (!curData) return null;
+  const m = E.getDaySummary(undefined, curData.subjects);
+  return { done: m.doneCount, total: m.totalSubjects, allDone: m.allDone, subjects: curData.subjects.map(x => ({ icon: x.icon, done: Boolean(m.bySubj[x.id]?.done) })) };
+}
 export function closeStudy() {
   stopQuizTimer();
   clearNoticeToast();
@@ -785,6 +791,19 @@ function checkHardTimeStop() {
   return false;
 }
 
+// 陪讀角色：答對歡呼、連對 3 題以上多一個揮劍動作，答錯只給鼓勵
+const CHEER = ['答對了！', '好厲害！', '就是這樣！', '記得很清楚！'], SOFT = ['沒關係，看看解析', '下次就會了', '一起看為什麼'];
+function reactQuiz(ok, partial = false) {
+  quiz.streak = ok ? (quiz.streak || 0) + 1 : 0;
+  const n = quiz.streak, i = quiz.answered;
+  quiz.say = ok ? (n >= 3 ? `連對 ${n} 題！` : CHEER[i % CHEER.length]) : partial ? '有想出來，很棒！' : SOFT[i % SOFT.length];
+  hooks.mascot?.(ok ? (n >= 3 ? 'streak' : 'ok') : partial ? 'ok' : 'no');
+}
+function mascotHtml(answered) {
+  const n = quiz.streak || 0;
+  const say = answered ? quiz.say : quiz.attempt ? '再想一次，你可以的' : quiz.idx === 0 ? '我陪你一起做！' : n >= 2 ? `已經連對 ${n} 題` : '慢慢看題目';
+  return `<div class="st-buddy"><canvas id="st-mascot" width="1" height="1" aria-hidden="true"></canvas><div class="st-say ${answered ? 'pop' : ''} ${n >= 3 && answered ? 'hot' : ''}">${esc(say || '')}</div></div>`;
+}
 function finalizeCardAnswer(cur, ok, chosenText) {
   const itemSec = currentItemSec();
   quiz.cardSec += itemSec;
@@ -804,6 +823,7 @@ function finalizeCardAnswer(cur, ok, chosenText) {
       correct: cur.card.answer,
     });
   }
+  reactQuiz(ok);
   quiz.lastCardRes = E.recordCardAnswer(cur.card, ok, undefined, { sec: itemSec });
   if (quiz.cardAnswered === quiz.cardTotal) {
     adjustQuestionsAfterCards();
@@ -841,6 +861,7 @@ function finalizeQuestionAnswer(cur, outcome, chosenText) {
     });
   }
 
+  reactQuiz(outcome === 'ok', outcome !== 'wrong' || isWarmupPreview);
   const res = E.recordAnswer(
     cur.q,
     outcome === 'ok' || outcome === 'self_ok',
@@ -2226,7 +2247,7 @@ function renderQuiz(el) {
     const boxInfo = quiz.lastCardRes;
 
     el.innerHTML = `
-      <div class="st-wrap">
+      <div class="st-wrap st-quiz">
         <div class="st-topbar">
           <div class="st-topbar-l">
             <button class="st-nav-btn" id="st-quit-quiz">← 離開</button>
@@ -2240,6 +2261,7 @@ function renderQuiz(el) {
         ${renderTimeBarHtml()}
         <div class="st-prog-bar" style="margin-bottom:14px"><i style="width:${pct}%"></i></div>
 
+        <div class="st-stage ${answered ? 'done' : ''}">${mascotHtml(answered)}
         <div class="st-card st-flashcard">
           <div class="st-q-meta">
             <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap">
@@ -2298,7 +2320,7 @@ function renderQuiz(el) {
               <button class="btn st-next-btn" id="st-next-btn">${nextLabel}</button>
             </div>
           ` : ''}
-        </div>
+        </div></div>
       </div>
     `;
 
@@ -2381,7 +2403,7 @@ function renderQuiz(el) {
     : (quiz.review ? '・📕 錯題複習' : (quiz.termMode === 'warmup' ? '・🌱 暖身週' : `・${E.STUDY.diffStars[quiz.lv]}`));
 
   el.innerHTML = `
-    <div class="st-wrap">
+    <div class="st-wrap st-quiz">
       <div class="st-topbar">
         <div class="st-topbar-l">
           <button class="st-nav-btn" id="st-quit-quiz">← 離開</button>
@@ -2398,6 +2420,7 @@ function renderQuiz(el) {
       ${quiz.autoFillMsg ? `<div class="st-notice" id="st-autofill-notice">💡 ${esc(quiz.autoFillMsg)}</div>` : ''}
       ${quiz.fallbackMsg ? `<div class="st-notice">ℹ️ ${esc(quiz.fallbackMsg)}</div>` : ''}
 
+      <div class="st-stage ${answered ? 'done' : ''}">${mascotHtml(answered)}
       <div class="st-card">
         <div class="st-q-meta">
           <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap">
@@ -2442,7 +2465,7 @@ function renderQuiz(el) {
             <button class="ds-link" id="ds-flag">${E.getState().flags[q.id] ? '已告訴家長，再按一次取消' : '題目怪怪的，告訴家長'}</button>
           </div>
         ` : ''}
-      </div>
+      </div></div>
     </div>
   `;
 

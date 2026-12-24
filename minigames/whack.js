@@ -1,7 +1,7 @@
 // 小遊戲 2：🍄 敲敲菇菇樂（whack）
 // 3×3 九個洞輪流冒出「笑臉菇」（+1 分）和「炸彈菇」（-2 分＋小爆炸），越後面越快、停留越短，60 秒結算
 import * as THREE from 'three';
-import { moleHole, smileMush, bombMush, sparkBall } from '../props3d.js?v=20261224o';
+import { moleHole, smileMush, bombMush, sparkBall } from '../props3d.js?v=20261224p';
 
 export const id = 'whack';
 export const attackLocked = false;

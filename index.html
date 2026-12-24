@@ -7,8 +7,9 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="DailyStudy">
 <title>DailyStudy</title>
-<link rel="stylesheet" href="style.css?v=20261224o">
-<link rel="stylesheet" href="study/study.css?v=20261224o">
+<link rel="stylesheet" href="style.css?v=20261224p">
+<link rel="stylesheet" href="study/study.css?v=20261224p">
+<link rel="stylesheet" href="polish.css?v=20261224p">
 <script type="importmap">{"imports":{"three":"./lib/three.module.min.js"}}</script>
 </head>
 <body>
@@ -18,15 +19,16 @@
 <div id="res-fx" class="hidden"><div class="res-ring"></div><div class="res-text">✨ 星光共鳴 ✨<small>雙人大招交織閃耀！</small></div></div>
 
 <!-- 讀取中 -->
-<div id="loading" class="screen"><div class="logo">DailyStudy</div><div class="bar"><i id="loadbar"></i></div><div id="loadtxt">準備冒險中…</div><div id="loadinfo" style="margin-top:10px;font-size:13px;opacity:.7">網頁版本 20261224o</div></div>
+<div id="loading" class="screen"><div class="logo">DailyStudy</div><div class="bar"><i id="loadbar"></i></div><div id="loadtxt">準備冒險中…</div><div id="loadinfo" style="margin-top:10px;font-size:13px;opacity:.7">網頁版本 20261224p</div></div>
 
 <!-- 選職業 -->
 <div id="title" class="screen hidden">
   <div class="title-wrap">
     <div class="logo">DailyStudy</div>
     <div class="sub">先完成今日學習，再去冒險</div>
+    <div id="title-prog" class="hidden"></div>
     <button id="b-title-study" class="btn">📚 今日學習</button>
-    <div id="cont" class="hidden"><button id="b-cont" class="btn">繼續冒險</button><button id="b-new" class="btn ghost">重新開始（清除存檔）</button><button id="b-parent" class="btn ghost">👨‍👩‍👧 家長專區</button></div>
+    <div id="cont" class="hidden"><button id="b-cont" class="btn">繼續冒險</button><button id="b-parent" class="btn ghost">👨‍👩‍👧 家長專區</button><button id="b-new" class="btn ghost">重新開始（清除存檔）</button></div>
     <div class="cards" id="cards">
       <button class="card" data-cls="knight"><div class="ic">⚔️</div><b>劍士</b><span>近戰・高血量<br>格擋反擊、旋風斬</span></button>
       <button class="card" data-cls="mage"><div class="ic">🔮</div><b>法師</b><span>遠程・高傷害<br>火焰、冰霜、治癒</span></button>
@@ -51,10 +53,11 @@
   <div id="today"></div>
   <div id="sp-hud" class="hidden"></div>
   <div id="coop-hud" class="hidden"></div>
-  <button id="pausebtn">II</button>
+  <button id="pausebtn"><svg viewBox="0 0 48 48" width="24" height="24" aria-label="暫停"><path d="M17 11v26M31 11v26" stroke="#fff" stroke-width="7" stroke-linecap="round"/></svg></button>
   <div id="bossbar" class="hidden"><b id="bossname"></b><div class="hpbar boss"><i id="bhp"></i></div></div>
   <div id="loot-alert" class="hidden"></div>
   <div id="banner"></div>
+  <div id="boss-plate"><small>Boss 登場</small><b></b></div>
   <div id="lootbar" class="hidden"><div id="loot-info"></div><button id="b-collect" class="btn">✨ 全部收下並結算</button></div>
   <div id="joy"><div id="knob"></div></div>
   <div id="btns">
@@ -144,12 +147,20 @@
         <div class="c2-home-tl">
           <div id="c2-home-timer">營地時間 5:00</div>
           <button id="c2-home-time-btn" class="c2-home-pill" title="切換日夜場景">🌙 夜晚</button>
+          <button id="c2-home-decor-btn" class="c2-home-pill">佈置</button>
           <button id="c2-home-shelf-btn" class="c2-home-pill" title="查看 Boss 小雕像展示架">🏛️ 雕像架</button>
         </div>
         <button id="c2-home-done">完成</button>
       </div>
       <div id="c2-home-pins"></div>
       <div id="c2-home-tray" class="hidden"></div>
+    </div>
+    <div id="c2-map-modal" class="hidden">
+      <div class="c2-map-box">
+        <div class="c2-map-hd"><b>關卡地圖</b><div id="c2-map-info"></div><button class="c2-x bigx" title="關閉">✕</button></div>
+        <div id="c2-map-tabs"></div>
+        <div id="c2-map-path"></div>
+      </div>
     </div>
     <div id="c2-boss-shelf-modal" class="hidden">
       <div class="c2-shelf-wrap">
@@ -180,9 +191,9 @@
 <div id="study-screen" class="hidden"></div>
 
 <!-- 暫停 / 結果 -->
-<div id="pause" class="screen hidden"><div class="panel"><h2>暫停</h2><button id="resume" class="btn">繼續</button><div class="au-row"><button class="btn ghost au-music">🎵 音樂</button><button class="btn ghost au-sfx">🔊 音效</button></div><button id="quit" class="btn ghost">放棄回標題</button></div></div>
+<div id="pause" class="screen hidden"><div class="panel"><h2>暫停</h2><button id="resume" class="btn">繼續</button><div class="au-row"><button class="btn ghost au-music">🎵 音樂</button><button class="btn ghost au-sfx">🔊 音效</button></div><button id="b-gfx" class="btn ghost">畫質：自動</button><button id="quit" class="btn ghost">放棄回標題</button></div></div>
 <div id="slot" class="screen hidden"><div class="slot-box"><div id="slot-grid"><div class="slot-mid"><h2>🎰 星光小瑪莉</h2><div id="slot-info"></div><div id="slot-res"></div><button id="slot-go" class="btn">開始！</button><button id="slot-close" class="btn ghost">去營地</button></div></div></div></div>
-<div id="result" class="screen hidden"><div class="panel"><h2 id="rtitle"></h2><div id="rbody"></div><button id="again" class="btn">回營地</button></div></div>
+<div id="result" class="screen hidden"><div class="panel"><div id="rstars"></div><h2 id="rtitle"></h2><div id="rbody"></div><button id="again" class="btn">回營地</button></div></div>
 <div id="coop-modal" class="screen hidden"><div class="panel coop-panel"><h2 id="coop-title">👫 合作打 Boss</h2><div id="coop-body"></div></div></div>
 
 <!-- 購買與營地操作確認視窗 -->
@@ -311,7 +322,7 @@
 (function () {
   function fresh() { location.replace(location.pathname + '?r=' + Date.now()); }
   // 自動更新：問伺服器最新版本，手上是舊版（被 Safari／主畫面暫存）就重新載入一次
-  var PAGE_V = '20261224o';
+  var PAGE_V = '20261224p';
   try {
     fetch('version.txt?t=' + Date.now(), { cache: 'no-store' }).then(function (r) { return r.ok ? r.text() : ''; }).then(function (v) {
       v = (v || '').trim();
@@ -330,6 +341,6 @@
   window.addEventListener('error', function (e) { window.__bootFail('載入出錯：' + (e && e.message ? e.message : '') ); });
 })();
 </script>
-<script type="module" src="game.js?v=20261224o" onerror="window.__bootFail('遊戲檔案下載失敗')"></script>
+<script type="module" src="game.js?v=20261224p" onerror="window.__bootFail('遊戲檔案下載失敗')"></script>
 </body>
 </html>
