@@ -3,7 +3,7 @@ import * as E from './engine.js';
 import * as Push from './push.js';
 import * as PUI from './parent-ui.js';
 import { APP_NAME } from './config.js';
-import { SLOT, reviewInfo, spinsLeft } from '../progress.js?v=20261224f';
+import { SLOT, reviewInfo, spinsLeft, preview, previewCfg } from '../progress.js?v=20261224g';
 
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
@@ -1530,6 +1530,13 @@ function renderReportCardHtml(report, boxId = 'st-report-card') {
   `;
 }
 
+function previewNoticeHtml(done) {
+  const c = preview && previewCfg();
+  if (!c) return '';
+  const ok = done || !c.study, to = c.to.slice(5).replace('-', '/');
+  return `<div class="st-notice ds-setup-note" id="st-preview"><span><b>🎮 假期搶先玩，開放到 ${to}</b><br>${ok ? '今天可以進遊戲冒險！' : '先完成今天的學習，就可以進遊戲冒險。'}</span>${ok ? '<button class="mini" id="st-preview-go">開始玩</button>' : ''}</div>`;
+}
+
 function renderHome(el) {
   const st = E.getState();
   const sum = E.getDaySummary(undefined, curData.subjects);
@@ -1550,7 +1557,9 @@ function renderHome(el) {
 
   let homeHint = '';
   if (!sum.allDone) {
-    if (termInfo.mode === 'warmup') {
+    if (preview && !(previewCfg() || {}).study) {
+      homeHint = `假期搶先玩期間，不用先做題也能玩；想練習可以選下面的科目。`;
+    } else if (termInfo.mode === 'warmup') {
       homeHint = `🌱 暖身週（每科約 3 分鐘，不計正式分）：完成全部 ${sum.totalSubjects} 科即可出發打怪！`;
     } else if (termInfo.mode === 'summary') {
       homeHint = `🎓 總結週（每科約 2～3 分鐘，不計正式分）：完成全部 ${sum.totalSubjects} 科即可出發打怪！`;
@@ -1577,6 +1586,7 @@ function renderHome(el) {
       </div>
 
       ${E.needsSetup() ? `<div class="st-notice ds-setup-note"><span><b>家長還沒完成設定。</b>請確認教科書版本、段考日期和範圍。</span><button class="mini" id="st-open-setup">家長來設定</button></div>` : ''}
+      ${previewNoticeHtml(sum.allDone)}
       ${renderTermModeBannerHtml(termInfo)}
       ${activeExam ? `<div class="st-exam-banner" id="st-exam-banner">${esc(formatExamBanner(activeExam))}</div>` : ''}
 
@@ -1656,6 +1666,7 @@ function renderHome(el) {
     if (hooks.getSave()) hooks.goCamp();
     else hooks.goTitle();
   });
+  el.querySelector('#st-preview-go')?.addEventListener('click', () => { closeStudy(); hooks.goCamp(); });
   el.querySelector('#st-home-slot')?.addEventListener('click', () => { closeStudy(); hooks.goSlot(); });
   const advBtn = el.querySelector('#st-go-adventure');
   if (advBtn) {

@@ -96,7 +96,7 @@ export function dailySpecialType(sv, stageOverride = null) {
 export function triggerDailySpecialForStage(sv, clearedStage) {
   if (!BETA || !sv) return null;
   const st = Math.max(1, Math.min(STAGES, Math.round(Number(clearedStage) || 0)));
-  const spId = specialScheduledAt(st);
+  const spId = preview ? previewSpecial(sv) : specialScheduledAt(st);
   if (!spId) return null;
   const ds = ensureDailySpecial(sv);
   if (ds.settled || ds.type) return null;
@@ -120,7 +120,7 @@ export function canParentAddDailySpecial(sv) {
     };
   }
   const ms = mainStatus(sv);
-  const upSp = ms.ok ? specialScheduledAt(sv.stage) : null;
+  const upSp = ms.ok ? upcomingSpecial(sv) : null;
   if (upSp) {
     return { ok: false, reason: 'upcomingScheduled', scheduledType: upSp, scheduledStage: sv.stage };
   }
@@ -1207,7 +1207,7 @@ function sanitizeWingItem(raw, forceAwakened = false, strictKind = false) {
 }
 export function load() {
   try {
-    const s = JSON.parse(localStorage.getItem(KEY));
+    const s = JSON.parse(localStorage.getItem(saveKey()));
     if (!s || s.v !== 1 || !['knight', 'mage'].includes(s.cls)) return null;
     const d = newSave(s.cls);
     const pets = Array.isArray(s.pets) ? [...new Set(s.pets.filter(id => PETS[id]))] : [];
@@ -1314,15 +1314,17 @@ export function daysBetween(a, b, noWeekend = false) {
 // 開學前是「試玩期」：從建立存檔那天開始算（開學那天請家長在家長專區重新開始）
 export const trial = (sv) => (sv.day || today()) < (sv.startDate || SEMESTER_START);
 export function progressCap(sv) {
+  if (preview) return previewCap(previewDay(sv));
   const d = sv.day || today();
   const from = trial(sv) ? (sv.born || d) : (sv.startDate || SEMESTER_START);
   return Math.max(0, Math.min(STAGES, daysBetween(from, d, sv.noWeekend) + (sv.capAdj || 0)));
 }
-export const behind = (sv) => Math.max(0, progressCap(sv) - sv.cleared);   // 還有幾關可以補（含今天這關）
+export const behind = (sv) => preview ? 0 : Math.max(0, progressCap(sv) - sv.cleared);   // 還有幾關可以補（含今天這關）
 // 現在能不能打主線、不能的原因
 export function mainStatus(sv) {
   if (sv.cleared >= STAGES) return { ok: false, why: 'done' };
   if (sv.dateWarn) return { ok: false, why: 'date' };
+  if (preview && sv.cleared >= PREVIEW.to) return { ok: false, why: 'pvEnd' };
   if (sv.stage > progressCap(sv)) return { ok: false, why: 'cap' };
   if (isBossStage(sv.stage)) {
     if (sv.bossTry === sv.day) return { ok: false, why: 'bossTried' };
@@ -1344,12 +1346,82 @@ export function rollDay(sv) {
   return true;
 }
 const bonusOf = (sv, k) => (sv.bonus && sv.bonus.day === sv.day ? sv.bonus[k] || 0 : 0);   // 家長加開的補課時間
-export const battleLeft = (sv) => Math.max(0, DAY.battle + bonusOf(sv, 'battle') - (sv.battleUsed || 0));
+export const battleBase = () => (preview ? PREVIEW.battle : DAY.battle);
+export const battleLeft = (sv) => Math.max(0, battleBase() + bonusOf(sv, 'battle') - (sv.battleUsed || 0));
 export const campLeft = (sv) => Math.max(0, DAY.camp + bonusOf(sv, 'camp') - (sv.campUsed || 0));
 let saveLock = false;   // 家長試玩關卡時鎖住存檔，避免參考角色蓋掉孩子的存檔
 export const setSaveLock = (v) => { saveLock = !!v; };
-export function save(sv) { if (saveLock) return true; try { localStorage.setItem(KEY, JSON.stringify(sv)); return true; } catch { return false; } }
-export function wipe() { localStorage.removeItem(KEY); }
+export function save(sv) { if (saveLock) return true; try { localStorage.setItem(saveKey(), JSON.stringify(sv)); return true; } catch { return false; } }
+export function wipe() { localStorage.removeItem(saveKey()); }
+// ---- 假期搶先玩：家長開放幾天，從第 2 章用「認真玩」的角色開始；存檔完全獨立，不影響正式進度 ----
+export const PREVIEW = { from: 25, to: 48, battle: 900, bossDay: 4, boss: 32 };   // 第 2 章；每天主線＋小遊戲＋無盡合計 15 分鐘；打完第 48 關就停，不給翅膀
+const PREVIEW_SPECIALS = ['escort', 'rhythm', 'melontower', 'shadow', 'sneeze', 'icerink', 'boarbump', 'crystal', 'survive', 'mimic', 'starfall', 'whack', 'rescue'];   // 每個遊玩日一種小遊戲
+export const previewDay = (sv) => Math.max(1, Math.floor(Number(sv && sv.pv && sv.pv.n) || 1));   // 第幾個「有玩的日子」，沒玩的天數不算
+// 每天最多打到第幾關：第 1～3 天各 2～3 關（到 31），第 4 天只打第 32 關 Boss，之後每天 2 關
+export const previewCap = (n) => (n < PREVIEW.bossDay ? PREVIEW.from + 2 * n : Math.min(PREVIEW.to, PREVIEW.boss + 2 * (n - PREVIEW.bossDay)));
+export const previewSpecial = (sv) => { const id = PREVIEW_SPECIALS[(previewDay(sv) - 1) % PREVIEW_SPECIALS.length]; return isSpecialLoaded(id) ? id : 'crystal'; };
+// 下一個會解鎖的小遊戲：搶先玩每天第一次打完主線就開；平常照關卡排程
+export function upcomingSpecial(sv) {
+  if (!preview) return specialScheduledAt(sv.stage);
+  const ds = ensureDailySpecial(sv);
+  return ds.type || ds.settled ? null : previewSpecial(sv);
+}
+const PV_CFG = 'hero-preview-cfg-v1', PV_KEY = 'hero-preview-save-v1';
+const isDay = (s) => typeof s === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(s);
+export function previewCfg() {
+  try {
+    const c = JSON.parse(localStorage.getItem(PV_CFG));
+    return c && isDay(c.from) && isDay(c.to) && c.from <= c.to ? { from: c.from, to: c.to, study: Boolean(c.study) } : null;
+  } catch { return null; }
+}
+export function setPreviewCfg(c) {
+  try { if (c) localStorage.setItem(PV_CFG, JSON.stringify(c)); else localStorage.removeItem(PV_CFG); return true; } catch { return false; }
+}
+export function previewLive() { const c = previewCfg(), t = today(); return Boolean(c && c.from <= t && t <= c.to); }
+export const preview = previewLive();   // 開頁時決定；開始或到期要重新載入才會換存檔
+function saveKey() { return preview ? PV_KEY : KEY; }
+export const previewNeedsPick = (sv) => preview && !(sv && sv.pv && sv.pv.day === today());   // 每天第一次進遊戲先選職業
+export const wipePreview = () => localStorage.removeItem(PV_KEY);
+export function mainPin() { try { return (JSON.parse(localStorage.getItem(KEY)) || {}).pin || ''; } catch { return ''; } }
+export function patchMain(fields) {   // 搶先玩期間改密碼或學期日期時，同步寫回正式存檔（還沒有正式存檔就不用）
+  try {
+    const s = JSON.parse(localStorage.getItem(KEY));
+    if (s && s.v === 1) localStorage.setItem(KEY, JSON.stringify({ ...s, ...fields }));
+  } catch { /* 沒有正式存檔 */ }
+}
+export function newPreviewSave(cls, hair = '', gender = 'male') {
+  const sv = refProfile(PREVIEW.from, cls, 'mid');
+  sv.cleared = PREVIEW.from - 1; sv.coins = 500; sv.stones = 8; sv.potions = 3;
+  sv.pets = []; sv.activePet = ''; sv.petPicked = false; sv.petPickPending = true;   // 讓孩子自己挑第一隻寵物
+  if (HAIR_COLORS[hair]) sv.hairColor = hair;
+  sv.gender = normalizeGender(gender); sv.pv = { day: today(), n: 1, cls: {} };
+  return sv;
+}
+// 每天換職業：等級、裝備、金幣、關卡共用；能力點與技能各職業分開記，第一次換過去自動配好
+export function pickPreviewClass(sv, cls, hair = '', gender = 'male') {
+  const pv = sv.pv = { cls: {}, n: 1, ...sv.pv };
+  if (pv.day !== today()) {
+    pv.n = previewDay(sv) + 1;
+    if (pv.n === PREVIEW.bossDay && sv.stage < PREVIEW.boss) { sv.stage = PREVIEW.boss; sv.cleared = PREVIEW.boss - 1; sv.fails = 0; }   // 前三天沒打完也直接到 Boss，確保第 4 天打得到
+  }
+  if (cls !== sv.cls) {
+    const used = (sl) => Object.values(sl || {}).reduce((a, b) => a + Math.max(0, (b || 1) - 1), 0);
+    const sp = (sv.skillPts || 0) + used(sv.sl), pts = (sv.level - 1) * STAT_PER_LV;
+    pv.cls[sv.cls] = { stats: { ...sv.stats }, sl: { ...sv.sl }, skSlots: sv.skSlots || [], adv: sv.adv, advT: sv.advT };
+    const o = pv.cls[cls]; sv.cls = cls;
+    if (o) {
+      Object.assign(sv, { stats: { ...o.stats }, sl: { ...o.sl }, skSlots: o.skSlots, adv: o.adv, advT: o.advT });
+      sv.statPts = Math.max(0, pts - Object.values(sv.stats).reduce((a, b) => a + b, 0));
+      sv.skillPts = Math.max(0, sp - used(sv.sl));
+    } else {
+      const main = Math.round(pts * 0.6);
+      sv.stats = { str: cls === 'knight' ? main : 0, int: cls === 'mage' ? main : 0, vit: pts - main, agi: 0 };
+      Object.assign(sv, { statPts: 0, sl: {}, skSlots: [], adv: null, advT: 0, skillPts: sp }); autoSkills(sv);
+    }
+  }
+  if (HAIR_COLORS[hair]) sv.hairColor = hair;
+  sv.gender = normalizeGender(gender); pv.day = today();
+}
 export function addExp(sv, n) {
   sv.exp += n; let ups = 0;
   while (sv.level < MAX_LV && sv.exp >= expNeed(sv.level)) { sv.exp -= expNeed(sv.level); sv.level++; sv.statPts += STAT_PER_LV; ups++; }

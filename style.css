@@ -5297,3 +5297,7 @@ html,body{margin:0;height:100%;overflow:hidden;-webkit-text-size-adjust:100%;tex
   #pname{font-size:15px}
   #banner{top:34%}
 }
+.pv-card{margin:0 0 12px;padding:4px 12px;border-radius:14px;background:#f3eefc}
+.pv-card .prow:last-child{border-bottom:0}
+.pv-pick-note{margin:10px 0 0;text-align:center;font-weight:700;color:#6b5a92}
+#title.pv-pick .howto{display:none}
