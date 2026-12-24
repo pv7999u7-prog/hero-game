@@ -265,6 +265,27 @@ export function autoSkills(sv) {
   }
   return n;
 }
+// 能力點推薦比例：主屬性 6 成、體力 4 成（一鍵整理、幫我配點共用）
+export const mainStat = (cls) => (cls === 'mage' ? 'int' : 'str');
+export function autoStats(sv) {
+  const main = mainStat(sv.cls); let n = 0;
+  while (sv.statPts > 0) { const tot = sv.stats[main] + sv.stats.vit; sv.stats[main] <= tot * 0.6 ? sv.stats[main]++ : sv.stats.vit++; sv.statPts--; n++; }
+  return n;
+}
+// 幫我配點：全部退回重配後的樣子（只回傳結果，不改存檔）；出戰的 2 招不變
+export function planBuild(sv) {
+  const sum = (o) => Object.values(o || {}).reduce((a, b) => a + b, 0);
+  const t = { ...sv, stats: { str: 0, int: 0, vit: 0, agi: 0 }, statPts: sv.statPts + sum(sv.stats), sl: {}, skillPts: sv.skillPts + Object.values(sv.sl || {}).reduce((a, b) => a + Math.max(0, (b || 1) - 1), 0) };
+  t.skSlots = skSlotsOf(sv.cls, sv.level, sv.sl, sv.skSlots);
+  autoStats(t); autoSkills(t);
+  return { stats: t.stats, statPts: t.statPts, sl: t.sl, skillPts: t.skillPts };
+}
+// 現有技能點推薦先升哪幾招
+export function recSkills(sv) {
+  if (!(sv.skillPts > 0)) return [];
+  const t = { ...sv, sl: { ...sv.sl } }; autoSkills(t);
+  return Object.keys(t.sl).filter(k => skLv(t, k) > skLv(sv, k));
+}
 // 技能對整體輸出的影響：約一半傷害來自技能（看戰鬥欄 2 招攻擊招＋固定招）
 export const skillMul = (sv) => {
   const ids = [...skSlotsOf(sv.cls, sv.level ?? 50, sv.sl, sv.skSlots), ...SKILL_FIXED[sv.cls]].filter(k => skLvOf(sv.level ?? 50, sv.sl, k) > 0);

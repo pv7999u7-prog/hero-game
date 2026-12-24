@@ -1,30 +1,30 @@
 // DailyStudy · 遊戲主程式
 // 角色／骷髏模型：KayKit (Kay Lousberg) CC0；史萊姆、菇菇、場景為程式生成原創造型
 import * as THREE from 'three';
-import { GLTFLoader } from './lib/GLTFLoader.js?v=20261224u';
+import { GLTFLoader } from './lib/GLTFLoader.js?v=20261224v';
 import * as SkeletonUtils from './lib/SkeletonUtils.js';
-import * as P from './progress.js?v=20261224u';
+import * as P from './progress.js?v=20261224v';
 // 試玩新功能開關（家長專區開啟，只存在這台裝置；孩子的裝置預設關閉）：特殊關卡、星光通行證、營地家園
 // 小遊戲、星光通行證、營地家園：預設開啟，家長可在「家長專區 → 遊戲」對這台裝置關閉
 const BETA = P.preview || /[?&]beta=1/.test(location.search) || (() => { try { return localStorage.getItem('heroFeatOff') !== '1'; } catch (_) { return true; } })();
 const BETA_TOOLS = /[?&]beta=1/.test(location.search);   // 測試工具只有網址加 beta=1 才顯示
 P.setBeta(BETA);
-import { buildWorld as buildStageWorld, STAR_TEX } from './world.js?v=20261224u';
-import { BUILD } from './monsters.js?v=20261224u';
-import * as AU from './audio.js?v=20261224u';
-import * as Study from './study/study.js?v=20261224u';
-import * as NewHero from './newhero.js?v=20261224u';
-import * as WING3D from './wings3d.js?v=20261224u';
-import * as PETS3D from './pets3d.js?v=20261224u';
-import * as BOSS3D from './boss3d.js?v=20261224u';
-import { createSpecialManager, buildMimic } from './special.js?v=20261224u';
+import { buildWorld as buildStageWorld, STAR_TEX } from './world.js?v=20261224v';
+import { BUILD } from './monsters.js?v=20261224v';
+import * as AU from './audio.js?v=20261224v';
+import * as Study from './study/study.js?v=20261224v';
+import * as NewHero from './newhero.js?v=20261224v';
+import * as WING3D from './wings3d.js?v=20261224v';
+import * as PETS3D from './pets3d.js?v=20261224v';
+import * as BOSS3D from './boss3d.js?v=20261224v';
+import { createSpecialManager, buildMimic } from './special.js?v=20261224v';
 BUILD.mimic = buildMimic;
-import * as HOME3D from './home3d.js?v=20261224u';
-import { createHomeWalkManager } from './homewalk.js?v=20261224u';
-import { windFx, precompileWindFx, getWindFxPoolStats } from './windfx.js?v=20261224u';
-import { skillFx, precompileSkillFx, skillFxStats, bossShotMesh, tickBossShots } from './skillfx.js?v=20261224u';
-import { buildLoot } from './props3d.js?v=20261224u';
-import { SKILL_ICO, GEAR_ICO, ICO } from './icons.js?v=20261224u';
+import * as HOME3D from './home3d.js?v=20261224v';
+import { createHomeWalkManager } from './homewalk.js?v=20261224v';
+import { windFx, precompileWindFx, getWindFxPoolStats } from './windfx.js?v=20261224v';
+import { skillFx, precompileSkillFx, skillFxStats, bossShotMesh, tickBossShots } from './skillfx.js?v=20261224v';
+import { buildLoot } from './props3d.js?v=20261224v';
+import { SKILL_ICO, GEAR_ICO, ICO } from './icons.js?v=20261224v';
 
 // ================= 平衡數值（之後 100 關都從這裡調） =================
 const CLASSES = {
@@ -3860,7 +3860,7 @@ function tornado(follow, dur, rad = 1, gold = false) {
 const FX_SHEETS = {};
 const FX_N = { tornado_blue: 23, spin_gold: 24, spin_fire: 24, judge: 24, bash: 24, roar: 24, leap: 24, spin_lv1: 24, mage_fire: 24, mage_fire_blue: 24, mage_nova: 24, mage_heal: 24, mage_heal_gold: 24, mage_blink: 24, mage_storm: 24, knight_crush: 24, knight_crush_aw: 24, knight_flame: 24, knight_flame_aw: 24, mage_chain: 24, mage_chain_aw: 24, mage_vortex: 24, mage_vortex_aw: 24, dodge: 24, perfect_dodge: 24, perfect_block: 24, block_shield: 24 };   // 每張序列圖的格數（6×4）
 function fxSheet(name, cols, rows, n) {
-  if (!FX_SHEETS[name]) { const t = new THREE.TextureLoader().load(`assets/fx/${name}.webp?v=20261224u`); t.colorSpace = THREE.SRGBColorSpace; FX_SHEETS[name] = { t, cols, rows, n }; }
+  if (!FX_SHEETS[name]) { const t = new THREE.TextureLoader().load(`assets/fx/${name}.webp?v=20261224v`); t.colorSpace = THREE.SRGBColorSpace; FX_SHEETS[name] = { t, cols, rows, n }; }
   return FX_SHEETS[name];
 }
 // 序列圖：整張一個 sprite（不再拆上下兩層，避免中間一條切線、怪物一半在前一半在後）。
@@ -8247,7 +8247,8 @@ function renderCamp2SkillHtml() {
   const cls = sv.cls;
   const slots = P.skSlotsOf(cls, sv.level, sv.sl, sv.skSlots);
   const tgt = camp2SkillTargetSlot === 1 ? 1 : 0;
-  const basic = buildSkillDetail('basic');
+  const basic = buildSkillDetail('basic'), recs = P.recSkills(sv);
+  const recTag = (id) => recs.includes(id) ? '<em class="c2-rec">推薦</em>' : '';
 
   const slotCard = (n) => {
     const sid = slots[n];
@@ -8285,7 +8286,7 @@ function renderCamp2SkillHtml() {
     const upBtn = lv >= mx
       ? `<button class="c2-sk-up max" disabled>已滿級</button>`
       : can
-        ? `<button class="c2-sk-up ready" data-act="skill" data-k="${id}">升級</button>`
+        ? `<button class="c2-sk-up ready" data-act="skill" data-k="${id}">升級${recTag(id)}</button>`
         : sv.level < req
           ? `<button class="c2-sk-up wait" data-act="skill" data-k="${id}" disabled>需 Lv.${req}</button>`
           : `<button class="c2-sk-up wait" data-act="skill" data-k="${id}" disabled>升級</button>`;
@@ -8328,7 +8329,7 @@ function renderCamp2SkillHtml() {
     const upBtn = lv >= mx
       ? `<button class="c2-sk-up blue max" disabled>已滿級</button>`
       : can
-        ? `<button class="c2-sk-up blue ready" data-act="skill" data-k="${id}">升級</button>`
+        ? `<button class="c2-sk-up blue ready" data-act="skill" data-k="${id}">升級${recTag(id)}</button>`
         : sv.level < req
           ? `<button class="c2-sk-up blue wait" data-act="skill" data-k="${id}" disabled>需 Lv.${req}</button>`
           : `<button class="c2-sk-up blue wait" data-act="skill" data-k="${id}" disabled>升級</button>`;
@@ -8359,6 +8360,7 @@ function renderCamp2SkillHtml() {
   h += `<div class="c2-sk-atk-grid">${P.SKILL_POOL[cls].map(atkCard).join('')}</div>`;
   h += `<div class="c2-sk-sec"><span>✦ 固定招式 ✦</span><small>永遠出戰，點卡片看說明</small></div>`;
   h += `<div class="c2-sk-fix-grid">${P.SKILL_FIXED[cls].map(fixCard).join('')}</div>`;
+  h += '<div class="c2-util-row one"><button class="mini gray c2-util-btn" data-act="resetskill">🔄 重置技能點（免費）</button></div>';
   return h;
 }
 function renderCamp2() {
@@ -8422,7 +8424,7 @@ function renderCamp2() {
   const achvDone = achvAll.filter(a => a.unlocked).length;
   const panelTitles = {
     gear:  `<span class="c2-p-title">✦ 裝備與背包</span><button class="c2-p-pill act" data-act="auto" title="自動配點並換上最強裝備">⚡ 一鍵整理</button>`,
-    skill: `<span class="c2-p-title">✦ 技能</span><span class="c2-p-pill ${sv.skillPts > 0 ? 'glow' : ''}">技能點 <b>${sv.skillPts}</b></span><button class="c2-p-pill act" data-act="resetskill" title="免費退回所有已花技能點，方便換招重配">🔄 重置技能點</button>`,
+    skill: `<span class="c2-p-title">✦ 技能</span><span class="c2-p-pill ${sv.skillPts > 0 ? 'glow' : ''}">技能點 <b>${sv.skillPts}</b></span><button class="c2-p-pill act gold" data-act="build" title="免費重置後，照推薦重新配好">幫我配點</button>`,
     stat:  `<span class="c2-p-title">✦ 數值</span><span class="c2-p-pill ${sv.statPts > 0 ? 'glow' : ''}">能力點 <b>${sv.statPts}</b></span><button class="c2-p-pill act" data-act="auto" title="自動配點並換上最強裝備">⚡ 一鍵整理</button>`,
     achv:  `<span class="c2-p-title">✦ 成就</span><span class="c2-p-pill">已完成 <b>${achvDone}/${achvAll.length}</b></span>`,
   };
@@ -8527,11 +8529,12 @@ function renderCamp2() {
       <div class="c2-stat-col">
         <div class="c2-sk-sec"><span>✦ 能力配點 ✦</span><small>可用 ${sv.statPts} 點・可免費重置</small></div>`;
     for (const [k, d] of Object.entries(P.STATS)) {
-      h += `<div class="row c2-row c2-stat-row"><div class="grow"><b>${d.name} <em class="c2-stat-val">${sv.stats[k]}</em></b><small>${d.desc(sv.cls)}</small></div>
+      h += `<div class="row c2-row c2-stat-row"><div class="grow"><b>${d.name} <em class="c2-stat-val">${sv.stats[k]}</em>${k === P.mainStat(sv.cls) ? '<em class="c2-rec">推薦 6 成</em>' : k === 'vit' ? '<em class="c2-rec">推薦 4 成</em>' : ''}</b><small>${d.desc(sv.cls)}</small></div>
         <button class="mini c2-pt-btn" data-act="stat" data-k="${k}" data-n="1" ${sv.statPts < 1 ? 'disabled' : ''}>+1</button>
         <button class="mini alt c2-pt-btn" data-act="stat" data-k="${k}" data-n="5" ${sv.statPts < 5 ? 'disabled' : ''}>+5</button></div>`;
     }
     h += `<div class="c2-util-row">
+          <button class="mini c2-util-btn gold" data-act="build">幫我配點（能力＋技能）</button>
           <button class="mini gray c2-util-btn" data-act="resetstat">🔄 重置能力點（免費）</button>
           ${P.preview ? '' : `<button class="mini alt c2-util-btn" data-act="class">🎭 改當${sv.cls === 'knight' ? '法師' : '劍士'}</button>`}
         </div>
@@ -9199,8 +9202,7 @@ function advCelebrate() {
 // 一鍵整理：配點＋換最強裝備（給懶得逛營地的孩子）
 const itemScore = (it) => { if (!it) return 0; const s = P.itemStats(it, sv.cls); return (s.atk || 0) * 3 + (s.hp || 0) * 0.12 + (s.def || 0) * 2 + (s.crit || 0) * 2 + (s.skill || 0) * 1.5; };
 function autoSort() {
-  const main = sv.cls === 'knight' ? 'str' : 'int'; let n = 0, w = 0;
-  while (sv.statPts > 0) { const tot = sv.stats[main] + sv.stats.vit; sv.stats[main] <= tot * 0.6 ? sv.stats[main]++ : sv.stats.vit++; sv.statPts--; n++; }
+  const n = P.autoStats(sv); let w = 0;
   for (const slot of P.SLOTS) {
     const old = sv.equip[slot];
     let best = null, bestPlus = 0, bestScore = itemScore(old);
@@ -9345,7 +9347,7 @@ function openConfirmModal(opts, onOk, onCancel) {
     else if (onCancel) onCancel();
     return;
   }
-  modal.classList.toggle('enh', opts.cls === 'enh');
+  modal.classList.toggle('enh', opts.cls === 'enh'); modal.classList.toggle('build', opts.cls === 'build');
   const badgeEl = $('ui-cfm-badge');
   if (opts.badge) {
     badgeEl.textContent = opts.badge;
@@ -9485,7 +9487,7 @@ $('b-daily-sp')?.addEventListener('click', () => {
 });
 
 // 強化演出：八聲「登」由慢到快，每一聲亮一顆燈、圖示震一下，最後才揭曉結果；期間背景音樂調小聲，結果音放完再恢復
-let enhDuck = 0;
+let enhDuck = 0, statWarned = false;
 const ENH_STAR = '<svg viewBox="0 0 24 24"><path d="M12 1.8l3 6.6 7.2.8-5.4 4.9 1.5 7.1L12 17.6l-6.3 3.6 1.5-7.1L1.8 9.2 9 8.4z"/></svg>';
 const ENH_CIRCLE = `<svg class="enh-mc" viewBox="0 0 200 200"><g fill="none" stroke="currentColor"><circle cx="100" cy="100" r="96" stroke-width="1.5"/><circle cx="100" cy="100" r="80" stroke-width="1"/><circle cx="100" cy="100" r="60" stroke-width="2"/><rect x="43.5" y="43.5" width="113" height="113" stroke-width="1.3"/><rect x="43.5" y="43.5" width="113" height="113" stroke-width="1.3" transform="rotate(45 100 100)"/><circle cx="100" cy="100" r="70" stroke-width="5" stroke-dasharray="2 9" opacity=".7"/></g></svg>`;
 const enhCells = (n, k, pop) => n > 1 ? `<div class="enh-cells">${Array.from({ length: n }, (_, i) => `<i class="${i < k ? 'on' : ''}${pop && i === k - 1 ? ' pop' : ''}">${ENH_STAR}</i>`).join('')}</div>` : '';
@@ -9513,7 +9515,35 @@ function campAction(act, k, n) {
   const C = CLASSES[sv.cls];
   if (!TEST && P.campLeft(sv) <= 0 && act !== 'wear' && act !== 'auto' && act !== 'equipPet' && act !== 'equipTitle' && act !== 'equipAura') { toast('今天的營地時間用完了'); return; }
   const finish = () => { if (!TEST) P.save(sv); renderCamp(); refreshGearTipIfOpen(); refreshSkillTipIfOpen(); };
-  if (act === 'stat') { const m = Math.min(+n, sv.statPts); sv.stats[k] += m; sv.statPts -= m; }
+  if (act === 'stat') {
+    const add = () => { const m = Math.min(+n, sv.statPts); sv.stats[k] += m; sv.statPts -= m; };
+    const main = P.mainStat(sv.cls), bad = main === 'str' ? 'int' : 'str';
+    if (k === bad && !statWarned) {   // 點到別的職業的屬性：提醒一次，還是可以點
+      openConfirmModal({
+        badge: '小提醒', iconHtml: '💡', title: `${P.STATS[bad].name}比較適合${main === 'str' ? '法師' : '劍士'}`,
+        msg: `你是${main === 'str' ? '劍士' : '法師'}，點「${P.STATS[main].name}」會更強。\n還是要點${P.STATS[bad].name}嗎？（之後可以免費重置）`,
+        cancelText: '先不要', okText: '還是要點',
+      }, () => { statWarned = true; add(); finish(); });
+      return;
+    }
+    add();
+  }
+  else if (act === 'build') {
+    const b = P.planBuild(sv), nm = (id) => SKILL_DEFS[id].name.replace('<br>', '');
+    const rows = (l) => l.map(([t, x, y]) => `<span>${t} ${x}<em>➜</em><b class="${y > x ? 'up' : y < x ? 'dn' : ''}">${y}</b></span>`).join('');
+    const st = Object.keys(P.STATS).map(id => [P.STATS[id].name, sv.stats[id], b.stats[id]]), sk = P.SKILL_IDS[sv.cls].map(id => [nm(id), P.skLv(sv, id), P.skLv({ ...sv, sl: b.sl }, id)]);
+    const chg = (l) => l.filter(([, x, y]) => x !== y);
+    if (!chg(st).length && !chg(sk).length) { toast('已經是推薦的配法了！'); return; }
+    openConfirmModal({
+      cls: 'build', badge: '免費', iconHtml: '✨', title: '幫你重新配點？',
+      msgHtml: `${chg(st).length ? `<div class="cfm-build"><h4>能力點</h4>${rows(chg(st))}</div>` : ''}${chg(sk).length ? `<div class="cfm-build"><h4>技能等級</h4>${rows(chg(sk))}</div>` : ''}<p class="cfm-note">出戰的 2 招不會換，之後還能自己改</p>`,
+      okText: '幫我配點',
+    }, () => {
+      const p2 = P.planBuild(sv); Object.assign(sv, p2);
+      refreshCampPlayer(); toast('配好了！'); finish();
+    });
+    return;
+  }
   else if (act === 'resetstat') { sv.statPts += Object.values(sv.stats).reduce((a, b) => a + b, 0); sv.stats = { str: 0, int: 0, vit: 0, agi: 0 }; }
   else if (act === 'resetskill') {
     const spent = Object.values(sv.sl || {}).reduce((a, b) => a + Math.max(0, (b || 1) - 1), 0);
@@ -11239,7 +11269,7 @@ setWorld(sv ? sv.stage : 1, false);
 loop();
 
 // ================= Service Worker 離線快取與背景預先下載 =================
-const SW_APP_VER = '20261224u';
+const SW_APP_VER = '20261224v';
 const SW_CORE_CACHE = `hero-core-${SW_APP_VER}`;
 const SW_ASSET_CACHE = `hero-assets-${SW_APP_VER}`;
 const SW_META_CACHE = 'hero-meta-v1';
@@ -12447,7 +12477,7 @@ function handleCoopMessage(type, data) {
 async function loadCoopMod() {
   if (coopMod) return coopMod;
   if (!coopModPromise) {
-    coopModPromise = import('./coop.js?v=20261224u').then((m) => {
+    coopModPromise = import('./coop.js?v=20261224v').then((m) => {
       coopMod = m;
       if (!coopMsgWired) {
         coopMsgWired = true;
