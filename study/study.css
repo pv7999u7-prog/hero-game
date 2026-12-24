@@ -1960,3 +1960,52 @@
   font-size: 13px;
   font-weight: 800;
 }
+
+/* ===== DailyStudy：設定精靈、題庫、重點 ===== */
+.ds-setup { max-width: 680px; }
+.ds-setup h2 { margin: 0 0 6px; font-size: 22px; color: #3d2c5e; }
+.ds-setup p { margin: 0 0 12px; line-height: 1.6; }
+.ds-steps { list-style: none; display: flex; gap: 8px; margin: 12px 0; padding: 0; }
+.ds-steps li { flex: 1; text-align: center; font-size: 14px; font-weight: 800; color: #6b5b8a; border-top: 5px solid #ddd2f0; padding-top: 6px; }
+.ds-steps .on { border-color: #6e6bf5; color: #3d2c5e; }
+.ds-steps .ok { border-color: #58b97b; }
+.ds-nav { display: flex; gap: 10px; }
+.ds-nav .btn { flex: 1; margin: 0; }
+.ds-err { color: #b3263f; font-weight: 800; min-height: 1.5em; margin-top: 8px; }
+.ds-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 7px 0; font-weight: 800; }
+.ds-row > span { flex: 0 0 auto; }
+.ds-row input, .ds-row select, .ds-form textarea { font: inherit; min-height: 44px; padding: 6px 10px; border-radius: 10px; border: 1px solid #a99bc7; background: #fff; color: #3d2c5e; max-width: 68%; min-width: 0; }
+.ds-form textarea { display: block; width: 100%; max-width: none; margin: 4px 0 8px; box-sizing: border-box; user-select: text; -webkit-user-select: text; }
+.ds-form .ds-row input:not([type=date]), #ds-add .ds-row select { flex: 1; }
+.ds-help { display: block; color: #6b5b8a; margin: 4px 0 8px; line-height: 1.5; }
+.ds-pub { border: 0; margin: 0; padding: 5px 0; display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.ds-pub legend { float: left; width: 52px; font-weight: 900; }
+.ds-pill input { position: absolute; opacity: 0; }
+.ds-pill span { display: inline-flex; align-items: center; min-height: 44px; padding: 0 14px; border-radius: 22px; border: 1px solid #a99bc7; background: #fff; font-weight: 800; box-sizing: border-box; }
+.ds-pill input:checked + span { background: #5a57d9; border-color: #5a57d9; color: #fff; }
+.ds-pill input:focus-visible + span { outline: 3px solid #f0a92e; outline-offset: 2px; }
+.ds-check { display: flex; gap: 10px; align-items: center; padding: 8px 0; font-weight: 700; }
+.ds-check input { width: 22px; height: 22px; flex: none; }
+.ds-cover td { vertical-align: top; line-height: 1.6; }
+.ds-low { font-style: normal; font-size: 12px; font-weight: 900; color: #8f3d00; background: #ffe7c7; border-radius: 6px; padding: 1px 6px; }
+.ds-item { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 8px 0; border-bottom: 1px dashed #e4dcef; }
+.ds-item > span:first-child { min-width: 0; overflow-wrap: anywhere; }
+.ds-item small, .ds-item b { display: block; }
+.ds-item > span:last-child:not(:first-child) { display: grid; gap: 6px; flex: none; }
+.ds-item .mini { flex: none; }
+.ds-btns { display: flex; flex-wrap: wrap; gap: 8px; margin: 8px 0; }
+#pbody .mini.gray, #study-screen .mini.gray { color: #4a3b6b; }
+#pbody .mini { min-height: 40px; }
+.ds-setup-note { display: flex; justify-content: space-between; align-items: center; gap: 10px; }
+.ds-link { display: block; margin: 10px auto 0; border: 0; background: none; font: inherit; font-size: 14px; color: #5b4a80; text-decoration: underline; min-height: 40px; }
+.ds-note-btn { flex: none; font-size: 13px; }
+.ds-notes { width: min(620px, 94vw); max-height: 86vh; display: flex; flex-direction: column; text-align: left; box-sizing: border-box; }
+.ds-notes ul { list-style: none; margin: 0 0 14px; padding: 0; overflow: auto; -webkit-overflow-scrolling: touch; }
+.ds-notes li { display: flex; gap: 10px; align-items: flex-start; padding: 10px 0; border-top: 1px solid #ece5f7; font-size: 17px; line-height: 1.65; }
+.ds-tag { flex: none; border-radius: 8px; padding: 0 8px; font-size: 14px; font-weight: 900; background: #e4ecff; color: #29489c; }
+.ds-tag.t1 { background: #fff0d6; color: #8a4b00; }
+.ds-tag.t2 { background: #ffe3e6; color: #a3213a; }
+.ds-tag.t3 { background: #e2f5e8; color: #1d6b39; }
+[data-pt][hidden] { display: none; }
+#ptabs { overflow-x: auto; }
+@media (max-width: 560px) { .ds-steps li { font-size: 12px; } .ds-row input, .ds-row select { max-width: 62%; } }

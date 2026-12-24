@@ -1,4 +1,4 @@
-// 星光勇者・爸媽學習看板 PWA 前端（完全獨立於其他專案）
+// DailyStudy・爸媽學習看板 PWA 前端（完全獨立於其他專案）
 'use strict';
 
 (function () {
@@ -565,7 +565,7 @@
     let html = `
       <header class="pb-topbar">
         <div class="pb-brand">
-          <h1>📚 星光勇者</h1>
+          <h1>📚 DailyStudy</h1>
           <span class="pb-badge">爸媽看板</span>
         </div>
         <div class="pb-actions">

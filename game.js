@@ -1,26 +1,26 @@
-// 星光勇者 · 試玩版（第 1 章第 1 關）
+// DailyStudy · 遊戲主程式
 // 角色／骷髏模型：KayKit (Kay Lousberg) CC0；史萊姆、菇菇、場景為程式生成原創造型
 import * as THREE from 'three';
-import { GLTFLoader } from './lib/GLTFLoader.js?v=20261224e';
+import { GLTFLoader } from './lib/GLTFLoader.js?v=20261224f';
 import * as SkeletonUtils from './lib/SkeletonUtils.js';
-import * as P from './progress.js?v=20261224e';
+import * as P from './progress.js?v=20261224f';
 // 試玩新功能開關（家長專區開啟，只存在這台裝置；孩子的裝置預設關閉）：特殊關卡、星光通行證、營地家園
 const BETA = (() => { try { return localStorage.getItem('heroBeta') === '1' || /[?&]beta=1/.test(location.search); } catch (_) { return false; } })();
 P.setBeta(BETA);
-import { buildWorld as buildStageWorld, STAR_TEX } from './world.js?v=20261224e';
-import { BUILD } from './monsters.js?v=20261224e';
-import * as AU from './audio.js?v=20261224e';
-import * as Study from './study/study.js?v=20261224e';
-import * as NewHero from './newhero.js?v=20261224e';
-import * as WING3D from './wings3d.js?v=20261224e';
-import * as PETS3D from './pets3d.js?v=20261224e';
-import * as BOSS3D from './boss3d.js?v=20261224e';
-import { createSpecialManager, buildMimic } from './special.js?v=20261224e';
+import { buildWorld as buildStageWorld, STAR_TEX } from './world.js?v=20261224f';
+import { BUILD } from './monsters.js?v=20261224f';
+import * as AU from './audio.js?v=20261224f';
+import * as Study from './study/study.js?v=20261224f';
+import * as NewHero from './newhero.js?v=20261224f';
+import * as WING3D from './wings3d.js?v=20261224f';
+import * as PETS3D from './pets3d.js?v=20261224f';
+import * as BOSS3D from './boss3d.js?v=20261224f';
+import { createSpecialManager, buildMimic } from './special.js?v=20261224f';
 BUILD.mimic = buildMimic;
-import * as HOME3D from './home3d.js?v=20261224e';
-import { createHomeWalkManager } from './homewalk.js?v=20261224e';
-import { windFx, precompileWindFx, getWindFxPoolStats } from './windfx.js?v=20261224e';
-import { skillFx, precompileSkillFx, skillFxStats, bossShotMesh, tickBossShots } from './skillfx.js?v=20261224e';
+import * as HOME3D from './home3d.js?v=20261224f';
+import { createHomeWalkManager } from './homewalk.js?v=20261224f';
+import { windFx, precompileWindFx, getWindFxPoolStats } from './windfx.js?v=20261224f';
+import { skillFx, precompileSkillFx, skillFxStats, bossShotMesh, tickBossShots } from './skillfx.js?v=20261224f';
 
 // ================= 平衡數值（之後 100 關都從這裡調） =================
 const CLASSES = {
@@ -3781,7 +3781,7 @@ function tornado(follow, dur, rad = 1, gold = false) {
 const FX_SHEETS = {};
 const FX_N = { tornado_blue: 23, spin_gold: 24, spin_fire: 24, judge: 24, bash: 24, roar: 24, leap: 24, spin_lv1: 24, mage_fire: 24, mage_fire_blue: 24, mage_nova: 24, mage_heal: 24, mage_heal_gold: 24, mage_blink: 24, mage_storm: 24, knight_crush: 24, knight_crush_aw: 24, knight_flame: 24, knight_flame_aw: 24, mage_chain: 24, mage_chain_aw: 24, mage_vortex: 24, mage_vortex_aw: 24, dodge: 24, perfect_dodge: 24, perfect_block: 24, block_shield: 24 };   // 每張序列圖的格數（6×4）
 function fxSheet(name, cols, rows, n) {
-  if (!FX_SHEETS[name]) { const t = new THREE.TextureLoader().load(`assets/fx/${name}.webp?v=20261224e`); t.colorSpace = THREE.SRGBColorSpace; FX_SHEETS[name] = { t, cols, rows, n }; }
+  if (!FX_SHEETS[name]) { const t = new THREE.TextureLoader().load(`assets/fx/${name}.webp?v=20261224f`); t.colorSpace = THREE.SRGBColorSpace; FX_SHEETS[name] = { t, cols, rows, n }; }
   return FX_SHEETS[name];
 }
 // 序列圖：整張一個 sprite（不再拆上下兩層，避免中間一條切線、怪物一半在前一半在後）。
@@ -10356,20 +10356,33 @@ function sbxEnd() {
 }
 // ================= 家長專區（4 位數密碼；忘記密碼用萬用碼 27140） =================
 const MASTER_PIN = '27140';
+// 還沒有角色時，密碼先記在學習存檔；有角色後以遊戲存檔為準
+const parentPin = () => (sv && sv.pin) || Study.getSavedPin();
+function setParentPin(pin) {
+  Study.savePin(pin);
+  if (sv) { sv.pin = pin; if (!TEST) P.save(sv); }
+}
 function parentLogin() {
-  if (!sv) return false;
-  if (!sv.pin) {
+  const cur = parentPin();
+  if (!cur) {
     const a = prompt('第一次使用：請設定 4 位數家長密碼'); if (a === null) return false;
     if (!/^\d{4}$/.test(a)) { alert('請輸入 4 位數字'); return false; }
     if (prompt('再輸入一次確認') !== a) { alert('兩次不一樣，請重來'); return false; }
-    sv.pin = a; if (!TEST) P.save(sv); return true;
+    setParentPin(a); return true;
   }
   const a = prompt('請輸入家長密碼（忘記密碼請輸入萬用碼）'); if (a === null) return false;
-  if (a === sv.pin) return true;
-  if (a === MASTER_PIN) { const old = sv.pin; sv.pin = ''; alert('萬用碼正確，請重新設定密碼'); if (parentLogin()) return true; sv.pin = old; return false; }
+  if (a === cur) return true;
+  if (a === MASTER_PIN) { setParentPin(''); alert('萬用碼正確，請重新設定密碼'); if (parentLogin()) return true; setParentPin(cur); return false; }
   alert('密碼不對'); return false;
 }
-let parentTab = 'game';
+let parentFromStudy = false;
+function openParentPanel(tab, fromStudy) {
+  if (!parentLogin()) return;
+  parentTab = tab; parentFromStudy = fromStudy;
+  if (fromStudy) Study.closeStudy();
+  renderParent(); swRefreshStatus(); $('parent').classList.remove('hidden');
+}
+let parentTab = 'overview';
 $('ptabs').addEventListener('click', (ev) => {
   const b = ev.target.closest('button[data-ptab]');
   if (!b) return;
@@ -10378,10 +10391,9 @@ $('ptabs').addEventListener('click', (ev) => {
 });
 function renderParent() {
   $('ptabs').querySelectorAll('button[data-ptab]').forEach(b => b.classList.toggle('on', b.dataset.ptab === parentTab));
-  if (parentTab === 'study') {
-    Study.renderParentStudy($('pbody'));
-    return;
-  }
+  $('ptabs').querySelector('.on')?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+  if (parentTab !== 'game') { Study.renderParentStudy($('pbody'), parentTab); return; }
+  if (!sv) { $('pbody').innerHTML = '<div class="pstat">還沒有建立遊戲角色。孩子選好角色後，這裡會出現遊戲設定。</div>'; return; }
   P.rollDay(sv);
   const cap = P.progressCap(sv), lag = P.behind(sv), bonus = sv.bonus && sv.bonus.day === sv.day;
   const ms = P.mainStatus(sv), wk = ['日', '一', '二', '三', '四', '五', '六'];
@@ -10401,7 +10413,7 @@ function renderParent() {
   <div class="prow"><span>今天加一次補課<small>多 10 分鐘戰鬥＋5 分鐘營地，只在落後時能開（先補主線）</small></span><button class="mini" data-p="bonus" ${bonus || !lag ? 'disabled' : ''}>${bonus ? '今天已加開' : '加開'}</button></div>
   <div class="prow"><span>讓 Boss 今天再挑戰一次<small>Boss 一天只能打一次；特殊情況可以重開</small></span><button class="mini" data-p="boss" ${sv.bossTry === sv.day ? '' : 'disabled'}>重開</button></div>
   ${sv.dateWarn ? '<div class="prow"><span>日期改回來了，用現在的日期繼續</span><button class="mini" data-p="date">確認</button></div>' : ''}
-  <div class="prow"><span>今天學習複習：<b>${P.reviewInfo(sv) ? P.reviewInfo(sv).score + ' 分（小瑪莉 ' + P.reviewInfo(sv).used + '/' + P.reviewInfo(sv).spins + ' 次）' : '尚未完成'}</b><small>每日學習 5 科完成自動發放 1 次，達 ${P.SLOT.pass} 分發放 2 次</small></span></div>
+  <div class="prow"><span>今天學習複習：<b>${P.reviewInfo(sv) ? P.reviewInfo(sv).score + ' 分（小瑪莉 ' + P.reviewInfo(sv).used + '/' + P.reviewInfo(sv).spins + ' 次）' : '尚未完成'}</b><small>每日學習全科完成自動發放 1 次，達 ${P.SLOT.pass} 分發放 2 次</small></span></div>
   <div class="prow"><span>更改家長密碼</span><button class="mini" data-p="pin">更改</button></div>
   ${NewHero.FEMALE_HERO_READY ? `<div class="prow"><span>🎭 主角外型（免費切換，數值完全相同）：<b>${sv.gender === 'female' ? '👧 女生' : '👦 男生'}</b></span><span><button class="mini ${sv.gender !== 'female' ? '' : 'gray'}" data-p="genderMale">👦 男生</button> <button class="mini ${sv.gender === 'female' ? '' : 'gray'}" data-p="genderFemale">👧 女生</button></span></div>` : ''}
   <div class="prow" style="flex-wrap:wrap;gap:6px"><span style="flex:1 1 220px">離線快取資源<small id="p-cache-info">${swCacheSummary()}</small><div style="height:6px;border-radius:4px;background:rgba(120,130,170,0.22);margin-top:4px;overflow:hidden"><div id="p-cache-bar" style="height:100%;width:${swState.pct}%;background:linear-gradient(90deg,#5bd4ff,#9a7aff);transition:width .2s"></div></div></span><button class="mini" data-p="cacheAll" id="p-cache-btn" ${swState.running ? 'disabled' : ''}>${swState.running ? `下載中 ${swState.pct}%` : '📦 下載全部遊戲資源（建議 Wi-Fi）'}</button></div>
@@ -10411,8 +10423,11 @@ function renderParent() {
   ${demoHtml()}
   <small>今天是星期${wk[new Date().getDay()]}。主線狀態：${ms.ok ? '可以打' : MAIN_WHY[ms.why]}</small>`;
 }
-$('b-parent').addEventListener('click', () => { if (!parentLogin()) return; renderParent(); swRefreshStatus(); $('parent').classList.remove('hidden'); });
-$('p-close').addEventListener('click', () => { $('parent').classList.add('hidden'); if (!TEST) P.save(sv); showTitle(); });
+$('b-parent').addEventListener('click', () => openParentPanel('overview', false));
+$('p-close').addEventListener('click', () => {
+  $('parent').classList.add('hidden'); if (!TEST && sv) P.save(sv);
+  if (parentFromStudy) { parentFromStudy = false; Study.openStudy(); } else showTitle();
+});
 $('pbody').addEventListener('change', (ev) => {
   if (parentTab !== 'game') return;
   if (ev.target.id === 'p-demo-cls') { demoCls = ev.target.value; return; }
@@ -10472,7 +10487,7 @@ $('pbody').addEventListener('click', (ev) => {
   if (k === 'demoBoss') { startDemo(+b.dataset.st, $('p-demo-cls').value, 0, true); return; }
   if (k === 'demoStar') { startDemo(P.STAGES, $('p-demo-cls').value, +b.dataset.star); return; }
   if (k === 'demoStarBoss') { startDemo(P.STAGES, $('p-demo-cls').value, +b.dataset.star, true); return; }
-  if (k === 'pin') { const old = sv.pin; sv.pin = ''; if (!parentLogin()) sv.pin = old; }
+  if (k === 'pin') { const old = parentPin(); setParentPin(''); if (!parentLogin()) setParentPin(old); }
   if ((k === 'genderMale' || k === 'genderFemale') && NewHero.FEMALE_HERO_READY) {
     sv.gender = k === 'genderFemale' ? 'female' : 'male';
     if (!TEST) P.save(sv);
@@ -10485,7 +10500,7 @@ $('pbody').addEventListener('click', (ev) => {
   }
   if (!TEST) P.save(sv); renderParent();
 });
-$('b-new').addEventListener('click', () => { if (sv && sv.pin && !parentLogin()) return; if (confirm('確定要清除存檔、從頭開始嗎？（等級、裝備都會不見）')) { P.wipe(); sv = null; showTitle(); } });
+$('b-new').addEventListener('click', () => { if (parentPin() && !parentLogin()) return; if (confirm('確定要清除遊戲存檔、從頭開始嗎？（等級、裝備都會不見，學習紀錄會保留）')) { Study.savePin(parentPin()); P.wipe(); sv = null; showTitle(); } });
 
 // ================= 操作（觸控＋鍵盤） =================
 const joy = $('joy'), knob = $('knob');
@@ -10718,7 +10733,7 @@ $('cls-info').addEventListener('click', (ev) => {
   }
   if (!ev.target.closest('#b-confirm') || !pickedCls) return;
   if (TEST) return startGame(pickedCls);
-  sv = P.newSave(pickedCls, CAMP2 ? pickedHair : '', pickedGender); syncStudyReview(); P.save(sv); openCamp();
+  sv = P.newSave(pickedCls, CAMP2 ? pickedHair : '', pickedGender); sv.pin = Study.getSavedPin(); const sd = Study.getSemesterDates(); sv.startDate = sd.startDate; sv.endDate = sd.endDate; syncStudyReview(); P.save(sv); openCamp().then(openPendingSlot);
 });
 $('b-collect').addEventListener('click', () => collectAllLoot());
 $('pausebtn').addEventListener('click', () => {
@@ -10837,6 +10852,12 @@ function syncStudyReview() {
   updateSlotBtn();
 }
 
+let slotAfterCamp = false;
+function openPendingSlot() {
+  if (!slotAfterCamp || state !== 'camp') return;
+  slotAfterCamp = false; syncStudyReview(); updateSlotBtn();
+  if (P.spinsLeft(sv) > 0) openSlot();
+}
 Study.initStudy({
   getSave: () => sv,
   setSemesterDates: ({ startDate, endDate } = {}) => {
@@ -10861,18 +10882,23 @@ Study.initStudy({
   verifyParentPin: (input) => {
     const s = String(input ?? '').trim();
     if (!s) return { ok: false, msg: '請輸入家長密碼' };
-    if (sv && sv.pin) {
-      if (s === sv.pin || s === MASTER_PIN) return { ok: true };
-      return { ok: false, msg: '密碼不對，請再試一次' };
-    }
-    if (s === MASTER_PIN) return { ok: true };
-    if (/^\d{4}$/.test(s)) {
-      if (sv) { sv.pin = s; if (!TEST) P.save(sv); }
-      return { ok: true, created: true };
-    }
-    return { ok: false, msg: '尚未設定家長密碼，請輸入 4 位數字（或萬用碼）' };
+    const cur = parentPin();
+    if (s === MASTER_PIN || (cur && s === cur)) return { ok: true };
+    if (cur) return { ok: false, msg: '密碼不對，請再試一次' };
+    if (/^\d{4}$/.test(s)) { setParentPin(s); return { ok: true, created: true }; }
+    return { ok: false, msg: '尚未設定家長密碼，請輸入 4 位數字' };
   },
-  hasParentPin: () => Boolean(sv && sv.pin),
+  hasParentPin: () => Boolean(parentPin()),
+  setParentPin,
+  openParent: () => openParentPanel('overview', true),
+  openParentTab: (tab) => { parentTab = tab; renderParent(); },
+  closeParent: () => { $('parent').classList.add('hidden'); parentFromStudy = false; },
+  beforeRestore: () => { P.setSaveLock(true); },
+  goSlot: () => {   // 評分後直接玩小瑪莉，關掉就在營地；還沒有角色就先選角色
+    slotAfterCamp = true;
+    if (!sv) { showTitle(); return; }
+    if (state === 'camp') { renderCamp(); updateSlotBtn(); openPendingSlot(); } else openCamp().then(openPendingSlot);
+  },
   goCamp: () => {
     if (!sv) showTitle();
     else if (state === 'camp') { renderCamp(); updateSlotBtn(); if (P.hasWingPending(sv)) openWingCmpModal(); }
@@ -10886,7 +10912,7 @@ setWorld(sv ? sv.stage : 1, false);
 loop();
 
 // ================= Service Worker 離線快取與背景預先下載 =================
-const SW_APP_VER = '20261224e';
+const SW_APP_VER = '20261224f';
 const SW_CORE_CACHE = `hero-core-${SW_APP_VER}`;
 const SW_ASSET_CACHE = `hero-assets-${SW_APP_VER}`;
 const SW_META_CACHE = 'hero-meta-v1';
@@ -11055,7 +11081,7 @@ loadAll().then(() => {
   // 按需載入：開機不預抓全部 10 隻 Boss 與 7 款翅膀；等畫面穩定後再背景補快取
   if (!TEST && swState.supported) setTimeout(() => swDownloadAll({ silent: true, concurrency: 2 }), 6500);
   $('loading').classList.add('hidden'); showTitle();
-  if (!STUDY_BYPASS && (Study.needsGrade() || Study.isLocked())) {
+  if (!STUDY_BYPASS) {   // 打開 App 的第一頁就是每日學習
     Study.openStudy();
   }
   setTimeout(prefetchModels, 4500);
@@ -11075,7 +11101,7 @@ document.addEventListener('click', (ev) => {
 syncAudioBtns();
 
 // ================= 複習獎勵：星光小瑪莉 =================
-// 分數僅來自每日學習完成全部 5 科後依答對率算出的今日總分
+// 分數僅來自每日學習完成全部科目後依答對率算出的今日總分
 let slotBusy = false, slotPos = 0;
 function updateSlotBtn() { const b = $('c2-slot'); if (!b) return; const n = sv ? P.spinsLeft(sv) : 0; b.classList.toggle('hidden', n <= 0); b.textContent = `🎰 小瑪莉 ×${n}`; }
 function buildSlot() {
@@ -12121,7 +12147,7 @@ function handleCoopMessage(type, data) {
 async function loadCoopMod() {
   if (coopMod) return coopMod;
   if (!coopModPromise) {
-    coopModPromise = import('./coop.js?v=20261224e').then((m) => {
+    coopModPromise = import('./coop.js?v=20261224f').then((m) => {
       coopMod = m;
       if (!coopMsgWired) {
         coopMsgWired = true;

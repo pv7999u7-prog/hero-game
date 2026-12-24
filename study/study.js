@@ -1,7 +1,9 @@
 // 每日學習 UI 與流程控制（時間預算、交錯練習、第二次機會、數字輸入／排序／英文打字／手寫生字、段考分段、家長統計）
 import * as E from './engine.js';
 import * as Push from './push.js';
-import { SLOT, reviewInfo, spinsLeft } from '../progress.js?v=20261224e';
+import * as PUI from './parent-ui.js';
+import { APP_NAME } from './config.js';
+import { SLOT, reviewInfo, spinsLeft } from '../progress.js?v=20261224f';
 
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
@@ -19,14 +21,20 @@ let hooks = {
   hasParentPin: () => false,
   goCamp: () => {},
   goTitle: () => {},
+  goSlot: () => {},
+  setParentPin: () => {},
+  openParentTab: () => {},
+  beforeRestore: () => {},
   openParent: () => {},
+  closeParent: () => {},
   toast: null,
 };
 
+let setupCancelable = false;
 let screenEl = null;
 let curData = null;             // 目前年級題庫
 let curCards = null;            // 目前年級背誦卡
-let view = 'home';              // 'grade' | 'home' | 'subject' | 'quiz' | 'result' | 'done'
+let view = 'home';              // 'setup' | 'home' | 'subject' | 'quiz' | 'result' | 'done'
 let curSubjId = null;
 let selectedChKeys = new Set();
 let selectedLv = 1;
@@ -37,6 +45,9 @@ let lastResult = null;
 let parentSubjFilter = '';      // 家長教學進度頁選擇的科目
 let parentExpandedExamIdx = -1; // 家長段考設定目前展開範圍的考試索引
 let parentExamScopeSubj = 'chi'; // 家長段考範圍編輯目前選的科目
+let notesCh = null;             // 正在看重點的章節 key
+let parentLoad = 0;             // 家長頁載入序號，避免連點分頁時舊畫面蓋掉新畫面
+const bankForm = { subj: '', unit: '', kind: 'q' };
 let quizTimerId = null;         // 建議時間進度條計時器（僅更新細條寬度，不顯示倒數）
 
 function stopQuizTimer() {
@@ -183,6 +194,10 @@ export function isTodayDone() {
   return E.isTodayDone();
 }
 
+export const getSavedPin = () => E.getState().pin || '';
+export function savePin(pin) { const st = E.getState(); st.pin = /^\d{4}$/.test(pin || '') ? pin : ''; E.saveState(st); }
+export const getSemesterDates = () => E.getSemesterDates();
+
 export function needsGrade() {
   return E.needsGrade();
 }
@@ -227,6 +242,14 @@ function getSlotStatus(sum) {
 }
 
 export async function openStudy(opts = {}) {
+  try { return await openStudyNow(opts); } catch (e) {
+    console.error(e);
+    const el = ensureScreen(); el.classList.remove('hidden');
+    el.innerHTML = '<div class="st-wrap"><div class="st-card" style="margin-top:20vh;text-align:center"><h2>題庫讀取失敗</h2><p>請確認網路，再試一次。</p><button class="btn" id="st-retry-load">再試一次</button></div></div>';
+    el.querySelector('#st-retry-load').addEventListener('click', () => openStudy(opts));
+  }
+}
+async function openStudyNow(opts) {
   stopQuizTimer();
   clearNoticeToast();
   const el = ensureScreen();
@@ -234,8 +257,9 @@ export async function openStudy(opts = {}) {
   el.classList.remove('hidden');
   Push.flushReportQueue().catch(() => {});
 
-  if (!st.grade || opts.forceGrade) {
-    view = 'grade';
+  if (!st.grade || opts.setup) {
+    setupCancelable = Boolean(st.grade);
+    view = 'setup';
     render();
     return;
   }
@@ -264,10 +288,10 @@ export function closeStudy() {
 }
 
 async function ensureCurData(grade) {
-  if (curData && curData.grade === grade && Array.isArray(curCards)) return curData;
   const el = ensureScreen();
-  el.innerHTML = `<div class="st-wrap"><div class="st-card" style="text-align:center;margin-top:20vh;font-size:20px;font-weight:800">📚 載入${grade === 7 ? '國一' : '小五'}題庫與背誦卡中…</div></div>`;
-  const [data, cards] = await Promise.all([E.loadGradeData(grade), E.loadGradeCards(grade)]);
+  if (!curData || curData.grade !== grade) el.innerHTML = `<div class="st-wrap"><div class="st-card" style="text-align:center;margin-top:20vh;font-size:20px;font-weight:800">📚 載入${esc(E.Content.gradeName(grade))}題庫與背誦卡中…</div></div>`;
+  const data = await E.loadGradeData(grade);
+  const cards = data.cards;
   curData = data;
   curCards = cards;
   return curData;
@@ -292,11 +316,13 @@ function openSubjectView(subjId) {
   } else if (termInfo.mode === 'warmup') {
     selectedChKeys = new Set(subj?.chapters?.length ? [subj.chapters[0].key] : []);
   } else {
-    selectedChKeys = new Set(
-      (subj?.chapters || [])
-        .filter((c, idx) => idx >= curIdx - 1 || !E.isChapterLocked(subj, c.key, curData.grade))
-        .map(c => c.key)
-    );
+    // 先用孩子上次選的章節；第一次則有細分節次的科目全選（由節次控制），其他選目前章節和前一章
+    const chs = subj?.chapters || [];
+    const open = (k) => chs.some(c => c.key === k) && !E.isChapterLocked(subj, k, curData.grade);
+    const last = E.getLastSelection(subjId, curData).filter(open);
+    selectedChKeys = new Set(last.length ? last : chs.some(c => c.secs?.length)
+      ? chs.filter((c, idx) => idx >= curIdx - 1 || open(c.key)).map(c => c.key)
+      : chs.slice(Math.max(0, curIdx - 1), curIdx + 1).map(c => c.key));
   }
   selectedLv = termInfo.mode === 'warmup' ? 1 : E.recommendDiff(subjId);
   view = 'subject';
@@ -454,6 +480,12 @@ function resetItemTransientState() {
   quiz.itemStartedAt = Date.now();
 }
 
+// 背誦卡有些是從題目做的：同一回背過就不再出同一題
+function withoutCards(cards) {
+  const ids = new Set(cards.map(c => c.qid).filter(Boolean));
+  return ids.size ? { ...curData, questions: curData.questions.filter(q => !ids.has(q.id)) } : curData;
+}
+
 function startQuiz({ review = false, challenge = false } = {}) {
   if (challenge) {
     const pickedQs = E.pickSemesterChallengeQuestions(curData, E.STUDY.challengeSize);
@@ -598,7 +630,8 @@ function startQuiz({ review = false, challenge = false } = {}) {
     }
 
     const selChs = [...selectedChKeys];
-    const picked = E.pickQuestions(curData, curSubjId, selChs, roundLv, initQCount, { grade: curData.grade });
+    if (termInfo.mode === 'normal' || termInfo.mode === 'post_exam') E.setLastSelection(curSubjId, curData, selChs);
+    const picked = E.pickQuestions(withoutCards(cardPick.cards), curSubjId, selChs, roundLv, initQCount, { grade: curData.grade });
 
     if (isD1Light) {
       if (cardItems.length === 0 && picked.questions.length === 0) {
@@ -731,7 +764,7 @@ function adjustQuestionsAfterCards() {
   }
   if (targetN === quiz.initialQCount) return;
 
-  const picked = E.pickQuestions(curData, quiz.subjId, quiz.selectedChKeys, quiz.lv, targetN, { grade: curData.grade });
+  const picked = E.pickQuestions(withoutCards(quiz.items.slice(0, quiz.cardTotal).map(x => x.card)), quiz.subjId, quiz.selectedChKeys, quiz.lv, targetN, { grade: curData.grade });
   if (!picked.questions.length && !isD1Light) return;
   const cardHead = quiz.items.slice(0, quiz.cardTotal);
   const newQItems = picked.questions.map(q => prepareDisplayQuestion(q, quiz.lv, picked.sources?.[q.id] || 'primary'));
@@ -1376,7 +1409,7 @@ function finishQuiz() {
 function render() {
   const el = ensureScreen();
   if (view !== 'quiz') stopQuizTimer();
-  if (view === 'grade') renderGradePicker(el);
+  if (view === 'setup') renderSetupView(el);
   else if (view === 'home') renderHome(el);
   else if (view === 'subject') renderSubject(el);
   else if (view === 'quiz') renderQuiz(el);
@@ -1385,33 +1418,11 @@ function render() {
   el.scrollTop = 0;
 }
 
-function renderGradePicker(el) {
-  el.innerHTML = `
-    <div class="st-wrap st-grade-box">
-      <h1>✨ 星光勇者・每日學習</h1>
-      <div class="st-grade-sub">第一次進來，請先選擇你的年級（之後家長專區可以修改）</div>
-      <div class="st-grade-cards">
-        <button class="st-grade-card" data-grade="5">
-          <div class="gc-ic">🎒</div>
-          <b>小五</b>
-          <span>國語・數學・社會<br>自然・英文</span>
-        </button>
-        <button class="st-grade-card" data-grade="7">
-          <div class="gc-ic">📘</div>
-          <b>國一</b>
-          <span>國文・數學・社會<br>自然・英文</span>
-        </button>
-      </div>
-    </div>
-  `;
-  el.querySelectorAll('[data-grade]').forEach(btn => {
-    btn.addEventListener('click', async () => {
-      const g = Number(btn.dataset.grade);
-      E.setGrade(g);
-      await ensureCurData(g);
-      view = 'home';
-      render();
-    });
+function renderSetupView(el) {
+  PUI.renderSetup(el, {
+    hooks,
+    onDone: () => { curData = null; openStudy(); },
+    onCancel: setupCancelable ? () => openStudy() : null,
   });
 }
 
@@ -1556,14 +1567,16 @@ function renderHome(el) {
     <div class="st-wrap">
       <div class="st-topbar">
         <div class="st-topbar-l">
-          <h1 class="st-title">📚 今日學習</h1>
-          <span class="st-grade-pill">${st.grade === 7 ? '國一' : '小五'}</span>
+          <h1 class="st-title">📚 ${APP_NAME}</h1>
+          <span class="st-grade-pill">${esc(E.Content.gradeName(st.grade))}・${curData.sem}學期</span>
         </div>
         <div class="st-topbar-r">
-          <button class="st-nav-btn" id="st-back-game">${hasSv ? '⛺ 回營地' : '🏠 回標題'}</button>
+          <button class="st-nav-btn" id="st-open-parent">👨‍👩‍👧 家長專區</button>
+          <button class="st-nav-btn" id="st-back-game">${hasSv ? '⛺ 回營地' : '🏠 選角色'}</button>
         </div>
       </div>
 
+      ${E.needsSetup() ? `<div class="st-notice ds-setup-note"><span><b>家長還沒完成設定。</b>請確認教科書版本、段考日期和範圍。</span><button class="mini" id="st-open-setup">家長來設定</button></div>` : ''}
       ${renderTermModeBannerHtml(termInfo)}
       ${activeExam ? `<div class="st-exam-banner" id="st-exam-banner">${esc(formatExamBanner(activeExam))}</div>` : ''}
 
@@ -1582,7 +1595,8 @@ function renderHome(el) {
         <div class="st-sum-hint" id="st-home-hint">${homeHint}</div>
         ${sum.allDone ? `
           <div class="st-home-actions">
-            <button class="btn study-btn-green" id="st-go-adventure">⚔️ ${hasSv ? '回營地打怪！' : '開始冒險！'}</button>
+            ${getSlotStatus(sum).left > 0 ? `<button class="btn study-btn-green" id="st-home-slot">🎰 玩小瑪莉（${getSlotStatus(sum).left} 次）</button>` : ''}
+            <button class="btn ${getSlotStatus(sum).left > 0 ? 'ghost' : 'study-btn-green'}" id="st-go-adventure">⚔️ ${hasSv ? '回營地打怪！' : '開始冒險！'}</button>
           </div>
         ` : ''}
       </div>
@@ -1635,11 +1649,14 @@ function renderHome(el) {
     </div>
   `;
 
+  el.querySelector('#st-open-parent').addEventListener('click', () => hooks.openParent());
+  el.querySelector('#st-open-setup')?.addEventListener('click', () => openStudy({ setup: true }));
   el.querySelector('#st-back-game').addEventListener('click', () => {
     closeStudy();
     if (hooks.getSave()) hooks.goCamp();
     else hooks.goTitle();
   });
+  el.querySelector('#st-home-slot')?.addEventListener('click', () => { closeStudy(); hooks.goSlot(); });
   const advBtn = el.querySelector('#st-go-adventure');
   if (advBtn) {
     advBtn.addEventListener('click', () => {
@@ -1656,6 +1673,16 @@ function renderHome(el) {
   el.querySelectorAll('[data-subj]').forEach(btn => {
     btn.addEventListener('click', () => openSubjectView(btn.dataset.subj));
   });
+}
+
+// 重點文字：**粗體**、*斜體*，行首「重點：／易錯：」做成標籤
+const rich = (t) => esc(t).replace(/\*\*(.+?)\*\*/g, '<b>$1</b>').replace(/\*(.+?)\*/g, '<i>$1</i>');
+function notesHtml(ch) {
+  if (!ch) return '';
+  const line = (l) => { const m = /^(重點|常考|易錯|記法|補充（段考）)：([\s\S]*)$/.exec(l); return m ? `<li><span class="ds-tag t${'重常易記補'.indexOf(m[1][0])}">${m[1]}</span><span>${rich(m[2])}</span></li>` : `<li><span>${rich(l)}</span></li>`; };
+  return `<div class="st-pin-mask"><div class="st-pin-dialog ds-notes" role="dialog" aria-modal="true" aria-label="單元重點"><h3>${esc(ch.name)}</h3>
+    <ul>${(ch.n || []).map(line).join('')}${(ch.own || []).map(x => `<li><span class="ds-tag">家長補充</span><span>${esc(x.n)}</span></li>`).join('')}</ul>
+    <button class="btn" id="ds-note-close">看完了</button></div></div>`;
 }
 
 function renderSubject(el) {
@@ -1784,7 +1811,7 @@ function renderSubject(el) {
         </div>
         ${isWarmup ? `
           <div class="st-notice" style="margin-bottom:10px" id="st-warmup-note">
-            🌱 暖身週：保留 115 上學期題庫／背誦卡／錯題本（標成「上學期」）＋第一章輕量預習（只出 ★ 基礎題、答錯不扣分不進錯題本、「還沒教」不限次數）。
+            🌱 暖身週：保留上學期題庫／背誦卡／錯題本（標成「上學期」）＋第一章輕量預習（只出 ★ 基礎題、答錯不扣分不進錯題本、「還沒教」不限次數）。
           </div>
         ` : ''}
         ${isPostExam ? `
@@ -1847,6 +1874,7 @@ function renderSubject(el) {
                   ${locked ? '<span class="st-lock-tag">🔒 需家長確認</span>' : ''}
                   ${needsPin && roundEarlierApproved ? '<span class="st-unlock-tag">🔓 本回已確認</span>' : ''}
                   ${isCur ? '<span class="st-cur-tag">📍 目前章節</span>' : ''}
+                  ${ch.n?.length || ch.own?.length ? `<button type="button" class="mini alt ds-note-btn" data-ds-note="${ch.key}">📖 看重點</button>` : ''}
                   <span class="st-ch-cnt">可用 ${cnt.avail} 題</span>
                 </label>
                 ${ch.secs && ch.secs.length > 0 ? `
@@ -1870,6 +1898,7 @@ function renderSubject(el) {
       </div>
     </div>
 
+    ${notesHtml(subj.chapters.find(c => c.key === notesCh))}
     ${pinModal ? `
       <div class="st-pin-mask" id="st-pin-modal">
         <div class="st-pin-dialog">
@@ -1892,6 +1921,12 @@ function renderSubject(el) {
     ` : ''}
   `;
 
+  el.querySelectorAll('[data-ds-note]').forEach(b => b.addEventListener('click', (ev) => {
+    ev.preventDefault();
+    const y = el.scrollTop; notesCh = b.dataset.dsNote; render(); el.scrollTop = y;
+    el.querySelector('#ds-note-close').focus();
+  }));
+  el.querySelector('#ds-note-close')?.addEventListener('click', () => { const y = el.scrollTop; notesCh = null; render(); el.scrollTop = y; });
   el.querySelector('#st-to-home').addEventListener('click', () => {
     roundEarlierApproved = false;
     pinModal = null;
@@ -2199,7 +2234,7 @@ function renderQuiz(el) {
             <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap">
               <span class="st-chip st-card-tag" id="st-card-badge">📝 背誦</span>
               ${cur.prevTermCard ? '<span class="st-chip st-src-prev">📚 上學期</span>' : ''}
-              <span class="st-chip">${esc(chObj ? chObj.name : card.ch)}${secObj ? `・${esc(secObj.id)} ${esc(secObj.name)}` : (card.sec ? `・${esc(card.sec)}` : '')}</span>
+              <span class="st-chip">${esc(chObj ? chObj.name : curData.chNames[card.ch] || '')}${secObj ? `・${esc(secObj.id)} ${esc(secObj.name)}` : (card.sec ? `・${esc(card.sec)}` : '')}</span>
             </div>
             <span class="st-chip lv">${esc(kindLabel)}・${cur.isNew ? '✨ 新卡' : `🔁 Lv.${cur.box}`}${cur.mode === 'type' ? '・拼字' : ''}</span>
           </div>
@@ -2356,7 +2391,7 @@ function renderQuiz(el) {
         <div class="st-q-meta">
           <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap">
             ${quiz.isChallenge && qSubj ? `<span class="st-chip st-card-tag">${qSubj.icon} ${esc(qSubj.name)}</span>` : ''}
-            <span class="st-chip">${esc(chObj ? chObj.name : q.ch)}${secObj ? `・${esc(secObj.id)} ${esc(secObj.name)}` : (q.sec ? `・${esc(q.sec)}` : '')}</span>
+            <span class="st-chip">${esc(chObj ? chObj.name : curData.chNames[q.ch] || '')}${secObj ? `・${esc(secObj.id)} ${esc(secObj.name)}` : (q.sec ? `・${esc(q.sec)}` : '')}</span>
             ${modeLabelMap[cur.mode] ? `<span class="st-chip st-mode-tag">${modeLabelMap[cur.mode]}</span>` : ''}
             ${sourceTag}
           </div>
@@ -2393,12 +2428,14 @@ function renderQuiz(el) {
               </div>
             ` : ''}
             <button class="btn st-next-btn" id="st-next-btn">${nextLabel}</button>
+            <button class="ds-link" id="ds-flag">${E.getState().flags[q.id] ? '已告訴家長，再按一次取消' : '題目怪怪的，告訴家長'}</button>
           </div>
         ` : ''}
       </div>
     </div>
   `;
 
+  el.querySelector('#ds-flag')?.addEventListener('click', (ev) => { ev.target.textContent = E.toggleFlag(q) ? '已告訴家長，再按一次取消' : '題目怪怪的，告訴家長'; });
   el.querySelector('#st-quit-quiz').addEventListener('click', () => {
     const wasChal = Boolean(quiz && quiz.isChallenge);
     stopQuizTimer();
@@ -2608,22 +2645,18 @@ function renderDoneSummary(el) {
         </div>
         <div class="st-done-slot-note" id="st-done-slot-note">
           ${sum.formalScore
-            ? `營地的星光小瑪莉可以轉 <b>${spins}</b> 次${spins < 2 ? `（總分達 ${SLOT.pass} 分可轉 2 次）` : ''}`
-            : `營地的星光小瑪莉可以轉 <b>1</b> 次（${esc(termInfo.shortLabel)}沒有正式分數，固定轉 1 次）`}
+            ? `星光小瑪莉可以轉 <b>${spins}</b> 次${spins < 2 ? `（總分達 ${SLOT.pass} 分可轉 2 次）` : ''}`
+            : `星光小瑪莉可以轉 <b>1</b> 次（${esc(termInfo.shortLabel)}沒有正式分數，固定轉 1 次）`}
         </div>
         <div class="st-home-actions" style="margin-top:18px">
-          <button class="btn study-btn-green" id="st-done-camp">${hasSv ? '⛺ 回營地' : '🏠 回標題'}</button>
+          <button class="btn study-btn-green" id="st-done-slot">${hasSv ? '🎰 去玩小瑪莉' : '⚔️ 選角色，再玩小瑪莉'}</button>
           <button class="btn ghost" id="st-done-home">📚 回學習首頁</button>
         </div>
       </div>
     </div>
   `;
 
-  el.querySelector('#st-done-camp').addEventListener('click', () => {
-    closeStudy();
-    if (hooks.getSave()) hooks.goCamp();
-    else hooks.goTitle();
-  });
+  el.querySelector('#st-done-slot').addEventListener('click', () => { closeStudy(); hooks.goSlot(); });
   el.querySelector('#st-done-home').addEventListener('click', () => {
     view = 'home';
     render();
@@ -2631,13 +2664,24 @@ function renderDoneSummary(el) {
 }
 
 // ================= 家長專區「📚 學習」分頁 =================
-export async function renderParentStudy(container) {
+export async function renderParentStudy(container, tab = 'overview') {
+  const seq = ++parentLoad;
+  const again = () => renderParentStudy(container, tab);
   const scrollHost = container.closest('.pcard') || container.parentElement;
   const prevScrollTop = scrollHost ? scrollHost.scrollTop : 0;
   const st = E.getState();
   const grade = st.grade || 5;
   container.innerHTML = `<div class="pstat">載入學習資料中…</div>`;
-  const [data, cards] = await Promise.all([E.loadGradeData(grade), E.loadGradeCards(grade)]);
+  if (!st.grade) {
+    container.innerHTML = '<div class="pstat">還沒有設定年級。</div><button class="btn" id="ps-go-setup">開始設定</button>';
+    container.querySelector('#ps-go-setup').addEventListener('click', () => { hooks.closeParent(); openStudy({ setup: true }); });
+    return;
+  }
+  let data;
+  try { data = await E.loadGradeData(grade); } catch { container.innerHTML = '<div class="pstat">題庫讀取失敗，請確認網路後再切換一次分頁。</div>'; return; }
+  if (seq !== parentLoad) return;
+  const cards = data.cards;
+  if (curData && curData.key !== data.key) { curData = data; curCards = cards; }
   const sum = E.getDaySummary(undefined, data.subjects);
   const termInfo = sum.termInfo || E.getTermMode(grade);
   const semDates = E.getSemesterDates();
@@ -2693,15 +2737,34 @@ export async function renderParentStudy(container) {
     return { totalCh, text: parts.length ? parts.join('・') : '尚未勾選考試範圍' };
   };
 
+  const low = PUI.lowItems(data);
+  const todo = [
+    E.needsSetup() ? ['家長設定還沒完成', 'setup', '開始設定'] : null,
+    exams.every(e => !e.date) ? ['還沒填段考日期，不會自動進入複習期', 'course', '去填日期'] : null,
+    low.length ? [`題目偏少：${low.map(x => `${x.subj.name}${exams[x.exam - 1]?.name || ''}（${x.q} 題）`).join('、')}`, 'bank', '看題庫'] : null,
+    Object.keys(st.flags).length ? [`孩子回報 ${Object.keys(st.flags).length} 題怪怪的`, 'bank', '去看看'] : null,
+  ].filter(Boolean);
+  const course = E.getPubs(grade);
+
   container.innerHTML = `
+    <div data-pt="overview">
     <div class="pstat" id="ps-summary-stat">
-      目前年級：<b>${st.grade ? (st.grade === 7 ? '國一' : '小五') : '尚未選擇'}</b>　今日完成 <b>${sum.doneCount} / ${sum.totalSubjects}</b> 科
+      目前年級：<b>${esc(E.Content.gradeName(grade))}・${data.sem}學期</b>　今日完成 <b>${sum.doneCount} / ${sum.totalSubjects}</b> 科
       ${sum.allDone && sum.formalScore ? `　今日總分 <b>${E.formatScoreNum(sum.totalScore)} 分</b>` : ''}<br>
       目前模式：<b>${esc(termInfo.badgeText)}</b>（建議 ${esc(termInfo.targetMinText)}）<br>
       每天總用時：今日 <b>${timeStats.todayMin} 分鐘</b>${timeStats.avgDailySec !== null ? `（近 14 天平均 <b>${fmtDuration(timeStats.avgDailySec)}</b>）` : ''}・建議 ${esc(termInfo.targetMinText)}<br>
       星光小瑪莉：<b>${slot.rev ? `可抽 ${slot.rev.spins} 次（已抽 ${slot.rev.used} 次，剩 ${slot.left} 次）` : (sum.allDone ? `可抽 ${sum.earnedSpins} 次` : '尚未完成今日學習（0 次）')}</b>
     </div>
 
+    <div class="sec">📝 待處理</div>
+    <div class="st-p-sec-box" id="ps-todo">${todo.length ? todo.map(([t, k, b]) => `<div class="ds-item"><span>${esc(t)}</span><button class="mini" data-ps-go="${k}">${b}</button></div>`).join('') : '<small>都設定好了。</small>'}</div>
+    </div>
+
+    <div data-pt="course">
+    <div class="sec">🎒 年級與教科書版本</div>
+    <div class="st-p-sec-box" id="ps-course">${PUI.courseFormHtml(grade, course)}
+      <label class="ds-row"><span>使用內容</span><select id="ps-semmode">${PUI.semOptions()}</select></label>
+      <button class="mini" id="ps-course-save" disabled>儲存年級與版本</button> <small id="ps-course-msg"></small></div>
     <div class="sec" id="ps-term-sec">🗓️ 學期模式與日期設定</div>
     <div class="st-p-sec-box" id="ps-term-box">
       <div class="prow" style="padding:4px 0">
@@ -2720,6 +2783,9 @@ export async function renderParentStudy(container) {
       </div>
     </div>
 
+    </div>
+
+    <div data-pt="overview">
     ${postExamWeak ? `
       <div class="sec" id="ps-post-exam-sec">📝 考後檢討：各科還沒搞懂的知識點（列前 3）</div>
       <div class="st-p-sec-box" id="ps-post-exam-box">
@@ -2748,24 +2814,18 @@ export async function renderParentStudy(container) {
     ` : ''}
 
     <div class="prow">
-      <span>年級設定<small>切換小五或國一的題庫</small></span>
-      <select id="ps-grade" style="font:inherit;padding:5px 8px;border-radius:8px;border:1px solid #cbbfe0">
-        <option value="5" ${grade === 5 ? 'selected' : ''}>小五</option>
-        <option value="7" ${grade === 7 ? 'selected' : ''}>國一</option>
-      </select>
-    </div>
-
-    <div class="prow">
-      <span>出發前須完成今日學習<small>開啟時，今天 5 科都做完才能按營地「出發！」（暖身週／總結週縮短但仍須完成）</small></span>
+      <span>出發前須完成今日學習<small>開啟時，今天每一科都做完才能按營地「出發！」（暖身週／總結週縮短但仍須完成）</small></span>
       <input type="checkbox" id="ps-lock" ${st.settings.studyLock ? 'checked' : ''} style="width:22px;height:22px">
     </div>
 
     <div class="prow">
       <span>獎勵小遊戲規則<small>平常／段考每科採第一回分數；暖身週與總結週無正式分數固定轉 1 次</small></span>
-      <b>小瑪莉：5 科完成抽 1 次、平常總分 ≥ ${SLOT.pass} 分抽 2 次</b>
+      <b>小瑪莉：全科完成抽 1 次、平常總分 ≥ ${SLOT.pass} 分抽 2 次</b>
+    </div>
     </div>
 
-    <div class="sec" id="ps-exams-sec">📅 段考日期與範圍設定（${grade === 7 ? '國一' : '小五'}）</div>
+    <div data-pt="course">
+    <div class="sec" id="ps-exams-sec">📅 段考日期與範圍設定（${esc(E.Content.gradeName(grade))}）</div>
     <div class="st-p-sec-box" id="ps-exams-box">
       <div style="margin-bottom:8px">${examStatusHtml}</div>
       ${exams.length === 0 ? '<small style="display:block;color:#8a7aa8;margin-bottom:8px">目前沒有考試設定，可點下方新增考試。</small>' : ''}
@@ -2832,10 +2892,14 @@ export async function renderParentStudy(container) {
       }).join('')}
       <div class="st-push-actions" style="margin-top:8px">
         <button class="mini alt" type="button" id="ps-exam-add">＋ 新增考試</button>
+        <button class="mini gray" type="button" id="ps-exam-guess">範圍改回推定</button>
         ${customExams ? '<button class="mini gray" type="button" id="ps-exam-reset" style="color:#555">恢復預設清單</button>' : ''}
       </div>
     </div>
 
+    </div>
+
+    <div data-pt="log">
     <div class="sec">📊 各科近 7 天答對率、平均用時與今日分數</div>
     <table class="st-p-table" id="ps-subj-table">
       <thead><tr><th>科目</th><th>今日分數</th><th>平均用時</th><th>7 天答對率</th><th>錯題本</th></tr></thead>
@@ -2893,6 +2957,9 @@ export async function renderParentStudy(container) {
         : '<small style="color:#8a7aa8">目前還沒有答錯的背誦卡紀錄。</small>'}
     </div>
 
+    </div>
+
+    <div data-pt="course">
     <div class="sec">📌 各科目前章節（較早章節須家長確認）</div>
     <div class="st-p-sec-box">
       <small style="display:block;color:#8a7aa8;margin-bottom:6px">孩子可自由選「目前章節」、「前一章」及之後的章節；選更早章節需輸入家長密碼（系統交錯複習會自動抽 25% 較早章節，不需密碼）。</small>
@@ -2946,6 +3013,10 @@ export async function renderParentStudy(container) {
         : `<small style="color:#8a7aa8">「${esc(activeSubj.name)}」各章無細分節次，出題皆為整章範圍（共 ${activeSubj.chapters.length} 章）。</small>`}
     </div>
 
+    </div>
+
+    <div data-pt="bank">
+    <div id="ps-bank">${PUI.bankHtml(data, bankForm)}</div>
     <div class="sec">🙋 待學清單（${st.pendingLearn.length} 題，3 天內不出）</div>
     <div>
       ${st.pendingLearn.length === 0
@@ -2966,9 +3037,13 @@ export async function renderParentStudy(container) {
           `).join('')}
     </div>
 
+    </div>
+
+    <div data-pt="log">
+    ${PUI.backupHtml()}
     <div class="sec" id="ps-push-sec">📣 家長通知推播設定</div>
     <div class="st-p-sec-box st-push-box">
-      <small style="display:block;color:#7a6a99;margin-bottom:8px">設定專屬 Apps Script 網址與共用密碼（僅存本機）；5 科完成時自動回報，未設網址則不傳送。</small>
+      <small style="display:block;color:#7a6a99;margin-bottom:8px">設定專屬 Apps Script 網址與共用密碼（僅存本機）；全科完成時自動回報，未設網址則不傳送。</small>
       <label class="st-push-lbl">推播網址（Apps Script /exec URL）
         <input type="url" id="ps-push-url" class="st-push-input" value="${esc(pushCfg.url)}" placeholder="https://script.google.com/macros/s/.../exec" autocomplete="off" spellcheck="false">
       </label>
@@ -2987,7 +3062,30 @@ export async function renderParentStudy(container) {
       <span>清除今天學習紀錄<small>僅清除今天的作答分數（測試用）</small></span>
       <button class="mini" data-ps="clearToday">清除今天</button>
     </div>
+    </div>
   `;
+  container.querySelectorAll('[data-pt]').forEach(d => { d.hidden = d.dataset.pt !== tab; });
+  container.querySelectorAll('[data-ps-go]').forEach(b => b.addEventListener('click', () => {
+    if (b.dataset.psGo === 'setup') { hooks.closeParent(); openStudy({ setup: true }); } else hooks.openParentTab(b.dataset.psGo);
+  }));
+  const courseBox = container.querySelector('#ps-course'), courseSave = container.querySelector('#ps-course-save');
+  PUI.bindCourse(courseBox.querySelector('[data-ds-course]'), () => { courseSave.disabled = false; });
+  container.querySelector('#ps-semmode').addEventListener('change', (ev) => { E.setSemMode(ev.target.value); again(); });
+  courseSave.addEventListener('click', () => {
+    const v = PUI.readCourse(courseBox), msg = PUI.saveCourse(v);
+    if (msg) { container.querySelector('#ps-course-msg').textContent = msg; return; }
+    parentSubjFilter = ''; parentExpandedExamIdx = -1;
+    if (!E.needsSetup()) E.markSetupDone(v.grade);
+    hooks.onUnlockChange();
+    showNoticeToast('已儲存年級與版本');
+    again();
+  });
+  container.querySelector('#ps-exam-guess').addEventListener('click', () => {
+    if (!confirm('要把每次段考的範圍都改回依單元順序推定嗎？你勾選的範圍會被取代。')) return;
+    E.fillExamScopes(data, true); again();
+  });
+  PUI.bindBank(container.querySelector('#ps-bank'), data, bankForm, { toast: showNoticeToast, refresh: again });
+  PUI.bindBackup(container, { toast: showNoticeToast, beforeRestore: hooks.beforeRestore });
 
   const semStartEl = container.querySelector('#ps-sem-start');
   if (semStartEl) {
@@ -2995,7 +3093,7 @@ export async function renderParentStudy(container) {
       if (/^\d{4}-\d{2}-\d{2}$/.test(semStartEl.value)) {
         E.setSemesterDates({ startDate: semStartEl.value });
         hooks.setSemesterDates({ startDate: semStartEl.value });
-        renderParentStudy(container);
+        again();
       }
     });
   }
@@ -3005,7 +3103,7 @@ export async function renderParentStudy(container) {
       if (/^\d{4}-\d{2}-\d{2}$/.test(semEndEl.value)) {
         E.setSemesterDates({ endDate: semEndEl.value });
         hooks.setSemesterDates({ endDate: semEndEl.value });
-        renderParentStudy(container);
+        again();
       }
     });
   }
@@ -3014,38 +3112,28 @@ export async function renderParentStudy(container) {
     endWarmupBtn.addEventListener('click', () => {
       E.endWarmup();
       showNoticeToast('🚀 已結束暖身週，切換為平常正式進度！');
-      renderParentStudy(container);
+      again();
     });
   }
-  container.querySelector('#ps-grade').addEventListener('change', async (ev) => {
-    const g = Number(ev.target.value);
-    E.setGrade(g);
-    curData = null;
-    curCards = null;
-    parentSubjFilter = '';
-    parentExpandedExamIdx = -1;
-    hooks.onUnlockChange();
-    await renderParentStudy(container);
-  });
   container.querySelectorAll('[data-ps-ex-name]').forEach(inp => {
     inp.addEventListener('change', () => {
       const idx = Number(inp.dataset.psExName);
       E.updateExam(grade, idx, { name: inp.value.trim() || '段考' });
-      renderParentStudy(container);
+      again();
     });
   });
   container.querySelectorAll('[data-ps-ex-date]').forEach(inp => {
     inp.addEventListener('change', () => {
       const idx = Number(inp.dataset.psExDate);
       E.updateExam(grade, idx, { date: inp.value });
-      renderParentStudy(container);
+      again();
     });
   });
   container.querySelectorAll('[data-ps-ex-toggle]').forEach(btn => {
     btn.addEventListener('click', () => {
       const idx = Number(btn.dataset.psExToggle);
       parentExpandedExamIdx = parentExpandedExamIdx === idx ? -1 : idx;
-      renderParentStudy(container);
+      again();
     });
   });
   container.querySelectorAll('[data-ps-ex-del]').forEach(btn => {
@@ -3054,7 +3142,7 @@ export async function renderParentStudy(container) {
       E.removeExam(grade, idx);
       if (parentExpandedExamIdx === idx) parentExpandedExamIdx = -1;
       else if (parentExpandedExamIdx > idx) parentExpandedExamIdx--;
-      renderParentStudy(container);
+      again();
     });
   });
   container.querySelectorAll('[data-ps-ex-subj]').forEach(btn => {
@@ -3062,7 +3150,7 @@ export async function renderParentStudy(container) {
       const [idxStr, sid] = btn.dataset.psExSubj.split(':');
       parentExpandedExamIdx = Number(idxStr);
       parentExamScopeSubj = sid;
-      renderParentStudy(container);
+      again();
     });
   });
   container.querySelectorAll('[data-ps-ex-ch]').forEach(chk => {
@@ -3082,7 +3170,7 @@ export async function renderParentStudy(container) {
         ? subjObj.chapters.map(c => c.key).filter(k => curSet.has(k))
         : [...curSet];
       E.updateExam(grade, idx, { scope: { ...ex.scope, [sid]: ordered } });
-      renderParentStudy(container);
+      again();
     });
   });
   container.querySelectorAll('[data-ps-ex-all]').forEach(btn => {
@@ -3094,7 +3182,7 @@ export async function renderParentStudy(container) {
       const subjObj = data.subjects.find(s => s.id === sid);
       if (!ex || !subjObj) return;
       E.updateExam(grade, idx, { scope: { ...ex.scope, [sid]: subjObj.chapters.map(c => c.key) } });
-      renderParentStudy(container);
+      again();
     });
   });
   container.querySelectorAll('[data-ps-ex-none]').forEach(btn => {
@@ -3105,7 +3193,7 @@ export async function renderParentStudy(container) {
       const ex = list[idx];
       if (!ex) return;
       E.updateExam(grade, idx, { scope: { ...ex.scope, [sid]: [] } });
-      renderParentStudy(container);
+      again();
     });
   });
   const addExamBtn = container.querySelector('#ps-exam-add');
@@ -3113,7 +3201,7 @@ export async function renderParentStudy(container) {
     addExamBtn.addEventListener('click', () => {
       const nextList = E.addExam(grade, {});
       parentExpandedExamIdx = nextList.length - 1;
-      renderParentStudy(container);
+      again();
     });
   }
   const resetExamBtn = container.querySelector('#ps-exam-reset');
@@ -3121,35 +3209,35 @@ export async function renderParentStudy(container) {
     resetExamBtn.addEventListener('click', () => {
       E.resetExamsToDefault(grade);
       parentExpandedExamIdx = -1;
-      renderParentStudy(container);
+      again();
     });
   }
   container.querySelector('#ps-lock').addEventListener('change', (ev) => {
     E.updateSettings({ studyLock: ev.target.checked });
     hooks.onUnlockChange();
-    renderParentStudy(container);
+    again();
   });
   container.querySelector('#ps-subj').addEventListener('change', (ev) => {
     parentSubjFilter = ev.target.value;
-    renderParentStudy(container);
+    again();
   });
   container.querySelectorAll('[data-ps-cur-subj]').forEach(sel => {
     sel.addEventListener('change', () => {
       E.setCurrentChapter(sel.dataset.psCurSubj, sel.value, grade);
-      renderParentStudy(container);
+      again();
     });
   });
   container.querySelectorAll('[data-ps-sec-ch]').forEach(chk => {
     chk.addEventListener('change', () => {
       const ch = activeSubj.chapters.find(c => c.key === chk.dataset.psSecCh);
       if (ch) E.setTaughtSec(ch, chk.dataset.psSecId, chk.checked, activeSubj.chapters);
-      renderParentStudy(container);
+      again();
     });
   });
   container.querySelectorAll('[data-ps-del]').forEach(btn => {
     btn.addEventListener('click', () => {
       E.removePending(btn.dataset.psDel);
-      renderParentStudy(container);
+      again();
     });
   });
   const pushUrlEl = container.querySelector('#ps-push-url');
@@ -3192,7 +3280,7 @@ export async function renderParentStudy(container) {
     E.clearTodayRecord();
     Push.clearSentRecordForDay(grade);
     hooks.onUnlockChange();
-    renderParentStudy(container);
+    again();
   });
   if (scrollHost && prevScrollTop > 0) {
     scrollHost.scrollTop = prevScrollTop;

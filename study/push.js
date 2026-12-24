@@ -81,7 +81,7 @@ function saveSentMap(obj) {
 }
 
 function sentKeyOf(grade, dateStr) {
-  return `${Number(grade) === 7 ? 7 : 5}:${dateStr}`;
+  return `${E.Content.normGrade(grade)}:${dateStr}`;
 }
 
 export function clearSentRecordForDay(grade, dateStr = E.currentDay()) {
@@ -95,7 +95,7 @@ function numOrNeg(v) {
 }
 
 function summarySentKeyOf(grade, examDateOrDay) {
-  return `summary:${Number(grade) === 7 ? 7 : 5}:${examDateOrDay}`;
+  return `summary:${E.Content.normGrade(grade)}:${examDateOrDay}`;
 }
 
 function markSent(payload) {
@@ -146,8 +146,8 @@ function nowTimeHm() {
 }
 
 export function buildReportPayload(st, data, cards, dayStr = E.currentDay(), achvList = null) {
-  const grade = Number(st?.grade || data?.grade) === 7 ? 7 : 5;
-  const gradeName = grade === 7 ? '國一' : '小五';
+  const grade = E.Content.normGrade(st?.grade || data?.grade);
+  const gradeName = E.Content.gradeName(grade);
   const subjMap = new Map();
   for (const s of (data?.subjects || [])) subjMap.set(s.id, s.name);
   const subjName = (sid) => subjMap.get(sid) || SUBJ_NAMES[grade]?.[sid] || sid;
@@ -155,7 +155,7 @@ export function buildReportPayload(st, data, cards, dayStr = E.currentDay(), ach
   const sum = E.getDaySummary(dayStr, data?.subjects);
   const termInfo = sum.termInfo || E.getTermMode(grade, dayStr);
   const scores = {};
-  for (const sid of E.STUDY.subjectIds) {
+  for (const sid of E.enabledSubjects(E.getState().grade)) {
     const rec = sum.bySubj[sid];
     if (rec && rec.done && rec.bestScore !== null) {
       scores[sid] = rec.bestScore;
@@ -167,7 +167,7 @@ export function buildReportPayload(st, data, cards, dayStr = E.currentDay(), ach
   let cardTotal = 0;
   const dayRec = st?.days?.[dayStr] || {};
   const details = [];
-  for (const sid of E.STUDY.subjectIds) {
+  for (const sid of E.enabledSubjects(E.getState().grade)) {
     const rounds = Array.isArray(dayRec[sid]) ? dayRec[sid] : [];
     let sCardR = 0;
     let sCardT = 0;
@@ -192,7 +192,7 @@ export function buildReportPayload(st, data, cards, dayStr = E.currentDay(), ach
   let mastered = 0;
   let allTotal = 0;
   if (Array.isArray(cards) && cards.length) {
-    for (const sid of E.STUDY.subjectIds) {
+    for (const sid of E.enabledSubjects(E.getState().grade)) {
       const cs = E.getCardStatsBySubject(cards, sid, dayStr);
       learned += cs.learned;
       mastered += cs.mastered;
@@ -440,7 +440,7 @@ export async function maybeReportStudyCompletion(st, data, cards, dayStr = E.cur
 export async function maybeSendSummaryReportCardPush(st, data, cards, achvList = null, dayStr = E.currentDay()) {
   const cfg = loadPushConfig();
   if (!cfg.url) return { skipped: true, reason: 'no_url' };
-  const grade = Number(st?.grade || data?.grade) === 7 ? 7 : 5;
+  const grade = E.Content.normGrade(st?.grade || data?.grade);
   const termInfo = E.getTermMode(grade, dayStr);
   if (termInfo.mode !== 'summary' || termInfo.dayNum !== 1) {
     return { skipped: true, reason: 'not_summary_day1' };

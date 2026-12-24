@@ -1,4 +1,4 @@
-// 星光勇者・爸媽學習看板 Service Worker（離線快取＋Web Push 通知＋點擊跳轉該年級當天）
+// DailyStudy・爸媽學習看板 Service Worker（離線快取＋Web Push 通知＋點擊跳轉該年級當天）
 // 完全獨立於其他專案
 const PREFIX = 'hero-parent-';
 const VERSION = PREFIX + 'v1';
@@ -47,7 +47,7 @@ self.addEventListener('push', (e) => {
   } catch (err) {
     m = { body: e.data ? e.data.text() : '' };
   }
-  const title = m.title || '📚 星光勇者・每日學習通知';
+  const title = m.title || '📚 DailyStudy・每日學習通知';
   const body = m.body || '打開爸媽看板查看今日學習成果。';
   const targetUrl = m.url || (m.grade ? `./?grade=${encodeURIComponent(m.grade)}${m.date ? '&date=' + encodeURIComponent(m.date) : ''}` : './');
   e.waitUntil(
