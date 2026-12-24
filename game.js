@@ -1,30 +1,30 @@
 // DailyStudy · 遊戲主程式
 // 角色／骷髏模型：KayKit (Kay Lousberg) CC0；史萊姆、菇菇、場景為程式生成原創造型
 import * as THREE from 'three';
-import { GLTFLoader } from './lib/GLTFLoader.js?v=20261224w';
+import { GLTFLoader } from './lib/GLTFLoader.js?v=20261224x';
 import * as SkeletonUtils from './lib/SkeletonUtils.js';
-import * as P from './progress.js?v=20261224w';
+import * as P from './progress.js?v=20261224x';
 // 試玩新功能開關（家長專區開啟，只存在這台裝置；孩子的裝置預設關閉）：特殊關卡、星光通行證、營地家園
 // 小遊戲、星光通行證、營地家園：預設開啟，家長可在「家長專區 → 遊戲」對這台裝置關閉
 const BETA = P.preview || /[?&]beta=1/.test(location.search) || (() => { try { return localStorage.getItem('heroFeatOff') !== '1'; } catch (_) { return true; } })();
 const BETA_TOOLS = /[?&]beta=1/.test(location.search);   // 測試工具只有網址加 beta=1 才顯示
 P.setBeta(BETA);
-import { buildWorld as buildStageWorld, STAR_TEX } from './world.js?v=20261224w';
-import { BUILD } from './monsters.js?v=20261224w';
-import * as AU from './audio.js?v=20261224w';
-import * as Study from './study/study.js?v=20261224w';
-import * as NewHero from './newhero.js?v=20261224w';
-import * as WING3D from './wings3d.js?v=20261224w';
-import * as PETS3D from './pets3d.js?v=20261224w';
-import * as BOSS3D from './boss3d.js?v=20261224w';
-import { createSpecialManager, buildMimic } from './special.js?v=20261224w';
+import { buildWorld as buildStageWorld, STAR_TEX } from './world.js?v=20261224x';
+import { BUILD } from './monsters.js?v=20261224x';
+import * as AU from './audio.js?v=20261224x';
+import * as Study from './study/study.js?v=20261224x';
+import * as NewHero from './newhero.js?v=20261224x';
+import * as WING3D from './wings3d.js?v=20261224x';
+import * as PETS3D from './pets3d.js?v=20261224x';
+import * as BOSS3D from './boss3d.js?v=20261224x';
+import { createSpecialManager, buildMimic } from './special.js?v=20261224x';
 BUILD.mimic = buildMimic;
-import * as HOME3D from './home3d.js?v=20261224w';
-import { createHomeWalkManager } from './homewalk.js?v=20261224w';
-import { windFx, precompileWindFx, getWindFxPoolStats } from './windfx.js?v=20261224w';
-import { skillFx, precompileSkillFx, skillFxStats, bossShotMesh, tickBossShots } from './skillfx.js?v=20261224w';
-import { buildLoot } from './props3d.js?v=20261224w';
-import { SKILL_ICO, GEAR_ICO, ICO } from './icons.js?v=20261224w';
+import * as HOME3D from './home3d.js?v=20261224x';
+import { createHomeWalkManager } from './homewalk.js?v=20261224x';
+import { windFx, precompileWindFx, getWindFxPoolStats } from './windfx.js?v=20261224x';
+import { skillFx, precompileSkillFx, skillFxStats, bossShotMesh, tickBossShots } from './skillfx.js?v=20261224x';
+import { buildLoot } from './props3d.js?v=20261224x';
+import { SKILL_ICO, GEAR_ICO, ICO } from './icons.js?v=20261224x';
 
 // ================= 平衡數值（之後 100 關都從這裡調） =================
 const CLASSES = {
@@ -100,7 +100,7 @@ const ENEMY = {
   sprite:   { name: '小樹精',   hp: 100, atk: 22, def: 1, speed: 2.8, radius: 0.8, build: 'sprite', moves: ['swing'] },
   bee:      { name: '蜜蜂兵',   hp: 110, atk: 24, def: 1, speed: 3.0, radius: 0.7, build: 'bee', moves: ['charge'], fly: true },
   snail:    { name: '糖果蝸牛', hp: 220, atk: 26, def: 6, speed: 1.8, radius: 0.8, build: 'snail', moves: ['shot'], shot: 'candy', kite: true, n: 3 },
-  beeCaptain:{ name: '毒刺蜂隊長', hp: 5200, atk: 35, def: 8, speed: 3.4, radius: 1.2, build: 'beeCaptain', big: true, fly: true, moves: ['charge', 'volley', 'swing'], shot: 'sting', summon: 'bee' },
+  beeCaptain:{ name: '毒刺蜂隊長', hp: 5000, atk: 31, def: 8, speed: 3.4, radius: 1.2, build: 'beeCaptain', big: true, fly: true, moves: ['charge', 'volley', 'swing'], shot: 'sting', summon: 'bee' },
   treeGuard:{ name: '古樹守衛', hp: 5200, atk: 40, def: 10, speed: 2.4, radius: 1.6, build: 'treeGuard', big: true, moves: ['swing', 'slam', 'nova'], shot: 'spore', summon: 'sprite' },
   queenTree:{ name: '蜂后巨樹', hp: 4900, atk: 42, def: 10, speed: 2.0, radius: 2.0, build: 'queenTree', big: true, moves: ['volley', 'nova', 'swing', 'summonOnly'], shot: 'sting', summon: 'bee', summonCd: 14 },
   // 第 3 章 晶鹽沙海
@@ -3163,7 +3163,7 @@ function recolorDragon(model, star) {
 const FLAME = { fire: ['#ff3a0a', '#ffa030', ['#fff0a0', '#ffb04d', '#ff6a2a', '#ff3a1a']], blue: ['#1a5aff', '#8fe0ff', ['#e8fbff', '#9fe8ff', '#4fa8ff', '#2a6aff']], dark: ['#7a1aff', '#ff4ad0', ['#ffd0ff', '#ff6ae0', '#b04aff', '#6a1aff']] };
 const DRAGON_HP_CUT = 1.00;   // Boss 血量已整體下調，★1／★2 星級龍不再額外折減
 const DRAGON_HP3 = 0.96;      // 最終龍 ★3 專用血量係數
-const DRAGON_ATK3 = 1.10;     // 最終龍 ★3 攻擊倍率（搭配 BOSS_ATK_MUL=1.24 維持高張力但不秒殺法師）
+const DRAGON_ATK = [0, 1.02, 1.09, 1.16];   // 最終龍 ★1／★2／★3 攻擊倍率：一定要依星級遞增（舊版 1.15／1.30／1.10，★2 反而比 ★3 難）
 const BOSS_SIZE = 2.4, BOSS_RAD = 1.25;   // 碰撞半徑 1.6→1.25（2026-12-19 Boss 外觀縮小後配合）
 const BOSS_H = 5.4;   // 2026-12-19 使用者：Boss 約主角（高 2.7）的 2 倍；最終星龍（dragon，第 120 關與星級挑戰）不縮   // Boss 外觀放大 2.4 倍才有魄力；碰撞半徑只放大 1.6 倍，攻擊範圍不會跟著暴增
 function kayRef() { const g = new THREE.Group(), m = new THREE.Mesh(new THREE.BoxGeometry(0.8, 1.75, 0.8)); m.position.y = 0.875; g.add(m); return g; }   // 骨架角色的身高參考（Q 版 3D 模型較壯，取原身高 7 成）
@@ -3328,18 +3328,19 @@ function updateTimers(dt) {
 let bannerT = 0;
 function banner(text, t = 1.8, localOnly = false) {
   if (String(text).startsWith('Boss 來襲！')) bossPlate(String(text).slice(8));
-  const b = $('banner'); b.classList.toggle('boss-hid', String(text).startsWith('Boss 來襲！')); b.textContent = text; b.classList.toggle('elite', String(text).includes('精英')); b.classList.add('show'); bannerT = t;
+  const b = $('banner'); b.classList.toggle('boss-hid', String(text).startsWith('Boss 來襲！')); b.textContent = text; b.classList.toggle('elite', String(text).includes('精英')); b.classList.toggle('ult', text === '聖劍審判！' || text === '星隕風暴！'); b.classList.add('show'); bannerT = t;
   if (!localOnly && isNetHost() && !net.inRemoteFx) netEmit('banner', { text, t });
 }
 
 // ================= 戰鬥計算 =================
+const rageGuard = (p) => 1 - 0.35 * clamp(1 - p.hp / p.maxHp, 0, 1);   // 狂戰士：越受傷越耐打（最多 -35%）
 function calcDmg(atk, mult, def, critRate = 10) {
   const crit = Math.random() < critRate / 100;
   let d = atk * mult * rand(0.9, 1.1) * (crit ? 1.6 : 1) - def * 0.5;
   return { d: Math.max(1, Math.round(d)), crit };
 }
 const ADV_SK = { paladin: ['bash', 'flame', 'judge'], berserker: ['spin', 'crush'], elem: ['fire', 'nova', 'chain', 'vortex'] };   // 轉職強化的技能（含後期招，換招不吃虧）
-const ADV_SK_MUL = { paladin: 1.25, berserker: 1.25, elem: 1.16 };
+const ADV_SK_MUL = { paladin: 1.25, berserker: 1.25, elem: 1.20 };
 const SKILL_BOOST = 1.4, BASIC_MUL = 0.9;   // 技能傷害 ×1.4、普攻 ×0.9：放技能明顯比普攻痛
 let hitFeelT = 0;
 function damageEnemy(e, mult, opts = {}, pl = null) {
@@ -3516,6 +3517,7 @@ function hurtPlayer(src, mult, target = player) {
     }
     let { d } = calcDmg(src ? src.atk : 30, mult * 0.25 * (p.adv === 'paladin' && p.advT >= 2 ? 0.92 : 1), p.def);
     if (p.dr > 0) d = Math.max(1, Math.round(d * (1 - Math.min(40, p.dr) / 100)));
+    if (p.adv === 'berserker') d = Math.max(1, Math.round(d * rageGuard(p)));
     p.hp -= d; floatText(d, p.pos, 'hurt'); AU.sfx('block');
     if (BETA) SP.onPlayerHurt(p);
     { const frac = Math.max(0, p.hp) / Math.max(1, p.maxHp); if (p.cStat && frac < p.cStat.minHpFrac) p.cStat.minHpFrac = frac; if (isLocal(p)) { stats.tookDmg = true; if (frac < (stats.minHpFrac ?? 1)) stats.minHpFrac = frac; } }
@@ -3529,6 +3531,7 @@ function hurtPlayer(src, mult, target = player) {
     }
     let { d } = calcDmg(src ? src.atk : 30, mult, p.def, 5);
     if (p.dr > 0) d = Math.max(1, Math.round(d * (1 - Math.min(40, p.dr) / 100)));
+    if (p.adv === 'berserker') d = Math.max(1, Math.round(d * rageGuard(p)));
     if (p.guard > 0) d = Math.max(1, Math.round(d * 0.90));
     if (p.regen > 0) d = Math.max(1, Math.round(d * 0.88));
     if (p.petGuard > 0) d = Math.max(1, Math.round(d * 0.85));
@@ -3861,7 +3864,7 @@ function tornado(follow, dur, rad = 1, gold = false) {
 const FX_SHEETS = {};
 const FX_N = { tornado_blue: 23, spin_gold: 24, spin_fire: 24, judge: 24, bash: 24, roar: 24, leap: 24, spin_lv1: 24, mage_fire: 24, mage_fire_blue: 24, mage_nova: 24, mage_heal: 24, mage_heal_gold: 24, mage_blink: 24, mage_storm: 24, knight_crush: 24, knight_crush_aw: 24, knight_flame: 24, knight_flame_aw: 24, mage_chain: 24, mage_chain_aw: 24, mage_vortex: 24, mage_vortex_aw: 24, dodge: 24, perfect_dodge: 24, perfect_block: 24, block_shield: 24 };   // 每張序列圖的格數（6×4）
 function fxSheet(name, cols, rows, n) {
-  if (!FX_SHEETS[name]) { const t = new THREE.TextureLoader().load(`assets/fx/${name}.webp?v=20261224w`); t.colorSpace = THREE.SRGBColorSpace; FX_SHEETS[name] = { t, cols, rows, n }; }
+  if (!FX_SHEETS[name]) { const t = new THREE.TextureLoader().load(`assets/fx/${name}.webp?v=20261224x`); t.colorSpace = THREE.SRGBColorSpace; FX_SHEETS[name] = { t, cols, rows, n }; }
   return FX_SHEETS[name];
 }
 // 序列圖：整張一個 sprite（不再拆上下兩層，避免中間一條切線、怪物一半在前一半在後）。
@@ -6418,7 +6421,7 @@ function startStageNow(opts = {}) {
   mode = opts.endless ? 'endless' : opts.challenge ? 'challenge' : (BETA && opts.special ? 'special' : 'main'); chalStar = opts.star || 1; graceLeft = -1;
   const key = sv.cls; cls = key; curStage = mode === 'endless' ? P.endlessStage(sv) : mode === 'special' ? (opts.stage || P.dailySpecialStage(sv)) : (opts.stage || sv.stage);
   stageScale = P.stageScaleFor(sv, mode === 'challenge' ? P.STAGES : curStage, mode !== 'main');
-  if (mode === 'challenge') { const k = P.CHALLENGE[chalStar - 1]; stageScale.hp *= k.hp * (curStage === P.STAGES ? (chalStar === 3 ? DRAGON_HP3 : DRAGON_HP_CUT) : 1); stageScale.atk *= curStage === P.STAGES && chalStar === 3 ? DRAGON_ATK3 : k.atk; }   // 全破後 Boss 挑戰：用最終關強度×星級
+  if (mode === 'challenge') { const k = P.CHALLENGE[chalStar - 1]; stageScale.hp *= k.hp * (curStage === P.STAGES ? (chalStar === 3 ? DRAGON_HP3 : DRAGON_HP_CUT) : 1); stageScale.atk *= curStage === P.STAGES ? DRAGON_ATK[chalStar] : k.atk; }   // 全破後 Boss 挑戰：用最終關強度×星級
   const boss = mode !== 'endless' && mode !== 'special' && P.isBossStage(curStage);
   { const s = mode === 'challenge' ? P.STAGES : curStage; stageScale.hp *= chDiff(s); stageScale.atk *= chDiffAtk(s); }   // 各章整體難度（小怪、精英、Boss 都套）
   if (!boss && (mode === 'main' || mode === 'special')) { const h = stageHard(curStage); stageScale.hp *= h.hp; stageScale.atk *= h.atk; }   // 一般關稍微難一點
@@ -7512,7 +7515,7 @@ function buildSkillDetail(id) {
     const advLines = isK
       ? [
           { active: adv === 'paladin' && advT >= 2, title: `${paths.paladin.icon} ${paths.paladin.name[1]}（Lv.${P.ADV_LV[1]} 二轉）`, text: '第 3 刀升級成大聖光波，範圍與傷害大幅提升！' },
-          { active: adv === 'berserker', title: `${paths.berserker.icon} ${paths.berserker.name[0]}（Lv.${P.ADV_LV[0]} 一轉／二轉）`, text: '血量越少普攻越痛（最多 +30%）；二轉打倒怪物回 4% 生命！' },
+          { active: adv === 'berserker', title: `${paths.berserker.icon} ${paths.berserker.name[0]}（Lv.${P.ADV_LV[0]} 一轉／二轉）`, text: '血量越少打得越痛（最多 +30%）、也越耐打（受傷最多 -35%）；二轉打倒怪物回 4% 生命！' },
         ]
       : [
           { active: adv === 'elem', title: `${paths.elem.icon} ${paths.elem.name[0]}（Lv.${P.ADV_LV[0]} 一轉）`, text: '普攻魔法彈命中敵人會炸出小火花，波及附近怪物！' },
@@ -10008,7 +10011,7 @@ const bossTitle = (st) => { const w = stageWaves(st).at(-1); return Object.keys(
 $('c-prev').addEventListener('click', () => { chalIdx = (chalIdx + BOSS_LIST.length - 1) % BOSS_LIST.length; renderDaily(); });
 $('c-next').addEventListener('click', () => { chalIdx = (chalIdx + 1) % BOSS_LIST.length; renderDaily(); });
 $('c-star').addEventListener('click', () => { chalPick = chalPick % 3 + 1; renderDaily(); });
-$('b-chal').addEventListener('click', () => { const k = P.CHALLENGE[chalPick - 1], leg = P.CHALLENGE_DROP_RARITY.clear[chalPick][3]; const st = BOSS_LIST[chalIdx], ds = st === P.STAGES ? DRAGON_STAR[chalPick] : null; if (confirm(`挑戰 ${ds ? ds.name : bossTitle(st)} ${'★'.repeat(chalPick)}？\n${ds ? `體型更大、新招式：${ds.moves}\n` : ''}怪物血量 ×${+(k.hp * (ds ? (chalPick === 3 ? DRAGON_HP3 : DRAGON_HP_CUT) : 1)).toFixed(2)}、攻擊 ×${ds && chalPick === 3 ? DRAGON_ATK3 : k.atk}，獎勵 ×${k.rw}，傳說裝備掉率 ${leg}%`)) startStage({ challenge: true, stage: BOSS_LIST[chalIdx], star: chalPick }); });
+$('b-chal').addEventListener('click', () => { const k = P.CHALLENGE[chalPick - 1], leg = P.CHALLENGE_DROP_RARITY.clear[chalPick][3]; const st = BOSS_LIST[chalIdx], ds = st === P.STAGES ? DRAGON_STAR[chalPick] : null; if (confirm(`挑戰 ${ds ? ds.name : bossTitle(st)} ${'★'.repeat(chalPick)}？\n${ds ? `體型更大、新招式：${ds.moves}\n` : ''}怪物血量 ×${+(k.hp * (ds ? (chalPick === 3 ? DRAGON_HP3 : DRAGON_HP_CUT) : 1)).toFixed(2)}、攻擊 ×${ds ? DRAGON_ATK[chalPick] : k.atk}，獎勵 ×${k.rw}，傳說裝備掉率 ${leg}%`)) startStage({ challenge: true, stage: BOSS_LIST[chalIdx], star: chalPick }); });
 $('cbody').addEventListener('click', (ev) => {
   const b = ev.target.closest('button[data-act]');
   if (b) { if (!b.disabled) campAction(b.dataset.act, b.dataset.k, b.dataset.n); return; }
@@ -11319,7 +11322,7 @@ setWorld(sv ? sv.stage : 1, false);
 loop();
 
 // ================= Service Worker 離線快取與背景預先下載 =================
-const SW_APP_VER = '20261224w';
+const SW_APP_VER = '20261224x';
 const SW_CORE_CACHE = `hero-core-${SW_APP_VER}`;
 const SW_ASSET_CACHE = `hero-assets-${SW_APP_VER}`;
 const SW_META_CACHE = 'hero-meta-v1';
@@ -12527,7 +12530,7 @@ function handleCoopMessage(type, data) {
 async function loadCoopMod() {
   if (coopMod) return coopMod;
   if (!coopModPromise) {
-    coopModPromise = import('./coop.js?v=20261224w').then((m) => {
+    coopModPromise = import('./coop.js?v=20261224x').then((m) => {
       coopMod = m;
       if (!coopMsgWired) {
         coopMsgWired = true;

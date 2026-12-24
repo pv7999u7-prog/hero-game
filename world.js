@@ -1,9 +1,9 @@
 // 星光勇者 · 場景：5 章各自的地面、天空、裝飾、環境粒子；同一章每關換時段與擺設，Boss 關與星龍挑戰有專屬競技場
 import * as THREE from 'three';
-import { GLTFLoader } from './lib/GLTFLoader.js?v=20261224w';
-import { preloadSpecial3d, cloneSpecialModel, getSpecialMesh, onSpecialGlbReady } from './special.js?v=20261224w';
-import { buildEnvInstanced } from './props3d.js?v=20261224w';
-import { makeEnvSpriteInstanced, onSpriteReady } from './sprites3d.js?v=20261224w';
+import { GLTFLoader } from './lib/GLTFLoader.js?v=20261224x';
+import { preloadSpecial3d, cloneSpecialModel, getSpecialMesh, onSpecialGlbReady } from './special.js?v=20261224x';
+import { buildEnvInstanced } from './props3d.js?v=20261224x';
+import { makeEnvSpriteInstanced, onSpriteReady } from './sprites3d.js?v=20261224x';
 
 // 主線各章背景 3D 擺設組（按需依章節載入，每章 ≤ 0.35 MB；載入前或載入失敗一律自動退回程式造型）
 const ENV_CHAPTER_GLBS = {
@@ -35,7 +35,7 @@ function notifyEnvGlbReady() {
 function requestEnvGlb(key) {
   if (!ENV_GLB_KEY_SET.has(key) || envGlbCache.has(key)) return;
   envGlbCache.set(key, null);
-  envGlbLoader.loadAsync(`assets/env/${key}.glb?v=20261224w`).then(g => {
+  envGlbLoader.loadAsync(`assets/env/${key}.glb?v=20261224x`).then(g => {
     g.scene.traverse(o => {
       if (o.isMesh) {
         o.castShadow = false;
@@ -2726,7 +2726,13 @@ export function buildWorld(scene, stage, ARENA, isBoss, opts = {}) {
       const a = (i / 8) * Math.PI * 2 + Math.PI / 8;
       return { x: Math.cos(a) * (ARENA + 1.0), z: Math.sin(a) * (ARENA + 1.0) };
     });
-    add(inst(new THREE.BoxGeometry(0.85, 3.0, 0.85), lam('#5c5276'), pil.map(p => ({ ...p, y: 1.5, s: 1 }))));
+    // 符文石碑：底座＋六角碑身＋碑帽＋發光符文環，石色跟著章節走（舊版是素色方柱，背光時一片黑）
+    const [stone, trim] = [['#a9a2bd', '#8f86a8'], ['#f6c3da', '#e79abf'], ['#dcb588', '#b98d5e'], ['#c3dcf0', '#8fb6d8'], ['#8a7fd0', '#6a5fb4']][ch - 1] || ['#a9a2bd', '#8f86a8'];
+    const st = (c) => lam(c, { emissive: c, emissiveIntensity: 0.34 }), at = (y) => pil.map((p, i) => ({ ...p, y, s: 1, ry: i }));
+    add(inst(new THREE.CylinderGeometry(0.78, 0.92, 0.42, 6), st(trim), at(0.21)));
+    add(inst(new THREE.CylinderGeometry(0.42, 0.6, 2.3, 6), st(stone), at(1.55)));
+    add(inst(new THREE.CylinderGeometry(0.64, 0.46, 0.34, 6), st(trim), at(2.85)));
+    [1.0, 1.95].forEach(y => add(inst(new THREE.CylinderGeometry(y < 1.5 ? 0.57 : 0.5, y < 1.5 ? 0.6 : 0.53, 0.12, 6), glow('#ff8cc4', 0.8), at(y))));
     add(inst(new THREE.OctahedronGeometry(0.42, 0), glow('#ff74b4', 0.92), pil.map(p => ({ ...p, y: 3.55, s: 1 }))));
     const rune = add(new THREE.Mesh(
       new THREE.RingGeometry(ARENA - 0.45, ARENA, 64),
