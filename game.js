@@ -1,30 +1,30 @@
 // DailyStudy · 遊戲主程式
 // 角色／骷髏模型：KayKit (Kay Lousberg) CC0；史萊姆、菇菇、場景為程式生成原創造型
 import * as THREE from 'three';
-import { GLTFLoader } from './lib/GLTFLoader.js?v=20261224s';
+import { GLTFLoader } from './lib/GLTFLoader.js?v=20261224t';
 import * as SkeletonUtils from './lib/SkeletonUtils.js';
-import * as P from './progress.js?v=20261224s';
+import * as P from './progress.js?v=20261224t';
 // 試玩新功能開關（家長專區開啟，只存在這台裝置；孩子的裝置預設關閉）：特殊關卡、星光通行證、營地家園
 // 小遊戲、星光通行證、營地家園：預設開啟，家長可在「家長專區 → 遊戲」對這台裝置關閉
 const BETA = P.preview || /[?&]beta=1/.test(location.search) || (() => { try { return localStorage.getItem('heroFeatOff') !== '1'; } catch (_) { return true; } })();
 const BETA_TOOLS = /[?&]beta=1/.test(location.search);   // 測試工具只有網址加 beta=1 才顯示
 P.setBeta(BETA);
-import { buildWorld as buildStageWorld, STAR_TEX } from './world.js?v=20261224s';
-import { BUILD } from './monsters.js?v=20261224s';
-import * as AU from './audio.js?v=20261224s';
-import * as Study from './study/study.js?v=20261224s';
-import * as NewHero from './newhero.js?v=20261224s';
-import * as WING3D from './wings3d.js?v=20261224s';
-import * as PETS3D from './pets3d.js?v=20261224s';
-import * as BOSS3D from './boss3d.js?v=20261224s';
-import { createSpecialManager, buildMimic } from './special.js?v=20261224s';
+import { buildWorld as buildStageWorld, STAR_TEX } from './world.js?v=20261224t';
+import { BUILD } from './monsters.js?v=20261224t';
+import * as AU from './audio.js?v=20261224t';
+import * as Study from './study/study.js?v=20261224t';
+import * as NewHero from './newhero.js?v=20261224t';
+import * as WING3D from './wings3d.js?v=20261224t';
+import * as PETS3D from './pets3d.js?v=20261224t';
+import * as BOSS3D from './boss3d.js?v=20261224t';
+import { createSpecialManager, buildMimic } from './special.js?v=20261224t';
 BUILD.mimic = buildMimic;
-import * as HOME3D from './home3d.js?v=20261224s';
-import { createHomeWalkManager } from './homewalk.js?v=20261224s';
-import { windFx, precompileWindFx, getWindFxPoolStats } from './windfx.js?v=20261224s';
-import { skillFx, precompileSkillFx, skillFxStats, bossShotMesh, tickBossShots } from './skillfx.js?v=20261224s';
-import { buildLoot } from './props3d.js?v=20261224s';
-import { SKILL_ICO, GEAR_ICO, ICO } from './icons.js?v=20261224s';
+import * as HOME3D from './home3d.js?v=20261224t';
+import { createHomeWalkManager } from './homewalk.js?v=20261224t';
+import { windFx, precompileWindFx, getWindFxPoolStats } from './windfx.js?v=20261224t';
+import { skillFx, precompileSkillFx, skillFxStats, bossShotMesh, tickBossShots } from './skillfx.js?v=20261224t';
+import { buildLoot } from './props3d.js?v=20261224t';
+import { SKILL_ICO, GEAR_ICO, ICO } from './icons.js?v=20261224t';
 
 // ================= 平衡數值（之後 100 關都從這裡調） =================
 const CLASSES = {
@@ -3860,7 +3860,7 @@ function tornado(follow, dur, rad = 1, gold = false) {
 const FX_SHEETS = {};
 const FX_N = { tornado_blue: 23, spin_gold: 24, spin_fire: 24, judge: 24, bash: 24, roar: 24, leap: 24, spin_lv1: 24, mage_fire: 24, mage_fire_blue: 24, mage_nova: 24, mage_heal: 24, mage_heal_gold: 24, mage_blink: 24, mage_storm: 24, knight_crush: 24, knight_crush_aw: 24, knight_flame: 24, knight_flame_aw: 24, mage_chain: 24, mage_chain_aw: 24, mage_vortex: 24, mage_vortex_aw: 24, dodge: 24, perfect_dodge: 24, perfect_block: 24, block_shield: 24 };   // 每張序列圖的格數（6×4）
 function fxSheet(name, cols, rows, n) {
-  if (!FX_SHEETS[name]) { const t = new THREE.TextureLoader().load(`assets/fx/${name}.webp?v=20261224s`); t.colorSpace = THREE.SRGBColorSpace; FX_SHEETS[name] = { t, cols, rows, n }; }
+  if (!FX_SHEETS[name]) { const t = new THREE.TextureLoader().load(`assets/fx/${name}.webp?v=20261224t`); t.colorSpace = THREE.SRGBColorSpace; FX_SHEETS[name] = { t, cols, rows, n }; }
   return FX_SHEETS[name];
 }
 // 序列圖：整張一個 sprite（不再拆上下兩層，避免中間一條切線、怪物一半在前一半在後）。
@@ -7301,7 +7301,7 @@ function gearSpecialEffects(it, cls) {
 // 強化進度格：+10 以上要成功幾次才升級，亮起的是已成功的次數
 function enhPips(it) {
   const n = P.enhanceNeed(it.plus, sv), k = P.enhanceStep(it, sv);
-  return n > 1 ? `<span class="enh-pips">${Array.from({ length: n }, (_, i) => `<i class="${i < k ? 'on' : ''}"></i>`).join('')}</span>` : '';
+  return n > 1 ? `<span class="enh-pips">${Array.from({ length: n }, (_, i) => `<i class="${i < k ? 'on' : ''}">${ENH_STAR}</i>`).join('')}</span>` : '';
 }
 function buildGearTipHtml(it, opts = {}) {
   if (!it || !sv) return '';
@@ -7372,7 +7372,7 @@ function buildGearTipHtml(it, opts = {}) {
     const deltaTxt = deltas.map(d => `${d.label} <b>+${d.delta}</b>`).join('、');
     enhHtml = `
       <div class="gtip-enh-line">目前強化：<b>+${plus}</b> / +${P.MAX_PLUS}　<span class="gtip-next-pill">下一級 (+${plus + 1})：${deltaTxt || '數值微幅提升'}</span></div>
-      <div class="gtip-enh-sub">強化需要 💎${c.stones}・🪙${c.coins}・成功率 <b>${rate}%</b>（+1～+6 必成功，失敗不掉級）</div>${P.enhanceNeed(plus, sv) > 1 ? `<div class="gtip-enh-sub">成功 ${P.enhanceNeed(plus, sv)} 次填滿格子就升級，失敗不扣格 ${enhPips(it)}</div>` : ''}`;
+      <div class="gtip-enh-sub">強化需要 💎${c.stones}・🪙${c.coins}・成功率 <b>${rate}%</b>（+1～+6 必成功，失敗不掉級）</div>${P.enhanceNeed(plus, sv) > 1 ? `<div class="gtip-enh-sub">成功 ${P.enhanceNeed(plus, sv)} 次亮滿星星就升級，失敗不扣星 ${enhPips(it)}</div>` : ''}`;
   }
 
   const inhTxt = old ? inheritHintText(old, it) : '';
@@ -9349,6 +9349,7 @@ function openConfirmModal(opts, onOk, onCancel) {
     else if (onCancel) onCancel();
     return;
   }
+  modal.classList.toggle('enh', opts.cls === 'enh');
   const badgeEl = $('ui-cfm-badge');
   if (opts.badge) {
     badgeEl.textContent = opts.badge;
@@ -9489,12 +9490,28 @@ $('b-daily-sp')?.addEventListener('click', () => {
 
 // 強化演出：八聲「登」由慢到快，每一聲亮一顆燈、圖示震一下，最後才揭曉結果；期間背景音樂調小聲，結果音放完再恢復
 let enhDuck = 0;
-function playEnhance(ic, it, done) {
-  const el = $('enh-show');
-  el.innerHTML = `<div class="enh-card r${it.rarity}"><div class="enh-ic" style="animation:${AU.ENH_AT.map((t, i) => `enhHit ${((AU.ENH_AT[i + 1] || AU.ENH_END) - t).toFixed(2)}s ease-out ${t}s`).join()}">${ic}</div><div class="enh-dots">${AU.ENH_AT.map(t => `<i style="--d:${t}s"></i>`).join('')}</div></div>`;
+const ENH_STAR = '<svg viewBox="0 0 24 24"><path d="M12 1.8l3 6.6 7.2.8-5.4 4.9 1.5 7.1L12 17.6l-6.3 3.6 1.5-7.1L1.8 9.2 9 8.4z"/></svg>';
+const ENH_CIRCLE = `<svg class="enh-mc" viewBox="0 0 200 200"><g fill="none" stroke="currentColor"><circle cx="100" cy="100" r="96" stroke-width="1.5"/><circle cx="100" cy="100" r="80" stroke-width="1"/><circle cx="100" cy="100" r="60" stroke-width="2"/><rect x="43.5" y="43.5" width="113" height="113" stroke-width="1.3"/><rect x="43.5" y="43.5" width="113" height="113" stroke-width="1.3" transform="rotate(45 100 100)"/><circle cx="100" cy="100" r="70" stroke-width="5" stroke-dasharray="2 9" opacity=".7"/></g></svg>`;
+const enhCells = (n, k, pop) => n > 1 ? `<div class="enh-cells">${Array.from({ length: n }, (_, i) => `<i class="${i < k ? 'on' : ''}${pop && i === k - 1 ? ' pop' : ''}">${ENH_STAR}</i>`).join('')}</div>` : '';
+// 強化前後能力差（確認窗與結果畫面共用）
+function enhStatRows(it, from, to) {
+  const a = P.itemStats({ ...it, plus: from }, sv.cls), b = P.itemStats({ ...it, plus: to }, sv.cls);
+  return `<div class="enh-stats">${Object.keys(b).map(k => `<span>${P.statLabel[k]} ${a[k] || 0}<em>➜</em><b>${b[k]}</b></span>`).join('')}</div>`;
+}
+// res()：揭曉當下呼叫（音效、存檔後的畫面更新），回傳 { cls, title, html } 顯示在法陣下方；點一下可提早關
+function playEnhance(ic, it, res) {
+  const el = $('enh-show'), at = AU.ENH_AT, end = AU.ENH_END;
+  el.innerHTML = `<div class="enh-stage r${it.rarity}" style="--end:${end}s"><div class="enh-ring"><div class="enh-rays"></div><div class="enh-glow"></div>${ENH_CIRCLE}${at.map((t, i) => `<i class="enh-lamp" style="--a:${i * 45}deg;--d:${t}s">${ENH_STAR}</i>`).join('')}<div class="enh-ic" style="animation:${at.map((t, i) => `enhHit ${((at[i + 1] || end) - t).toFixed(2)}s ease-out ${t}s`).join()}">${ic}</div></div><div class="enh-res"><h3>強化中…</h3></div></div>`;
   el.classList.remove('hidden'); AU.sfx('enhanceRoll');
-  const my = ++enhDuck; AU.duck(true); setTimeout(() => { if (my === enhDuck && state !== 'paused') AU.duck(false); }, AU.ENH_END * 1000 + 1300);
-  setTimeout(() => { el.classList.add('hidden'); el.innerHTML = ''; if (state === 'camp') done(); }, AU.ENH_END * 1000);
+  const my = ++enhDuck; AU.duck(true); setTimeout(() => { if (my === enhDuck && state !== 'paused') AU.duck(false); }, end * 1000 + 1300);
+  setTimeout(() => {
+    const close = () => { if (my !== enhDuck) return; el.classList.add('hidden'); el.onclick = null; el.innerHTML = ''; };
+    if (state !== 'camp') { close(); return; }
+    const r = res(), st = el.firstElementChild;
+    st.classList.add('done', r.cls); st.querySelector('.enh-ic').style.animation = '';
+    st.querySelector('.enh-res').innerHTML = `<h3>${r.title}</h3>${r.html}`;
+    setTimeout(() => { el.onclick = close; }, 350); setTimeout(close, r.cls === 'up' ? 2200 : 1700);
+  }, end * 1000);
 }
 function campAction(act, k, n) {
   const C = CLASSES[sv.cls];
@@ -9559,18 +9576,17 @@ function campAction(act, k, n) {
     if (!it || it.plus >= P.MAX_PLUS || sv.stones < c.stones || sv.coins < c.coins) return;
     const rate = Math.round(P.enhanceRate(it.plus) * 100);
     const ic = SLOT_ICONS[sv.cls][k] || '⚔️';
+    const need = P.enhanceNeed(it.plus, sv);
     openConfirmModal({
-      badge: `成功率 ${rate}%`,
-      badgeCls: rate >= 80 ? 'ok' : '',
-      icon: ic,
-      icCls: `r${it.rarity}`,
-      title: `裝備強化 +${it.plus + 1}`,
-      itemHtml: `<span class="c2-rar ${P.RARITY_CLS[it.rarity]}">${P.RARITY_NAME[it.rarity]}</span> <b>${escHtml(P.itemName(it, sv.cls))}</b>`,
-      msgHtml: P.enhanceNeed(it.plus, sv) > 1
-        ? `成功一次亮一格，<b>${P.enhanceNeed(it.plus, sv)} 格</b>填滿就升到 +${it.plus + 1}<div class="enh-pips xl">${enhPips(it).replace(/<\/?span[^>]*>/g, '')}</div>失敗不扣格，也不會掉等級`
-        : `確定要強化到 +${it.plus + 1} 嗎？（失敗不會掉等級）`,
+      cls: 'enh', icCls: `r${it.rarity}`,
+      iconHtml: `<div class="enh-gauge" style="--p:${rate}">${ENH_CIRCLE}<div class="enh-ic">${ic}</div><span>成功率 <b>${rate}%</b></span></div>`,
+      title: P.itemName(it, sv.cls).replace(/\s*\+\d+$/, ''),
+      itemHtml: `<span>+${it.plus}</span><em>➜</em><b>+${it.plus + 1}</b>`,
+      msgHtml: enhStatRows(it, it.plus, it.plus + 1) + (need > 1
+        ? `${enhCells(need, P.enhanceStep(it, sv))}<p>成功一次亮一顆星，<b>${need} 顆</b>全亮就升級<br>失敗不扣星，也不會掉等級</p>`
+        : `<p>${rate >= 100 ? '這一級一定會成功！' : '失敗也不會掉等級'}</p>`),
       costHtml: `<span class="cfm-cost-chip gem">${UI_ICO.gem}<b>${c.stones}</b></span><span class="cfm-cost-chip coin">${UI_ICO.coin}<b>${c.coins}</b></span>`,
-      okText: `✨ 強化 +${it.plus + 1}`,
+      okText: '開始強化',
     }, () => {
       const cur = sv.equip[k]; if (!cur || cur.plus >= P.MAX_PLUS) return;
       const costNow = P.enhanceCost(cur); if (sv.stones < costNow.stones || sv.coins < costNow.coins) return;
@@ -9578,14 +9594,18 @@ function campAction(act, k, n) {
       const enhRes = P.enhanceTry(cur, sv);
       if (!TEST) P.save(sv);   // 結果先存好，演出中關掉 App 也不會不見
       playEnhance(ic, cur, () => {
+        const need = P.enhanceNeed(cur.plus, sv), got = P.enhanceStep(cur, sv), at0 = new THREE.Vector3(0, 0, 0); let r;
         if (enhRes === 'step') {
-          const need = P.enhanceNeed(cur.plus, sv), got = P.enhanceStep(cur, sv);
-          toast(`成功！亮起第 ${got} 格，再 ${need - got} 次就升到 +${cur.plus + 1}`, 1900); skFx('gUp', new THREE.Vector3(0, 0, 0), { R: 1.5, th: '#ffc23d', dur: 1.2 }); AU.sfx('enhanceOk');
-          setTimeout(() => { const l = document.querySelectorAll(`.c2-eq-card[data-slot="${k}"] .enh-pips i.on`); if (l.length) l[l.length - 1].classList.add('pop'); }, 0);
+          skFx('gUp', at0, { R: 1.5, th: '#ffc23d', dur: 1.2 }); AU.sfx('enhanceOk');
+          r = { cls: 'ok', title: '成功！', html: `${enhCells(need, got, true)}<p>再亮 ${need - got} 顆就升到 +${cur.plus + 1}</p>` };
+        } else if (enhRes === 'up') {
+          const big = cur.plus >= 7; refreshCampPlayer(true); skFx('gUp', at0, { R: big ? 1.7 : 1.3, th: '#ffc23d', tier: [7, 9, 12].includes(cur.plus) ? 2 : big ? 1 : 0 }); AU.sfx('enhanceUp');
+          r = { cls: 'up', title: `強化成功 <b>+${cur.plus}</b>`, html: enhStatRows(cur, cur.plus - 1, cur.plus) };
+        } else {
+          skFx('enNo', at0, { R: 1.2 }); AU.sfx('enhanceFail');
+          r = { cls: 'no', title: '差一點點！', html: `${enhCells(need, got)}<p>${got ? '等級和星星都沒少' : '等級沒有變'}，再試一次吧</p>` };
         }
-        else if (enhRes === 'up') { toast(`強化成功！+${cur.plus}` + ([7, 9, 12].includes(cur.plus) ? ' ✨' : '')); refreshCampPlayer(true); { const big = cur.plus >= 7; skFx('gUp', new THREE.Vector3(0, 0, 0), { R: big ? 1.7 : 1.3, th: '#ffc23d', tier: [7, 9, 12].includes(cur.plus) ? 2 : big ? 1 : 0 }); } AU.sfx('enhanceUp'); }
-        else { toast(P.enhanceStep(cur, sv) ? '強化失敗…（等級和格子都沒少）' : '強化失敗…（等級沒變）'); skFx('enNo', new THREE.Vector3(0, 0, 0), { R: 1.2 }); AU.sfx('enhanceFail'); }
-        finish();
+        finish(); return r;
       });
     });
     return;
@@ -11223,7 +11243,7 @@ setWorld(sv ? sv.stage : 1, false);
 loop();
 
 // ================= Service Worker 離線快取與背景預先下載 =================
-const SW_APP_VER = '20261224s';
+const SW_APP_VER = '20261224t';
 const SW_CORE_CACHE = `hero-core-${SW_APP_VER}`;
 const SW_ASSET_CACHE = `hero-assets-${SW_APP_VER}`;
 const SW_META_CACHE = 'hero-meta-v1';
@@ -12431,7 +12451,7 @@ function handleCoopMessage(type, data) {
 async function loadCoopMod() {
   if (coopMod) return coopMod;
   if (!coopModPromise) {
-    coopModPromise = import('./coop.js?v=20261224s').then((m) => {
+    coopModPromise = import('./coop.js?v=20261224t').then((m) => {
       coopMod = m;
       if (!coopMsgWired) {
         coopMsgWired = true;

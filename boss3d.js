@@ -1,7 +1,7 @@
 // 新版 3D Boss（Hunyuan3D 轉檔＋概念圖投影上色）。改為按需載入（進該關卡或營地雕像台有擺放才抓）；
 // 下載好之前或沒有 3D 檔的 Boss 仍用程式方塊模型，攻擊判定完全不變，只換外觀。
 import * as THREE from 'three';
-import { GLTFLoader } from './lib/GLTFLoader.js?v=20261224s';
+import { GLTFLoader } from './lib/GLTFLoader.js?v=20261224t';
 
 export const BOSS3D_LIST = [
   'iceWolf', 'frostColossus', 'slimeKing', 'grassKing', 'beeCaptain', 'treeGuard', 'queenTree', 'general', 'skMage', 'darkLord',
@@ -39,7 +39,7 @@ function loadOneBoss(id) {
   if (!BOSS3D_SET.has(id)) return Promise.resolve(null);
   if (cache.get(id)) return Promise.resolve(cache.get(id));
   if (inflight.has(id)) return inflight.get(id);
-  const p = loader.loadAsync(`assets/bosses/boss_${id}.glb?v=20261224s`).then(g => {
+  const p = loader.loadAsync(`assets/bosses/boss_${id}.glb?v=20261224t`).then(g => {
     g.scene.traverse(o => { if (o.isMesh) { o.castShadow = false; o.receiveShadow = false; } });
     cache.set(id, g.scene);
     inflight.delete(id);
