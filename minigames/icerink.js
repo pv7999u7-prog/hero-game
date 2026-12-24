@@ -1,6 +1,7 @@
 // 小遊戲 5：⛸️ 冰湖滑行（icerink）— 僅在 BETA 開啟時運作
 // 在滑溜冰面慣性滑行收集寶石，外圈冰環會出現紅紋裂開並掉落冰湖，別滑出邊緣落水！
 import * as THREE from 'three';
+import { gemModel } from '../props3d.js?v=20261224i';
 
 export const id = 'icerink';
 export const attackLocked = true;
@@ -145,13 +146,7 @@ function createWedgeGeometry(rIn, rOut, segCount, thickness = 0.24) {
 
 function buildGemMesh(isGold) {
   const g = new THREE.Group();
-  const col = isGold ? '#ffd84d' : '#42eeff';
-  const em = isGold ? '#ff9d00' : '#00a8e8';
-  const gem = new THREE.Mesh(
-    new THREE.OctahedronGeometry(isGold ? 0.62 : 0.48, 0),
-    new THREE.MeshLambertMaterial({ color: col, emissive: em, emissiveIntensity: 0.65 })
-  );
-  gem.scale.set(0.85, 1.32, 0.85);
+  const gem = gemModel(isGold);
   gem.position.y = 0.92;
   g.add(gem);
 

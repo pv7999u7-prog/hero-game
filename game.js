@@ -1,26 +1,27 @@
 // DailyStudy · 遊戲主程式
 // 角色／骷髏模型：KayKit (Kay Lousberg) CC0；史萊姆、菇菇、場景為程式生成原創造型
 import * as THREE from 'three';
-import { GLTFLoader } from './lib/GLTFLoader.js?v=20261224h';
+import { GLTFLoader } from './lib/GLTFLoader.js?v=20261224i';
 import * as SkeletonUtils from './lib/SkeletonUtils.js';
-import * as P from './progress.js?v=20261224h';
+import * as P from './progress.js?v=20261224i';
 // 試玩新功能開關（家長專區開啟，只存在這台裝置；孩子的裝置預設關閉）：特殊關卡、星光通行證、營地家園
 const BETA = P.preview || (() => { try { return localStorage.getItem('heroBeta') === '1' || /[?&]beta=1/.test(location.search); } catch (_) { return false; } })();
 P.setBeta(BETA);
-import { buildWorld as buildStageWorld, STAR_TEX } from './world.js?v=20261224h';
-import { BUILD } from './monsters.js?v=20261224h';
-import * as AU from './audio.js?v=20261224h';
-import * as Study from './study/study.js?v=20261224h';
-import * as NewHero from './newhero.js?v=20261224h';
-import * as WING3D from './wings3d.js?v=20261224h';
-import * as PETS3D from './pets3d.js?v=20261224h';
-import * as BOSS3D from './boss3d.js?v=20261224h';
-import { createSpecialManager, buildMimic } from './special.js?v=20261224h';
+import { buildWorld as buildStageWorld, STAR_TEX } from './world.js?v=20261224i';
+import { BUILD } from './monsters.js?v=20261224i';
+import * as AU from './audio.js?v=20261224i';
+import * as Study from './study/study.js?v=20261224i';
+import * as NewHero from './newhero.js?v=20261224i';
+import * as WING3D from './wings3d.js?v=20261224i';
+import * as PETS3D from './pets3d.js?v=20261224i';
+import * as BOSS3D from './boss3d.js?v=20261224i';
+import { createSpecialManager, buildMimic } from './special.js?v=20261224i';
 BUILD.mimic = buildMimic;
-import * as HOME3D from './home3d.js?v=20261224h';
-import { createHomeWalkManager } from './homewalk.js?v=20261224h';
-import { windFx, precompileWindFx, getWindFxPoolStats } from './windfx.js?v=20261224h';
-import { skillFx, precompileSkillFx, skillFxStats, bossShotMesh, tickBossShots } from './skillfx.js?v=20261224h';
+import * as HOME3D from './home3d.js?v=20261224i';
+import { createHomeWalkManager } from './homewalk.js?v=20261224i';
+import { windFx, precompileWindFx, getWindFxPoolStats } from './windfx.js?v=20261224i';
+import { skillFx, precompileSkillFx, skillFxStats, bossShotMesh, tickBossShots } from './skillfx.js?v=20261224i';
+import { buildLoot } from './props3d.js?v=20261224i';
 
 // ================= 平衡數值（之後 100 關都從這裡調） =================
 const CLASSES = {
@@ -1900,7 +1901,12 @@ function makeAura(color, tier) {
   g.userData.t = 0;
   return g;
 }
+function ensureGearAura(pl) {   // 武器 +9 以上：腳邊的流動光圈（換裝、換場會重建）
+  const g = pl && pl.a && pl.a.glow; if (!g || pl.disposed || pl.gearFx || g.plus < 9 || (state !== 'play' && state !== 'camp' && state !== 'loot')) return;
+  pl.gearFx = skFx('gAura', pl.pos, { y: 0, R: 1.35, th: '#' + g.col.getHexString(), tier: g.plus >= 12 ? 1 : 0, dur: 9999, follow: pl.pos, tick: (U, t, o) => { if (pl.disposed) return false; o.visible = pl.state !== 'dead' && pl.state !== 'down'; } });
+}
 function updateAura(pl, dt) {
+  ensureGearAura(pl);
   const g = pl && pl.aura; if (!g) return;
   const u = g.userData; u.t += dt;
   u.r1.material.opacity = 0.4 + 0.2 * Math.sin(u.t * 3); u.runes.rotation.z += dt * 0.8;
@@ -2657,19 +2663,14 @@ function shootPetBolt(pt, target) {
   const dir = new THREE.Vector3(target.pos.x - from.x, 0, target.pos.z - from.z).normalize();
   const vel = dir.multiplyScalar(16);
   const col = pt.cfg.shotCol || '#ffd478';
-  const k = {
-    core: SPORE.core, glow: SPORE.glow,
-    cm: new THREE.MeshBasicMaterial({ color: '#ffffff' }),
-    gm: new THREE.MeshBasicMaterial({ color: col, transparent: true, opacity: 0.65, depthWrite: false, blending: THREE.AdditiveBlending }),
-  };
-  const m = makeBall(k); m.scale.setScalar(0.85);
+  const m = bossShotMesh(col, 0.62); m.rotation.y = Math.atan2(vel.x, vel.z);
   m.position.copy(from);
   scene.add(m);
   projectiles.push({
     m, friendly: true, pet: true, owner, v: vel, target,
-    life: 1.3, mult: pt.cfg.atkMul || 0.35, slow: pt.cfg.slow || 0, slowR: pt.cfg.slowR || 0, burn: pt.cfg.burn || 0, color: col, pierce: 0, hit: new Set(),
+    life: 1.3, mult: pt.cfg.atkMul || 0.35, slow: pt.cfg.slow || 0, slowR: pt.cfg.slowR || 0, burn: pt.cfg.burn || 0, color: col, th: col, pierce: 0, hit: new Set(),
   });
-  burst(from, col, 6, 3, 0.9);
+  skFx('uFlash', from, { R: 0.6, th: col, dur: 0.2 });
   if (isNetHost()) {
     netEmit('fx', { k: 'petShot', who: owner === player ? 0 : 1, x: +from.x.toFixed(2), y: +from.y.toFixed(2), z: +from.z.toFixed(2), vx: +vel.x.toFixed(2), vz: +vel.z.toFixed(2), col, slowR: pt.cfg.slowR || 0 });
   }
@@ -3352,6 +3353,29 @@ function damageEnemy(e, mult, opts = {}, pl = null) {
   if (BETA && e.hp > 0) SP.onEnemyDamaged(e, d, opts, att);
   if (e.hp <= 0) killEnemy(e, att);
 }
+// 怪物倒下時碎塊的顏色（跟身體同色系）；沒列到的用淡粉色
+const MOB_COL = { slime: '#5fd07a', mushroom: '#c06ae0', minion: '#d8ccb0', frogBubble: '#5ec458', hedgehog: '#a8703e', dandelion: '#ffd84d', ladybug: '#f0484a', mole: '#a8784a', butterflyFairy: '#ff7ac0',
+  sprite: '#8a5a34', bee: '#ffb81e', snail: '#ff7ab8', cupcakeMimic: '#ff8ab8', acornBomb: '#a8642e', vineFlower: '#4fb36b', fireflyNurse: '#b8e04a', owlMage: '#8a6ad0', gummyBear: '#ff5a90',
+  cactus: '#4fae5a', archer: '#e0cfa0', scorpion: '#d08a3a', fennec: '#f0b060', mummyRabbit: '#e0d0a8', boomerangLizard: '#6ab04a', scarabShaman: '#2ea89a', sandWorm: '#dba860', crystalCrab: '#ff8a7a',
+  snowball: '#a9c8ec', iceSpirit: '#5ac8f8', penguin: '#4a6aa0', snowNinja: '#a9c0e8', auroraJelly: '#6ae8c8', iceBat: '#5a9af0', sealCannon: '#8aa8c8', crystalTurtle: '#48c0e0', yetiBaby: '#a9d0f0',
+  golem: '#b05a78', wisp: '#a890ff', darkKnight: '#7a40d0', shadowCat: '#7a4af0', mirrorSprite: '#8ad0f0', mirrorDecoy: '#8ad0f0', starOrbBot: '#ff7ac8', pumpkinBomb: '#ff8a2a', splitBlob: '#a050f0', splitMini: '#a050f0', clockworkSoldier: '#d8a040', mimic: '#ffb82e' };
+function fxDeath(e) {
+  if (e.boss) skFx('bDie', e.pos, { y: 0, R: 4.2, th: bossTh(e) });
+  else skFx('mDie', e.pos, { y: 0, R: Math.max(0.8, e.radius * (e.elite ? 1.6 : 1.15)), th: MOB_COL[e.type] || e.d.burst || '#ff9ec7', tier: e.elite ? 1 : 0 });
+}
+// 小怪招式共用畫面（自己和隊友那邊都用同一份）
+function fxBoom(c) { skFx('mBoom', c, { y: 0, R: 2.4 }); lightFlash(c, '#ffb04d', 40, 0.35); shake = Math.max(shake, 0.25); AU.sfx('boom'); }
+function fxThorn(pt) { skFx('mThorn', pt, { y: 0, R: 0.9, th: 'leaf' }); }
+function fxPulse(at) { skFx('mPulse', at, { y: 0, R: 3.4 }); lightFlash(at, '#8affd0', 30, 0.3); AU.sfx('thunder'); }
+function fxLob(pt, r, fx, zone) {
+  const c = { mud: '#8a6a3a', dust: '#ff8ade', sand: 'sand' }[zone] || (fx === 'pillar' ? '#ffb82e' : 'sand');
+  if (fx === 'pillar') { pillar(pt, '#ffd84d', { r: 0.9, h: 7, life: 0.6 }); lightFlash(pt, '#ffd84d', 20, 0.3); AU.sfx('thunder'); }
+  else if (fx === 'ice') { iceSpikes(pt, r); AU.sfx('ice'); return; }
+  else AU.sfx('boom');
+  skFx('mLand', pt, { y: 0, R: r, th: c });
+}
+function fxBeam(e, angOf, alive, dur) { return skFx('mBeam', e.pos, { y: 0, x: 10.3, dur, follow: e.pos, rotFn: angOf, tick: () => (alive() ? undefined : false) }); }
+const dirtAt = (e, th, r = 0.9) => skFx('mDirt', e.pos, { y: 0, R: r, th });
 function killEnemy(e, killer = null) {
   e.alive = false; e.hp = 0; kills++;
   if (BETA) SP.onEnemyKilled(e);
@@ -3364,8 +3388,8 @@ function killEnemy(e, killer = null) {
   if (kp && kp.adv === 'berserker' && kp.advT >= 2 && isAlivePlayer(kp) && state === 'play' && !isNetGuest()) heal(Math.round(kp.maxHp * 0.04), kp);
   if (e.tele) e.tele.dead = true;
   if (e.bar) { e.bar.remove(); e.bar = null; }
-  burst(new THREE.Vector3(e.pos.x, 0.8, e.pos.z), e.d.burst || '#ffd6e6', e.boss ? 40 : 18, e.boss ? 9 : 6, e.boss ? 2 : 1.4);
-  if (e.boss) { ring(e.pos, '#ffe066', 6, 0.7); shake = Math.max(shake, 0.4); AU.sfx('bossKill'); if (state === 'play') startBossSlow(); } else AU.sfx('kill');
+  fxDeath(e);
+  if (e.boss) { shake = Math.max(shake, 0.4); later(0.6, () => { shake = Math.max(shake, 0.6); lightFlash(e.pos, '#fff0c0', 60, 0.5); }); AU.sfx('bossKill'); if (state === 'play') startBossSlow(); } else AU.sfx('kill');
   if (e.tele) { e.tele.dead = true; e.tele = null; }
   if (e.actor) {
     eAnim(e, 'death', { loop: false });
@@ -3781,7 +3805,7 @@ function tornado(follow, dur, rad = 1, gold = false) {
 const FX_SHEETS = {};
 const FX_N = { tornado_blue: 23, spin_gold: 24, spin_fire: 24, judge: 24, bash: 24, roar: 24, leap: 24, spin_lv1: 24, mage_fire: 24, mage_fire_blue: 24, mage_nova: 24, mage_heal: 24, mage_heal_gold: 24, mage_blink: 24, mage_storm: 24, knight_crush: 24, knight_crush_aw: 24, knight_flame: 24, knight_flame_aw: 24, mage_chain: 24, mage_chain_aw: 24, mage_vortex: 24, mage_vortex_aw: 24, dodge: 24, perfect_dodge: 24, perfect_block: 24, block_shield: 24 };   // 每張序列圖的格數（6×4）
 function fxSheet(name, cols, rows, n) {
-  if (!FX_SHEETS[name]) { const t = new THREE.TextureLoader().load(`assets/fx/${name}.webp?v=20261224h`); t.colorSpace = THREE.SRGBColorSpace; FX_SHEETS[name] = { t, cols, rows, n }; }
+  if (!FX_SHEETS[name]) { const t = new THREE.TextureLoader().load(`assets/fx/${name}.webp?v=20261224i`); t.colorSpace = THREE.SRGBColorSpace; FX_SHEETS[name] = { t, cols, rows, n }; }
   return FX_SHEETS[name];
 }
 // 序列圖：整張一個 sprite（不再拆上下兩層，避免中間一條切線、怪物一半在前一半在後）。
@@ -4909,21 +4933,16 @@ function startMove(e, m) {
 const moveMul = (p) => (p.rootT > 0 ? 0 : p.slowT > 0 ? 0.55 : 1);
 const angDiff = (a, b) => Math.atan2(Math.sin(a - b), Math.cos(a - b));
 const hazards = [];
-const HZ_COL = { mud: '#6a4a26', dust: '#ff9ee8', sand: '#d9b060', fire: '#ff6a2a' };
 function addHazard(x, z, r, life, kind, src) {
-  const m = new THREE.Mesh(new THREE.CircleGeometry(r, 32), new THREE.MeshBasicMaterial({ color: HZ_COL[kind], transparent: true, opacity: 0, depthWrite: false, blending: kind === 'fire' || kind === 'dust' ? THREE.AdditiveBlending : THREE.NormalBlending }));
-  m.rotation.x = -Math.PI / 2; m.position.set(x, 0.06, z); scene.add(m);
-  hazards.push({ x, z, r, life, t: 0, kind, src, m, tick: 0, pTicks: new Map(), used: false });
+  const h = { x, z, r, life, t: 0, kind, src, tick: 0, pTicks: new Map(), used: false, gone: false };
+  skFx({ mud: 'hzMud', sand: 'hzSand', fire: 'hzFire', dust: 'hzDust' }[kind] || 'hzMud', new THREE.Vector3(x, 0, z), { R: r, dur: life, tick: (U) => { U.uDur.value = h.life; return h.gone ? false : undefined; } });
+  hazards.push(h);
   if (isNetHost() && !net.inRemoteFx) netEmit('haz', { x: +x.toFixed(2), z: +z.toFixed(2), r: +r.toFixed(2), life: +life.toFixed(2), kind });
 }
-function clearHazards() { hazards.forEach(h => { scene.remove(h.m); h.m.geometry.dispose(); h.m.material.dispose(); }); hazards.length = 0; }
+function clearHazards() { hazards.forEach(h => { h.gone = true; }); hazards.length = 0; }
 function updateHazards(dt) {
   for (let i = hazards.length - 1; i >= 0; i--) {
     const h = hazards[i]; h.t += dt; h.tick -= dt;
-    h.m.material.opacity = (h.kind === 'mud' ? 0.6 : 0.45) * Math.max(0, Math.min(1, h.t / 0.25, (h.life - h.t) / 0.5));
-    if (h.kind === 'sand') h.m.rotation.z += dt * 2;
-    if (h.kind === 'fire' && Math.random() < 0.35) burst(new THREE.Vector3(h.x + rand(-0.6, 0.6) * h.r, 0.2, h.z + rand(-0.6, 0.6) * h.r), Math.random() < 0.5 ? '#ff8a3a' : '#ffd04d', 1, 2, 1.1, -3);
-    if (h.kind === 'dust' && Math.random() < 0.2) burst(new THREE.Vector3(h.x + rand(-0.6, 0.6) * h.r, 0.4, h.z + rand(-0.6, 0.6) * h.r), '#ffc0f4', 1, 1, 0.8, -1);
     if (state === 'play' && !isNetGuest()) {
       let dustHit = false;
       for (const p of alivePlayers()) {
@@ -4940,7 +4959,7 @@ function updateHazards(dt) {
       }
       if (dustHit) { h.used = true; h.life = Math.min(h.life, h.t + 0.5); }
     }
-    if (h.t >= h.life) { scene.remove(h.m); h.m.geometry.dispose(); h.m.material.dispose(); hazards.splice(i, 1); }
+    if (h.t >= h.life) { h.gone = true; hazards.splice(i, 1); }
   }
 }
 function dotPlayer(src, mult, target = player) {   // 持續傷害（不打斷動作）
@@ -4968,16 +4987,12 @@ function guardTarget(e) { let best = null, bd = 8; for (const o of enemies) { if
 const ENEMY_BITS = { boomer: new THREE.TorusGeometry(0.42, 0.11, 6, 14, Math.PI * 1.3), snow: new THREE.IcosahedronGeometry(0.55, 1),
   bm: new THREE.MeshStandardMaterial({ color: '#ff9a3d', emissive: '#ff6a1a', emissiveIntensity: 0.5, flatShading: true }), sm: new THREE.MeshStandardMaterial({ color: '#ffffff', emissive: '#bfe6ff', emissiveIntensity: 0.25, flatShading: true }) };
 function lobBall(from, to, dur, color) {   // 拋物線飛過去的小球（純特效）
-  const m = new THREE.Mesh(new THREE.SphereGeometry(0.32, 10, 8), addMat(color, 0.95));
-  const a = from.clone().setY(1.2);
-  return addFx(m, dur, (o, k) => { o.position.lerpVectors(a, to, k); o.position.y = 1.2 * (1 - k) + Math.sin(k * Math.PI) * 4; });
+  const m = bossShotMesh(hexOf(color), 0.75), a = from.clone().setY(1.2), n = new THREE.Vector3();
+  const at = (v, k) => { v.lerpVectors(a, to, k); v.y = 1.2 * (1 - k) + Math.sin(k * Math.PI) * 4; return v; };
+  return addFx(m, dur, (o, k) => { at(o.position, k); o.lookAt(at(n, Math.min(1.02, k + 0.02))); });
 }
 function lobHit(e, pt, L) {
-  const c = { mud: '#8a6a3a', dust: '#ffb0f0', sand: '#e6c27a' }[L.zone] || (L.fx === 'ice' ? '#bff4ff' : L.fx === 'pillar' ? '#ffd84d' : '#c8a070');
-  if (L.fx === 'pillar') { pillar(pt, '#ffd84d', { r: 0.9, h: 7, life: 0.6 }); lightFlash(pt, '#ffd84d', 20, 0.3); AU.sfx('thunder'); }
-  else if (L.fx === 'ice') { iceSpikes(pt, L.r); AU.sfx('ice'); }
-  else AU.sfx('boom');
-  ring(pt, c, L.r + 0.4, 0.35); burst(pt.clone().setY(0.4), c, 12, 5, 1.2);
+  fxLob(pt, L.r, L.fx, L.zone);
   if (isNetHost()) netEmit('fx', { k: 'lobHit', x: +pt.x.toFixed(2), z: +pt.z.toFixed(2), r: L.r, fx: L.fx || '', zone: L.zone || '' });
   if (L.mult) {
     for (const pl of alivePlayers()) {
@@ -5013,7 +5028,7 @@ const XM = {
       if (e.sub === 1) {
         e.ang += clamp(angDiff(Math.atan2(p.x - e.pos.x, p.z - e.pos.z), e.ang), -1.4 * dt, 1.4 * dt); e.root.rotation.y = e.ang;
         e.pos.x += Math.sin(e.ang) * 9 * dt; e.pos.z += Math.cos(e.ang) * 9 * dt; e.lean = e.st * 16; e.sq = 0.35;
-        if (Math.random() < 0.4) burst(new THREE.Vector3(e.pos.x, 0.3, e.pos.z), '#c89a6a', 1, 2, 1);
+        if ((e.dirtT = (e.dirtT || 0) - dt) <= 0) { e.dirtT = 0.11; dirtAt(e, 'sand', 0.8); }
         if (!e.hitDone) {
           let any = false;
           for (const pl of alivePlayers()) {
@@ -5034,7 +5049,7 @@ const XM = {
       if (Math.floor(e.st * 8) % 2 === 0) { e.mats.forEach(m => m.emissive && m.emissive.set('#ff2a2a')); e.flashT = 0.07; }
       if (e.st > 1.0 && e.alive) {
         clearTele(e); const c = e.pos.clone();
-        flash(c.clone().setY(0.8), '#ffb04d', 2.4, 0.35); ring(c, '#ff7a3a', 3, 0.4); burst(c.clone().setY(0.5), '#ffb04d', 22, 7, 1.4); scorch(c, 2); shake = Math.max(shake, 0.25); AU.sfx('boom');
+        fxBoom(c);
         if (isNetHost()) netEmit('fx', { k: 'boom', x: +c.x.toFixed(2), z: +c.z.toFixed(2) });
         for (const pl of alivePlayers()) {
           if (Math.hypot(pl.pos.x - c.x, pl.pos.z - c.z) < 2.4) hurtPlayer(e, 1.6, pl);
@@ -5054,9 +5069,7 @@ const XM = {
       e.sq = 0.3 * Math.min(1, e.st / 0.5);
       while (e.spkDone < 7 && e.st > 0.8 + e.spkDone * 0.07) {
         const pt = e.spk[e.spkDone++];
-        const m = new THREE.Mesh(new THREE.ConeGeometry(0.35, 1.6, 6), new THREE.MeshStandardMaterial({ color: '#4fb36b', flatShading: true }));
-        m.position.set(pt.x, -0.8, pt.z); addFx(m, 0.7, (o, k) => { o.position.y = k < 0.25 ? -0.8 + k / 0.25 * 1.6 : 0.8 - (k - 0.25) / 0.75 * 1.6; });
-        burst(pt.clone().setY(0.3), '#8ad06a', 5, 3);
+        fxThorn(pt);
         if (isNetHost()) netEmit('fx', { k: 'spike', x: +pt.x.toFixed(2), z: +pt.z.toFixed(2) });
         for (const pl of alivePlayers()) {
           if (!e.hitPlayers.has(pl) && Math.hypot(pl.pos.x - pt.x, pl.pos.z - pt.z) < 0.95) { e.hitPlayers.add(pl); hurtPlayer(e, 1.1, pl); }
@@ -5071,7 +5084,7 @@ const XM = {
       e.lift = Math.sin(Math.min(1, e.st / 0.9) * Math.PI) * 0.4;
       if (e.st > 0.9 && !e.hitDone) {
         e.hitDone = true; const o = e.mendT;
-        if (o && o.alive) { const n = Math.round(o.maxHp * (o.elite ? 0.08 : 0.14)); o.hp = Math.min(o.maxHp, o.hp + n); floatText('+' + n, o.pos, 'heal'); rise(o.pos, '#8dff9c', 10, 0.9, 'plus'); }
+        if (o && o.alive) { const n = Math.round(o.maxHp * (o.elite ? 0.08 : 0.14)); o.hp = Math.min(o.maxHp, o.hp + n); skFx('uDash', e.pos, { y: 0, to: o.pos, th: '#4fe07a', dur: 0.55 }); floatText('+' + n, o.pos, 'heal'); rise(o.pos, '#8dff9c', 10, 0.9, 'plus'); }
       }
       if (e.st > 1.2) done(e, rand(5.5, 7.0));
     },
@@ -5091,11 +5104,11 @@ const XM = {
     },
   },
   burrow: {   // 沙蟲：鑽地 → 從玩家腳下冒出
-    start(e) { burst(new THREE.Vector3(e.pos.x, 0.3, e.pos.z), '#e6c27a', 12, 4); },
+    start(e) { dirtAt(e, 'sand', 1.6); },
     update(e, dt, p) {
       if (e.sub === 0) { e.lift = -1.6 * Math.min(1, e.st / 0.5); if (e.st > 0.5) { e.sub = 1; e.st = 0; e.hidden = true; e.body.visible = false; if (e.bar) e.bar.style.visibility = 'hidden'; } return; }
       if (e.sub === 1) {
-        moveToward(e, p.x, p.z, 7, dt); if (Math.random() < 0.5) burst(new THREE.Vector3(e.pos.x, 0.2, e.pos.z), '#e6c27a', 1, 2, 1);
+        moveToward(e, p.x, p.z, 7, dt); if ((e.dirtT = (e.dirtT || 0) - dt) <= 0) { e.dirtT = 0.11; dirtAt(e, 'sand'); }
         if (e.st > 1.0) { e.sub = 2; e.st = 0; e.landPos = p.clone(); e.tele = telegraph(e.landPos, 1.9, 0.6); }
         return;
       }
@@ -5103,7 +5116,7 @@ const XM = {
         moveToward(e, e.landPos.x, e.landPos.z, 12, dt);
         if (e.st > 0.6) {
           e.pos.x = e.landPos.x; e.pos.z = e.landPos.z; e.sub = 3; e.st = 0; clearTele(e); e.hidden = false; e.body.visible = true; if (e.bar) e.bar.style.visibility = '';
-          burst(new THREE.Vector3(e.pos.x, 0.4, e.pos.z), '#e6c27a', 22, 7, 1.3); ring(e.pos, '#e6c27a', 2.6, 0.4); shake = Math.max(shake, 0.2); AU.sfx('boom');
+          skFx('mLand', e.pos, { y: 0, R: 2.2, th: 'sand' }); dirtAt(e, 'sand', 1.8); shake = Math.max(shake, 0.2); AU.sfx('boom');
           for (const pl of alivePlayers()) {
             if (Math.hypot(pl.pos.x - e.pos.x, pl.pos.z - e.pos.z) < 1.9) hurtPlayer(e, 1.4, pl);
           }
@@ -5141,14 +5154,14 @@ const XM = {
     },
   },
   blink: {   // 雪兔忍者／影子貓：消失 → 出現在玩家背後偷襲
-    start(e) { burst(new THREE.Vector3(e.pos.x, 1, e.pos.z), e.type === 'shadowCat' ? '#8a5aff' : '#ffffff', 14, 4); ring(e.pos, '#c9b8ff', 1.6, 0.3); e.body.visible = false; e.hidden = true; if (e.bar) e.bar.style.visibility = 'hidden'; },
+    start(e) { skFx('mVanish', e.pos, { y: 0, R: 1.1, th: e.type === 'shadowCat' ? 'dark' : 'ice' }); e.body.visible = false; e.hidden = true; if (e.bar) e.bar.style.visibility = 'hidden'; },
     update(e, dt, p) {
       if (e.sub === 0) {
         if (e.st > (e.type === 'shadowCat' ? 0.8 : 0.45)) {
           const tgt = e.target || player;
           const f = tgt.facing + rand(-0.65, 0.65), bx = p.x - Math.sin(f) * 2.0, bz = p.z - Math.cos(f) * 2.0, L = Math.hypot(bx, bz), k = L > ARENA - 1 ? (ARENA - 1) / L : 1;
           e.pos.set(bx * k, 0, bz * k); e.body.visible = true; e.hidden = false; if (e.bar) e.bar.style.visibility = '';
-          burst(new THREE.Vector3(e.pos.x, 1, e.pos.z), '#c9b8ff', 12, 4); e.ang = Math.atan2(p.x - e.pos.x, p.z - e.pos.z); e.root.rotation.y = e.ang;
+          skFx('mVanish', e.pos, { y: 0, R: 1.1, th: e.type === 'shadowCat' ? 'dark' : 'ice' }); e.ang = Math.atan2(p.x - e.pos.x, p.z - e.pos.z); e.root.rotation.y = e.ang;
           e.tele = telegraph(e.pos, 2.3, 0.5, { arc: Math.PI * 0.75, angle: e.ang }); eAnim(e, 'swing', { loop: false }); e.sub = 1; e.st = 0;
         }
         return;
@@ -5187,7 +5200,7 @@ const XM = {
     update(e, dt, p) {
       e.lift = 0.3 * Math.min(1, e.st); if (Math.random() < 0.3) burst(new THREE.Vector3(e.pos.x + rand(-1, 1), 1.2, e.pos.z + rand(-1, 1)), Math.random() < 0.5 ? '#8affd0' : '#c58cff', 1, 2, 0.9, 0);
       if (e.st > 1.0 && !e.hitDone) {
-        e.hitDone = true; clearTele(e); ring(e.pos, '#8affd0', 3.8, 0.4); shockwave(e.pos, '#c58cff', 3.6, 1, 0.35); AU.sfx('thunder');
+        e.hitDone = true; clearTele(e); fxPulse(e.pos);
         if (isNetHost()) netEmit('fx', { k: 'pulse', x: +e.pos.x.toFixed(2), z: +e.pos.z.toFixed(2) });
         for (const pl of alivePlayers()) { if (Math.hypot(pl.pos.x - e.pos.x, pl.pos.z - e.pos.z) < 3.4) hurtPlayer(e, 1.1, pl); }
       }
@@ -5225,8 +5238,7 @@ const XM = {
         if (Math.random() < 0.4) burst(new THREE.Vector3(e.pos.x + Math.sin(e.ang), 1, e.pos.z + Math.cos(e.ang)), '#ff8ad0', 1, 1, 0.8, 0);
         if (e.st > 0.9) {
           clearTele(e); e.sub = 1; e.st = 0; AU.sfx('cast_blink');
-          const bm = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.5, 10), addMat('#ff5aa8', 0.85)); bm.add(new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.18, 10), addMat('#ffffff', 0.95)));
-          e.beamFx = addFx(bm, 1.4, (o) => { o.visible = e.alive && e.state === 'laser' && e.sub === 1; o.rotation.y = e.ang; o.position.set(e.pos.x + Math.sin(e.ang) * 5.3, 1.0, e.pos.z + Math.cos(e.ang) * 5.3); });
+          fxBeam(e, () => e.ang, () => e.alive && e.state === 'laser' && e.sub === 1, 1.4);
           if (isNetHost()) netEmit('fx', { k: 'laser', eid: e.nid || 0, a0: +e.a0.toFixed(3), dirS: e.dirS });
         }
         return;
@@ -5363,14 +5375,13 @@ function summon(boss) {
     spawnEnemy(type, sp);
   }
 }
-const SHOT_KIND = {};
+const SHOT_TH = { spore: 'mSpore', candy: 'mCandy', sting: 'honey', bone: 'mBone', sand: 'sand', ice: 'ice', star: 'mStar', fire: 'fire', dark: 'dark', fluff: 'mFluff' };   // 小怪子彈配色與造型
 function eShoot(e, ang, speed, mult) {
   const key = e.d.shot || 'spore';
-  const k = SHOT_KIND[key] || (SHOT_KIND[key] = { core: SPORE.core, glow: SPORE.glow, cm: new THREE.MeshBasicMaterial({ color: SHOT[key][0] }), gm: new THREE.MeshBasicMaterial({ color: SHOT[key][1], transparent: true, opacity: 0.4, depthWrite: false, blending: THREE.AdditiveBlending }) });
   const dir = new THREE.Vector3(Math.sin(ang), 0, Math.cos(ang));
-  const th = e.big ? bossTh(e) : '', m = th ? bossShotMesh(th, 1.25) : makeBall(k); if (th) m.rotation.y = ang;
+  const th = e.big ? bossTh(e) : SHOT_TH[key] || 'mSpore', m = bossShotMesh(th, e.big ? 1.25 : 0.8); m.rotation.y = ang;
   m.position.set(e.pos.x + dir.x * (e.radius + 0.3), e.big ? 1.4 : 0.9, e.pos.z + dir.z * (e.radius + 0.3));
-  scene.add(m);
+  scene.add(m); if (!e.big) skFx('uFlash', m.position, { R: 0.75, th, dur: 0.22 });
   const hm = !!e.d.homing;
   const v = dir.multiplyScalar(hm ? speed * 0.7 : speed);
   const life = hm ? 3.6 : 2.8;
@@ -5397,10 +5408,10 @@ function updateProjectiles(dt) {
         }
       }
       if (b.boomer) {
-        b.m.rotation.y += dt * 16;
+        b.m.rotation.y += dt * 16; if ((b.dirtT = (b.dirtT || 0) - dt) <= 0) { b.dirtT = 0.07; skFx('uFlash', b.m.position, { R: 0.5, th: '#ff9a3d', dur: 0.24 }); }
         if (b.age > 0.9 && b.src) { const want = new THREE.Vector3(b.src.pos.x - b.m.position.x, 0, b.src.pos.z - b.m.position.z); if (want.length() < 0.9 || !b.src.alive && b.age > 1.6) b.life = 0; b.v.lerp(want.normalize().multiplyScalar(11), Math.min(1, dt * 4)); }
       }
-      if (b.grow) { const k = 1 + b.age * 0.85; b.m.scale.setScalar(k); b.rad = 0.55 * k; b.m.position.y = 0.5 * k; b.m.rotation.x += dt * 8; }
+      if (b.grow) { const k = 1 + b.age * 0.85; b.m.scale.setScalar(k); b.rad = 0.55 * k; b.m.position.y = 0.5 * k; b.m.rotation.x += dt * 8; if ((b.dirtT = (b.dirtT || 0) - dt) <= 0) { b.dirtT = 0.13; skFx('mDirt', b.m.position, { y: 0, R: 0.7 * k, th: 'ice' }); } }
     }
     b.m.position.addScaledVector(b.v, dt);
     if (b.th) b.m.rotation.y = Math.atan2(b.v.x, b.v.z);
@@ -5424,7 +5435,7 @@ function updateProjectiles(dt) {
               }
               ring(e.pos, b.color || '#8ce6ff', b.slowR, 0.35);
             }
-            flash(b.m.position.clone(), b.color || '#ffe078', 0.7, 0.18); burst(b.m.position, b.color || '#ffe078', 6, 3.2, 1.0);
+            skFx('bPop', b.m.position, { R: 0.95, th: b.color || '#ffe078' });
             gone = true; break;
           }
           damageEnemy(e, b.mult, { color: b.color, kb: 0.4, basic: true, pl: owner }); if (!b.th) { flash(b.m.position.clone(), '#9fe8ff', 0.9, 0.2); burst(b.m.position, '#bff4ff', 8, 4, 1.2); }
@@ -5512,7 +5523,7 @@ function disposeLootDrop(d) {
   scene.remove(d.g);
   d.g.traverse(o => {
     if (o.isSprite) { o.material.dispose(); return; }
-    if (o.isMesh) { o.geometry.dispose(); o.material.dispose(); }
+    if (o.isMesh && !o.userData.sharedGeo) { o.geometry.dispose(); o.material.dispose(); }
   });
   d.tag && d.tag.remove();
 }
@@ -5531,13 +5542,13 @@ function makeLootMesh(item) {
     rune.rotation.x = -Math.PI / 2; rune.position.y = 0.06; g.add(rune);
   }
   const beam = new THREE.Mesh(new THREE.CylinderGeometry(rad, rad * 1.15, h, 20, 1, true), addMat(col, op));
-  beam.position.y = h / 2; g.add(beam);
+  beam.position.set(0, h / 2, -0.8); g.add(beam);   // 光柱放在裝備後面，裝備形狀才看得清楚
   const core = new THREE.Mesh(new THREE.CylinderGeometry(rad * 0.36, rad * 0.42, h * 0.96, 14, 1, true), addMat('#ffffff', Math.min(0.95, op + 0.2)));
-  core.position.y = h * 0.48; g.add(core);
-  const gem = new THREE.Mesh(new THREE.OctahedronGeometry(0.36 + r * 0.05), new THREE.MeshStandardMaterial({ color: col, emissive: col, emissiveIntensity: 0.65 + r * 0.15, roughness: 0.25, metalness: 0.35 }));
-  gem.position.y = 0.8; g.add(gem);
+  core.position.set(0, h * 0.48, -0.8); g.add(core);
+  const gem = buildLoot(item.slot, item.set, sv.cls, col); gem.scale.setScalar(1.2 + r * 0.08);
+  gem.position.y = 1.0; g.add(gem);
   const halo = new THREE.Sprite(new THREE.SpriteMaterial({ map: GLOW_TEX, color: col, blending: THREE.AdditiveBlending, transparent: true, depthWrite: false, opacity: 0.75 }));
-  halo.scale.setScalar(1.6 + r * 0.35); halo.position.y = 0.8; g.add(halo);
+  halo.scale.setScalar(1.6 + r * 0.35); halo.position.y = 1.0; halo.material.opacity = 0.4; g.add(halo);
   return { g, beam, core, gem, halo, ringM, rune, op, col };
 }
 function spawnLootDrop(item, origin, target) {
@@ -5548,6 +5559,7 @@ function spawnLootDrop(item, origin, target) {
   tag.className = `loot-tag ${P.RARITY_CLS[item.rarity]}`;
   tag.textContent = `${P.RARITY_NAME[item.rarity]}・${P.itemName(item, sv.cls)}`;
   fxLayer.appendChild(tag);
+  if (item.rarity >= 2) { m.beam.visible = m.core.visible = false; if (m.rune) m.rune.visible = false; }
   const d = { item, ...m, pos: m.g.position, from: origin.clone(), to: target.clone(), t: 0, ready: false, magnet: false, magT: 0, collected: false, tag };
   lootDrops.push(d);
   return d;
@@ -5568,7 +5580,7 @@ function collectLootDrop(d) {
   const clsName = r === 3 ? 'legendary' : r === 2 ? 'rare' : 'info';
   floatText(`${P.RARITY_NAME[r]}・${P.itemName(d.item, sv.cls)}`, player.pos, clsName); AU.sfx('loot' + Math.min(3, r | 0));
   burst(new THREE.Vector3(d.pos.x, 0.9, d.pos.z), col, r >= 2 ? 22 : 12, 6, r >= 2 ? 1.4 : 1.1);
-  if (r >= 2) ring(player.pos, col, 3.2, 0.4);
+  if (r >= 2) skFx('gUp', player.pos, { y: 0, R: r === 3 ? 1.7 : 1.3, th: col, tier: r === 3 ? 2 : 0, follow: player.pos, dur: r === 3 ? 1.7 : 1.3 });
   disposeLootDrop(d);
   updateLootUI();
 }
@@ -5653,21 +5665,25 @@ function updateLootDrops(dt) {
       const k = Math.min(1, d.t / 0.45);
       d.pos.x = d.from.x + (d.to.x - d.from.x) * k;
       d.pos.z = d.from.z + (d.to.z - d.from.z) * k;
-      d.gem.position.y = 0.8 + Math.sin(k * Math.PI) * 2.0;
-      if (k >= 1) d.ready = true;
+      d.gem.position.y = 1.0 + Math.sin(k * Math.PI) * 2.0;
+      if (k >= 1) {
+        d.ready = true;
+        if (d.item.rarity >= 2) {
+          const leg = d.item.rarity === 3;
+          d.bp = new THREE.Vector3(d.pos.x, 0, d.pos.z - 1.0); skFx('lBeam', d.bp, { y: 0, R: leg ? 1.35 : 1.05, th: d.col, tier: leg ? 1 : 0, dur: 9999, follow: d.bp, tick: () => (d.collected ? false : undefined) });
+          if (leg) { skFx('lLand', d.pos, { y: 0, R: 2.6, th: d.col }); lightFlash(d.pos, '#ffd84d', 50, 0.5); shake = Math.max(shake, 0.2); }
+        }
+      }
     } else {
-      d.gem.position.y = 0.82 + Math.sin(d.t * 3.8) * 0.16;
+      d.gem.position.y = 1.02 + Math.sin(d.t * 3.8) * 0.12;
     }
-    d.gem.rotation.y += dt * 2.4;
-    d.halo.position.y = d.gem.position.y;
+    d.gem.rotation.y = Math.sin(d.t * 1.6) * 0.75;   // 左右擺動，正面一直看得到，認得出是什麼裝備
+    d.halo.position.y = d.gem.position.y; if (d.bp) d.bp.set(d.pos.x, 0, d.pos.z - 1.0);
     const pulse = 0.75 + 0.25 * Math.sin(d.t * 5);
     d.beam.material.opacity = d.op * pulse;
     d.beam.rotation.y += dt * 0.8;
     d.ringM.scale.setScalar(0.92 + 0.1 * Math.sin(d.t * 4));
     if (d.rune) d.rune.rotation.z += dt * 1.4;
-    if (d.item.rarity >= 2 && Math.random() < (d.item.rarity === 3 ? 14 : 7) * dt) {
-      burst(new THREE.Vector3(d.pos.x + rand(-0.35, 0.35), rand(0.3, 2.2), d.pos.z + rand(-0.35, 0.35)), d.col, 1, 0.7, 1.1, -2.5);
-    }
     // 移動吸取或走過去撿
     const dx = player.pos.x - d.pos.x, dz = player.pos.z - d.pos.z, dist = Math.hypot(dx, dz);
     if (d.magnet) {
@@ -6541,6 +6557,10 @@ function hudBossTop() {   // Boss 血條固定位置：只在畫面大小改變�
   }
   return _bossTopCache || 66;
 }
+function fxLevelUp(win) {   // 過關時在結算視窗跳出來之前先播升級特效；沒過關時只有音效
+  AU.sfx('levelUp', win ? 0.7 : 0.8);
+  if (win) later(0.7, () => { if (!player || player.disposed) return; skFx('gUp', player.pos, { y: 0, R: 1.9, th: '#ffc23d', tier: 2, follow: player.pos }); lightFlash(player.pos, '#ffd84d', 45, 0.7); floatText('升級！', player.pos, 'legendary'); });
+}
 function endGame(win, timeout = false) {
   if (state !== 'play' && state !== 'loot') return;
   const wasNetGuest = isNetGuest() || coopMatch.role === 'guest';
@@ -6601,7 +6621,7 @@ function endGame(win, timeout = false) {
   }
   let noFailPay = false;
   if (!win && !helperRun) { if (sv.failPaid && !TEST) { rw.exp = rw.coins = rw.stones = 0; noFailPay = true; } sv.failPaid = true; }
-  const ups = P.addExp(sv, rw.exp); if (ups) AU.sfx('levelUp', win ? 2.2 : 0.8);
+  const ups = P.addExp(sv, rw.exp); if (ups) fxLevelUp(win);
   sv.coins += rw.coins; sv.stones += rw.stones; sv.skillPts += rw.sp;
   let drop = null, gotWing = null, gotPetUnlock = false, gotSummon = false, gotAwaken = null;
   const firstClear = win && !practice && !helperRun && !demoBak && curStage === P.STAGES && sv.cleared < P.STAGES;   // 第一次打倒最終 Boss
@@ -6754,7 +6774,7 @@ function endDailySpecial(win, timeout) {
     bonusStarCoins: spRes ? (spRes.bonusStarCoins || 0) : 0,
   });
   const ups = P.addExp(sv, res.exp);
-  if (ups) AU.sfx('levelUp', win ? 2.2 : 0.8);
+  if (ups) fxLevelUp(win);
   if (!TEST && !P.save(sv)) banner('⚠️ 存檔失敗（儲存空間不足？）', 3);
 
   later(win ? 2.2 : 0.6, () => {
@@ -9380,8 +9400,8 @@ function campAction(act, k, n) {
       const cur = sv.equip[k]; if (!cur || cur.plus >= P.MAX_PLUS) return;
       const costNow = P.enhanceCost(cur); if (sv.stones < costNow.stones || sv.coins < costNow.coins) return;
       sv.stones -= costNow.stones; sv.coins -= costNow.coins;
-      if (Math.random() < P.enhanceRate(cur.plus)) { cur.plus++; toast(`強化成功！+${cur.plus}` + ([7, 9, 12].includes(cur.plus) ? ' ✨' : '')); refreshCampPlayer(true); flare(new THREE.Vector3(0, 1.2, 0), '#ffe066', 6, 0.6); rise(new THREE.Vector3(0, 0, 0), '#ffe066', 20, 1); AU.sfx('enhanceOk'); }
-      else { toast('強化失敗…（等級沒變）'); AU.sfx('enhanceFail'); }
+      if (Math.random() < P.enhanceRate(cur.plus)) { cur.plus++; toast(`強化成功！+${cur.plus}` + ([7, 9, 12].includes(cur.plus) ? ' ✨' : '')); refreshCampPlayer(true); { const big = cur.plus >= 7; skFx('gUp', new THREE.Vector3(0, 0, 0), { R: big ? 1.7 : 1.3, th: '#ffc23d', tier: [7, 9, 12].includes(cur.plus) ? 2 : big ? 1 : 0 }); } AU.sfx('enhanceOk'); }
+      else { toast('強化失敗…（等級沒變）'); skFx('enNo', new THREE.Vector3(0, 0, 0), { R: 1.2 }); AU.sfx('enhanceFail'); }
       finish();
     });
     return;
@@ -10990,7 +11010,7 @@ setWorld(sv ? sv.stage : 1, false);
 loop();
 
 // ================= Service Worker 離線快取與背景預先下載 =================
-const SW_APP_VER = '20261224h';
+const SW_APP_VER = '20261224i';
 const SW_CORE_CACHE = `hero-core-${SW_APP_VER}`;
 const SW_ASSET_CACHE = `hero-assets-${SW_APP_VER}`;
 const SW_META_CACHE = 'hero-meta-v1';
@@ -11789,16 +11809,10 @@ function spawnRemoteEnemyProj(d) {
     projectiles.push({ m, friendly: false, noHit: true, v: new THREE.Vector3(d.vx, 0, d.vz), life: d.life || 2.0, color: '#ffffff', grow: true, rad: 0.55 });
   } else {
     const key = SHOT[d.shot] ? d.shot : 'spore';
-    const k = SHOT_KIND[key] || (SHOT_KIND[key] = {
-      core: SPORE.core, glow: SPORE.glow,
-      cm: new THREE.MeshBasicMaterial({ color: SHOT[key][0] }),
-      gm: new THREE.MeshBasicMaterial({ color: SHOT[key][1], transparent: true, opacity: 0.4, depthWrite: false, blending: THREE.AdditiveBlending }),
-    });
-    const m = d.th ? bossShotMesh(d.th, 1.25) : makeBall(k);
-    if (d.big && !d.th) m.scale.setScalar(1.35);
+    const th = d.th || SHOT_TH[key] || 'mSpore', m = bossShotMesh(th, d.big ? 1.25 : 0.8);
     m.position.set(d.x, d.y || 0.9, d.z);
     scene.add(m);
-    projectiles.push({ m, friendly: false, noHit: true, v: new THREE.Vector3(d.vx, 0, d.vz), life: d.life || 2.8, th: d.th || '', color: SHOT[key][1], homing: Boolean(d.hm), homeTarget: player });
+    projectiles.push({ m, friendly: false, noHit: true, v: new THREE.Vector3(d.vx, 0, d.vz), life: d.life || 2.8, th, color: SHOT[key][1], homing: Boolean(d.hm), homeTarget: player });
   }
 }
 
@@ -11825,40 +11839,24 @@ function playRemoteFx(d) {
         lobBall(new THREE.Vector3(d.x0 || 0, 0, d.z0 || 0), new THREE.Vector3(d.x1 || 0, 0, d.z1 || 0), d.dur || 0.9, d.col || '#9a7a50');
         break;
       case 'lobHit': {
-        const c = { mud: '#8a6a3a', dust: '#ffb0f0', sand: '#e6c27a' }[d.zone] || (d.fx === 'ice' ? '#bff4ff' : d.fx === 'pillar' ? '#ffd84d' : '#c8a070');
-        if (d.fx === 'pillar') { pillar(pt, '#ffd84d', { r: 0.9, h: 7, life: 0.6 }); lightFlash(pt, '#ffd84d', 20, 0.3); AU.sfx('thunder'); }
-        else if (d.fx === 'ice') { iceSpikes(pt, d.r || 2); AU.sfx('ice'); }
-        else AU.sfx('boom');
-        ring(pt, c, (d.r || 2) + 0.4, 0.35);
-        burst(pt.clone().setY(0.4), c, 12, 5, 1.2);
+        fxLob(pt, d.r || 2, d.fx, d.zone);
         break;
       }
       case 'boom':
-        flash(pt.clone().setY(0.8), '#ffb04d', 2.4, 0.35); ring(pt, '#ff7a3a', 3, 0.4);
-        burst(pt.clone().setY(0.5), '#ffb04d', 22, 7, 1.4); scorch(pt, 2); shake = Math.max(shake, 0.25); AU.sfx('boom');
+        fxBoom(pt);
         break;
       case 'spike': {
-        const m = new THREE.Mesh(new THREE.ConeGeometry(0.35, 1.6, 6), new THREE.MeshStandardMaterial({ color: '#4fb36b', flatShading: true }));
-        m.position.set(pt.x, -0.8, pt.z);
-        addFx(m, 0.7, (o, k) => { o.position.y = k < 0.25 ? -0.8 + k / 0.25 * 1.6 : 0.8 - (k - 0.25) / 0.75 * 1.6; });
-        burst(pt.clone().setY(0.3), '#8ad06a', 5, 3);
+        fxThorn(pt);
         break;
       }
       case 'pulse':
-        ring(pt, '#8affd0', 3.8, 0.4); shockwave(pt, '#c58cff', 3.6, 1, 0.35); AU.sfx('thunder');
+        fxPulse(pt);
         break;
       case 'laser': {
         const e = net.enemyMap.get(d.eid);
         if (!e) break;
         AU.sfx('cast_blink');
-        const bm = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.5, 10), addMat('#ff5aa8', 0.85));
-        bm.add(new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.18, 10), addMat('#ffffff', 0.95)));
-        addFx(bm, 1.35, (o, k) => {
-          o.visible = e.alive;
-          const ang = (d.a0 || 0) + (d.dirS || 1) * 0.9 * k;
-          o.rotation.y = ang;
-          o.position.set(e.pos.x + Math.sin(ang) * 5.3, 1.0, e.pos.z + Math.cos(ang) * 5.3);
-        });
+        const t0 = performance.now(); fxBeam(e, () => (d.a0 || 0) + (d.dirS || 1) * 0.9 * Math.min(1, (performance.now() - t0) / 1300), () => e.alive, 1.35);
         break;
       }
       case 'quake': {
@@ -11944,19 +11942,14 @@ function playRemoteFx(d) {
           if (pl && pl.pet) pl.pet.castT = pl.pet.castDur || 0.55;
         }
         const col = d.col || '#ffd478';
-        const k = {
-          core: SPORE.core, glow: SPORE.glow,
-          cm: new THREE.MeshBasicMaterial({ color: '#ffffff' }),
-          gm: new THREE.MeshBasicMaterial({ color: col, transparent: true, opacity: 0.65, depthWrite: false, blending: THREE.AdditiveBlending }),
-        };
-        const m = makeBall(k); m.scale.setScalar(0.85);
+        const m = bossShotMesh(col, 0.62); m.rotation.y = Math.atan2(d.vx || 0, d.vz || 0);
         m.position.set(d.x || 0, d.y || 1.0, d.z || 0);
         scene.add(m);
         projectiles.push({
           m, friendly: true, pet: true, v: new THREE.Vector3(d.vx || 0, 0, d.vz || 0),
-          life: 1.3, slowR: d.slowR || 0, color: col, pierce: 0, hit: new Set(),
+          life: 1.3, slowR: d.slowR || 0, color: col, th: col, pierce: 0, hit: new Set(),
         });
-        burst(m.position, col, 6, 3, 0.9);
+        skFx('uFlash', m.position, { R: 0.6, th: col, dur: 0.2 });
         break;
       }
       case 'bossWarn': {
@@ -12225,7 +12218,7 @@ function handleCoopMessage(type, data) {
 async function loadCoopMod() {
   if (coopMod) return coopMod;
   if (!coopModPromise) {
-    coopModPromise = import('./coop.js?v=20261224h').then((m) => {
+    coopModPromise = import('./coop.js?v=20261224i').then((m) => {
       coopMod = m;
       if (!coopMsgWired) {
         coopMsgWired = true;

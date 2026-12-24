@@ -460,7 +460,7 @@ function kDots(rig, key, cols, { n = 50, seed = 2, t0 = 0, mode = 'burst', size 
 attribute vec4 aA, aB; varying float vA, vC, vR;
 void main(){ float lf = ${F(life)} * (0.7 + 0.6 * aB.x), t = uT - ${F(t0)} - aB.y * ${loop ? F(life) : '0.08'}, k = ${loop ? 'fract(max(t, 0.0) / lf)' : 'clamp(t / lf, 0.0, 1.0)'}, a = aA.x + k * ${F(swirl)}, r, y;
   ${mode === 'burst' ? `r = uR * (${F(r0)} * aA.y + ${F(spd)} * aA.w * (1.0 - pow(1.0 - k, 1.9))); float tt = k * lf; y = max(0.08, 0.35 + ${F(up)} * aB.z * tt - ${F(g)} * tt * tt * 0.6);` : `r = uR * (${F(r0)} + ${F(spd)} * sqrt(aA.y)); y = 0.1 + ${F(h)} * k * (0.5 + 0.7 * aB.z);`}
-  vA = t <= 0.0 ? 0.0 : smoothstep(0.0, 0.10, k) * (1.0 - smoothstep(0.55, 1.0, k)) * (1.0 - smoothstep(${F(end - 0.3)}, ${F(end)}, uT)); vC = aB.w; vR = aA.x + uT * 2.0 * (aB.z - 0.5);
+  vA = t <= 0.0 ? 0.0 : smoothstep(0.0, 0.10, k) * (1.0 - smoothstep(0.55, 1.0, k)) * (1.0 - smoothstep(${end === 'uDur' ? '(uDur - 0.4)' : F(end - 0.3)}, ${F(end)}, uT)); vC = aB.w; vR = aA.x + uT * 2.0 * (aB.z - 0.5);
   emitPt(vA <= 0.0 ? vec3(0.0, -60.0, 0.0) : vec3(cos(a) * r, y, sin(a) * r), ${F(size)} * aA.w * (1.0 - 0.4 * k), 120.0); }`, /* glsl */ `
 varying float vA, vC, vR; void main(){ vec2 p = gl_PointCoord * 2.0 - 1.0; float d = length(p);
   ${shape === 'heart' ? 'vec2 h = vec2(abs(p.x) * 1.15, -p.y * 1.1 + 0.25); h.y -= 0.62 * sqrt(h.x + 0.001); d = length(h) * 1.45;' : ''}${shape === 'plus' ? 'vec2 q = abs(p); d = min(max(q.x * 1.05, q.y * 3.0), max(q.y * 1.05, q.x * 3.0));' : ''}${shape === 'feather' ? 'float c = cos(vR), s = sin(vR); p = mat2(c, -s, s, c) * p; p.y += p.x * p.x * 0.5; d = max(abs(p.x), length(vec2(p.x * 0.9, p.y * (3.2 + 1.2 * p.x))));' : ''}
@@ -683,7 +683,7 @@ DEFS.roar = {
 attribute vec4 aA; varying vec2 vUv; varying float vA; void main(){ vUv = position.xy; float t = uT - aA.z * 0.10, g = 1.0 - pow(1.0 - clamp(t / 0.22, 0.0, 1.0), 3.0); vA = g * (1.0 - smoothstep(0.40, 0.95, t)); float r = uR * (0.42 + 0.22 * smoothstep(0.1, 0.9, t)); vec4 w = modelMatrix * vec4(cos(aA.x) * r, 0.05, sin(aA.x) * r, 1.0); vec2 c = normalize(cameraPosition.xz - w.xz);
   w.xyz += vec3(c.y, 0.0, -c.x) * position.x * 0.46 * (1.0 - position.y * 0.85) + normalize(vec3(cos(aA.x) * 0.45, 1.0, sin(aA.x) * 0.45)) * position.y * 2.9 * aA.y * g; gl_Position = projectionMatrix * viewMatrix * w; }`, /* glsl */ `
 varying vec2 vUv; varying float vA; void main(){ float x = abs(vUv.x), a = smoothstep(1.0, 0.5, x) * (1.0 - vUv.y) * vA; if (a < 0.01) discard; gl_FragColor = vec4(mix(pCol, pHi, smoothstep(0.7, 0.1, x)), a);${OUT}}`)), 2);
-    const tex = new THREE.TextureLoader().load('assets/fx/roar.webp?v=20261224h'); tex.colorSpace = THREE.SRGBColorSpace;
+    const tex = new THREE.TextureLoader().load('assets/fx/roar.webp?v=20261224i'); tex.colorSpace = THREE.SRGBColorSpace;
     const m = mat(rig.U, au('pCol', 'pHi'), /* glsl */ `
 varying vec2 vUv; varying float vA; void main(){ vUv = position.xy; float t = uT - 0.22, g = clamp(t / 0.24, 0.0, 1.0) - 1.0, s = 1.0 + 2.6 * g * g * g + 1.6 * g * g; vA = step(0.0, t) * smoothstep(0.0, 0.10, t) * (1.0 - smoothstep(0.95, 1.45, t)); vec4 w = modelMatrix * vec4(0.0, 1.95 + 0.30 * smoothstep(0.0, 1.4, t), 0.0, 1.0); vec2 c = normalize(cameraPosition.xz - w.xz); vec3 up = normalize(vec3(-c.x * 0.6, 1.0, -c.y * 0.6));
   w.xyz += vec3(c.y, 0.0, -c.x) * position.x * 1.15 * s + up * position.y * 3.04 * s; gl_Position = t <= 0.0 ? vec4(2.0, 2.0, 2.0, 1.0) : projectionMatrix * viewMatrix * w; }`, /* glsl */ `
@@ -764,7 +764,7 @@ export const BOSS_TH = {
 };
 Object.assign(BOSS_TH.fire, { f2: '#ffc42e' }); Object.assign(BOSS_TH.blue, { f2: '#6fd8ff' }); Object.assign(BOSS_TH.hell, { f2: '#ff6ae0' });
 // th 也可以直接給顏色（'#rrggbb'）：主角普攻跟著武器光芒的顏色走
-const colTh = (h) => { const c = C(h), w = C('#ffffff'), hsl = {}; c.getHSL(hsl); const v = C('#fff').setHSL(hsl.h, Math.max(hsl.s, 0.75), Math.min(hsl.l, 0.55)), hx = (q) => '#' + q.getHexString(), d = v.clone().multiplyScalar(0.28), l = v.clone().lerp(w, 0.5), hi = v.clone().lerp(w, 0.92); return BT(hx(d), hx(v), hx(hi), [hx(v.clone().multiplyScalar(0.5)), hx(v), hx(l)], ['#a89c8c', '#e8e0d2'], 0, 9); };
+const colTh = (h) => { const c = C(h), w = C('#ffffff'), hsl = {}; c.getHSL(hsl); if (hsl.s < 0.12 || hsl.l > 0.985) { hsl.h = 0.58; hsl.s = 0; } const v = hsl.s ? C('#fff').setHSL(hsl.h, Math.max(hsl.s, 0.75), Math.min(hsl.l, 0.55)) : C('#a9bfe0'), hx = (q) => '#' + q.getHexString(), d = v.clone().multiplyScalar(0.28), l = v.clone().lerp(w, 0.5), hi = v.clone().lerp(w, 0.92); return BT(hx(d), hx(v), hx(hi), [hx(v.clone().multiplyScalar(0.5)), hx(v), hx(l)], ['#a89c8c', '#e8e0d2'], 0, 9); };
 const thOf = (th) => BOSS_TH[th] || (th && th[0] === '#' ? (BOSS_TH[th] = colTh(th)) : BOSS_TH.dark);
 const TH = (rig, th) => { const t = thOf(th); PAL(rig, t); return t; };
 const T0 = BOSS_TH.dark, tk = (...k) => Object.fromEntries(k.map(x => [x, T0[x]]));
@@ -1057,3 +1057,164 @@ varying vec2 vP; void main(){ float r = length(vP), a = atan(vP.y, vP.x), k = cl
     kGround(rig, au('gDark', 'gCol', 'gHi'), { scorch: 0, crack: 0, waves: 2, waveR: 1.25, waveT: 0.4, hot: 0.8 });
   },
 };
+
+// ████████████████ 小怪、掉落、升級等一般特效 ████████████████
+Object.assign(BOSS_TH, {   // 小怪子彈配色（最後一個數字＝頭部造型）
+  mSpore: BT('#3d1f66', '#a85cf0', '#f7eaff', ['#4a2a7a', '#a868e8', '#e8d0ff'], ['#7a62a0', '#cdb8ea'], 0, 0),
+  mCandy: BT('#8a1f56', '#ff5aa6', '#fff0f8', ['#b02a6e', '#ff7ab8', '#ffd6ea'], ['#d890b4', '#ffe2f0'], 0, 7),
+  mBone:  BT('#5f5240', '#d8c7a0', '#fffdf4', ['#8a7a5c', '#d9cba8', '#fffaf0'], ['#a89c86', '#e8e0d0'], 0, 1),
+  mStar:  BT('#4a2f96', '#ffc02e', '#fffbe0', ['#6a4ac0', '#ffc93c', '#fff3b8'], ['#8a78c0', '#e0d6ff'], 0, 4),
+  mFluff: BT('#a08a3a', '#ffe08a', '#ffffff', ['#c0a860', '#ffeeb8', '#ffffff'], ['#d8ccA0', '#fffbe8'], 0, 5),
+});
+const LOOP = ['uDur - 0.45', 'uDur'], ENV = 'smoothstep(0.0, 0.25, uT) * (1.0 - smoothstep(uDur - 0.45, uDur, uT))';
+// 火舌：loop＝持續燃燒（用 uDur 收尾），否則炸開一次
+function kFlames(rig, key, cols, { n = 16, seed = 1, loop = 0, r0 = 0, r1 = 0.85, size = [0.8, 1.5], life = 0.6 } = {}, order = 3) {
+  return part(rig, new THREE.Mesh(geo(key, () => instanced(tongueGeo(), n, seed, { aA: (i, R) => [i * 2.39996 + R() * 0.5, r0 + (r1 - r0) * Math.sqrt((i + 0.4) / n), 0.7 + R() * 0.6, R()], aB: (i, R) => [R(), R(), R(), R()] }, r => Math.sin(r.aA[0]) * r.aA[1])), mat(rig.U, cols, /* glsl */ `
+attribute vec4 aA, aB; varying vec2 vUv; varying float vEr, vSd; void main(){ vUv = position.xy; vSd = aB.x; float g, r = aA.y * uR;
+  ${loop ? `float ph = fract(uT / (0.75 + 0.5 * aB.y) + aA.w); g = smoothstep(0.0, 0.3, ph) * ${ENV}; vEr = smoothstep(0.55, 1.0, ph);` : `float t = uT - aB.y * 0.07, x = clamp(t / 0.13, 0.0, 1.0) - 1.0; g = max(0.0, 1.0 + 2.6 * x * x * x + 1.6 * x * x) * step(0.0, t); vEr = smoothstep(${F(life * 0.35)}, ${F(life)}, t); r *= 0.45 + 0.7 * (1.0 - pow(1.0 - clamp(t / 0.3, 0.0, 1.0), 2.0));`}
+  vec4 w = modelMatrix * vec4(cos(aA.x) * r, 0.04, sin(aA.x) * r, 1.0); vec2 c = normalize(cameraPosition.xz - w.xz); vec3 up = normalize(vec3(-c.x * 0.45, 1.0, -c.y * 0.45));
+  w.xyz += vec3(c.y, 0.0, -c.x) * position.x * ${F(size[0])} * aA.z * g + up * position.y * ${F(size[1])} * aA.z * g; gl_Position = g < 0.01 ? vec4(2.0, 2.0, 2.0, 1.0) : projectionMatrix * viewMatrix * w; }`, FLAME + /* glsl */ `
+varying vec2 vUv; varying float vEr, vSd; void main(){ vec4 c = flameCol(vUv.x, vUv.y, uT, vSd, vEr, f0, f1, f2, f3); c.a *= smoothstep(0.0, 0.18, vUv.y); if (c.a < 0.02) discard; gl_FragColor = c;${OUT}}`)), order);
+}
+// 地面危險區：半徑 1＝真正會受傷的範圍，外圈一定畫一條清楚的邊
+function kZone(rig, cols, body, rim) {
+  return part(rig, new THREE.Mesh(planeGeo(), mat(rig.U, cols, `
+varying vec2 vP; void main(){ vP = position.xz * 1.08; gl_Position = projectionMatrix * modelViewMatrix * vec4(vP.x * uR, 0.07, vP.y * uR, 1.0); }`, NOISE + /* glsl */ `
+varying vec2 vP; void main(){ float r = length(vP), a = atan(vP.y, vP.x), n = fbm(vP * 3.0 + uSeed), al = 0.0, wob = (n - 0.5) * 0.10, in1 = smoothstep(1.0, 0.93, r + wob); vec3 col = zMid;
+  ${body}
+  float rm = smoothstep(0.050, 0.012, abs(r - 0.965 + wob)); col = mix(col, ${rim}, rm); al = max(al, rm * 0.9) * ${ENV}; if (al < 0.01) discard; gl_FragColor = vec4(col, min(al, 0.95));${OUT}}`)), 1);
+}
+const FZ = { zLo: '#3a1408', zMid: '#ff6a10', zHi: '#fff0a8' }, F_FIRE = { f0: '#b81d06', f1: '#ff6a10', f2: '#ffc42e', f3: '#fff4bc' };
+DEFS.hzFire = { late: 1, dur: 3.5, build(rig) {
+  kZone(rig, FZ, 'float e = cellEdge(vP * 2.4 + uSeed), c = smoothstep(0.17, 0.03, e), pu = 0.75 + 0.25 * sin(uT * 5.0 + n * 9.0); col = mix(zLo, zMid, c * pu); col = mix(col, zHi, smoothstep(0.06, 0.0, e) * pu); al = in1 * max(0.72, c);', 'zHi');
+  kFlames(rig, 'hzFl', F_FIRE, { n: 18, seed: 401, loop: 1, r1: 0.9, size: [0.55, 1.15] });
+  kDots(rig, 'hzFlD', { dCol: '#ff7a1e', dHi: '#fff0a8' }, { n: 26, seed: 402, mode: 'rise', loop: 1, end: 'uDur', size: 0.15, r0: 0.05, spd: 0.85, h: 2.0, life: 0.9, swirl: 0.6 });
+} };
+DEFS.hzMud = { late: 1, dur: 4.5, build(rig) {   // 冒泡的泥沼
+  kZone(rig, { zLo: '#4a3318', zMid: '#7d5a2c', zHi: '#c79c5c' }, `col = mix(zLo, zMid, smoothstep(0.25, 0.75, fbm(vP * 2.4 + vec2(uT * 0.12, uSeed)))); al = in1 * 0.88;
+  for (int i = 0; i < 2; i++) { vec2 q = vP * (3.2 + float(i) * 1.7) + uSeed + float(i) * 7.3, id = floor(q), f = fract(q) - 0.5; float ph = fract(uT * (0.55 + 0.4 * h21(id)) + h21(id + 3.7)), d = length(f - (h22(id) - 0.5) * 0.45), br = 0.24 * smoothstep(0.0, 0.7, ph), on = step(0.35, h21(id + 9.1));
+    float ln = smoothstep(0.05, 0.015, abs(d - br)) * (1.0 - smoothstep(0.72, 1.0, ph)) * on; col = mix(col, zHi, ln); col = mix(col, zLo, smoothstep(br, br * 0.4, d) * 0.4 * step(ph, 0.75) * on); }`, 'zLo');
+  kDots(rig, 'hzMudD', { dCol: '#7d5a2c', dHi: '#d9b47a' }, { n: 16, seed: 404, mode: 'rise', loop: 1, end: 'uDur', size: 0.24, r0: 0.05, spd: 0.8, h: 0.55, life: 0.8 }, 2);
+} };
+DEFS.hzSand = { late: 1, dur: 4.5, build(rig) {   // 往中心捲的流沙
+  kZone(rig, { zLo: '#8a6428', zMid: '#d9ad5e', zHi: '#fff0c4' }, 'float sp = sin(a * 3.0 + log(r + 0.12) * 7.0 + uT * 4.5 + n * 2.2); col = mix(zLo, zMid, smoothstep(-0.5, 0.5, sp)); col = mix(col, zHi, smoothstep(0.75, 1.0, sp) * 0.8); col = mix(col, zLo * 0.55, smoothstep(0.30, 0.02, r)); al = in1 * 0.88;', 'zHi');
+  part(rig, new THREE.Points(geo('hzSandP', () => points(44, 406, { aA: (i, R) => [R() * TAU, R(), R(), 0.6 + R() * 0.8] })), mat(rig.U, { dCol: '#e0b25a', dHi: '#fff3cc' }, EMIT + `
+attribute vec4 aA; varying float vA; void main(){ float k = fract(uT / 1.3 + aA.y), r = uR * (1.0 - 0.92 * k), a = aA.x + k * 3.4; vA = smoothstep(0.0, 0.15, k) * smoothstep(1.0, 0.8, k) * ${ENV}; emitPt(vec3(cos(a) * r, 0.15 + 0.5 * aA.z * (1.0 - k), sin(a) * r), 0.20 * aA.w, 60.0); }`, `
+varying float vA; void main(){ float d = length(gl_PointCoord * 2.0 - 1.0), al = smoothstep(1.0, 0.45, d) * vA; if (al < 0.02) discard; gl_FragColor = vec4(mix(dCol, dHi, smoothstep(0.7, 0.2, d)), al);${OUT}}`)), 3);
+} };
+DEFS.hzDust = { late: 1, dur: 3, build(rig) {   // 飄浮的鱗粉
+  kZone(rig, { zLo: '#b04aa8', zMid: '#ff9ae4', zHi: '#fff0fc' }, 'float m = fbm(vP * 2.2 + vec2(uT * 0.5, -uT * 0.3)); col = mix(zLo, zMid, m); al = in1 * (0.30 + 0.35 * m);', 'zHi');
+  part(rig, new THREE.Points(geo('hzDustP', () => points(15, 408, { aA: (i, R) => [i * 2.4, Math.sqrt((i + 0.5) / 15), R(), 0.8 + R() * 0.5] })), mat(rig.U, { kLo: '#d86ac4', kHi: '#ffd8f6' }, EMIT + `
+attribute vec4 aA; varying float vS; void main(){ vS = aA.z; float a = aA.x + uT * 0.5, r = aA.y * uR * 0.8; emitPt(vec3(cos(a) * r, 0.7 + 0.25 * sin(uT * 1.7 + aA.z * 9.0), sin(a) * r), 1.5 * aA.w, 240.0); }`, NOISE + PUFF + `
+varying float vS; void main(){ vec4 c = puffCol(gl_PointCoord * 2.0 - 1.0, vS, 0.15 + 0.1 * sin(uT * 2.0 + vS * 9.0), kLo, kHi); c.a *= 0.42 * ${ENV}; if (c.a < 0.02) discard; gl_FragColor = c;${OUT}}`)), 2);
+  kDots(rig, 'hzDustD', { dCol: '#ff8ade', dHi: '#fff4fd' }, { n: 30, seed: 409, mode: 'rise', loop: 1, end: 'uDur', size: 0.17, r0: 0.05, spd: 0.9, h: 1.7, life: 1.3, swirl: 1.2 });
+} };
+
+// 小怪倒下：身體顏色的碎塊＋一團煙；精英（tier 1）多一道光柱
+DEFS.mDie = { late: 1, dur: 0.85, build(rig) {
+  kGround(rig, G3, { scorch: 0, crack: 0, waves: 1, waveR: 1.0, waveT: 0.38, hot: 0.7, fade: [0.3, 0.6], mul: 1.9 });
+  kPuffs(rig, 'mDiePf', K2, { n: 13, seed: 411, r0: 0.25, r1: 1.5, size: 1.25, life: 0.5, op: 0.85, rise: 0.8 });
+  kChunks(rig, 'mDieCh', S3, { n: 18, seed: 412, size: [0.12, 0.32], spd: 1.9, up: 6, life: 0.65 });
+  kDots(rig, 'mDieDt', D2, { n: 28, seed: 413, size: 0.24, spd: 2.1, up: 6, life: 0.6 });
+  rig.pl = kPillar(rig, { pCol: T0.gCol, pHi: T0.gHi }, { t1: 0.8, w: 0.55, h: 6, op: 0.85 });
+}, setup(rig, { th, tier }) { const t = TH(rig, th); rig.pl.material.uniforms.pCol.value.set(t.gCol); rig.pl.material.uniforms.pHi.value.set(t.gHi); rig.pl.visible = tier > 0; } };
+// Boss 倒下：能量往上捲 → 兩次小爆 → 光柱大爆炸
+DEFS.bDie = { late: 1, dur: 2.4, build(rig) {
+  kGround(rig, G3, { rays: 17, waves: 3, waveR: 1.2, waveT: 0.5, fade: [1.5, 2.3], scorch: 0.7, hot: 1.0 });
+  rig.hx = kHelix(rig, 'bDieHx', { wCol: T0.gCol, wHi: T0.gHi }, { n: 3, t1: 1.0, r: 0.45, h: 5, turns: 1.6, spin: 8, w: 0.3 });
+  kDots(rig, 'bDieD1', D2, { n: 40, seed: 421, size: 0.3, spd: 0.8, up: 7, life: 0.7 });
+  kGround(rig, G3, { t0: 0.6, scorch: 0, crack: 0, waves: 2, waveR: 1.5, waveT: 0.55, hot: 1.3, fade: [0.8, 1.2], mul: 1.4 });
+  rig.pl = kPillar(rig, { pCol: T0.gCol, pHi: T0.gHi }, { t0: 0.6, t1: 2.0, tout: 0.7, w: 0.42, h: 11, op: 0.95 });
+  kChunks(rig, 'bDieCh', S3, { n: 64, seed: 422, t0: 0.6, size: [0.18, 0.6], spd: 1.25, up: 10, life: 1.2, base: 'rock', bounce: 1 });
+  kPuffs(rig, 'bDiePf', K2, { n: 34, seed: 423, t0: 0.6, r0: 0.3, r1: 1.35, size: 2.4, life: 1.1, op: 0.75, rise: 1.4 });
+  kDots(rig, 'bDieD2', D2, { n: 90, seed: 424, t0: 0.6, size: 0.34, spd: 1.5, up: 11, life: 1.3 });
+  kDots(rig, 'bDieD3', D2, { n: 40, seed: 425, t0: 0.9, mode: 'rise', size: 0.24, r0: 0.05, spd: 0.8, h: 5.5, life: 1.1, swirl: 1.2 });
+}, setup(rig, { th }) { const t = TH(rig, th); for (const o of [rig.hx, rig.pl]) for (const k of ['wCol', 'pCol']) if (o.material.uniforms[k]) o.material.uniforms[k].value.set(t.gCol); rig.hx.material.uniforms.wHi.value.set(t.gHi); rig.pl.material.uniforms.pHi.value.set(t.gHi); } };
+
+// 自爆
+DEFS.mBoom = { late: 1, dur: 1.4, build(rig) {
+  kGround(rig, { gDark: '#2a1712', gCol: '#ff7a1e', gHi: '#fff0a8' }, { rays: 11, waves: 2, waveR: 1.2, waveT: 0.35, fade: [0.6, 1.3], scorch: 0.8, hot: 1.4 });
+  kPuffs(rig, 'mBmPf', { kLo: '#5c4a44', kHi: '#b8a296' }, { n: 20, seed: 431, t0: 0.05, r0: 0.25, r1: 1.05, size: 1.7, life: 0.85, op: 0.75, rise: 1.5 });
+  kFlames(rig, 'mBmFl', F_FIRE, { n: 17, seed: 432, r1: 0.75, size: [1.0, 2.1], life: 0.7 });
+  kChunks(rig, 'mBmCh', { sLo: '#5a2a1a', sMid: '#a8502a', sHi: '#ffc070' }, { n: 22, seed: 433, size: [0.1, 0.3], spd: 1.1, up: 7, life: 0.8, base: 'rock', bounce: 1 });
+  kDots(rig, 'mBmDt', { dCol: '#ff7a1e', dHi: '#fff4bc' }, { n: 48, seed: 434, size: 0.22, spd: 1.2, up: 7, life: 0.8 });
+} };
+// 投擲物落地
+DEFS.mLand = { late: 1, dur: 0.95, build(rig) {
+  kGround(rig, G3, { rays: 9, waves: 1, waveR: 1.1, waveT: 0.3, fade: [0.45, 0.9], scorch: 0.5, hot: 0.8 });
+  kPuffs(rig, 'mLdPf', K2, { n: 14, seed: 441, r0: 0.3, r1: 1.05, size: 1.2, life: 0.55, op: 0.7 });
+  kChunks(rig, 'mLdCh', S3, { n: 18, seed: 442, size: [0.1, 0.28], spd: 0.9, up: 6, life: 0.7, base: 'rock', bounce: 1 });
+  kDots(rig, 'mLdDt', D2, { n: 18, seed: 443, size: 0.2, spd: 1.0, up: 5, life: 0.6 });
+}, setup: thSet };
+// 貼地揚塵（鑽地、滾動、雪球）
+DEFS.mDirt = { late: 1, dur: 0.6, build(rig) {
+  kPuffs(rig, 'mDtPf', K2, { n: 6, seed: 451, r0: 0.15, r1: 0.8, size: 0.95, life: 0.42, op: 0.7, rise: 0.7 });
+  kChunks(rig, 'mDtCh', S3, { n: 7, seed: 452, size: [0.07, 0.18], spd: 0.9, up: 4, life: 0.45, base: 'rock' });
+}, setup: thSet };
+// 藤刺竄出
+DEFS.mThorn = { late: 1, dur: 0.9, build(rig) {
+  kSpikes(rig, 'mThSp', { n: 5, seed: 461, r0: 0.0, r1: 0.6, h: [1.1, 2.0], hold: 0.38, tilt: 0.35, fat: 1.5 });
+  kPuffs(rig, 'mThPf', K2, { n: 7, seed: 462, r0: 0.3, r1: 1.0, size: 0.8, life: 0.45, op: 0.6 });
+  kDots(rig, 'mThDt', D2, { n: 10, seed: 463, size: 0.18, spd: 1.1, up: 4, life: 0.5 });
+}, setup: thSet };
+// 放電環
+DEFS.mPulse = { late: 1, dur: 0.85, build(rig) {
+  kGround(rig, { gDark: '#1b3f6a', gCol: '#54e6c4', gHi: '#f2fffb' }, { scorch: 0, crack: 0, waves: 3, waveR: 1.05, waveT: 0.42, hot: 0.9, fade: [0.3, 0.7] });
+  kBolts(rig, 'mPuBt', { bCol: '#9a6cff', bHi: '#f6fffd' }, { n: 7, mode: 'star', life: 0.5, w: 0.3 });
+  kDots(rig, 'mPuDt', { dCol: '#5af0cc', dHi: '#f4fffc' }, { n: 34, seed: 471, size: 0.22, spd: 1.0, up: 4.5, life: 0.65 });
+} };
+// 消失／現身的煙
+DEFS.mVanish = { late: 1, dur: 0.7, build(rig) {
+  kPuffs(rig, 'mVaPf', K2, { n: 16, seed: 481, r0: 0.1, r1: 1.0, size: 1.5, life: 0.5, op: 0.85, rise: 1.7, ring: 0 });
+  kDots(rig, 'mVaDt', D2, { n: 18, seed: 482, mode: 'rise', size: 0.18, spd: 0.8, h: 2.4, life: 0.55, swirl: 1.4 });
+}, setup: thSet };
+// 雷射：從中心往 +z 射出；uX＝長度，傷害半寬 0.65
+DEFS.mBeam = { late: 1, dur: 1.4, build(rig) {
+  const on = 'float on = smoothstep(0.0, 0.08, uT) * (1.0 - smoothstep(uDur - 0.12, uDur, uT));';
+  part(rig, new THREE.Mesh(tongueGeo(), mat(rig.U, { bLo: '#a01870', bCol: '#ff4aa2', bHi: '#fff2fa' }, `
+varying vec2 vUv; void main(){ vUv = position.xy; vec4 w = modelMatrix * vec4(0.0, 1.0, position.y * uX, 1.0); vec3 d = normalize(mat3(modelMatrix) * vec3(0.0, 0.0, 1.0)), sd = normalize(cross(d, cameraPosition - w.xyz)); w.xyz += sd * position.x * 0.72; gl_Position = projectionMatrix * viewMatrix * w; }`, NOISE + `
+varying vec2 vUv; void main(){ ${on} float y = vUv.y * uX, n = fbm(vec2(vUv.x * 2.5, y * 1.1 - uT * 16.0)), x = abs(vUv.x) + (n - 0.5) * 0.22, core = smoothstep(0.30, 0.14, x), mid = smoothstep(0.62, 0.38, x), gl = smoothstep(1.0, 0.45, x) * (0.35 + 0.4 * n), a = max(max(core, mid * 0.9), gl) * on * smoothstep(1.0, 0.94, vUv.y); if (a < 0.02) discard; vec3 c = mix(bLo, bCol, smoothstep(0.1, 0.6, a)); gl_FragColor = vec4(mix(c, bHi, core), a);${OUT}}`)), 4);
+  part(rig, new THREE.Mesh(tongueGeo(), mat(rig.U, { bCol: '#ff4aa2', bHi: '#ffd0e8' }, `
+varying vec2 vUv; void main(){ vUv = position.xy; gl_Position = projectionMatrix * modelViewMatrix * vec4(position.x * 0.65, 0.08, position.y * uX, 1.0); }`, NOISE + `
+varying vec2 vUv; void main(){ ${on} float n = fbm(vec2(vUv.x * 3.0, vUv.y * uX * 1.6 - uT * 5.0)), a = smoothstep(1.0, 0.7, abs(vUv.x)) * (0.35 + 0.5 * n) * on; if (a < 0.02) discard; gl_FragColor = vec4(mix(bCol, bHi, n), a);${OUT}}`)), 1);
+  part(rig, new THREE.Points(geo('mBeamP', () => points(46, 491, { aA: (i, R) => [R(), R() * 2 - 1, R(), 0.6 + R() * 0.8] })), mat(rig.U, { dCol: '#ff62b0', dHi: '#fff4fb' }, EMIT + `
+attribute vec4 aA; varying float vA; void main(){ ${on} float k = fract(uT * 2.2 + aA.z); vA = on * (1.0 - k) * smoothstep(0.0, 0.1, k); emitPt(vec3(aA.y * (0.15 + k * 0.9), 1.0 + (aA.w - 0.9) * k * 2.4, min(1.0, aA.x + k * 0.12) * uX), 0.20 * aA.w, 60.0); }`, `
+varying float vA; void main(){ float d = length(gl_PointCoord * 2.0 - 1.0), a = smoothstep(1.0, 0.4, d) * vA; if (a < 0.02) discard; gl_FragColor = vec4(mix(dCol, dHi, smoothstep(0.7, 0.2, d)), a);${OUT}}`)), 5);
+} };
+
+// 稀有／傳說裝備躺在地上（tier 1＝傳說）
+const FOREVER = [9e4, 9.1e4], W2 = () => ({ wCol: T0.gCol, wHi: T0.gHi }), P2 = () => ({ pCol: T0.gCol, pHi: T0.gHi });
+const glowSet = (rig, th) => { const t = TH(rig, th); PAL(rig, { wCol: t.gCol, wHi: t.gHi, pCol: t.gCol, pHi: t.gHi }); };
+DEFS.lBeam = { late: 1, dur: 9999, build(rig) {
+  kGround(rig, G3, { scorch: 0, crack: 0, rune: 1, waves: 0, hot: 0, fade: FOREVER, spin: 0.9, fill: 1.4 });
+  rig.pl = kPillar(rig, P2(), { t1: 9e4, tin: 0.35, w: 0.42, h: 8, op: 0.9 });
+  kDots(rig, 'lBeamD', D2, { n: 34, seed: 501, mode: 'rise', loop: 1, end: 9e4, size: 0.17, r0: 0.1, spd: 0.75, h: 3.6, life: 1.4, swirl: 2.4 });
+  rig.hx = kHelix(rig, 'lBeamH', W2(), { n: 2, t1: 9e4, r: 0.5, h: 2.6, turns: 1.1, spin: 3, w: 0.13, flare: 0.05 });
+}, setup(rig, { th, tier }) { glowSet(rig, th); rig.hx.visible = tier > 0; } };
+DEFS.lLand = { late: 1, dur: 1.1, build(rig) {
+  kGround(rig, G3, { rays: 13, scorch: 0.2, waves: 2, waveR: 1.2, waveT: 0.45, hot: 1.3, fade: [0.5, 1.05] });
+  kPillar(rig, P2(), { t1: 0.9, tout: 0.5, w: 0.7, h: 10, op: 0.95 });
+  kChunks(rig, 'lLdCh', S3, { n: 24, seed: 511, size: [0.08, 0.24], spd: 1.1, up: 8, life: 0.9 });
+  kDots(rig, 'lLdDt', D2, { n: 54, seed: 512, size: 0.24, spd: 1.2, up: 8, life: 0.9 });
+}, setup(rig, { th }) { glowSet(rig, th); } };
+// 升級、撿到傳說、強化成功共用：光帶繞身往上（tier 1＝加光柱與法陣、2＝再加碎光）
+DEFS.gUp = { late: 1, dur: 1.7, build(rig) {
+  kGround(rig, G3, { scorch: 0, crack: 0, waves: 2, waveR: 1.2, waveT: 0.5, hot: 1.0, fade: [0.8, 1.4] });
+  rig.rn = kGround(rig, G3, { scorch: 0, crack: 0, rune: 1, waves: 0, hot: 0, fade: [1.0, 1.6], spin: 1.6, fill: 1.2 });
+  kHelix(rig, 'gUpHx', W2(), { n: 3, t1: 1.45, r: 0.52, h: 3.4, turns: 1.5, spin: 6, w: 0.22, flare: 0.12 });
+  kDots(rig, 'gUpDt', D2, { n: 44, seed: 521, mode: 'rise', size: 0.22, r0: 0.1, spd: 0.7, h: 3.6, life: 1.1, swirl: 1.6 });
+  rig.pl = kPillar(rig, P2(), { t0: 0.1, t1: 1.4, tout: 0.7, w: 0.62, h: 9, op: 0.75, back: 0.8 }, 1);
+  rig.ch = kDots(rig, 'gUpBu', D2, { n: 50, seed: 522, t0: 0.15, size: 0.26, spd: 1.5, up: 9, life: 1.0 });
+}, setup(rig, { th, tier }) { glowSet(rig, th); rig.rn.visible = rig.pl.visible = tier > 0; rig.ch.visible = tier > 1; } };
+DEFS.enNo = { late: 1, dur: 0.9, build(rig) {   // 強化失敗
+  kPuffs(rig, 'enNoPf', { kLo: '#6a6678', kHi: '#c8c4d6' }, { n: 16, seed: 531, r0: 0.2, r1: 1.0, size: 1.2, life: 0.7, op: 0.7, rise: 1.6 });
+  kChunks(rig, 'enNoCh', { sLo: '#4a4658', sMid: '#8a86a0', sHi: '#d8d4e8' }, { n: 14, seed: 532, size: [0.06, 0.18], spd: 0.8, up: 5, life: 0.7, bounce: 1 });
+} };
+// 武器 +9 以上：腳邊往上飄的光點與流動光圈（tier 1＝+12，再加法陣）
+DEFS.gAura = { late: 1, dur: 9999, build(rig) {
+  part(rig, new THREE.Mesh(planeGeo(), mat(rig.U, G3, `
+varying vec2 vP; void main(){ vP = position.xz; gl_Position = projectionMatrix * modelViewMatrix * vec4(vP.x * uR, 0.06, vP.y * uR, 1.0); }`, NOISE + `
+varying vec2 vP; void main(){ float r = length(vP), a = atan(vP.y, vP.x), n = fbm(vec2(cos(a), sin(a)) * 1.8 + vec2(uT * 0.5, r * 3.0 - uT * 0.9)), b = smoothstep(0.30, 0.0, abs(r - 0.70 - (n - 0.5) * 0.34)) * (0.35 + n), al = b * smoothstep(0.0, 0.5, uT) * smoothstep(1.0, 0.88, r) * 0.8; if (al < 0.02) discard; gl_FragColor = vec4(mix(gCol, gHi, smoothstep(0.5, 1.0, b)), al);${OUT}}`)), 1);
+  rig.rn = kGround(rig, G3, { scorch: 0, crack: 0, rune: 1, waves: 0, hot: 0, fade: FOREVER, spin: 0.6, fill: 0.7, mul: 0.86 });
+  kDots(rig, 'gAuraD', D2, { n: 18, seed: 541, mode: 'rise', loop: 1, end: 9e4, size: 0.13, r0: 0.35, spd: 0.45, h: 2.2, life: 1.6, swirl: 1.4 });
+}, setup(rig, { th, tier }) { TH(rig, th); rig.rn.visible = tier > 0; } };

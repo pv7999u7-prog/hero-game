@@ -1,8 +1,9 @@
 // 星光勇者 · 場景：5 章各自的地面、天空、裝飾、環境粒子；同一章每關換時段與擺設，Boss 關與星龍挑戰有專屬競技場
 import * as THREE from 'three';
-import { GLTFLoader } from './lib/GLTFLoader.js?v=20261224h';
-import { preloadSpecial3d, cloneSpecialModel, getSpecialMesh, onSpecialGlbReady } from './special.js?v=20261224h';
-import { makeEnvSpriteInstanced, onSpriteReady } from './sprites3d.js?v=20261224h';
+import { GLTFLoader } from './lib/GLTFLoader.js?v=20261224i';
+import { preloadSpecial3d, cloneSpecialModel, getSpecialMesh, onSpecialGlbReady } from './special.js?v=20261224i';
+import { buildEnvInstanced } from './props3d.js?v=20261224i';
+import { makeEnvSpriteInstanced, onSpriteReady } from './sprites3d.js?v=20261224i';
 
 // 主線各章背景 3D 擺設組（按需依章節載入，每章 ≤ 0.35 MB；載入前或載入失敗一律自動退回程式造型）
 const ENV_CHAPTER_GLBS = {
@@ -34,7 +35,7 @@ function notifyEnvGlbReady() {
 function requestEnvGlb(key) {
   if (!ENV_GLB_KEY_SET.has(key) || envGlbCache.has(key)) return;
   envGlbCache.set(key, null);
-  envGlbLoader.loadAsync(`assets/env/${key}.glb?v=20261224h`).then(g => {
+  envGlbLoader.loadAsync(`assets/env/${key}.glb?v=20261224i`).then(g => {
     g.scene.traverse(o => {
       if (o.isMesh) {
         o.castShadow = false;
@@ -1582,7 +1583,9 @@ export function buildWorld(scene, stage, ARENA, isBoss, opts = {}) {
     let done = false;
     const mount = () => {
       if (done) return;
-      const res = makeEnvSpriteInstanced(key, spots, { color: spriteTint, ...opts });
+      let res = null;
+      try { res = buildEnvInstanced(key, spots, opts); } catch (e) { console.warn('env prop', key, e); }   // 立體版；萬一失敗才用原本的立牌圖
+      if (!res) res = makeEnvSpriteInstanced(key, spots, { color: spriteTint, ...opts });
       if (res) {
         while (host.children.length) { const ch = host.children[0]; host.remove(ch); disposeSub(ch); }
         host.add(res.group);

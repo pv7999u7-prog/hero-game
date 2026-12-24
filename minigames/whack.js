@@ -1,6 +1,7 @@
 // 小遊戲 2：🍄 敲敲菇菇樂（whack）
 // 3×3 九個洞輪流冒出「笑臉菇」（+1 分）和「炸彈菇」（-2 分＋小爆炸），越後面越快、停留越短，60 秒結算
 import * as THREE from 'three';
+import { moleHole, smileMush, bombMush, sparkBall } from '../props3d.js?v=20261224i';
 
 export const id = 'whack';
 export const attackLocked = false;
@@ -112,14 +113,8 @@ function getBombFaceTex(api) {
 
 function buildHoleVisual(api) {
   const g = new THREE.Group();
-  // 外圍泥土堆
-  const mound = new THREE.Mesh(
-    new THREE.TorusGeometry(1.06, 0.24, 8, 22),
-    api.lam('#8b6240', '#1a0e06', 0.08)
-  );
-  mound.rotation.x = Math.PI / 2;
-  mound.position.y = 0.08;
-  g.add(mound);
+  // 外圍泥土堆（翻開的土、小石頭、草和小花）
+  g.add(moleHole());
 
   // 黑色洞口
   const pit = new THREE.Mesh(
@@ -139,34 +134,7 @@ function buildHoleVisual(api) {
 
   // 笑臉菇模型
   const smile = new THREE.Group();
-  const sStem = new THREE.Mesh(
-    new THREE.CylinderGeometry(0.46, 0.56, 0.85, 12),
-    api.lam('#fff1d6', '#332410', 0.12)
-  );
-  sStem.position.y = 0.42;
-  smile.add(sStem);
-
-  const sCap = new THREE.Mesh(
-    new THREE.SphereGeometry(0.88, 14, 10, 0, Math.PI * 2, 0, Math.PI * 0.58),
-    api.lam('#ff6478', '#5a1220', 0.18)
-  );
-  sCap.position.y = 0.78;
-  smile.add(sCap);
-
-  // 傘蓋白點（4 顆立體斑點）
-  const spotGeo = new THREE.SphereGeometry(0.16, 8, 6);
-  const spotMat = api.lam('#fff8e6', '#ffffff', 0.15);
-  [
-    [0, 1.56, 0.12],
-    [0.52, 1.24, 0.34],
-    [-0.52, 1.24, 0.34],
-    [0.0, 1.26, -0.58],
-  ].forEach(([sx, sy, sz]) => {
-    const sp = new THREE.Mesh(spotGeo, spotMat);
-    sp.position.set(sx, sy, sz);
-    sp.scale.set(1, 0.6, 1);
-    smile.add(sp);
-  });
+  smile.add(smileMush());
 
   // 正面笑臉貼圖（朝向攝影機）
   const sFace = new THREE.Sprite(new THREE.SpriteMaterial({
@@ -183,42 +151,8 @@ function buildHoleVisual(api) {
 
   // 炸彈菇模型
   const bomb = new THREE.Group();
-  const bStem = new THREE.Mesh(
-    new THREE.CylinderGeometry(0.44, 0.54, 0.78, 12),
-    api.lam('#443852', '#1a0c24', 0.2)
-  );
-  bStem.position.y = 0.39;
-  bomb.add(bStem);
-
-  const bCap = new THREE.Mesh(
-    new THREE.SphereGeometry(0.86, 14, 10, 0, Math.PI * 2, 0, Math.PI * 0.62),
-    api.lam('#2d223c', '#ff3428', 0.30)
-  );
-  bCap.position.y = 0.74;
-  bomb.add(bCap);
-
-  // 橘紅危險條紋圈
-  const bBand = new THREE.Mesh(
-    new THREE.TorusGeometry(0.76, 0.08, 6, 18),
-    new THREE.MeshBasicMaterial({ color: '#ff5232' })
-  );
-  bBand.rotation.x = Math.PI / 2;
-  bBand.position.y = 0.92;
-  bomb.add(bBand);
-
-  // 引信與火花
-  const fuse = new THREE.Mesh(
-    new THREE.CylinderGeometry(0.06, 0.07, 0.48, 6),
-    api.lam('#d8b67a')
-  );
-  fuse.position.set(0.1, 1.66, 0);
-  fuse.rotation.z = -0.35;
-  bomb.add(fuse);
-
-  const spark = new THREE.Mesh(
-    new THREE.OctahedronGeometry(0.22, 0),
-    new THREE.MeshBasicMaterial({ color: '#ffcf38' })
-  );
+  bomb.add(bombMush());
+  const spark = sparkBall();
   spark.position.set(0.22, 1.92, 0);
   bomb.add(spark);
 

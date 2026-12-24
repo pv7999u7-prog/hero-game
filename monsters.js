@@ -1,5 +1,6 @@
 // 星光勇者 · 全部怪物造型（原創，程式生成；骷髏／騎士類用 KayKit CC0 模型上色）
 import * as THREE from 'three';
+import { polishAll } from './mobs2.js?v=20261224i';
 
 const M = (color, o = {}) => new THREE.MeshStandardMaterial({ color, roughness: o.r ?? 0.6, metalness: 0, flatShading: o.flat ?? false, transparent: o.op !== undefined, opacity: o.op ?? 1, emissive: o.em ?? '#000000', emissiveIntensity: o.ei ?? 0.6 });
 const mesh = (geo, mat, x = 0, y = 0, z = 0, parent) => { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); parent && parent.add(m); return m; };
@@ -12,7 +13,8 @@ export function eyes(p, y, z, spread, size, { angry = false, blush = true, color
   const dark = new THREE.MeshBasicMaterial({ color }), hi = new THREE.MeshBasicMaterial({ color: '#ffffff' });
   [-1, 1].forEach(s => {
     const e = mesh(new THREE.SphereGeometry(size, 10, 8), dark, s * spread, y, z, p); e.scale.set(1, 1.25, 0.6);
-    mesh(new THREE.SphereGeometry(size * 0.35, 6, 5), hi, s * spread + size * 0.3, y + size * 0.4, z + size * 0.45, p);
+    mesh(new THREE.SphereGeometry(size * 0.4, 8, 6), hi, s * spread + size * 0.3, y + size * 0.45, z + size * 0.4, p);
+    mesh(new THREE.SphereGeometry(size * 0.2, 6, 5), hi, s * spread - size * 0.35, y - size * 0.55, z + size * 0.46, p);
     if (angry) { const b = box(size * 2.4, size * 0.45, size * 0.3, '#3a2030', p, s * spread, y + size * 1.5, z + 0.02); b.rotation.z = s * -0.45; }
     if (blush) { const c = mesh(new THREE.CircleGeometry(size * 0.9, 10), new THREE.MeshBasicMaterial({ color: '#ff8fb3', transparent: true, opacity: 0.7 }), s * spread * 1.9, y - size * 1.3, z + 0.02, p); }
   });
@@ -2281,3 +2283,4 @@ export const BUILD = {
   golem, wisp, dragon, twinDragon, tripleDragon,
   shadowCat, pumpkinBomb, splitBlob, clockworkSoldier, mirrorSprite, starOrbBot,
 };
+polishAll(BUILD);   // 小怪換成精緻版（合成零件＋漸層、邊緣光、描邊）

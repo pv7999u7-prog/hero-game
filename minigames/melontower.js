@@ -1,6 +1,7 @@
 // 小遊戲 6：🍉 頭頂瓜塔疊高高（melontower）— 僅在 BETA 開啟時運作
 // 撿西瓜疊在頭頂走回中央籃子交貨（疊越高倍率越高），急轉或急停會讓瓜塔搖晃，格擋可穩住塔，普攻趕走偷啄烏鴉，後段出現彈跳金瓜！
 import * as THREE from 'three';
+import { melonBodyGeo, melonTop, basket } from '../props3d.js?v=20261224i';
 
 export const id = 'melontower';
 export const attackLocked = false;
@@ -134,48 +135,11 @@ function getMelonTex(api, isGold) {
   });
 }
 
-function getBasketTex(api) {
-  return api.cachedTex('mt_basket_weave', 256, (g, S) => {
-    g.fillStyle = '#9a5d26';
-    g.fillRect(0, 0, S, S);
-    const cell = 24;
-    for (let row = 0; row * cell < S; row++) {
-      for (let col = 0; col * cell < S; col++) {
-        const x = col * cell, y = row * cell;
-        const alt = (row + col) % 2 === 0;
-        g.fillStyle = alt ? '#c98842' : '#ab6b2c';
-        g.fillRect(x + 2, y + 2, cell - 4, cell - 4);
-        g.fillStyle = alt ? '#dfa15a' : '#be7c39';
-        g.fillRect(x + 4, y + 4, cell - 8, (cell - 8) * 0.45);
-      }
-    }
-    g.strokeStyle = 'rgba(72, 38, 12, 0.55)';
-    g.lineWidth = 2.5;
-    for (let y = 0; y <= S; y += cell) {
-      g.beginPath(); g.moveTo(0, y); g.lineTo(S, y); g.stroke();
-    }
-    for (let x = 0; x <= S; x += cell) {
-      g.beginPath(); g.moveTo(x, 0); g.lineTo(x, S); g.stroke();
-    }
-  });
-}
-
 let sharedMelonGeo = null;
-let sharedStemGeo = null;
-let sharedLeafGeo = null;
 function getMelonGeo() {
-  if (!sharedMelonGeo) sharedMelonGeo = new THREE.SphereGeometry(0.46, 16, 12);
+  if (!sharedMelonGeo) sharedMelonGeo = melonBodyGeo();
   return sharedMelonGeo;
 }
-function getStemGeo() {
-  if (!sharedStemGeo) sharedStemGeo = new THREE.CylinderGeometry(0.038, 0.058, 0.19, 6);
-  return sharedStemGeo;
-}
-function getLeafGeo() {
-  if (!sharedLeafGeo) sharedLeafGeo = new THREE.SphereGeometry(0.11, 7, 5);
-  return sharedLeafGeo;
-}
-
 function buildMelonUnit(api, isGold, scale = 1.0) {
   const g = new THREE.Group();
   const mat = new THREE.MeshLambertMaterial({
@@ -190,20 +154,9 @@ function buildMelonUnit(api, isGold, scale = 1.0) {
   body.scale.set(1.06 * scale, 0.92 * scale, 1.06 * scale);
   g.add(body);
 
-  const stemMat = api.lam(isGold ? '#ffea68' : '#2a6e24', '#102408', 0.16);
-  const stem = new THREE.Mesh(getStemGeo(), stemMat);
-  stem.userData.sharedGeo = true;
-  stem.position.y = 0.44 * scale;
-  stem.rotation.z = 0.28;
-  g.add(stem);
-
-  const leafMat = api.lam(isGold ? '#fff28c' : '#4ec448', isGold ? '#b07800' : '#143812', 0.18);
-  const leaf = new THREE.Mesh(getLeafGeo(), leafMat);
-  leaf.userData.sharedGeo = true;
-  leaf.scale.set(1.45 * scale, 0.28 * scale, 0.85 * scale);
-  leaf.position.set(0.13 * scale, 0.47 * scale, 0.04 * scale);
-  leaf.rotation.set(0.18, 0.3, -0.35);
-  g.add(leaf);
+  const top = melonTop(isGold);
+  top.scale.setScalar(scale);
+  g.add(top);
 
   g.userData = { body, mat, isGold, baseEm: isGold ? 0xff9d00 : 0x0a2410, baseEi: isGold ? 0.36 : 0.12 };
   return g;
@@ -229,45 +182,7 @@ function buildGroundMelon(api, isGold) {
 
 function buildBasket(api) {
   const g = new THREE.Group();
-  const bMat = new THREE.MeshLambertMaterial({
-    color: '#ecc082',
-    map: getBasketTex(api),
-    emissive: '#3a1d06',
-    emissiveIntensity: 0.16,
-    side: THREE.DoubleSide,
-  });
-  bMat.userData = { sharedMap: true };
-
-  // 大交貨藤編籃身＋上下加強藤條＋雙側提把＋稻草內襯
-  const wall = new THREE.Mesh(new THREE.CylinderGeometry(1.48, 1.12, 0.96, 20, 1, true), bMat);
-  wall.position.y = 0.48;
-  g.add(wall);
-
-  const bottom = new THREE.Mesh(new THREE.CircleGeometry(1.14, 20), api.lam('#cfa250', '#382208', 0.14));
-  bottom.rotation.x = -Math.PI / 2;
-  bottom.position.y = 0.14;
-  g.add(bottom);
-
-  const rimMat = api.lam('#dda054', '#4a260a', 0.16);
-  const rim = new THREE.Mesh(new THREE.TorusGeometry(1.48, 0.14, 8, 24), rimMat);
-  rim.rotation.x = Math.PI / 2;
-  rim.position.y = 0.95;
-  g.add(rim);
-
-  const baseRim = new THREE.Mesh(new THREE.TorusGeometry(1.13, 0.09, 7, 22), api.lam('#a8692c', '#2e1606', 0.14));
-  baseRim.rotation.x = Math.PI / 2;
-  baseRim.position.y = 0.09;
-  g.add(baseRim);
-
-  // 兩側藤編提把
-  const handleGeo = new THREE.TorusGeometry(0.32, 0.075, 7, 14, Math.PI);
-  for (const sx of [-1, 1]) {
-    const h = new THREE.Mesh(handleGeo, rimMat);
-    h.position.set(sx * 1.48, 0.92, 0);
-    h.rotation.y = Math.PI / 2;
-    h.rotation.z = sx * -0.22;
-    g.add(h);
-  }
+  g.add(basket());
 
   // 地面交貨光圈（走進這個圈內自動把整座瓜塔交貨得分）
   const zone = new THREE.Mesh(

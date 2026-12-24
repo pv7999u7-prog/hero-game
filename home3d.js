@@ -1,11 +1,12 @@
 // 星光勇者 · BETA 空中浮島 3D 營地家園場景（對齊概念圖 home_overview / home_edit / home_styles_* / home_night_day）
 import * as THREE from 'three';
-import { GLTFLoader } from './lib/GLTFLoader.js?v=20261224h';
-import * as P from './progress.js?v=20261224h';
-import { BUILD } from './monsters.js?v=20261224h';
-import * as BOSS3D from './boss3d.js?v=20261224h';
-import { STAR_TEX } from './world.js?v=20261224h';
-import { getSpriteTex, makeHomeSprite, onSpriteReady } from './sprites3d.js?v=20261224h';
+import { GLTFLoader } from './lib/GLTFLoader.js?v=20261224i';
+import * as P from './progress.js?v=20261224i';
+import { BUILD } from './monsters.js?v=20261224i';
+import * as BOSS3D from './boss3d.js?v=20261224i';
+import { STAR_TEX } from './world.js?v=20261224i';
+import { buildHomeProp, HOME_PROPS } from './props3d.js?v=20261224i';
+import { getSpriteTex, makeHomeSprite, onSpriteReady } from './sprites3d.js?v=20261224i';
 
 // 營地家園 3D 模型快取（GLB 載入前或載入失敗一律自動退回程式生成造型，不可黑畫面）
 const HOME_GLB_KEYS = [
@@ -39,7 +40,7 @@ function notifyHomeGlbReady() {
 function requestHomeGlb(key) {
   if (!HOME_GLB_KEY_SET.has(key) || homeGlbCache.has(key)) return;
   homeGlbCache.set(key, null);
-  homeGlbLoader.loadAsync(`assets/home/${key}.glb?v=20261224h`).then(g => {
+  homeGlbLoader.loadAsync(`assets/home/${key}.glb?v=20261224i`).then(g => {
     g.scene.traverse(o => {
       if (o.isMesh) {
         o.castShadow = false;
@@ -342,6 +343,9 @@ function buildSlotMesh(slotId, styleId, anims, bossIds = [], isDay = false) {
   const glow = (c, op = 0.85) => new THREE.MeshBasicMaterial({ color: c, transparent: true, opacity: op, blending: THREE.AdditiveBlending, depthWrite: false });
   const spTint = (emissiveBright = false) => isDay ? '#ffffff' : (emissiveBright ? '#f0f3ff' : '#d2d7fa');
 
+  if (HOME_PROPS.has(slotId)) {   // 營火、旗子、燈、花圃、寵物床：立體版
+    try { buildHomeProp(g, slotId, styleId, anims, isDay); g.userData.spriteReady = true; return g; } catch (e) { console.warn('home prop', slotId, e); while (g.children.length) g.remove(g.children[0]); anims.length = 0; }
+  }
   if (slotId === 'tent') {
     const glbTent = cloneHomeModel(`tent_${styleId}`);
     if (glbTent) {

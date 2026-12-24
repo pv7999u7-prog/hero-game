@@ -1,6 +1,7 @@
 // 小遊戲 1：⭐ 流星收集賽（starfall）
 // 60 秒內收集落下的小／中／大星星（1／3／5 分），閃避密集落石與後段出現的深紅「炸彈星」（-5 分）
 import * as THREE from 'three';
+import { starBody, bombStar, sparkBall, meteorRock, trail } from '../props3d.js?v=20261224i';
 
 export const id = 'starfall';
 export const attackLocked = true;
@@ -30,49 +31,12 @@ const STAR_TIERS = [
   { key: 'big',    pts: 5, r: 0.84, pickupR: 1.86, life: 3.7, color: '#ff96ec', em: '#ff48b8', ring: '#ffd866', label: '+5 ✨' },
 ];
 
-let sharedStarGeo = null;
-let sharedRockGeo = null;
-
-function getStarGeometry() {
-  if (sharedStarGeo) return sharedStarGeo;
-  const shape = new THREE.Shape();
-  const spikes = 5, outer = 0.62, inner = 0.28;
-  for (let i = 0; i < spikes * 2; i++) {
-    const a = (i / (spikes * 2)) * Math.PI * 2 - Math.PI / 2;
-    const rad = i % 2 === 0 ? outer : inner;
-    const x = Math.cos(a) * rad, y = Math.sin(a) * rad;
-    if (i === 0) shape.moveTo(x, y); else shape.lineTo(x, y);
-  }
-  shape.closePath();
-  sharedStarGeo = new THREE.ExtrudeGeometry(shape, {
-    depth: 0.22,
-    bevelEnabled: true,
-    bevelSegments: 1,
-    steps: 1,
-    bevelSize: 0.06,
-    bevelThickness: 0.06,
-  });
-  sharedStarGeo.center();
-  return sharedStarGeo;
-}
-
-function getRockGeometry() {
-  if (sharedRockGeo) return sharedRockGeo;
-  sharedRockGeo = new THREE.DodecahedronGeometry(0.72, 0);
-  return sharedRockGeo;
-}
 
 function buildStarMesh(tier, api) {
   const g = new THREE.Group();
   const s = tier.r / 0.56;
-  const mat = new THREE.MeshLambertMaterial({
-    color: tier.color,
-    emissive: tier.em,
-    emissiveIntensity: tier.pts >= 5 ? 0.65 : 0.42,
-    flatShading: true,
-  });
-  const body = new THREE.Mesh(getStarGeometry(), mat);
-  body.scale.setScalar(s);
+  const body = starBody(tier.color, tier.em, tier.pts >= 5), mat = body.userData.mat;
+  body.scale.setScalar(s * 0.95);
   body.rotation.x = -0.32;
   g.add(body);
 
@@ -101,7 +65,10 @@ function buildStarMesh(tier, api) {
     g.add(beam);
   }
 
-  g.userData = { body, halo, beam, mat };
+  // 落下時拖著一條光尾
+  const tail = trail(tier.r * 1.9, 3.4, [tier.em, tier.color, '#ffffff'], Math.random());
+  g.add(tail);
+  g.userData = { body, halo, beam, mat, tail };
   return g;
 }
 
@@ -109,26 +76,11 @@ function buildBombStarMesh(api) {
   const g = new THREE.Group();
   const body = new THREE.Group();
 
-  const starMat = new THREE.MeshLambertMaterial({
-    color: '#2c1424',
-    emissive: '#ff2418',
-    emissiveIntensity: 0.68,
-    flatShading: true,
-  });
-  const core = new THREE.Mesh(getStarGeometry(), starMat);
-  core.scale.setScalar(1.22);
+  const core = bombStar();
   core.rotation.x = -0.22;
   body.add(core);
-
-  // 外刺與紅橘引信火花（與一般亮黃／青／粉星一眼區隔）
-  const spikeMat = new THREE.MeshBasicMaterial({ color: '#ff4824' });
-  const spike = new THREE.Mesh(new THREE.OctahedronGeometry(0.42, 0), spikeMat);
-  spike.scale.set(1.15, 0.55, 1.15);
-  body.add(spike);
-
-  const sparkMat = new THREE.MeshBasicMaterial({ color: '#ffcf38' });
-  const spark = new THREE.Mesh(new THREE.OctahedronGeometry(0.22, 0), sparkMat);
-  spark.position.set(0, 0.78, 0);
+  const spark = sparkBall();
+  spark.position.set(0, 0.82, 0);
   body.add(spark);
 
   g.add(body);
@@ -179,16 +131,12 @@ function buildRockWarnAndMesh(api) {
   inner.position.y = 0.07;
   warn.add(inner);
 
-  const rockMat = new THREE.MeshLambertMaterial({
-    color: '#6b5e72',
-    emissive: '#3a1a10',
-    emissiveIntensity: 0.22,
-    flatShading: true,
-  });
-  const rock = new THREE.Mesh(getRockGeometry(), rockMat);
-  rock.scale.set(1.12, 0.96, 1.05);
+  const rock = meteorRock();
+  rock.scale.set(1.18, 1.08, 1.14);
 
-  warn.userData = { shadow, shadowMat, ring, ringMat, inner, innerMat };
+  const tail = trail(2.3, 5.2, ['#ff4a18', '#ffa22a', '#fff2a8'], Math.random());
+  warn.add(tail);
+  warn.userData = { shadow, shadowMat, ring, ringMat, inner, innerMat, tail };
   return { warn, rock };
 }
 
@@ -517,13 +465,13 @@ export function update(active, dt, api) {
       const k = s.fallT / s.fallDur;
       const ease = 1 - Math.pow(1 - k, 2.2);
       s.y = 12.5 * (1 - ease) + 0.72;
-      ud.body.position.y = s.y;
+      ud.body.position.y = s.y; ud.tail.position.y = s.y; ud.tail.visible = k < 0.8;
       ud.body.rotation.y += dt * 4.5;
       ud.halo.scale.setScalar(0.35 + k * 0.65);
     } else {
-      s.age += dt;
+      s.age += dt; ud.tail.visible = false;
       ud.body.position.y = 0.72 + Math.sin(s.age * 4.4 + s.phase) * 0.16;
-      ud.body.rotation.y += dt * 2.2;
+      ud.body.rotation.y = Math.sin(s.age * 2.4 + s.phase) * 0.6;   // 輕輕搖擺，讓小臉朝前
       const left = s.life - s.age;
       if (left < 1.35) {
         s.g.visible = Math.sin(left * 22) > -0.25;
@@ -568,6 +516,7 @@ export function update(active, dt, api) {
     // 落石從高空加速落下
     const fallK = k * k;
     rk.rock.position.y = 16.5 * (1 - fallK) + 0.55;
+    ud.tail.position.y = rk.rock.position.y - 0.75;
     rk.rock.rotation.x += rk.rotSpdX * dt;
     rk.rock.rotation.z += rk.rotSpdZ * dt;
 
