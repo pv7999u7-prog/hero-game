@@ -67,6 +67,8 @@ function noise(out, { type = 'bandpass', f = 1000, to = null, q = 1, vol = 0.3, 
 }
 
 // ---------- 音效 ----------
+// 強化的 8 聲「登」：由慢到快，第幾秒響、第幾秒揭曉；畫面跟著同一份時間
+export const ENH_AT = [0, 0.8, 1.48, 2.06, 2.56, 2.98, 3.33, 3.64], ENH_END = 3.9;
 const lastPlay = {};
 const THR_KEY = { crit: 'hit', bigBoom: 'boom', thunder: 'boom', ice: 'boom', kill: 'kill', bossKill: 'kill' };
 const THR_GAP = { hit: 0.06, boom: 0.12, kill: 0.07, bossWarn: 0.35 };   // 同類聲音最短間隔（一招打一群不會疊到爆音）
@@ -116,8 +118,11 @@ const S = {
   potion: (t) => { for (let i = 0; i < 3; i++) tone(sfxBus, { f: 300 + i * 80, to: 700 + i * 120, vol: 0.14, dur: 0.08, t: t + i * 0.09 }); [76, 84].forEach((m, i) => tone(sfxBus, { f: mtof(m), vol: 0.08, dur: 0.1, rel: 0.3, t: t + 0.3 + i * 0.08 })); },
   click: (t) => { tone(sfxBus, { f: 1100, to: 800, type: 'triangle', vol: 0.06, dur: 0.03, rel: 0.03, t }); },
   buy: (t) => { tone(sfxBus, { f: 1568, type: 'square', vol: 0.05, dur: 0.06, lp: 4000, t }); tone(sfxBus, { f: 2093, type: 'square', vol: 0.05, dur: 0.15, rel: 0.2, lp: 4000, t: t + 0.07 }); },
-  enhanceOk: (t) => { tone(sfxBus, { f: 300, to: 1200, type: 'triangle', vol: 0.08, a: 0.1, dur: 0.3, t }); [76, 81, 84, 88].forEach((m, i) => tone(sfxBus, { f: mtof(m + 12), vol: 0.1, dur: 0.1, rel: 0.4, t: t + 0.3 + i * 0.06 })); },
-  enhanceFail: (t) => { tone(sfxBus, { f: 300, to: 900, type: 'triangle', vol: 0.08, a: 0.1, dur: 0.3, t }); tone(sfxBus, { f: 220, to: 110, type: 'square', vol: 0.07, dur: 0.3, lp: 1000, t: t + 0.32 }); },
+  // 強化：登～ ×6 逐級升高（成功失敗前半段一樣，留懸念）→ 成功「登登！」高音／失敗「凳⋯⋯」低音往下掉
+  enhanceRoll: (t) => { [60, 62, 64, 65, 67, 69, 71, 72].forEach((m, i) => { const at = t + ENH_AT[i], v = 0.11 + i * 0.009, k = 1 - i * 0.09; tone(sfxBus, { f: mtof(m), type: 'triangle', vol: v, a: 0.006, dur: 0.26 * k, rel: 0.55 * k, t: at }); tone(sfxBus, { f: mtof(m + 12), type: 'sine', vol: v * 0.55, a: 0.006, dur: 0.2 * k, rel: 0.5 * k, t: at }); tone(sfxBus, { f: 150, to: 70, type: 'sine', vol: 0.12, dur: 0.09, t: at }); }); },
+  enhanceOk: (t) => { [[84, 0, 0.08], [88, 0.13, 0.34]].forEach(([m, d, l]) => { tone(sfxBus, { f: mtof(m), type: 'triangle', vol: 0.17, a: 0.005, dur: l, rel: 0.5, t: t + d }); tone(sfxBus, { f: mtof(m + 12), type: 'sine', vol: 0.09, a: 0.005, dur: l, rel: 0.5, t: t + d }); }); },
+  enhanceUp: (t) => { S.enhanceOk(t); [72, 76, 79].forEach(m => tone(sfxBus, { f: mtof(m), type: 'triangle', vol: 0.07, a: 0.01, dur: 0.45, rel: 0.6, t: t + 0.13 })); [91, 96, 100].forEach((m, i) => tone(sfxBus, { f: mtof(m), type: 'sine', vol: 0.09, dur: 0.1, rel: 0.45, t: t + 0.34 + i * 0.08 })); },
+  enhanceFail: (t) => { tone(sfxBus, { f: 196, to: 98, type: 'triangle', vol: 0.24, a: 0.01, dur: 0.6, rel: 0.45, t }); tone(sfxBus, { f: 185, to: 92, type: 'square', vol: 0.05, a: 0.01, dur: 0.55, rel: 0.35, lp: 700, t }); tone(sfxBus, { f: 90, to: 45, type: 'sine', vol: 0.22, dur: 0.25, t }); },
   // 逛家園：大水晶柔和星光旋律、摸寵物、碰花草/燈飾
   crystalChime: (t) => { [72, 76, 79, 84, 88, 91, 96].forEach((m, i) => { tone(sfxBus, { f: mtof(m), type: 'sine', vol: 0.11, a: 0.012, dur: 0.18, rel: 0.55, t: t + i * 0.095 }); tone(sfxBus, { f: mtof(m + 12), type: 'triangle', vol: 0.035, a: 0.015, dur: 0.14, rel: 0.4, t: t + i * 0.095 + 0.02 }); }); },
   petHappy: (t) => { [79, 84, 88].forEach((m, i) => tone(sfxBus, { f: mtof(m), type: 'sine', vol: 0.1, a: 0.008, dur: 0.09, rel: 0.18, t: t + i * 0.065 })); },

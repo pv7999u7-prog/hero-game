@@ -72,7 +72,7 @@ export function specialScheduledAt(stage) {
   const id = DAILY_SPECIAL_SCHEDULE[st] || null;
   return id && SPECIAL_META[id] && isSpecialLoaded(id) ? id : null;
 }
-export const DAILY_EXTRA_STONE_CAP = 2;
+export const DAILY_EXTRA_STONE_CAP = 4;
 export const DAILY_SPECIAL_EXP_WIN = 0.35;
 export const DAILY_SPECIAL_EXP_FAIL = 0.15;
 export const DAILY_SPECIAL_STAR_COINS = { 0: 10, 1: 22, 2: 28, 3: 35 };
@@ -166,7 +166,8 @@ export function stageReward(stage, win) {
   // 120 關版：整學期總經驗、總金幣跟舊的 100 關版差不多（每關少一點、關數多一點）
   const exp = Math.round((67 + stage * 4.2) * (boss ? 1.5 : 1) * (win ? 1 : 0.6));
   const coins = Math.round((42 + stage * 2.8) * 1.2 * (boss ? 1.5 : 1) * (win ? 1 : 0.5));
-  const stones = win ? (boss ? 4 : 1 + (Math.random() < 0.5 ? 1 : 0)) + (stage <= 12 ? 1 : 0) : 1;   // 前 12 關過關多送 1 顆；沒過關只給 1 顆，避免故意輸來刷石頭
+  const raw = ((boss ? 4 : 1 + (Math.random() < 0.5 ? 1 : 0)) + (stage <= 12 ? 1 : 0)) * 1.5;   // 一般關平均約 2.3 顆、Boss 6 顆
+  const stones = win ? Math.floor(raw) + (Math.random() < raw % 1 ? 1 : 0) : 1;   // 前 12 關過關多送；沒過關只給 1 顆，避免故意輸來刷石頭
   const sp = win && (boss || relOf(stage) === 12 || (relOf(stage) === 20 && chapterOf(stage) <= 4)) ? 1 : 0;   // 技能點：每章 3 隻 Boss(15)＋每章第 12 關(5)＋Ch1～4 第 20 關(4)＝24 點，加開局 2 點＝整學期 26 點
   return { exp, coins, stones, sp };
 }
@@ -298,7 +299,20 @@ export const itemPrice = (it) => Math.round((60 + 90 * (it.set - 1) ** 1.4) * [1
 export const sellPrice = (it) => it.starter && !it.plus ? 0 : Math.round((60 + 90 * (it.set - 1) ** 1.2) * [1, 1.5, 2.2, 3.2][it.rarity] * 0.4 * (1 + 0.15 * it.plus));   // 送的見習裝不能賣錢
 // 強化：+1～+6 一定成功；+7 以上會失敗（失敗不掉級，只花掉材料）
 export const enhanceRate = (plus) => [1, 1, 1, 1, 1, 1, 1, 0.85, 0.75, 0.65, 0.55, 0.45, 0.4][plus + 1] ?? 0;
-export const enhanceCost = (it) => ({ stones: 1 + Math.floor(it.plus / 3), coins: Math.round(25 * it.set * (it.plus + 1)) });
+export const enhanceCost = (it) => ({ stones: 1 + Math.floor(it.plus / 3), coins: Math.round(25 * it.set * (it.plus + 1) * (it.plus >= 6 ? 0.7 : 1)) });   // +7 起金幣打 7 折，拿到的石頭才用得掉
+// 進度格：+10／+11／+12 要成功 2／3／4 次、把格子填滿才升級；失敗不扣格。全破後一次成功就升級（靠星龍補滿裝）
+export const enhanceNeed = (plus, sv) => (sv && sv.cleared >= STAGES ? 1 : { 9: 2, 10: 3, 11: 4 }[plus] || 1);
+export const enhanceStep = (it, sv) => Math.max(0, Math.min(enhanceNeed(it.plus, sv) - 1, Math.floor(Number(it.pg) || 0)));   // 已亮幾格
+export function enhanceTry(it, sv, rnd = Math.random) {   // 回傳 up 升級／step 亮一格／fail 失敗（扣石頭、金幣由呼叫端處理）
+  if (!(rnd() < enhanceRate(it.plus))) return 'fail';
+  const n = enhanceStep(it, sv) + 1;
+  if (n < enhanceNeed(it.plus, sv)) { it.pg = n; return 'step'; }
+  it.plus++; delete it.pg; return 'up';
+}
+export function passPlus(oldIt, newIt, plus) {   // 強化繼承：等級沒變時，亮起的格子也一起帶走
+  if (plus === oldIt.plus && oldIt.pg) newIt.pg = oldIt.pg; else delete newIt.pg;
+  newIt.plus = plus; oldIt.plus = 0; delete oldIt.pg;
+}
 
 // ---- 翅膀（第 5 欄位 'wing'：首通第 2 章 Boss 第 48 關發放，隨機 2 條詞條；首通第 4 章 Boss 第 96 關覺醒成 3 條強化詞條）----
 export const WING_STAGE = 48;
@@ -842,7 +856,7 @@ export function settleDailySpecial(sv, { win = false, stars = 1, bonusStarCoins 
   const exp = Math.max(0, Math.min(wantExp, expCap - (g.exp || 0)));
   const coins = Math.max(0, Math.min(wantCoins, coinCap - (g.coins || 0)));
   const sNorm = win ? Math.max(1, Math.min(3, Math.round(stars || 1))) : 0;
-  const wantStones = win ? (sNorm >= 3 ? 2 : 1) : 0;
+  const wantStones = win ? (sNorm >= 3 ? 3 : 2) : 0;
   const usedStones = Math.max(0, Number(g.stones) || 0);
   const stones = Math.min(wantStones, Math.max(0, DAILY_EXTRA_STONE_CAP - usedStones));
   const baseStarCoins = DAILY_SPECIAL_STAR_COINS[sNorm] ?? 10;
@@ -1351,7 +1365,17 @@ export const battleLeft = (sv) => Math.max(0, battleBase() + bonusOf(sv, 'battle
 export const campLeft = (sv) => Math.max(0, DAY.camp + bonusOf(sv, 'camp') - (sv.campUsed || 0));
 let saveLock = false;   // 家長試玩關卡時鎖住存檔，避免參考角色蓋掉孩子的存檔
 export const setSaveLock = (v) => { saveLock = !!v; };
-export function save(sv) { if (saveLock) return true; try { localStorage.setItem(saveKey(), JSON.stringify(sv)); return true; } catch { return false; } }
+// 每章傳說保底：記下哪幾章拿過傳說（賣掉也算）；打贏章末 Boss 時這章還沒有，過關掉落就是傳說
+export function noteLegends(sv) {
+  if (!sv || !sv.equip || !Array.isArray(sv.bag)) return;
+  for (const it of [...SLOTS.map(k => sv.equip[k]), ...sv.bag]) if (it && it.rarity === 3) (sv.legCh = sv.legCh || {})[it.set] = 1;
+}
+export function pityLegend(sv, stage, drop, extra = []) {
+  noteLegends(sv);
+  if (relOf(stage) !== CH_LEN || drop.rarity === 3 || extra.some(it => it.rarity === 3) || (sv.legCh && sv.legCh[chapterOf(stage)])) return false;
+  drop.rarity = 3; return true;
+}
+export function save(sv) { noteLegends(sv); if (saveLock) return true; try { localStorage.setItem(saveKey(), JSON.stringify(sv)); return true; } catch { return false; } }
 export function wipe() { localStorage.removeItem(saveKey()); }
 // ---- 假期搶先玩：家長開放幾天，從第 2 章用「認真玩」的角色開始；存檔完全獨立，不影響正式進度 ----
 export const PREVIEW = { from: 25, to: 48, battle: 900, bossDay: 4, boss: 32 };   // 第 2 章；每天主線＋小遊戲＋無盡合計 15 分鐘；打完第 48 關就停，不給翅膀

@@ -145,7 +145,7 @@ export function run(cls = 'knight', mode = 'normal', days = 140, advPick = 0, se
         const c = P.enhanceCost(it);
         if (sv.stones < c.stones || sv.coins < c.coins) break;
         sv.stones -= c.stones; sv.coins -= c.coins; spent.enh += c.coins;
-        if (rng() < P.enhanceRate(it.plus)) it.plus++;
+        P.enhanceTry(it, sv, rng);
       }
     };
 

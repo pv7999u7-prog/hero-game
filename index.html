@@ -7,9 +7,9 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="DailyStudy">
 <title>DailyStudy</title>
-<link rel="stylesheet" href="style.css?v=20261224p">
-<link rel="stylesheet" href="study/study.css?v=20261224p">
-<link rel="stylesheet" href="polish.css?v=20261224p">
+<link rel="stylesheet" href="style.css?v=20261224q">
+<link rel="stylesheet" href="study/study.css?v=20261224q">
+<link rel="stylesheet" href="polish.css?v=20261224q">
 <script type="importmap">{"imports":{"three":"./lib/three.module.min.js"}}</script>
 </head>
 <body>
@@ -19,7 +19,7 @@
 <div id="res-fx" class="hidden"><div class="res-ring"></div><div class="res-text">✨ 星光共鳴 ✨<small>雙人大招交織閃耀！</small></div></div>
 
 <!-- 讀取中 -->
-<div id="loading" class="screen"><div class="logo">DailyStudy</div><div class="bar"><i id="loadbar"></i></div><div id="loadtxt">準備冒險中…</div><div id="loadinfo" style="margin-top:10px;font-size:13px;opacity:.7">網頁版本 20261224p</div></div>
+<div id="loading" class="screen"><div class="logo">DailyStudy</div><div class="bar"><i id="loadbar"></i></div><div id="loadtxt">準備冒險中…</div><div id="loadinfo" style="margin-top:10px;font-size:13px;opacity:.7">網頁版本 20261224q</div></div>
 
 <!-- 選職業 -->
 <div id="title" class="screen hidden">
@@ -197,6 +197,7 @@
 <div id="coop-modal" class="screen hidden"><div class="panel coop-panel"><h2 id="coop-title">👫 合作打 Boss</h2><div id="coop-body"></div></div></div>
 
 <!-- 購買與營地操作確認視窗 -->
+<div id="enh-show" class="hidden"></div>
 <div id="ui-confirm-modal" class="screen hidden">
   <div class="panel ui-cfm-panel">
     <div id="ui-cfm-badge" class="ui-cfm-badge hidden"></div>
@@ -322,7 +323,7 @@
 (function () {
   function fresh() { location.replace(location.pathname + '?r=' + Date.now()); }
   // 自動更新：問伺服器最新版本，手上是舊版（被 Safari／主畫面暫存）就重新載入一次
-  var PAGE_V = '20261224p';
+  var PAGE_V = '20261224q';
   try {
     fetch('version.txt?t=' + Date.now(), { cache: 'no-store' }).then(function (r) { return r.ok ? r.text() : ''; }).then(function (v) {
       v = (v || '').trim();
@@ -341,6 +342,6 @@
   window.addEventListener('error', function (e) { window.__bootFail('載入出錯：' + (e && e.message ? e.message : '') ); });
 })();
 </script>
-<script type="module" src="game.js?v=20261224p" onerror="window.__bootFail('遊戲檔案下載失敗')"></script>
+<script type="module" src="game.js?v=20261224q" onerror="window.__bootFail('遊戲檔案下載失敗')"></script>
 </body>
 </html>
