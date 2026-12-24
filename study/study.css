@@ -2009,3 +2009,16 @@
 [data-pt][hidden] { display: none; }
 #ptabs { overflow-x: auto; }
 @media (max-width: 560px) { .ds-steps li { font-size: 12px; } .ds-row input, .ds-row select { max-width: 62%; } }
+
+/* iPad：善用寬度、字放大，孩子看題目比較輕鬆 */
+@media (min-width: 900px) and (min-height: 640px) {
+  .st-wrap { max-width: 960px; }
+  .st-subj-grid { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+  .st-q-text { font-size: 28px; }
+  .st-opt { font-size: 23px; min-height: 66px; }
+  .st-ch-item { font-size: 17px; }
+}
+@media (min-width: 700px) and (max-width: 899px) {
+  .st-q-text { font-size: 27px; }
+  .st-opt { font-size: 22px; min-height: 64px; }
+}

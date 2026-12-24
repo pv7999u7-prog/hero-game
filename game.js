@@ -1,27 +1,29 @@
 // DailyStudy · 遊戲主程式
 // 角色／骷髏模型：KayKit (Kay Lousberg) CC0；史萊姆、菇菇、場景為程式生成原創造型
 import * as THREE from 'three';
-import { GLTFLoader } from './lib/GLTFLoader.js?v=20261224i';
+import { GLTFLoader } from './lib/GLTFLoader.js?v=20261224k';
 import * as SkeletonUtils from './lib/SkeletonUtils.js';
-import * as P from './progress.js?v=20261224i';
+import * as P from './progress.js?v=20261224k';
 // 試玩新功能開關（家長專區開啟，只存在這台裝置；孩子的裝置預設關閉）：特殊關卡、星光通行證、營地家園
-const BETA = P.preview || (() => { try { return localStorage.getItem('heroBeta') === '1' || /[?&]beta=1/.test(location.search); } catch (_) { return false; } })();
+// 小遊戲、星光通行證、營地家園：預設開啟，家長可在「家長專區 → 遊戲」對這台裝置關閉
+const BETA = P.preview || /[?&]beta=1/.test(location.search) || (() => { try { return localStorage.getItem('heroFeatOff') !== '1'; } catch (_) { return true; } })();
+const BETA_TOOLS = /[?&]beta=1/.test(location.search);   // 測試工具只有網址加 beta=1 才顯示
 P.setBeta(BETA);
-import { buildWorld as buildStageWorld, STAR_TEX } from './world.js?v=20261224i';
-import { BUILD } from './monsters.js?v=20261224i';
-import * as AU from './audio.js?v=20261224i';
-import * as Study from './study/study.js?v=20261224i';
-import * as NewHero from './newhero.js?v=20261224i';
-import * as WING3D from './wings3d.js?v=20261224i';
-import * as PETS3D from './pets3d.js?v=20261224i';
-import * as BOSS3D from './boss3d.js?v=20261224i';
-import { createSpecialManager, buildMimic } from './special.js?v=20261224i';
+import { buildWorld as buildStageWorld, STAR_TEX } from './world.js?v=20261224k';
+import { BUILD } from './monsters.js?v=20261224k';
+import * as AU from './audio.js?v=20261224k';
+import * as Study from './study/study.js?v=20261224k';
+import * as NewHero from './newhero.js?v=20261224k';
+import * as WING3D from './wings3d.js?v=20261224k';
+import * as PETS3D from './pets3d.js?v=20261224k';
+import * as BOSS3D from './boss3d.js?v=20261224k';
+import { createSpecialManager, buildMimic } from './special.js?v=20261224k';
 BUILD.mimic = buildMimic;
-import * as HOME3D from './home3d.js?v=20261224i';
-import { createHomeWalkManager } from './homewalk.js?v=20261224i';
-import { windFx, precompileWindFx, getWindFxPoolStats } from './windfx.js?v=20261224i';
-import { skillFx, precompileSkillFx, skillFxStats, bossShotMesh, tickBossShots } from './skillfx.js?v=20261224i';
-import { buildLoot } from './props3d.js?v=20261224i';
+import * as HOME3D from './home3d.js?v=20261224k';
+import { createHomeWalkManager } from './homewalk.js?v=20261224k';
+import { windFx, precompileWindFx, getWindFxPoolStats } from './windfx.js?v=20261224k';
+import { skillFx, precompileSkillFx, skillFxStats, bossShotMesh, tickBossShots } from './skillfx.js?v=20261224k';
+import { buildLoot } from './props3d.js?v=20261224k';
 
 // ================= 平衡數值（之後 100 關都從這裡調） =================
 const CLASSES = {
@@ -1884,6 +1886,7 @@ function disposePlayer(pl) {
   pl.a.root.traverse(o => {
     if (o.isSprite) { o.material.dispose(); return; }
     if (!o.isMesh || o.userData.shared) return;
+    if (o.isSkinnedMesh && o.skeleton) o.skeleton.dispose();
     if (!o.isSkinnedMesh && !o.userData.glb && o.geometry !== FEATHER && o.geometry !== CREST) o.geometry.dispose();
     (Array.isArray(o.material) ? o.material : [o.material]).forEach(m => m.dispose());
   });
@@ -2887,6 +2890,7 @@ function disposeAlly(al) {
   al.a.root.traverse(o => {
     if (o.isSprite) { o.material.dispose(); return; }
     if (!o.isMesh || o.userData.shared) return;
+    if (o.isSkinnedMesh && o.skeleton) o.skeleton.dispose();
     if (!o.isSkinnedMesh && !o.userData.glb && o.geometry !== FEATHER && o.geometry !== CREST) o.geometry.dispose();
     (Array.isArray(o.material) ? o.material : [o.material]).forEach(m => m.dispose());
   });
@@ -3805,7 +3809,7 @@ function tornado(follow, dur, rad = 1, gold = false) {
 const FX_SHEETS = {};
 const FX_N = { tornado_blue: 23, spin_gold: 24, spin_fire: 24, judge: 24, bash: 24, roar: 24, leap: 24, spin_lv1: 24, mage_fire: 24, mage_fire_blue: 24, mage_nova: 24, mage_heal: 24, mage_heal_gold: 24, mage_blink: 24, mage_storm: 24, knight_crush: 24, knight_crush_aw: 24, knight_flame: 24, knight_flame_aw: 24, mage_chain: 24, mage_chain_aw: 24, mage_vortex: 24, mage_vortex_aw: 24, dodge: 24, perfect_dodge: 24, perfect_block: 24, block_shield: 24 };   // 每張序列圖的格數（6×4）
 function fxSheet(name, cols, rows, n) {
-  if (!FX_SHEETS[name]) { const t = new THREE.TextureLoader().load(`assets/fx/${name}.webp?v=20261224i`); t.colorSpace = THREE.SRGBColorSpace; FX_SHEETS[name] = { t, cols, rows, n }; }
+  if (!FX_SHEETS[name]) { const t = new THREE.TextureLoader().load(`assets/fx/${name}.webp?v=20261224k`); t.colorSpace = THREE.SRGBColorSpace; FX_SHEETS[name] = { t, cols, rows, n }; }
   return FX_SHEETS[name];
 }
 // 序列圖：整張一個 sprite（不再拆上下兩層，避免中間一條切線、怪物一半在前一半在後）。
@@ -5350,6 +5354,7 @@ function disposeEnemy(e) {
   scene.remove(e.root);
   e.root.traverse(o => {
     if (!o.isMesh) return;
+    if (o.isSkinnedMesh && o.skeleton) o.skeleton.dispose();
     if (o.userData.shared) return;
     if (!o.userData.glb) o.geometry.dispose();       // 模型共用的幾何不釋放
     if (o.material && o.material !== BOLT.cm) o.material.dispose();
@@ -9019,7 +9024,7 @@ function advBlock() {
   let h = `<div class="sec">⭐ 進階轉職</div>`;
   if (t === 0) {
     const ok = sv.level >= P.ADV_LV[0];
-    h += `<small style="color:#8a7aa8">${ok ? '可以轉職了！選一條路線（之後可以免費改）' : `Lv.${P.ADV_LV[0]} 可以轉職（還差 ${P.ADV_LV[0] - sv.level} 級）`}</small><div class="advcards">`;
+    h += `<small style="color:#ddd0ff">${ok ? '可以轉職了！選一條路線（之後可以免費改）' : `Lv.${P.ADV_LV[0]} 可以轉職（還差 ${P.ADV_LV[0] - sv.level} 級）`}</small><div class="advcards">`;
     for (const [id, a] of Object.entries(paths))
       h += `<div class="advcard" style="--c:${a.color}"><b>${a.icon} ${a.name[0]}</b><small>${a.tag}</small><small>${a.t[0].split('｜').join('<br>')}</small><small style="opacity:.75">二轉 ${a.name[1]}（Lv.${P.ADV_LV[1]}）：${a.t[1].split('｜').join('、')}</small>
         <button class="mini" data-act="adv" data-k="${id}" ${ok ? '' : 'disabled'}>${ok ? '轉職！' : '還不能'}</button></div>`;
@@ -10512,9 +10517,9 @@ function renderParent() {
   <div class="prow"><span>更改家長密碼</span><button class="mini" data-p="pin">更改</button></div>
   ${NewHero.FEMALE_HERO_READY ? `<div class="prow"><span>🎭 主角外型（免費切換，數值完全相同）：<b>${sv.gender === 'female' ? '👧 女生' : '👦 男生'}</b></span><span><button class="mini ${sv.gender !== 'female' ? '' : 'gray'}" data-p="genderMale">👦 男生</button> <button class="mini ${sv.gender === 'female' ? '' : 'gray'}" data-p="genderFemale">👧 女生</button></span></div>` : ''}
   <div class="prow" style="flex-wrap:wrap;gap:6px"><span style="flex:1 1 220px">離線快取資源<small id="p-cache-info">${swCacheSummary()}</small><div style="height:6px;border-radius:4px;background:rgba(120,130,170,0.22);margin-top:4px;overflow:hidden"><div id="p-cache-bar" style="height:100%;width:${swState.pct}%;background:linear-gradient(90deg,#5bd4ff,#9a7aff);transition:width .2s"></div></div></span><button class="mini" data-p="cacheAll" id="p-cache-btn" ${swState.running ? 'disabled' : ''}>${swState.running ? `下載中 ${swState.pct}%` : '📦 下載全部遊戲資源（建議 Wi-Fi）'}</button></div>
-  ${P.preview ? '' : `<div class="prow"><span>🧪 試玩新功能（特殊關卡、星光通行證、營地家園；只在這台裝置開啟）：<b>${BETA ? '開啟中' : '關閉'}</b></span><button class="mini" data-p="beta">${BETA ? '關閉' : '開啟'}</button></div>`}
+  ${P.preview ? '' : `<div class="prow"><span>🎪 小遊戲、星光通行證、家園佈置：<b>${BETA ? '開啟中' : '已關閉'}</b><small>只影響這台裝置；關閉不會刪除進度</small></span><button class="mini" data-p="beta">${BETA ? '關閉' : '開啟'}</button></div>`}
   ${addSpRowHtml}
-  ${BETA && !P.preview ? `<div class="prow"><span>🌟 BETA 測試工具<small>僅改星彩幣、今日特殊關、通行證與家園進度，不動孩子等級、裝備與主線關卡<br><b id="p-sp-power-mul">打怪特殊關動態倍率：×${spPwr.mul.toFixed(2)}（第 ${spPwr.stage} 關基準，戰力比 ${Math.round(spPwr.ratio * 100)}%）</b></small></span><span style="display:flex;flex-wrap:wrap;gap:6px;justify-content:flex-end"><button class="mini" data-p="betaStar100">＋100 星彩幣</button><button class="mini alt" data-p="betaResetDailySp">重置今日特殊關卡</button><button class="mini" data-p="betaPass10">通行證 +10 階（測試）</button><button class="mini alt" data-p="betaHomeAll">解鎖全部家園裝飾（測試）</button><button class="mini gray" data-p="betaReset">重置通行證／家園（測試）</button></span></div>` : ''}
+  ${BETA_TOOLS && !P.preview ? `<div class="prow"><span>🌟 BETA 測試工具<small>僅改星彩幣、今日特殊關、通行證與家園進度，不動孩子等級、裝備與主線關卡<br><b id="p-sp-power-mul">打怪特殊關動態倍率：×${spPwr.mul.toFixed(2)}（第 ${spPwr.stage} 關基準，戰力比 ${Math.round(spPwr.ratio * 100)}%）</b></small></span><span style="display:flex;flex-wrap:wrap;gap:6px;justify-content:flex-end"><button class="mini" data-p="betaStar100">＋100 星彩幣</button><button class="mini alt" data-p="betaResetDailySp">重置今日特殊關卡</button><button class="mini" data-p="betaPass10">通行證 +10 階（測試）</button><button class="mini alt" data-p="betaHomeAll">解鎖全部家園裝飾（測試）</button><button class="mini gray" data-p="betaReset">重置通行證／家園（測試）</button></span></div>` : ''}
   ${demoHtml()}
   <small>今天是星期${wk[new Date().getDay()]}。主線狀態：${ms.ok ? '可以打' : MAIN_WHY[ms.why]}</small>`;
 }
@@ -10549,7 +10554,7 @@ $('pbody').addEventListener('click', (ev) => {
   if (k === 'bonus' && confirm('今天加開一次補課（多 10 分鐘戰鬥＋5 分鐘營地）？')) { sv.battleUsed = Math.min(sv.battleUsed || 0, P.battleBase()); sv.campUsed = Math.min(sv.campUsed || 0, P.DAY.camp); sv.bonus = { day: sv.day, battle: P.DAY.battle, camp: P.DAY.camp }; }
   if (k === 'boss') sv.bossTry = '';
   if (k === 'date' && confirm(`以現在 iPad 的日期（${P.today()}）繼續？`)) { sv.day = P.today(); sv.dateWarn = ''; if (sv.bossTry > sv.day) sv.bossTry = ''; if (sv.helpDay > sv.day) sv.helpDay = ''; if (sv.helpWeek && sv.helpWeek > P.weekKey(sv.day)) { sv.helpWeek = ''; sv.helpWeekCount = 0; } if (sv.endless && sv.endless.day > sv.day) sv.endless = null; if (sv.dailySpecial && sv.dailySpecial.day > sv.day) sv.dailySpecial = null; if (sv.bonus && sv.bonus.day > sv.day) sv.bonus = null; }
-  if (k === 'beta') { if (confirm(BETA ? '關閉試玩新功能並重新載入？' : '開啟試玩新功能並重新載入？（只影響這台裝置）')) { try { localStorage.setItem('heroBeta', BETA ? '0' : '1'); } catch (_) {} location.reload(); } return; }
+  if (k === 'beta') { if (confirm(BETA ? '在這台裝置關閉小遊戲、通行證和家園佈置？（進度會保留）' : '在這台裝置開啟小遊戲、通行證和家園佈置？')) { try { localStorage.setItem('heroFeatOff', BETA ? '1' : '0'); } catch (_) {} location.reload(); } return; }
   if (k === 'cacheAll') { swDownloadAll({ silent: false, concurrency: 3 }); return; }
   if (k === 'betaStar100' && BETA) { if (confirm('測試用：增加 100 星彩幣？（不動等級與裝備）')) { const tot = P.betaAddStarCoins(sv, 100); if (!TEST) P.save(sv); toast(`✨ 星彩幣 +100（目前 ✨${tot}）`); } renderParent(); return; }
   if (k === 'betaResetDailySp' && BETA) { if (confirm('測試用：重置今日特殊關卡？（可重新挑戰領獎與跳出視窗）')) { P.resetDailySpecial(sv); if (!TEST) P.save(sv); toast('🌟 已重置今日特殊關卡'); } renderParent(); return; }
@@ -11010,7 +11015,7 @@ setWorld(sv ? sv.stage : 1, false);
 loop();
 
 // ================= Service Worker 離線快取與背景預先下載 =================
-const SW_APP_VER = '20261224i';
+const SW_APP_VER = '20261224k';
 const SW_CORE_CACHE = `hero-core-${SW_APP_VER}`;
 const SW_ASSET_CACHE = `hero-assets-${SW_APP_VER}`;
 const SW_META_CACHE = 'hero-meta-v1';
@@ -12218,7 +12223,7 @@ function handleCoopMessage(type, data) {
 async function loadCoopMod() {
   if (coopMod) return coopMod;
   if (!coopModPromise) {
-    coopModPromise = import('./coop.js?v=20261224i').then((m) => {
+    coopModPromise = import('./coop.js?v=20261224k').then((m) => {
       coopMod = m;
       if (!coopMsgWired) {
         coopMsgWired = true;

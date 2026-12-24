@@ -4456,13 +4456,13 @@ html,body{margin:0;height:100%;overflow:hidden;-webkit-text-size-adjust:100%;tex
 .c2-pt-ic{font-size:32px;line-height:1.1;margin:2px 0}
 .c2-pt-nm{font-size:12.5px;font-weight:900;color:#fff;line-height:1.25;min-height:30px;display:flex;align-items:center;justify-content:center}
 .c2-pt-desc{font-size:10.5px;color:#e6dcff;line-height:1.3;background:rgba(24,14,54,.45);padding:4px 6px;border-radius:8px}
-.c2-pt-btn{
+.c2-pt-card .c2-pt-btn{
   margin-top:auto;width:100%;border:0;border-radius:99px;padding:5px 8px;
   font:inherit;font-size:12px;font-weight:900;cursor:pointer;
 }
-.c2-pt-btn.claim{background:linear-gradient(180deg,#7cf0a2,#2ab864);color:#fff;box-shadow:0 3px 0 #1b7d42}
-.c2-pt-btn.done{background:rgba(255,255,255,.16);color:#b8f4d0;cursor:default}
-.c2-pt-btn.lock{background:rgba(20,12,48,.55);color:#bdb0dc;cursor:default}
+.c2-pt-card .c2-pt-btn.claim{background:linear-gradient(180deg,#7cf0a2,#2ab864);color:#fff;box-shadow:0 3px 0 #1b7d42}
+.c2-pt-card .c2-pt-btn.done{background:rgba(255,255,255,.16);color:#b8f4d0;cursor:default}
+.c2-pt-card .c2-pt-btn.lock{background:rgba(20,12,48,.55);color:#bdb0dc;cursor:default}
 
 /* 通行證外觀穿戴衣櫃 */
 .c2-wardrobe-sec{
@@ -5334,3 +5334,50 @@ html,body{margin:0;height:100%;overflow:hidden;-webkit-text-size-adjust:100%;tex
 /* 角色血條貼近畫面最上面，名字放在血條下方 */
 #ptop{display:flex;flex-direction:column-reverse;top:calc(4px + env(safe-area-inset-top))}
 #pname{margin:2px 0 0;font-size:15px;line-height:1.25}
+
+/* ================= 全面檢查後的版面修正（2026-12-24） ================= */
+#camp.camp2 .c2-stat-row{display:flex;align-items:center;gap:10px}
+#camp.camp2 .c2-stat-row .grow{flex:1;min-width:0}
+#camp.camp2 .c2-stat-row .c2-pt-btn{flex:0 0 auto;width:auto;min-width:58px;min-height:44px;font-size:15px}
+#camp.camp2 .c2-stat-col > small{color:#e2d6ff !important;font-size:13px}
+/* 平板：面板放大、小字加大 */
+@media (min-width:900px) and (min-height:640px){
+  #camp.camp2 .c2-panel-wrap{width:min(1080px,94vw);height:min(780px,calc(100vh - 24px))}
+  #camp.camp2 #c2-body small,#camp.camp2 .c2-sk-sec small{font-size:13px}
+}
+#camp.camp2 .c2-sk-tip-btn,#camp.camp2 .c2-scard-pv,#camp.camp2 .c2-bag-tab,#camp.camp2 .c2-sk-pick{min-height:32px}
+/* 手機直拿：標題不再直排，✕ 固定右上角，內容改一欄 */
+@media (orientation:portrait) and (max-width:600px){
+  #camp.camp2 #c2-left{position:fixed;margin:0;top:0;bottom:0;left:0;right:0;height:auto;max-height:none;border-radius:0;padding-left:8px;padding-right:8px}
+  #camp.camp2 .c2-panel-wrap{width:100%;height:100%;gap:8px}
+  #camp.camp2 .c2-panel-bar{position:relative;flex-wrap:wrap;gap:8px;padding:0 4px}
+  #camp.camp2 #c2-panel-head{width:100%;padding-right:52px;gap:8px;flex-wrap:nowrap}
+  #camp.camp2 .c2-p-title{font-size:21px;letter-spacing:0;white-space:nowrap}
+  #camp.camp2 .c2-p-pill{padding:5px 10px;font-size:13px;white-space:nowrap}
+  #camp.camp2 .c2-p-pill b{font-size:15px}
+  #camp.camp2 .c2-panel-bar .c2-x.bigx{position:absolute;right:2px;top:-4px}
+  #camp.camp2 #c2-tabs{width:100%;margin:0}
+  #camp.camp2 #c2-tabs button{flex:1 1 0;padding:6px 2px;font-size:13px}
+  #camp.camp2 .c2-panel-frame{padding:18px 14px}
+  #camp.camp2 .c2-stat-cols{grid-template-columns:1fr}
+  #camp.camp2 #c2-left[data-tab=gear] .c2-panel-content{display:flex;flex-direction:column;overflow-y:auto}
+  #camp.camp2 #c2-left[data-tab=gear] #c2-body,#camp.camp2 #c2-left[data-tab=gear] #c2-gear-right{flex:0 0 auto;width:100%;max-width:none;height:auto;overflow:visible}
+  #camp.camp2 #c2-shop-head{flex-wrap:wrap;position:relative;padding-right:50px}
+  #camp.camp2 #c2-shop-head .c2-sh-left{width:100%;display:flex;align-items:center;gap:8px}
+  #camp.camp2 #c2-shop-head .c2-x.bigx{position:absolute;right:0;top:0}
+  #camp.camp2 #c2-shop-head .shop-ch{white-space:nowrap}
+  #camp.camp2 #c2-shop-tabs button{flex:1 1 30%;min-height:38px;padding:6px 4px;font-size:13px}
+  #camp.camp2 #c2-top{top:80px;left:10px;right:10px;align-items:flex-start}
+  .c2-home-done{white-space:nowrap}
+}
+/* 手機橫拿：底部選單讓出右欄，按鈕不再被蓋住 */
+@media (orientation:landscape) and (max-height:500px){
+  #camp.camp2 #c2-dock{left:0;right:calc(246px + env(safe-area-inset-right));padding-left:8px;padding-right:0;gap:0;justify-content:space-evenly}
+  #camp.camp2 #c2-dock .c2-dock-btn{min-width:0 !important;width:auto !important;padding:0 !important;margin:0 !important;flex:1 1 0}
+  #camp.camp2 #c2-dock .c2-dock-ic{width:38px;height:38px}
+  #camp.camp2 #c2-dock .c2-dock-lb{font-size:11.5px;white-space:nowrap}
+  #camp.camp2 #c2-head{min-width:0;width:150px}
+  #camp.camp2 #c2-top{gap:5px}
+  #camp.camp2 .c2-hud-cap{padding:4px 9px 4px 6px;font-size:12.5px}
+  #camp.camp2 #c2-walk-btn,#camp.camp2 #c2-slot{padding:0 9px;font-size:12.5px;height:34px}
+}

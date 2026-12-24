@@ -1,7 +1,7 @@
 // 小遊戲 1：⭐ 流星收集賽（starfall）
 // 60 秒內收集落下的小／中／大星星（1／3／5 分），閃避密集落石與後段出現的深紅「炸彈星」（-5 分）
 import * as THREE from 'three';
-import { starBody, bombStar, sparkBall, meteorRock, trail } from '../props3d.js?v=20261224i';
+import { starBody, bombStar, sparkBall, meteorRock, trail } from '../props3d.js?v=20261224k';
 
 export const id = 'starfall';
 export const attackLocked = true;
@@ -303,11 +303,16 @@ function removeBombAt(active, idx, api) {
   api.ctx.scene.remove(b.g);
   b.g.traverse(o => {
     if (o.isMesh) {
-      if (o.geometry !== sharedStarGeo) o.geometry.dispose();
-      if (o.material) o.material.dispose();
+      freeMesh(o);
     }
   });
   active.sfBombs.splice(idx, 1);
+}
+
+// 共用的造型和材質留著下一顆用，只釋放自己專屬的
+function freeMesh(o) {
+  if (!o.userData.sharedGeo) o.geometry.dispose();
+  if (o.material && !o.material.userData.sharedMat) o.material.dispose();
 }
 
 function removeStarAt(active, idx, api) {
@@ -316,8 +321,7 @@ function removeStarAt(active, idx, api) {
   api.ctx.scene.remove(s.g);
   s.g.traverse(o => {
     if (o.isMesh) {
-      if (o.geometry !== sharedStarGeo) o.geometry.dispose();
-      if (o.material) o.material.dispose();
+      freeMesh(o);
     }
   });
   active.sfStars.splice(idx, 1);
@@ -329,9 +333,8 @@ function removeRockAt(active, idx, api) {
   api.ctx.scene.remove(rk.warn);
   api.ctx.scene.remove(rk.rock);
   rk.warn.traverse(o => {
-    if (o.isMesh) { o.geometry.dispose(); o.material.dispose(); }
+    if (o.isMesh) freeMesh(o);
   });
-  if (rk.rock.material) rk.rock.material.dispose();
   active.sfRocks.splice(idx, 1);
 }
 

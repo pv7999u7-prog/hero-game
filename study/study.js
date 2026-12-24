@@ -3,7 +3,7 @@ import * as E from './engine.js';
 import * as Push from './push.js';
 import * as PUI from './parent-ui.js';
 import { APP_NAME } from './config.js';
-import { SLOT, reviewInfo, spinsLeft, preview, previewCfg } from '../progress.js?v=20261224i';
+import { SLOT, reviewInfo, spinsLeft, preview, previewCfg } from '../progress.js?v=20261224k';
 
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
@@ -463,7 +463,7 @@ function resetItemTransientState() {
   if (!quiz) return;
   quiz.pickedIdx = null;
   quiz.answeredNow = false;
-  quiz.attempt = 0;
+  quiz.attempt = 0; quiz.firstTry = '';
   quiz.wrongOpts = [];
   quiz.retryMsg = '';
   quiz.lastOutcome = null;
@@ -835,7 +835,7 @@ function finalizeQuestionAnswer(cur, outcome, chosenText) {
     quiz.wrongList.push({
       isCard: false,
       q: cur.q,
-      chosen: chosenText,
+      chosen: outcome === 'retry_ok' && quiz.firstTry ? quiz.firstTry : chosenText,
       correct: cur.answerText,
       secondTryOk: outcome === 'retry_ok',
     });
@@ -877,7 +877,7 @@ function handleMcAnswer(optIdx) {
 
   // 選擇題（>= 3 選項）第一次答錯：把該選項變灰並顯示「再想想」，給第二次機會
   if (!ok && quiz.attempt === 0 && cur.mode === 'mc' && cur.opts.length >= 3) {
-    quiz.attempt = 1;
+    quiz.attempt = 1; quiz.firstTry = cur.opts[optIdx];
     quiz.wrongOpts.push(optIdx);
     quiz.retryMsg = cur.q.hint
       ? `🤔 再想想！💡 提示：${cur.q.hint}`
@@ -921,7 +921,7 @@ function handleQuestionTypeSubmit(rawText) {
   quiz.lastTypeOk = ok;
 
   if (!ok && quiz.attempt === 0) {
-    quiz.attempt = 1;
+    quiz.attempt = 1; quiz.firstTry = typed;
     quiz.retryMsg = cur.q.hint
       ? `🤔 再想想！💡 提示：${cur.q.hint}`
       : `🤔 再想想！拼字不太對，再試一次看看！（提示：共 ${cur.answerText.length} 個字元，還有 1 次機會）`;
@@ -972,7 +972,7 @@ function handleNumSubmit() {
   }
   const ok = E.compareNumericAnswers(raw, cur.numInfo.answerText);
   if (!ok && quiz.attempt === 0) {
-    quiz.attempt = 1;
+    quiz.attempt = 1; quiz.firstTry = cur.numInfo.unit ? `${raw} ${cur.numInfo.unit}` : raw;
     quiz.retryMsg = cur.q.hint
       ? `🤔 再想想！💡 提示：${cur.q.hint}`
       : '🤔 再想想！數字不太對，再算一次看看！（還有 1 次機會）';
@@ -1027,7 +1027,7 @@ function handleOrderSubmit() {
   const allOk = results.every(Boolean);
 
   if (!allOk && quiz.attempt === 0) {
-    quiz.attempt = 1;
+    quiz.attempt = 1; quiz.firstTry = quiz.orderSlots.map(s => s.text).join(cur.q.join === '' ? '' : cur.q.join === ' ' ? ' ' : ' → ');
     const rightCnt = results.filter(Boolean).length;
     quiz.retryMsg = cur.q.hint
       ? `🤔 再想想！💡 提示：${cur.q.hint}`
@@ -2594,13 +2594,13 @@ function renderResult(el) {
           ${r.wrongList.map((w, i) => w.isCard ? `
             <div class="st-wrong-item">
               <div class="wi-q">${i + 1}. <span class="st-chip st-card-tag" style="font-size:12px;padding:2px 8px;margin-right:4px">📝 背誦</span>${esc(w.card.front)}</div>
-              <div class="wi-ans" style="color:#c42346">你的答案：${esc(w.chosen)}　｜　<span style="color:#197a3c">正確答案：${esc(w.correct)}</span></div>
+              <div class="wi-ans" style="color:#c42346">${w.secondTryOk ? '第一次答' : '你的答案'}：${esc(w.chosen)}　｜　<span style="color:#197a3c">正確答案：${esc(w.correct)}</span></div>
               <div class="wi-exp">📖 原句／提示：${esc(w.card.hint || w.correct)}（明天會再考一次）</div>
             </div>
           ` : `
             <div class="st-wrong-item">
               <div class="wi-q">${i + 1}. ${esc(w.q.q)}${w.secondTryOk ? ' <span class="st-chip" style="font-size:11px;padding:2px 7px;background:#fff4d4;color:#a85e00">第二次答對 0.5 分</span>' : ''}</div>
-              <div class="wi-ans" style="color:#c42346">你的答案：${esc(w.chosen)}　｜　<span style="color:#197a3c">正確答案：${esc(w.correct)}</span></div>
+              <div class="wi-ans" style="color:#c42346">${w.secondTryOk ? '第一次答' : '你的答案'}：${esc(w.chosen)}　｜　<span style="color:#197a3c">正確答案：${esc(w.correct)}</span></div>
               <div class="wi-exp">💡 ${esc(w.q.e || '多練習一次就會記住了！')}</div>
             </div>
           `).join('')}

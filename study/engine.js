@@ -1,5 +1,5 @@
 // 每日學習核心引擎：時間預算、整學期模式、交錯出題、新題型、計分、存檔、錯題本、教學進度、段考分段複習（純資料邏輯，不碰 DOM）
-import { today, SLOT, SEMESTER_START, SEMESTER_END } from '../progress.js?v=20261224i';
+import { today, SLOT, SEMESTER_START, SEMESTER_END } from '../progress.js?v=20261224k';
 import { DEFAULT_EXAMS } from './data/exams.js';
 import * as C from './content.js';
 export { C as Content };
@@ -1045,6 +1045,8 @@ function bucketSortByLevel(list, qHist, dayStr, targetLv) {
   return { ordered, targetCount: buckets[targetLv].length };
 }
 
+// 同一題放在兩個章節時編號會帶 ~2，算同一題，一回只出一次
+const sameQ = (id) => String(id || '').replace(/~\d+$/, '');
 export function pickQuestions(data, subjId, chKeys, lv = 1, count = STUDY.time.defaultQ, opts = {}) {
   const st = getState();
   const dayStr = opts.dayStr || currentDay();
@@ -1105,9 +1107,9 @@ export function pickQuestions(data, subjId, chKeys, lv = 1, count = STUDY.time.d
     let previewGot = 0;
 
     const tryWarmAdd = (q, src) => {
-      if (!q || usedIds.has(q.id)) return false;
+      if (!q || usedIds.has(sameQ(q.id))) return false;
       if (q.t === 'write' && writeCnt >= STUDY.time.maxWritePerRound) return false;
-      usedIds.add(q.id);
+      usedIds.add(sameQ(q.id));
       picked.push(q);
       sources[q.id] = src;
       if (q.t === 'write') writeCnt++;
@@ -1138,9 +1140,9 @@ export function pickQuestions(data, subjId, chKeys, lv = 1, count = STUDY.time.d
 
     const reserve = [];
     for (const q of [...previewOrdered, ...prevOrdered]) {
-      if (usedIds.has(q.id)) continue;
+      if (usedIds.has(sameQ(q.id))) continue;
       reserve.push(q);
-      usedIds.add(q.id);
+      usedIds.add(sameQ(q.id));
     }
 
     shuffleInPlace(picked);
@@ -1190,9 +1192,9 @@ export function pickQuestions(data, subjId, chKeys, lv = 1, count = STUDY.time.d
     const sources = {};
     let writeCnt = 0;
     const trySumAdd = (q, src) => {
-      if (!q || usedIds.has(q.id)) return false;
+      if (!q || usedIds.has(sameQ(q.id))) return false;
       if (q.t === 'write' && writeCnt >= STUDY.time.maxWritePerRound) return false;
-      usedIds.add(q.id);
+      usedIds.add(sameQ(q.id));
       picked.push(q);
       sources[q.id] = src;
       if (q.t === 'write') writeCnt++;
@@ -1216,9 +1218,9 @@ export function pickQuestions(data, subjId, chKeys, lv = 1, count = STUDY.time.d
     }
     const reserve = [];
     for (const q of [...histWrong.map(x => x.q), ...histLearned.map(x => x.q), ...fallbackAll]) {
-      if (usedIds.has(q.id)) continue;
+      if (usedIds.has(sameQ(q.id))) continue;
       reserve.push(q);
-      usedIds.add(q.id);
+      usedIds.add(sameQ(q.id));
     }
     shuffleInPlace(picked);
     return {
@@ -1360,9 +1362,9 @@ export function pickQuestions(data, subjId, chKeys, lv = 1, count = STUDY.time.d
   let targetLvGot = 0;
 
   const tryAddTo = (arr, q, src, compBucket = src) => {
-    if (!q || usedIds.has(q.id)) return false;
+    if (!q || usedIds.has(sameQ(q.id))) return false;
     if (q.t === 'write' && writeCount >= STUDY.time.maxWritePerRound) return false;
-    usedIds.add(q.id);
+    usedIds.add(sameQ(q.id));
     arr.push(q);
     sources[q.id] = src;
     if (compBucket in composition) composition[compBucket]++;
@@ -1489,9 +1491,9 @@ export function pickQuestions(data, subjId, chKeys, lv = 1, count = STUDY.time.d
   // 候補題池（供「還沒教」換題使用，優先放主攻剩餘非手寫題）
   const reserve = [];
   for (const q of [...primaryOrdered, ...earlierSorted.ordered]) {
-    if (usedIds.has(q.id)) continue;
+    if (usedIds.has(sameQ(q.id))) continue;
     reserve.push(q);
-    usedIds.add(q.id);
+    usedIds.add(sameQ(q.id));
   }
 
   // 打亂順序（考後檢討題目放前面，其餘照平常順序打亂）

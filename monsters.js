@@ -1,10 +1,10 @@
 // 星光勇者 · 全部怪物造型（原創，程式生成；骷髏／騎士類用 KayKit CC0 模型上色）
 import * as THREE from 'three';
-import { polishAll } from './mobs2.js?v=20261224i';
+import { polishAll } from './mobs2.js?v=20261224k';
 
 const M = (color, o = {}) => new THREE.MeshStandardMaterial({ color, roughness: o.r ?? 0.6, metalness: 0, flatShading: o.flat ?? false, transparent: o.op !== undefined, opacity: o.op ?? 1, emissive: o.em ?? '#000000', emissiveIntensity: o.ei ?? 0.6 });
 const mesh = (geo, mat, x = 0, y = 0, z = 0, parent) => { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); parent && parent.add(m); return m; };
-const ball = (r, color, p, x, y, z, s = [1, 1, 1], o) => { const m = mesh(new THREE.SphereGeometry(r, 18, 14), M(color, o), x, y, z, p); m.scale.set(...s); return m; };
+const ball = (r, color, p, x, y, z, s = [1, 1, 1], o) => { const m = mesh(new THREE.SphereGeometry(r, ...(r < 0.09 ? [7, 5] : r < 0.16 ? [9, 7] : r < 0.3 ? [13, 9] : [18, 14])), M(color, o), x, y, z, p); m.scale.set(...s); return m; };
 const cyl = (r0, r1, h, color, p, x, y, z, o) => mesh(new THREE.CylinderGeometry(r0, r1, h, 12), M(color, o), x, y, z, p);
 const cone = (r, h, color, p, x, y, z, o, seg = 10) => mesh(new THREE.ConeGeometry(r, h, seg), M(color, o), x, y, z, p);
 const box = (w, h, d, color, p, x, y, z, o) => mesh(new THREE.BoxGeometry(w, h, d), M(color, o), x, y, z, p);
