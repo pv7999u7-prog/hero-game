@@ -1,12 +1,12 @@
 // 星光勇者 · BETA 空中浮島 3D 營地家園場景（對齊概念圖 home_overview / home_edit / home_styles_* / home_night_day）
 import * as THREE from 'three';
-import { GLTFLoader } from './lib/GLTFLoader.js?v=20261224q';
-import * as P from './progress.js?v=20261224q';
-import { BUILD } from './monsters.js?v=20261224q';
-import * as BOSS3D from './boss3d.js?v=20261224q';
-import { STAR_TEX } from './world.js?v=20261224q';
-import { buildHomeProp, HOME_PROPS } from './props3d.js?v=20261224q';
-import { getSpriteTex, makeHomeSprite, onSpriteReady } from './sprites3d.js?v=20261224q';
+import { GLTFLoader } from './lib/GLTFLoader.js?v=20261224r';
+import * as P from './progress.js?v=20261224r';
+import { BUILD } from './monsters.js?v=20261224r';
+import * as BOSS3D from './boss3d.js?v=20261224r';
+import { STAR_TEX } from './world.js?v=20261224r';
+import { buildHomeProp, HOME_PROPS } from './props3d.js?v=20261224r';
+import { getSpriteTex, makeHomeSprite, onSpriteReady } from './sprites3d.js?v=20261224r';
 
 // 營地家園 3D 模型快取（GLB 載入前或載入失敗一律自動退回程式生成造型，不可黑畫面）
 const HOME_GLB_KEYS = [
@@ -40,7 +40,7 @@ function notifyHomeGlbReady() {
 function requestHomeGlb(key) {
   if (!HOME_GLB_KEY_SET.has(key) || homeGlbCache.has(key)) return;
   homeGlbCache.set(key, null);
-  homeGlbLoader.loadAsync(`assets/home/${key}.glb?v=20261224q`).then(g => {
+  homeGlbLoader.loadAsync(`assets/home/${key}.glb?v=20261224r`).then(g => {
     g.scene.traverse(o => {
       if (o.isMesh) {
         o.castShadow = false;

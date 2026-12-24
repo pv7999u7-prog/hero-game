@@ -309,3 +309,7 @@ body:has(#result.win:not(.hidden)) #fx{display:none}
 .enh-dots i{width:20px;height:20px;border-radius:50%;background:rgba(255,255,255,.2);animation:enhDot .16s ease-out var(--d) forwards}
 @keyframes enhHit{0%{transform:scale(1.16) rotate(-5deg)}35%{transform:scale(.97) rotate(3deg)}100%{transform:none}}
 @keyframes enhDot{0%{transform:scale(1.9)}100%{transform:none;background:#ffd84d}}
+/* 佈置家園／通行證：上方那排只是變透明的話還點得到，整排真的收起來；音樂鈕改放在「完成」旁邊 */
+#camp.camp2.home-editing #c2-top,#camp.camp2.home-editing #c2-top *,#camp.camp2.pass-open #c2-top,#camp.camp2.pass-open #c2-top *{visibility:hidden;pointer-events:none}
+.c2-home-tr{display:flex;align-items:center;gap:8px;flex:none;pointer-events:auto}
+#c2-home-done{white-space:nowrap}
