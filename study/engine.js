@@ -1,5 +1,5 @@
 // 每日學習核心引擎：時間預算、整學期模式、交錯出題、新題型、計分、存檔、錯題本、教學進度、段考分段複習（純資料邏輯，不碰 DOM）
-import { today, SLOT, SEMESTER_START, SEMESTER_END } from '../progress.js?v=20261224n';
+import { today, SLOT, SEMESTER_START, SEMESTER_END } from '../progress.js?v=20261224o';
 import { DEFAULT_EXAMS } from './data/exams.js';
 import * as C from './content.js';
 export { C as Content };
@@ -1047,7 +1047,56 @@ function bucketSortByLevel(list, qHist, dayStr, targetLv) {
 
 // 同一題放在兩個章節時編號會帶 ~2，算同一題，一回只出一次
 const sameQ = (id) => String(id || '').replace(/~\d+$/, '');
+// 社會、自然：每回固定 2 題是非／排序（錯題複習、考後檢討的題目不動；題庫不夠時有幾題出幾題）
+const ALT_TYPES = { soc: 2, sci: 2 };
+const isAltType = (q) => q.t === 'tf' || q.t === 'order';
 export function pickQuestions(data, subjId, chKeys, lv = 1, count = STUDY.time.defaultQ, opts = {}) {
+  const res = pickQuestionsBase(data, subjId, chKeys, lv, count, opts);
+  const want = Math.min(ALT_TYPES[subjId] || 0, Math.floor(res.questions.length / 2));
+  if (!want || res.examPhase === 'light') return res;
+  const dayStr = opts.dayStr || currentDay();
+  const { qHist } = getState();
+  const { questions: qs, reserve, sources, composition } = res;
+  const fixed = (q) => ['wrong', 'prev_term_wrong', 'post_exam_review'].includes(sources[q.id]);
+  const sel = new Set(chKeys || []);
+  const srcOf = (q) => res.termMode === 'warmup' ? (q.prev ? 'prev_term' : 'warmup_preview')
+    : res.termMode === 'summary' ? 'summary_review'
+      : q.prev ? 'prev_term' : (!sel.size || sel.has(q.ch)) ? 'primary' : 'earlier';
+  const bucket = (src) => (src === 'primary' || src === 'warmup_preview' ? 'primary' : 'earlier');
+  const swap = (out, q) => {
+    qs[qs.indexOf(out)] = q;
+    reserve.splice(reserve.indexOf(q), 1);
+    reserve.push(out);
+    const oldSrc = sources[out.id];
+    delete sources[out.id];
+    sources[q.id] = srcOf(q);
+    composition[bucket(oldSrc)]--;
+    composition[bucket(sources[q.id])]++;
+  };
+  // 今天做過的排後面，再比主攻章節、多久沒做
+  const rank = (q) => [qHist[q.id]?.last === dayStr ? 1 : 0, bucket(srcOf(q)) === 'primary' ? 0 : 1, weightScore(q, qHist, dayStr)];
+  const best = (list) => list.map(q => ({ q, r: rank(q) })).sort((a, b) => a.r[0] - b.r[0] || a.r[1] - b.r[1] || a.r[2] - b.r[2])[0]?.q;
+  for (let guard = 0; guard < 20; guard++) {
+    const alts = qs.filter(isAltType);
+    if (alts.length === want) break;
+    if (alts.length < want) {
+      const pool = reserve.filter(isAltType);
+      const other = pool.filter(q => !alts.some(x => x.t === q.t));      // 盡量是非、排序各一題
+      const fresh = other.filter(q => qHist[q.id]?.last !== dayStr);
+      const q = best(fresh.length ? fresh : pool);
+      const outs = qs.filter(x => !isAltType(x) && !fixed(x));
+      if (!q || !outs.length) break;
+      swap(outs.find(x => x.ch === q.ch) || outs.find(x => bucket(sources[x.id]) === bucket(srcOf(q))) || outs[0], q);
+    } else {
+      const out = alts.filter(x => !fixed(x)).pop();
+      const q = out && (reserve.find(x => !isAltType(x) && x.ch === out.ch) || reserve.find(x => !isAltType(x)));
+      if (!q) break;
+      swap(out, q);
+    }
+  }
+  return res;
+}
+function pickQuestionsBase(data, subjId, chKeys, lv, count, opts) {
   const st = getState();
   const dayStr = opts.dayStr || currentDay();
   const grade = opts.grade || data.grade || st.grade || 5;

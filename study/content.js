@@ -72,9 +72,9 @@ const imp = (p) => import(p);
 
 async function part(g, s, pub, sem) {
   if (sem === '上' && LEGACY[g]?.[s] === pub) {
-    const [d, c] = await Promise.all([imp(`./data/g${g}.js`), imp(`./data/cards_g${g}.js`)]);
+    const [d, c, alt] = await Promise.all([imp(`./data/g${g}.js`), imp(`./data/cards_g${g}.js`), imp('./data/alt.js').catch(() => null)]);
     const sub = d.default.subjects.find(x => x.id === s);
-    return { chapters: sub.chapters, questions: d.default.questions.filter(q => q.s === s), cards: c.default.filter(x => x.s === s) };
+    return { chapters: sub.chapters, questions: [...d.default.questions, ...(alt?.default[g] || [])].filter(q => q.s === s), cards: c.default.filter(x => x.s === s) };
   }
   const m = await imp(`./packs/g${g}_${s}_${pub}.js`);
   return m.default[sem] || { chapters: [], questions: [], cards: [] };
