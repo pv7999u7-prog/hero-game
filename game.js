@@ -7042,6 +7042,8 @@ function endDailySpecial(win, timeout) {
   if (BETA) SP.cleanup();
   if (win) {
     for (const pl of players) pl.a.play(pl.c.anim.win, { loop: true });
+    if (player) player.pos.set(0, 0, 0);   // 站回場地中央，結算鏡頭才不會被場邊的樹擋住
+    enemies.forEach(e => { if (e.root) e.root.visible = false; if (e.bar) e.bar.style.visibility = 'hidden'; });   // 剩下的怪不擋在主角前面（下一場開始時照常清除）
     if (BETA && player && sv && sv.pass && sv.pass.eq && sv.pass.eq.winPose) playWinPoseFx(player, sv.pass.eq.winPose);
     banner('🌟 特殊關卡過關！', 2);
   }

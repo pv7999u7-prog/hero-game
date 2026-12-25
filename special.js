@@ -2006,7 +2006,7 @@ export function createSpecialManager(ctx) {
       const cnt = (active && active.puzzleList && active.puzzleList.length) || 3;
       win = `解開 <b>${cnt} 道機關</b>打開石門，開啟門後的 <b>星彩大寶箱</b>！`;
       lose = '超過 2 分鐘會增援更多怪物；<b>10 分鐘（600 秒）</b>內未開寶箱則時間到結束（仍可領保底獎勵）。';
-      tip = '符文要等數字 <b>依序亮完</b> 再照順序踩；卡住 30 秒會有 <b>金色箭頭</b> 提示！';
+      tip = '符文要等數字 <b>依序亮完</b> 再照順序踩；卡住 30 秒會有 <b>金色箭頭</b> 提示，同一道卡 2 分鐘會自動打開！';
     } else if (type === 'survive') {
       win = `靠走位、閃避、格擋，平安撐過 <b>${stSec} 秒</b>就過關！`;
       lose = '血量歸零就失敗（這關 <b>不能攻擊和放技能</b>，血少記得喝血罐！）。';
@@ -3813,6 +3813,13 @@ export function createSpecialManager(ctx) {
 
     const pz = active.curPuzzle;
     if (!pz) return;
+    // 同一道機關卡滿 2 分鐘就自動打開，不會讓孩子原地耗 10 分鐘（花的時間照算，星數自然較少）
+    pz.totalT = (pz.totalT || 0) + dt;
+    if (pz.totalT >= 120) {
+      ctx.banner('🔓 機關自己打開了，繼續前進！', 1.4);
+      solveCurrentPuzzle();
+      return;
+    }
     if (!inRuneMemorize) active.stuckT += dt;
     let hintTarget = null;
     let subDone = 0, subTotal = 1;
@@ -4041,6 +4048,13 @@ export function createSpecialManager(ctx) {
       if (litCount >= pz.torches.length) { solveCurrentPuzzle(); return; }
     } else if (pz.kind === 'switch') {
       subTotal = pz.switches.length;
+      // 卡超過 40 秒，每 20 秒讓水晶多亮 2 秒（最多 +10 秒），避免怪越來越多、永遠解不開
+      pz.easeT = (pz.easeT || 0) + dt;
+      const ease = pz.easeT < 40 ? 0 : Math.min(5, 1 + Math.floor((pz.easeT - 40) / 20));
+      if (ease > (pz.ease || 0)) {
+        if (!pz.ease) ctx.banner('💡 水晶變亮了！現在會亮久一點', 1.4);
+        pz.ease = ease; pz.litDur = 6.5 + ease * 2;
+      }
       const litDur = pz.litDur || 6.5;
       let doneCnt = 0;
       for (const sw of pz.switches) {
