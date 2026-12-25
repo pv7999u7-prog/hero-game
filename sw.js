@@ -1,5 +1,5 @@
 // 星光勇者 · Service Worker（離線快取與增量更新；改版只重抓有變動的資產）
-const SW_VER = '20261224z';
+const SW_VER = '20261225a';
 const CORE_CACHE = `hero-core-${SW_VER}`;
 const ASSET_CACHE = `hero-assets-${SW_VER}`;
 const META_CACHE = 'hero-meta-v1';

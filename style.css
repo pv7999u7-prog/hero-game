@@ -95,7 +95,7 @@ html,body{margin:0;height:100%;overflow:hidden;-webkit-text-size-adjust:100%;tex
 .sk span{position:relative;z-index:1}
 #b-s4{right:calc(var(--u)*3);bottom:calc(var(--u)*25)}
 .mv{background:radial-gradient(circle at 35% 30%,rgba(184,255,216,.5),rgba(47,191,138,.38))}
-.ult{width:calc(var(--u)*15)!important;height:calc(var(--u)*15)!important;right:calc(var(--u)*38);bottom:calc(var(--u)*19);font-size:calc(var(--u)*3)!important;background:radial-gradient(circle at 35% 30%,rgba(255,241,168,.55),rgba(240,160,32,.42))!important;border-color:rgba(255,246,200,.75)!important}
+#btns .ult{width:calc(var(--u)*15)!important;height:calc(var(--u)*15)!important;right:calc(var(--u)*38);bottom:calc(var(--u)*19);font-size:calc(var(--u)*3)!important;background:radial-gradient(circle at 35% 30%,rgba(255,241,168,.55),rgba(240,160,32,.42))!important;border-color:rgba(255,246,200,.75)!important}
 #b-s1{right:calc(var(--u)*24);bottom:calc(var(--u)*15)}#b-s2{right:calc(var(--u)*16);bottom:calc(var(--u)*29)}#b-s3{right:calc(var(--u)*38);bottom:calc(var(--u)*4)}
 #b-s6{right:calc(var(--u)*31);bottom:calc(var(--u)*36);background:radial-gradient(circle at 35% 30%,rgba(160,248,255,.65),rgba(48,162,235,.48))!important;border-color:rgba(215,250,255,.85)!important}
 #b-s6.active{box-shadow:0 0 14px rgba(130,240,255,.95),inset 0 0 12px rgba(255,255,255,.55);border-color:#fff!important}
@@ -5270,7 +5270,7 @@ html,body{margin:0;height:100%;overflow:hidden;-webkit-text-size-adjust:100%;tex
 #b-guard{background:radial-gradient(circle at 35% 30%,rgba(120,214,245,.9),rgba(30,140,200,.86))}
 .sk{background:radial-gradient(circle at 35% 30%,rgba(190,160,255,.9),rgba(116,70,206,.86))}
 .mv{background:radial-gradient(circle at 35% 30%,rgba(120,232,180,.9),rgba(28,160,112,.86))}
-.ult{background:radial-gradient(circle at 35% 30%,rgba(255,214,100,.96),rgba(214,112,8,.92))!important;border-color:#fff6c8!important}
+#btns .ult{background:radial-gradient(circle at 35% 30%,rgba(255,214,100,.96),rgba(214,112,8,.92))!important;border-color:#fff6c8!important}
 #b-s6{background:radial-gradient(circle at 35% 30%,rgba(130,230,255,.92),rgba(30,140,220,.88))!important}
 #b-pot{background:radial-gradient(circle at 35% 30%,rgba(255,150,176,.92),rgba(210,40,86,.88))!important}
 /* 主角血條／名字、時間與波數：加深底色更好讀 */
@@ -5376,7 +5376,8 @@ html,body{margin:0;height:100%;overflow:hidden;-webkit-text-size-adjust:100%;tex
   #camp.camp2 #c2-shop-head .c2-x.bigx{position:absolute;right:0;top:0}
   #camp.camp2 #c2-shop-head .shop-ch{white-space:nowrap}
   #camp.camp2 #c2-shop-tabs button{flex:1 1 30%;min-height:38px;padding:6px 4px;font-size:13px}
-  #camp.camp2 #c2-top{top:80px;left:10px;right:10px;align-items:flex-start}
+  #camp.camp2 #c2-top{top:calc(108px + env(safe-area-inset-top));left:10px;right:10px;align-items:flex-start}
+  #coop-hud{right:calc(10px + env(safe-area-inset-right));top:calc(66px + env(safe-area-inset-top));font-size:11.5px;padding:2px 8px}
   .c2-home-done{white-space:nowrap}
 }
 /* 手機橫拿：底部選單讓出右欄，按鈕不再被蓋住 */

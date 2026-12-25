@@ -1,30 +1,30 @@
 // DailyStudy · 遊戲主程式
 // 角色／骷髏模型：KayKit (Kay Lousberg) CC0；史萊姆、菇菇、場景為程式生成原創造型
 import * as THREE from 'three';
-import { GLTFLoader } from './lib/GLTFLoader.js?v=20261224z';
+import { GLTFLoader } from './lib/GLTFLoader.js?v=20261225a';
 import * as SkeletonUtils from './lib/SkeletonUtils.js';
-import * as P from './progress.js?v=20261224z';
+import * as P from './progress.js?v=20261225a';
 // 試玩新功能開關（家長專區開啟，只存在這台裝置；孩子的裝置預設關閉）：特殊關卡、星光通行證、營地家園
 // 小遊戲、星光通行證、營地家園：預設開啟，家長可在「家長專區 → 遊戲」對這台裝置關閉
 const BETA = P.preview || /[?&]beta=1/.test(location.search) || (() => { try { return localStorage.getItem('heroFeatOff') !== '1'; } catch (_) { return true; } })();
 const BETA_TOOLS = /[?&]beta=1/.test(location.search);   // 測試工具只有網址加 beta=1 才顯示
 P.setBeta(BETA);
-import { buildWorld as buildStageWorld, STAR_TEX } from './world.js?v=20261224z';
-import { BUILD } from './monsters.js?v=20261224z';
-import * as AU from './audio.js?v=20261224z';
-import * as Study from './study/study.js?v=20261224z';
-import * as NewHero from './newhero.js?v=20261224z';
-import * as WING3D from './wings3d.js?v=20261224z';
-import * as PETS3D from './pets3d.js?v=20261224z';
-import * as BOSS3D from './boss3d.js?v=20261224z';
-import { createSpecialManager, buildMimic } from './special.js?v=20261224z';
+import { buildWorld as buildStageWorld, STAR_TEX } from './world.js?v=20261225a';
+import { BUILD } from './monsters.js?v=20261225a';
+import * as AU from './audio.js?v=20261225a';
+import * as Study from './study/study.js?v=20261225a';
+import * as NewHero from './newhero.js?v=20261225a';
+import * as WING3D from './wings3d.js?v=20261225a';
+import * as PETS3D from './pets3d.js?v=20261225a';
+import * as BOSS3D from './boss3d.js?v=20261225a';
+import { createSpecialManager, buildMimic } from './special.js?v=20261225a';
 BUILD.mimic = buildMimic;
-import * as HOME3D from './home3d.js?v=20261224z';
-import { createHomeWalkManager } from './homewalk.js?v=20261224z';
-import { windFx, precompileWindFx, getWindFxPoolStats } from './windfx.js?v=20261224z';
-import { skillFx, precompileSkillFx, skillFxStats, bossShotMesh, tickBossShots } from './skillfx.js?v=20261224z';
-import { buildLoot } from './props3d.js?v=20261224z';
-import { SKILL_ICO, GEAR_ICO, ICO } from './icons.js?v=20261224z';
+import * as HOME3D from './home3d.js?v=20261225a';
+import { createHomeWalkManager } from './homewalk.js?v=20261225a';
+import { windFx, precompileWindFx, getWindFxPoolStats } from './windfx.js?v=20261225a';
+import { skillFx, precompileSkillFx, skillFxStats, bossShotMesh, tickBossShots } from './skillfx.js?v=20261225a';
+import { buildLoot } from './props3d.js?v=20261225a';
+import { SKILL_ICO, GEAR_ICO, ICO } from './icons.js?v=20261225a';
 
 // ================= 平衡數值（之後 100 關都從這裡調） =================
 const CLASSES = {
@@ -3865,7 +3865,7 @@ function tornado(follow, dur, rad = 1, gold = false) {
 const FX_SHEETS = {};
 const FX_N = { tornado_blue: 23, spin_gold: 24, spin_fire: 24, judge: 24, bash: 24, roar: 24, leap: 24, spin_lv1: 24, mage_fire: 24, mage_fire_blue: 24, mage_nova: 24, mage_heal: 24, mage_heal_gold: 24, mage_blink: 24, mage_storm: 24, knight_crush: 24, knight_crush_aw: 24, knight_flame: 24, knight_flame_aw: 24, mage_chain: 24, mage_chain_aw: 24, mage_vortex: 24, mage_vortex_aw: 24, dodge: 24, perfect_dodge: 24, perfect_block: 24, block_shield: 24 };   // 每張序列圖的格數（6×4）
 function fxSheet(name, cols, rows, n) {
-  if (!FX_SHEETS[name]) { const t = new THREE.TextureLoader().load(`assets/fx/${name}.webp?v=20261224z`); t.colorSpace = THREE.SRGBColorSpace; FX_SHEETS[name] = { t, cols, rows, n }; }
+  if (!FX_SHEETS[name]) { const t = new THREE.TextureLoader().load(`assets/fx/${name}.webp?v=20261225a`); t.colorSpace = THREE.SRGBColorSpace; FX_SHEETS[name] = { t, cols, rows, n }; }
   return FX_SHEETS[name];
 }
 // 序列圖：整張一個 sprite（不再拆上下兩層，避免中間一條切線、怪物一半在前一半在後）。
@@ -11471,7 +11471,7 @@ setWorld(sv ? sv.stage : 1, false);
 loop();
 
 // ================= Service Worker 離線快取與背景預先下載 =================
-const SW_APP_VER = '20261224z';
+const SW_APP_VER = '20261225a';
 const SW_CORE_CACHE = `hero-core-${SW_APP_VER}`;
 const SW_ASSET_CACHE = `hero-assets-${SW_APP_VER}`;
 const SW_META_CACHE = 'hero-meta-v1';
@@ -12688,7 +12688,7 @@ function handleCoopMessage(type, data) {
 async function loadCoopMod() {
   if (coopMod) return coopMod;
   if (!coopModPromise) {
-    coopModPromise = import('./coop.js?v=20261224z').then((m) => {
+    coopModPromise = import('./coop.js?v=20261225a').then((m) => {
       coopMod = m;
       if (!coopMsgWired) {
         coopMsgWired = true;

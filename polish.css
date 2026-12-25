@@ -411,4 +411,4 @@ body:has(#result.win:not(.hidden)) #fx{display:none}
 #camp.camp2 #c2-head .c2-cls-txt{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}#camp.camp2 .c2-head-info{min-width:0}
 #camp.camp2 .c2-rename,.pet-rename{position:relative}#camp.camp2 .c2-rename::after,.pet-rename::after{content:"";position:absolute;inset:-9px -10px}
 #camp.camp2.home-editing #c2-head,#camp.camp2.home-editing #c2-head *,#camp.camp2.pass-open #c2-head,#camp.camp2.pass-open #c2-head *{visibility:hidden;pointer-events:none}
-#banner.ult{top:15%;padding:5px 20px 7px;font-size:clamp(20px,4.2vmin,30px);background:rgba(60,34,110,.78);color:#ffe9a8}
+#banner.ult{top:15%;padding:5px 20px 7px;font-size:clamp(20px,4.2vmin,30px);background:rgba(60,34,110,.78);color:#ffe9a8;white-space:nowrap}
