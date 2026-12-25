@@ -1,30 +1,30 @@
 // DailyStudy · 遊戲主程式
 // 角色／骷髏模型：KayKit (Kay Lousberg) CC0；史萊姆、菇菇、場景為程式生成原創造型
 import * as THREE from 'three';
-import { GLTFLoader } from './lib/GLTFLoader.js?v=20261225b';
+import { GLTFLoader } from './lib/GLTFLoader.js?v=20261225c';
 import * as SkeletonUtils from './lib/SkeletonUtils.js';
-import * as P from './progress.js?v=20261225b';
+import * as P from './progress.js?v=20261225c';
 // 試玩新功能開關（家長專區開啟，只存在這台裝置；孩子的裝置預設關閉）：特殊關卡、星光通行證、營地家園
 // 小遊戲、星光通行證、營地家園：預設開啟，家長可在「家長專區 → 遊戲」對這台裝置關閉
 const BETA = P.preview || /[?&]beta=1/.test(location.search) || (() => { try { return localStorage.getItem('heroFeatOff') !== '1'; } catch (_) { return true; } })();
 const BETA_TOOLS = /[?&]beta=1/.test(location.search);   // 測試工具只有網址加 beta=1 才顯示
 P.setBeta(BETA);
-import { buildWorld as buildStageWorld, STAR_TEX } from './world.js?v=20261225b';
-import { BUILD } from './monsters.js?v=20261225b';
-import * as AU from './audio.js?v=20261225b';
-import * as Study from './study/study.js?v=20261225b';
-import * as NewHero from './newhero.js?v=20261225b';
-import * as WING3D from './wings3d.js?v=20261225b';
-import * as PETS3D from './pets3d.js?v=20261225b';
-import * as BOSS3D from './boss3d.js?v=20261225b';
-import { createSpecialManager, buildMimic } from './special.js?v=20261225b';
+import { buildWorld as buildStageWorld, STAR_TEX } from './world.js?v=20261225c';
+import { BUILD } from './monsters.js?v=20261225c';
+import * as AU from './audio.js?v=20261225c';
+import * as Study from './study/study.js?v=20261225c';
+import * as NewHero from './newhero.js?v=20261225c';
+import * as WING3D from './wings3d.js?v=20261225c';
+import * as PETS3D from './pets3d.js?v=20261225c';
+import * as BOSS3D from './boss3d.js?v=20261225c';
+import { createSpecialManager, buildMimic } from './special.js?v=20261225c';
 BUILD.mimic = buildMimic;
-import * as HOME3D from './home3d.js?v=20261225b';
-import { createHomeWalkManager } from './homewalk.js?v=20261225b';
-import { windFx, precompileWindFx, getWindFxPoolStats } from './windfx.js?v=20261225b';
-import { skillFx, precompileSkillFx, skillFxStats, bossShotMesh, tickBossShots } from './skillfx.js?v=20261225b';
-import { buildLoot } from './props3d.js?v=20261225b';
-import { SKILL_ICO, GEAR_ICO, ICO } from './icons.js?v=20261225b';
+import * as HOME3D from './home3d.js?v=20261225c';
+import { createHomeWalkManager } from './homewalk.js?v=20261225c';
+import { windFx, precompileWindFx, getWindFxPoolStats } from './windfx.js?v=20261225c';
+import { skillFx, precompileSkillFx, skillFxStats, bossShotMesh, tickBossShots } from './skillfx.js?v=20261225c';
+import { buildLoot } from './props3d.js?v=20261225c';
+import { SKILL_ICO, GEAR_ICO, ICO } from './icons.js?v=20261225c';
 
 // ================= 平衡數值（之後 100 關都從這裡調） =================
 const CLASSES = {
@@ -208,7 +208,9 @@ const ROOKIE_ELITE_ATK = 0.85;
 const stageHard = (st) => ({ hp: 1.12 + 0.08 * (P.chapterOf(st) - 1), atk: 1.05 + 0.07 * Math.min(1, (st - 1) / 12) });
 const BOSS_HP_CH = [0.96, 0.98, 1.00, 1.02, 1.04];    // 各章 Boss 血量倍率（搭配 BOSS_HP=1.38，Boss 淨血量比改前降約 21～23%）
 const bossHp = (st) => BOSS_HP * (BOSS_HP_CH[P.chapterOf(st) - 1] ?? 1);
-const COOP = { mobHp: 1.45, hp: 1.8, atk: 1.0, cdMul: 0.9, summon: 3 };   // 合作模式難度係數（小怪/精英 1.45×、Boss 本體 1.8×；只在 coopMode 套用）
+const MAIN_UP = { hp: 1.2, atk: 1.2 };   // 主線加強：傷害全部 +20%，血量 +20% 只加小怪與精英（Boss 血量在 makeBoss 除回來）；特殊關卡、星龍不套
+const ENDLESS_UP = { hp: 1.1, atk: 1.2 };   // 無盡練功：所有怪血量 +10%、傷害 +20%
+const COOP = { mobHp: 1.45, hp: 1.9, atk: 1.0, cdMul: 0.9, summon: 3 };   // 合作模式難度係數（小怪/精英 1.45×、Boss 本體 1.9×；只在 coopMode 套用）
 const REVIVE = { dist: 1.5, time: 3.0, hpPct: 0.30, iframe: 3.0 };   // 合作倒地救援參數
 const TIME_LIMIT = 600;          // 10 分鐘
 const ARENA = 20;                // 場地半徑
@@ -3234,9 +3236,10 @@ function spawnEnemy(type, pos, elite = false, bossBig = false) {
 }
 function makeBoss(e) {
   const k = stageScale.boss || { hp: 1, atk: 1 };   // 固定難度下皆為 1
-  const coopBossMul = coopMode ? COOP.hp / COOP.mobHp : 1;   // 合作模式：小怪用 COOP.mobHp，Boss 本體維持 COOP.hp (1.8×)
+  const coopBossMul = coopMode ? COOP.hp / COOP.mobHp : 1;   // 合作模式：小怪用 COOP.mobHp，Boss 本體維持 COOP.hp (1.9×)
+  const mainHp = mode === 'main' ? 1 / MAIN_UP.hp : 1;   // 主線 Boss 血量不加
   const bossAtk = mode === 'challenge' ? 1.00 : (e.type === 'dragon' ? 1.09 : BOSS_ATK_MUL);   // 挑戰模式已套 CHALLENGE.atk 不重複疊乘；主線星龍多段招頻高，取 1.09 平衡雙職生存
-  e.hp = e.maxHp = Math.max(10, Math.round(e.maxHp * k.hp * bossHp(mode === 'challenge' ? P.STAGES : curStage) * coopBossMul * COOP_BOSS_HP_MUL)); e.atk = Math.round(e.atk * k.atk * bossAtk);
+  e.hp = e.maxHp = Math.max(10, Math.round(e.maxHp * k.hp * bossHp(mode === 'challenge' ? P.STAGES : curStage) * coopBossMul * COOP_BOSS_HP_MUL * mainHp)); e.atk = Math.round(e.atk * k.atk * bossAtk);
   e.boss = true; e.big = true; e.phase = 0;
   e.bar.className = 'ebar elite boss'; e.bar.innerHTML = `<b>${ICO.crown} ${e.dispName || e.d.name}</b><div><s></s><i></i></div>`; e.bar._i = null;
 }
@@ -3865,7 +3868,7 @@ function tornado(follow, dur, rad = 1, gold = false) {
 const FX_SHEETS = {};
 const FX_N = { tornado_blue: 23, spin_gold: 24, spin_fire: 24, judge: 24, bash: 24, roar: 24, leap: 24, spin_lv1: 24, mage_fire: 24, mage_fire_blue: 24, mage_nova: 24, mage_heal: 24, mage_heal_gold: 24, mage_blink: 24, mage_storm: 24, knight_crush: 24, knight_crush_aw: 24, knight_flame: 24, knight_flame_aw: 24, mage_chain: 24, mage_chain_aw: 24, mage_vortex: 24, mage_vortex_aw: 24, dodge: 24, perfect_dodge: 24, perfect_block: 24, block_shield: 24 };   // 每張序列圖的格數（6×4）
 function fxSheet(name, cols, rows, n) {
-  if (!FX_SHEETS[name]) { const t = new THREE.TextureLoader().load(`assets/fx/${name}.webp?v=20261225b`); t.colorSpace = THREE.SRGBColorSpace; FX_SHEETS[name] = { t, cols, rows, n }; }
+  if (!FX_SHEETS[name]) { const t = new THREE.TextureLoader().load(`assets/fx/${name}.webp?v=20261225c`); t.colorSpace = THREE.SRGBColorSpace; FX_SHEETS[name] = { t, cols, rows, n }; }
   return FX_SHEETS[name];
 }
 // 序列圖：整張一個 sprite（不再拆上下兩層，避免中間一條切線、怪物一半在前一半在後）。
@@ -6521,6 +6524,8 @@ function startStageNow(opts = {}) {
   const boss = mode !== 'endless' && mode !== 'special' && P.isBossStage(curStage);
   { const s = mode === 'challenge' ? P.STAGES : curStage; stageScale.hp *= chDiff(s); stageScale.atk *= chDiffAtk(s); }   // 各章整體難度（小怪、精英、Boss 都套）
   if (!boss && (mode === 'main' || mode === 'special')) { const h = stageHard(curStage); stageScale.hp *= h.hp; stageScale.atk *= h.atk; }   // 一般關稍微難一點
+  if (mode === 'main') { stageScale.hp *= MAIN_UP.hp; stageScale.atk *= MAIN_UP.atk; }
+  if (mode === 'endless') { stageScale.hp *= ENDLESS_UP.hp; stageScale.atk *= ENDLESS_UP.atk; }
   if (coopMode) { stageScale.hp *= COOP.mobHp; stageScale.atk *= COOP.atk; }
   bossMain = boss && mode === 'main' && !isHelper; bossLong = bossMain || (boss && isHelper) || mode === 'challenge';
   if (bossMain && !TEST) { sv.bossTry = sv.day; P.save(sv); }   // 一進 Boss 關就算今天挑戰過了（中途關掉也算）
@@ -11475,7 +11480,7 @@ setWorld(sv ? sv.stage : 1, false);
 loop();
 
 // ================= Service Worker 離線快取與背景預先下載 =================
-const SW_APP_VER = '20261225b';
+const SW_APP_VER = '20261225c';
 const SW_CORE_CACHE = `hero-core-${SW_APP_VER}`;
 const SW_ASSET_CACHE = `hero-assets-${SW_APP_VER}`;
 const SW_META_CACHE = 'hero-meta-v1';
@@ -12692,7 +12697,7 @@ function handleCoopMessage(type, data) {
 async function loadCoopMod() {
   if (coopMod) return coopMod;
   if (!coopModPromise) {
-    coopModPromise = import('./coop.js?v=20261225b').then((m) => {
+    coopModPromise = import('./coop.js?v=20261225c').then((m) => {
       coopMod = m;
       if (!coopMsgWired) {
         coopMsgWired = true;
