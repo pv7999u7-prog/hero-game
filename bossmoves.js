@@ -1,9 +1,9 @@
 // Boss 專屬招式框架：每隻 Boss 的招式寫在 bossmoves_a.js（第 1～3 章）與 bossmoves_b.js（第 3～5 章）
 // 這裡提供共用工具：預警圈、命中判定、粒子發射器、合作同步。招式檔只透過 api 做事，不直接碰 game.js。
 import * as THREE from 'three';
-import installA from './bossmoves_a.js?v=20261226b';
-import installB from './bossmoves_b.js?v=20261226b';
-import installC from './bossmoves_c.js?v=20261226b';
+import installA from './bossmoves_a.js?v=20261226c';
+import installB from './bossmoves_b.js?v=20261226c';
+import installC from './bossmoves_c.js?v=20261226c';
 
 const TAU = Math.PI * 2;
 // ---------- 粒子貼圖：實色＋描邊，亮地面也看得清楚 ----------
@@ -109,7 +109,7 @@ const newMat = () => new THREE.ShaderMaterial({ vertexShader: VS, fragmentShader
 
 /** core＝game.js 給的基本功能；回傳 { moves, sets, warn, playFx, precompile } */
 export function createBossMoves(core) {
-  const moves = {}, sets = {}, fxs = {}, ults = {}, styles = {};
+  const moves = {}, sets = {}, fxs = {}, ults = {}, styles = {}, softs2 = {};
   const low = () => core.lowGfx();
   /** 發射粒子。at＝位置（y 是離地高度）。常用：shape col edge path n life stag R R0 H L W size spin rot follow turn g op */
   function emit(at, o = {}) {
@@ -163,7 +163,7 @@ export function createBossMoves(core) {
   }
   const each = (f) => { let n = 0; for (const pl of core.players()) if (f(pl)) n++; return n; };
   const api = {
-    THREE, TAU, rand: core.rand, clamp: core.clamp, emit, fx, skFx: core.skFx, ring: core.ring, burst: core.burst,
+    THREE, TAU, rand: core.rand, clamp: core.clamp, emit, fx, skFx: (n, at, o = {}) => (softs2[n] ? softs2[n](at, o) : core.skFx(n, at, o)), softMap: (m) => Object.assign(softs2, m), ring: core.ring, burst: core.burst,
     sfx: core.sfx, banner: core.banner, shake: core.shake, players: core.players, arena: core.arena, clampArena: core.clampArena, anim: core.anim, done: core.done, clearTele: core.clearTele, hazard: core.hazard, moveToward: core.moveToward,
     ang: (a, b) => Math.atan2(b.x - a.x, b.z - a.z), dist: (a, b) => Math.hypot(a.x - b.x, a.z - b.z),
     at: (p, ang, d) => new THREE.Vector3(p.x + Math.sin(ang) * d, 0, p.z + Math.cos(ang) * d),
@@ -181,7 +181,7 @@ export function createBossMoves(core) {
     shot: core.shot,
     hide: core.hide,
     /** 召喚一群弱小手下 adds(e,{n,type,hp,atk,cap,R,at,angs})；瞬移 blink(e,x,z,離玩家最近幾公尺) */
-    swarm, defSwarm, softTex, BL, keep: (m) => { keepList.push(m); }, addFx: (o, life, f) => { if (core.canFx()) core.addFx(o, life, f); }, adds: core.adds, blink: core.blink, reach: core.reach,
+    swarm, defSwarm, softTex, BL, mood: (d, a) => core.mood(d, a), keep: (m) => { keepList.push(m); }, addFx: (o, life, f) => { if (core.canFx()) core.addFx(o, life, f); }, adds: core.adds, blink: core.blink, reach: core.reach,
   };
   for (const inst of [installA, installB, installC]) {
     const r = inst(api) || {};

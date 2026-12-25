@@ -303,12 +303,12 @@ const PIECE = { knight: { weapon: '劍', armor: '鎧甲', off: '盾', acc: '護�
 export const MAX_PLUS = 12;
 export function itemName(it, cls) { return `${SET_NAME[it.set - 1]}${PIECE[cls][it.slot]}` + (it.plus ? ` +${it.plus}` : ''); }
 const RARITY_MUL = [1, 1.2, 1.45, 1.85];
-// 主線減傷（每件 %）：依稀有度，+9 起每級再多 1%。上一章的裝備只算一半（換章前 6 關照算），更早的不算
+// 主線減傷（每件 %）：依稀有度，+9 起每級再多 1%。上一章的裝備只算一半（換章前 8 關照算，含第一隻 Boss），更早的不算
 export const MDR = { rar: [0, 1, 5, 8], plus: [1, 2, 3, 4], cap: 60 };
 export const itemMdr = (it) => (MDR.rar[it.rarity] || 0) + (it.plus >= 9 ? MDR.plus[Math.min(3, it.plus - 9)] : 0);
 export function mainDr(equip, stage) {
   const c = Math.floor((stage - 1) / CH_LEN) + 1, rel = (stage - 1) % CH_LEN + 1; let v = 0;
-  for (const slot of SLOTS) { const it = equip && equip[slot]; if (it) v += itemMdr(it) * (it.set >= c ? 1 : it.set === c - 1 ? (rel <= 6 ? 1 : 0.5) : 0); }
+  for (const slot of SLOTS) { const it = equip && equip[slot]; if (it) v += itemMdr(it) * (it.set >= c ? 1 : it.set === c - 1 ? (rel <= 8 ? 1 : 0.5) : 0); }
   return Math.min(MDR.cap, v);
 }
 export function itemStats(it, cls) { const s = itemBase(it, cls), v = itemMdr(it); if (s && v) s.mdr = v; return s; }
