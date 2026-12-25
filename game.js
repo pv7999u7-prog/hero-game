@@ -4156,16 +4156,18 @@ const sigTexes = {};
 function sigTex(kind, c) {   // 專用貼圖：實色＋描邊，淺色地面也看得清楚（共用，不隨角色釋放）
   const key = kind + c; if (sigTexes[key]) return sigTexes[key];
   const cv = document.createElement('canvas'); cv.width = cv.height = 128; const x = cv.getContext('2d'), gr = (r0, r1, cy, st) => { const q = x.createRadialGradient(64, cy, r0, 64, cy, r1); st.forEach(([k, v]) => q.addColorStop(k, v)); return q; };
-  if (kind === 'flame') {
+  if (kind === 'flame' || kind === 'flameR') {
+    if (kind === 'flameR') { x.translate(128, 0); x.scale(-1, 1); }   // Sprite 不能用負縮放翻面，另畫一張鏡像
+    x.translate(8, 8); x.scale(0.875, 0.875); x.shadowColor = c; x.shadowBlur = 12;   // 柔邊
     x.beginPath(); x.moveTo(72, 2); x.bezierCurveTo(70, 30, 104, 50, 102, 88); x.bezierCurveTo(100, 114, 84, 126, 64, 126); x.bezierCurveTo(42, 126, 26, 112, 26, 86); x.bezierCurveTo(26, 70, 36, 60, 40, 46); x.bezierCurveTo(46, 58, 50, 62, 54, 62); x.bezierCurveTo(52, 38, 58, 18, 72, 2);
     x.fillStyle = gr(2, 92, 104, [[0, '#fff0a0'], [0.2, '#ffc23a'], [0.45, c], [0.8, c], [1, c + '30']]); x.fill();
   } else if (kind === 'star') {
     x.fillStyle = gr(10, 64, 64, [[0, c], [0.55, c + '66'], [1, c + '00']]); x.fillRect(0, 0, 128, 128);
-    x.beginPath(); for (let k = 0; k < 10; k++) { const q = k * Math.PI / 5 - Math.PI / 2, L = k % 2 ? 20 : 44; x[k ? 'lineTo' : 'moveTo'](64 + Math.cos(q) * L, 66 + Math.sin(q) * L); } x.closePath();
-    x.lineJoin = 'round'; x.lineWidth = 9; x.strokeStyle = '#ffffff'; x.stroke(); x.fillStyle = c; x.fill();
+    x.beginPath(); for (let k = 0; k < 10; k++) { const q = k * Math.PI / 5 - Math.PI / 2, L = k % 2 ? 17 : 46; x[k ? 'lineTo' : 'moveTo'](64 + Math.cos(q) * L, 66 + Math.sin(q) * L); } x.closePath();
+    x.lineJoin = 'round'; x.lineWidth = 6; x.strokeStyle = '#ffffff'; x.stroke(); x.fillStyle = gr(2, 40, 62, [[0, '#ffffff'], [0.4, c], [1, c]]); x.fill();
   } else {
     x.fillStyle = gr(20, 64, 64, [[0, c], [0.5, c + '80'], [1, c + '00']]); x.fillRect(0, 0, 128, 128);
-    x.beginPath(); x.arc(64, 64, 32, 0, 7); x.fillStyle = c; x.fill(); x.lineWidth = 5; x.strokeStyle = '#ffffff'; x.stroke(); x.beginPath(); x.arc(54, 53, 9, 0, 7); x.fillStyle = '#ffffffd0'; x.fill();
+    x.beginPath(); x.arc(64, 64, 33, 0, 7); { const q = x.createRadialGradient(54, 52, 3, 64, 64, 34); q.addColorStop(0, '#ffffff'); q.addColorStop(0.35, c); q.addColorStop(0.75, c); q.addColorStop(1, '#' + new THREE.Color(c).multiplyScalar(0.55).getHexString()); x.fillStyle = q; } x.fill(); x.lineWidth = 2.5; x.strokeStyle = '#ffffffcc'; x.stroke(); x.beginPath(); x.arc(54, 53, 9, 0, 7); x.fillStyle = '#ffffffd0'; x.fill();
   }
   const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace; return sigTexes[key] = t;
 }
@@ -4177,7 +4179,7 @@ function makeSig(p) {
     put(new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ color: '#ffcf3a', transparent: true, opacity: 0.4, side: THREE.BackSide, depthWrite: false })));
     put(new THREE.LineSegments(new THREE.EdgesGeometry(geo), new THREE.LineBasicMaterial({ color: '#fff3b0', transparent: true, opacity: 0.9, depthWrite: false })));
     k.forEach(o => { o.position.y = 1.3; });
-  } else if (p.adv === 'berserker') for (let i = 0; i < 14; i++) put(sigSprite('flame', ['#ff2f14', '#ff5a1c', '#ff7a20'][i % 3], 1));
+  } else if (p.adv === 'berserker') for (let i = 0; i < 14; i++) put(sigSprite(i % 2 ? 'flameR' : 'flame', ['#ff2f14', '#ff5a1c', '#ff7a20'][i % 3], 1));
   else (p.adv === 'elem' ? [['orb', '#ff7a2e'], ['orb', '#3fb8ff'], ['orb', '#a45cff']] : [['star', '#9a5cff'], ['star', '#ffb81e']]).forEach(([a, c]) => put(sigSprite(a, c, 1)));
   p.a.root.add(g); return g;
 }
@@ -4202,9 +4204,9 @@ function updateSig(p, dt) {
   if (p.adv === 'paladin') { g.visible = s.v > 0; k[1].rotation.y = k[0].rotation.y = s.a * 0.6; k[1].material.opacity = 0.3 + 0.65 * s.v; k[0].material.opacity = 0.15 + 0.3 * s.v; }
   else if (p.adv === 'berserker') {
     const on = s.v > 1, amt = on ? 1 : s.v;
-    k.forEach((o, i) => { const u = (s.a * (on ? 1.5 : 0.8) + i / k.length) % 1, a = i * 2.4 + s.a * 0.7, rr = on ? 0.95 : 0.8; o.visible = i < Math.ceil(amt * k.length); o.position.set(Math.cos(a) * rr, (on ? 0.75 : 0.4) + u * (on ? 1.9 : 0.8), Math.sin(a) * rr); { const z = (on ? 1.5 : 0.6) * (1 - u * 0.55); o.scale.set(z * 0.72, z * (1.1 + 0.2 * Math.sin(s.a * 14 + i * 2)), 1); } o.material.opacity = (on ? 0.95 : 0.8) * (1 - u * u); });
-  } else if (p.adv === 'elem') k.forEach((o, i) => { const full = s.v >= 3, a = s.a * (full ? 5 : 2.2) + i * 2.094; o.visible = i < s.v; o.position.set(Math.cos(a) * 1.65, 1.7 + 0.12 * Math.sin(s.a * 3 + i), Math.sin(a) * 1.65); o.scale.setScalar(full ? 1.75 : 1.3); });
-  else k.forEach((o, i) => { const a = s.a * 1.8 + i * Math.PI; o.position.set(Math.cos(a) * 1.65, 2.1 + 0.15 * Math.sin(s.a * 2.4 + i), Math.sin(a) * 1.65); o.scale.setScalar(1 + 0.8 * s.v); });
+    k.forEach((o, i) => { const u = (s.a * (on ? 1.5 : 0.8) + i / k.length) % 1, a = i * 2.4 + s.a * 0.7, rr = on ? 1.12 : 0.95; o.visible = i < Math.ceil(amt * k.length); o.position.set(Math.cos(a) * rr, (on ? 0.75 : 0.4) + u * (on ? 1.9 : 0.8), Math.sin(a) * rr); { const z = (on ? 1.3 : 0.6) * (1 - u * 0.55); o.scale.set(z * 0.72, z * (1.1 + 0.2 * Math.sin(s.a * 14 + i * 2)), 1); } o.material.opacity = (on ? 0.95 : 0.8) * (1 - u * u); });
+  } else if (p.adv === 'elem') k.forEach((o, i) => { const full = s.v >= 3, a = s.a * (full ? 5 : 2.2) + i * 2.094; o.visible = i < s.v; o.position.set(Math.cos(a) * 1.65, 1.7 + 0.12 * Math.sin(s.a * 3 + i), Math.sin(a) * 1.65); o.scale.setScalar(full ? 1.65 : 1.3); });
+  else k.forEach((o, i) => { const a = s.a * 1.8 + i * Math.PI; o.position.set(Math.cos(a) * 1.65, 2.1 + 0.15 * Math.sin(s.a * 2.4 + i), Math.sin(a) * 1.65); o.scale.setScalar(1 + 0.6 * s.v); o.material.rotation = s.a * (i ? -1.2 : 1.2); });
 }
 
 // ================= 攻擊與技能 =================

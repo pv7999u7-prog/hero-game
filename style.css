@@ -5376,7 +5376,14 @@ html,body{margin:0;height:100%;overflow:hidden;-webkit-text-size-adjust:100%;tex
   #camp.camp2 #c2-shop-head .c2-x.bigx{position:absolute;right:0;top:0}
   #camp.camp2 #c2-shop-head .shop-ch{white-space:nowrap}
   #camp.camp2 #c2-shop-tabs button{flex:1 1 30%;min-height:38px;padding:6px 4px;font-size:13px}
-  #camp.camp2 #c2-top{top:calc(108px + env(safe-area-inset-top));left:10px;right:10px;align-items:flex-start}
+  /* 資源放在角色卡右邊的空位，按鈕列接在下面：不蓋經驗條，也不遮主角的臉 */
+  #camp.camp2 #c2-head{width:clamp(164px,47vw,184px);min-width:0;max-width:184px}
+  #camp.camp2 .c2-top-r{flex-wrap:nowrap}
+  #camp.camp2 #c2-top{top:calc(12px + env(safe-area-inset-top));left:10px;right:10px;align-items:flex-end;gap:8px;pointer-events:none}
+  #camp.camp2 #c2-top button{pointer-events:auto}
+  #camp.camp2 #c2-res{display:grid;grid-template-columns:auto auto;gap:7px 5px;justify-content:end;align-content:center;height:94px;margin-left:calc(clamp(164px,47vw,184px) + 6px)}
+  #camp.camp2 #c2-res .c2-hud-cap{padding:4px 8px 4px 5px;font-size:12.5px;justify-self:stretch}
+  @media (max-width:389px){#camp.camp2 .c2-rename{gap:3px;font-size:11.5px}#camp.camp2 .c2-rename i{padding:0 4px;font-size:10.5px}#camp.camp2 .c2-top-r{gap:5px}#camp.camp2 #c2-walk-btn,#camp.camp2 #c2-slot{padding:0 9px;font-size:12.5px}#camp.camp2 #c2-res{gap:7px 4px}#camp.camp2 #c2-res .c2-hud-cap{padding:3px 6px 3px 3px}}
   #coop-hud{right:calc(10px + env(safe-area-inset-right));top:calc(66px + env(safe-area-inset-top));font-size:11.5px;padding:2px 8px}
   .c2-home-done{white-space:nowrap}
 }
