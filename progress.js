@@ -303,7 +303,16 @@ const PIECE = { knight: { weapon: '劍', armor: '鎧甲', off: '盾', acc: '護�
 export const MAX_PLUS = 12;
 export function itemName(it, cls) { return `${SET_NAME[it.set - 1]}${PIECE[cls][it.slot]}` + (it.plus ? ` +${it.plus}` : ''); }
 const RARITY_MUL = [1, 1.2, 1.45, 1.85];
-export function itemStats(it, cls) {
+// 主線減傷（每件 %）：依稀有度，+9 起每級再多 1%。上一章的裝備只算一半（換章前 6 關照算），更早的不算
+export const MDR = { rar: [0, 1, 5, 8], plus: [1, 2, 3, 4], cap: 60 };
+export const itemMdr = (it) => (MDR.rar[it.rarity] || 0) + (it.plus >= 9 ? MDR.plus[Math.min(3, it.plus - 9)] : 0);
+export function mainDr(equip, stage) {
+  const c = Math.floor((stage - 1) / CH_LEN) + 1, rel = (stage - 1) % CH_LEN + 1; let v = 0;
+  for (const slot of SLOTS) { const it = equip && equip[slot]; if (it) v += itemMdr(it) * (it.set >= c ? 1 : it.set === c - 1 ? (rel <= 6 ? 1 : 0.5) : 0); }
+  return Math.min(MDR.cap, v);
+}
+export function itemStats(it, cls) { const s = itemBase(it, cls), v = itemMdr(it); if (s && v) s.mdr = v; return s; }
+function itemBase(it, cls) {
   const m = (RARITY_MUL[it.rarity] ?? 1) * (1 + 0.09 * it.plus), s = it.set - 1;
   switch (it.slot) {
     case 'weapon': return { atk: Math.round([8, 18, 30, 45, 68][s] * m) };
@@ -314,7 +323,7 @@ export function itemStats(it, cls) {
     case 'acc': return { crit: +([2, 3, 4, 5, 6][s] + it.rarity * 1.5 + it.plus * 0.3).toFixed(1), atk: Math.round([2, 4, 7, 10, 16][s] * m) };
   }
 }
-export const statLabel = { atk: '攻擊', hp: '生命', def: '防禦', crit: '爆擊%', skill: '技能傷害%' };
+export const statLabel = { atk: '攻擊', hp: '生命', def: '防禦', crit: '爆擊%', skill: '技能傷害%', mdr: '主線減傷%' };
 export const itemPrice = (it) => Math.round((60 + 90 * (it.set - 1) ** 1.4) * [1, 2.2, 4.5, 9][it.rarity] * (1 + 0.25 * it.plus));
 // 賣價壓扁：Ch1 基本不變，Ch5 傳說約 685（避免後期賣裝造成金幣大通膨）
 export const sellPrice = (it) => it.starter && !it.plus ? 0 : Math.round((60 + 90 * (it.set - 1) ** 1.2) * [1, 1.5, 2.2, 3.2][it.rarity] * 0.4 * (1 + 0.15 * it.plus));   // 送的見習裝不能賣錢
