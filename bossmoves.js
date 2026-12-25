@@ -1,8 +1,9 @@
 // Boss 專屬招式框架：每隻 Boss 的招式寫在 bossmoves_a.js（第 1～3 章）與 bossmoves_b.js（第 3～5 章）
 // 這裡提供共用工具：預警圈、命中判定、粒子發射器、合作同步。招式檔只透過 api 做事，不直接碰 game.js。
 import * as THREE from 'three';
-import installA from './bossmoves_a.js?v=20261226a';
-import installB from './bossmoves_b.js?v=20261226a';
+import installA from './bossmoves_a.js?v=20261226b';
+import installB from './bossmoves_b.js?v=20261226b';
+import installC from './bossmoves_c.js?v=20261226b';
 
 const TAU = Math.PI * 2;
 // ---------- 粒子貼圖：實色＋描邊，亮地面也看得清楚 ----------
@@ -26,14 +27,29 @@ function ptTex(shape, col, edge) {
   const key = shape + col + edge; if (texes[key]) return texes[key];
   const cv = document.createElement('canvas'); cv.width = cv.height = 64; const x = cv.getContext('2d');
   (SHAPES[shape] || SHAPES.dot)(x);
-  x.lineJoin = 'round'; x.lineWidth = 5; x.strokeStyle = edge; x.stroke(); x.fillStyle = col; x.fill();
+  x.lineJoin = 'round'; x.lineWidth = 3.5; x.strokeStyle = edge; x.stroke();
+  const c0 = new THREE.Color(col), hx = (c) => '#' + c.getHexString(), g = x.createLinearGradient(14, 6, 48, 60); g.addColorStop(0, hx(c0.clone().lerp(new THREE.Color('#ffffff'), 0.62))); g.addColorStop(0.45, col); g.addColorStop(1, hx(c0.clone().lerp(new THREE.Color(edge), 0.45))); x.fillStyle = g; x.fill();
   const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace; return texes[key] = t;
+}
+// 柔邊粒子貼圖：puff＝蓬鬆煙團、fire＝火舌團、glow＝柔光點、chip＝碎塊
+const softs = {};
+function softTex(kind) {
+  if (softs[kind]) return softs[kind];
+  const cv = document.createElement('canvas'); cv.width = cv.height = 128; const x = cv.getContext('2d');
+  const blob = (cx, cy, r, v, a) => { const g = x.createRadialGradient(cx - r * 0.25, cy - r * 0.3, 0, cx, cy, r); g.addColorStop(0, `rgba(${v},${v},${v},${a})`); g.addColorStop(0.55, `rgba(${v * 0.82 | 0},${v * 0.82 | 0},${v * 0.82 | 0},${a * 0.7})`); g.addColorStop(1, `rgba(${v * 0.6 | 0},${v * 0.6 | 0},${v * 0.6 | 0},0)`); x.fillStyle = g; x.fillRect(0, 0, 128, 128); };
+  if (kind === 'glow') { blob(64, 64, 62, 255, 0.9); blob(64, 64, 26, 255, 1); }
+  else if (kind === 'chip') { x.beginPath(); [[40, 30], [82, 24], [104, 62], [86, 100], [46, 104], [22, 68]].forEach(([a, c], i) => x[i ? 'lineTo' : 'moveTo'](a, c)); x.closePath(); const g = x.createLinearGradient(30, 20, 96, 108); g.addColorStop(0, '#fff'); g.addColorStop(0.5, '#a0a0a0'); g.addColorStop(1, '#404040'); x.fillStyle = g; x.fill(); }
+  else if (kind === 'fire') { for (let i = 0; i < 15; i++) { const k = i / 14, w = Math.sin(k * Math.PI * 0.9 + 0.25) * 25; blob(64 + Math.sin(i * 2.4) * w * 0.55, 108 - k * 86, 27 - k * 15, 190 + (i * 37) % 66, 0.42); } blob(64, 82, 30, 255, 0.55); }
+  else { for (let i = 0; i < 13; i++) { const a = i * 2.4, r = 9 + (i * 53 % 29); blob(64 + Math.cos(a) * r, 64 + Math.sin(a) * r, 26 + (i * 31 % 13), 165 + (i * 47 % 90), 0.36); } blob(56, 52, 30, 255, 0.35); }
+  const t = new THREE.CanvasTexture(cv); return softs[kind] = t;
 }
 // ---------- 粒子發射器：一次發射＝一個 Points，軌跡全在 GPU 算 ----------
 const PATHS = { burst: 0, fall: 1, swirl: 2, line: 3, converge: 4, ring: 5, fountain: 6, orbit: 7 };
 const VS = `
-attribute vec4 aS; attribute vec2 aB; uniform float uT, uLife, uStag, uR, uR0, uH, uL, uW, uSize, uPix, uTurn, uG; uniform int uMode; varying float vA, vRot, vL;
+attribute vec4 aS; attribute vec2 aB; uniform float uT, uLife, uStag, uR, uR0, uH, uL, uW, uSize, uPix, uTurn, uG; uniform int uMode; varying float vA, vRot, vL, vS;
+uniform float uGrow;
 void main(){
+  vS = aS.z;
   float b = aB.x * uStag, l = (uT - b) / uLife; vA = step(0.0, l) * step(l, 1.0); l = clamp(l, 0.0, 1.0);
   float a = aS.x * 6.28318, e = 1.0 - (1.0 - l) * (1.0 - l); vec3 p = vec3(0.0);
   if (uMode == 0) { float up = 0.25 + 0.75 * aS.y; p = vec3(cos(a) * (0.35 + 0.65 * aS.z) * uR * e, uH * up * e - uG * l * l, sin(a) * (0.35 + 0.65 * aS.z) * uR * e); p.y = max(p.y, 0.05); }
@@ -46,24 +62,54 @@ void main(){
   else { float q = a + l * uTurn * 6.28318; p = vec3(cos(q) * uR, uH * (0.2 + 0.8 * aS.y), sin(q) * uR); }
   vL = l; vRot = aS.w * 6.28318 + (aS.z - 0.5) * 9.0 * l;
   vec4 mv = modelViewMatrix * vec4(p, 1.0); gl_Position = projectionMatrix * mv;
-  gl_PointSize = vA * uSize * (0.65 + 0.7 * aB.y) * uPix / -mv.z;
+  float gr = uGrow > 0.5 ? mix(0.55, 1.55, sqrt(l)) : uGrow < -0.5 ? (0.5 + 1.0 * smoothstep(0.0, 0.18, l)) * (1.0 - 0.65 * l) : smoothstep(0.0, 0.12, l) * (1.0 - 0.3 * l);
+  gl_PointSize = vA * uSize * gr * (0.6 + 0.8 * aB.y) * uPix / -mv.z;
 }`;
-const FS = `
-uniform sampler2D uTex; uniform float uSpin, uOp; varying float vA, vRot, vL;
+// 顏色隨生命從 uC0（熱）→ uC1（主色）→ uC2（冷卻）；uAdd 越大越像發光（預乘透明度混色，亮地面也看得見）
+const FS_HEAD = `
+uniform sampler2D uTex; uniform float uSpin, uOp, uSoft, uAdd; uniform vec3 uC0, uC1, uC2; varying float vA, vRot, vL, vS;`;
+const FS_MAIN = `
 void main(){
   if (vA < 0.5) discard;
   vec2 q = gl_PointCoord - 0.5; float r = vRot * uSpin, c = cos(r), s = sin(r); q = mat2(c, -s, s, c) * q + 0.5;
   if (q.x < 0.0 || q.x > 1.0 || q.y < 0.0 || q.y > 1.0) discard;
-  vec4 t = texture2D(uTex, q); float a = t.a * uOp * smoothstep(0.0, 0.08, vL) * (1.0 - smoothstep(0.72, 1.0, vL)); if (a < 0.02) discard;
-  gl_FragColor = vec4(t.rgb, a);
+  vec4 t = texture2D(uTex, q); float a = t.a * uOp * smoothstep(0.0, 0.08, vL); vec3 col = t.rgb;
+  if (uSoft > 0.5) {
+    float w = clamp(vL + (vS - 0.5) * 0.18, 0.0, 1.0); vec3 rp = w < 0.4 ? mix(uC0, uC1, smoothstep(0.0, 0.4, w)) : mix(uC1, uC2, smoothstep(0.4, 1.0, w));
+    col = rp * (0.55 + 0.6 * t.r); a *= 1.0 - smoothstep(0.45, 1.0, vL);
+  } else a *= 1.0 - smoothstep(0.72, 1.0, vL);
+  if (a < 0.01) discard;
+  float ad = uSoft > 0.5 ? uAdd * (1.0 - vL * 0.7) : 0.0;
+  gl_FragColor = vec4(col, 1.0);
   #include <colorspace_fragment>
+  gl_FragColor = vec4(gl_FragColor.rgb * a, a * (1.0 - ad));
 }`;
+const FS = FS_HEAD + FS_MAIN;
+// 圖案 → 柔邊粒子（t 貼圖、add 發光程度、grow 1 長大／-1 先大後縮、k 尺寸倍率）；葉子、骨頭、雪花、劍等保留圖案
+const SOFT = { smoke: { t: 'puff', add: 0, grow: 1, k: 1.7, spin: 0.35 }, flame: { t: 'fire', add: 0.62, grow: -1, k: 1.75, spin: 0.16 }, dot: { t: 'glow', add: 0.7, grow: -1, k: 1.35 }, chip: { t: 'chip', add: 0, grow: 0, k: 0.9, spin: 1 }, rock: { t: 'chip', add: 0, grow: 0, k: 1.1, spin: 1 } };
+const WHITE = new THREE.Color('#ffffff'), BLACK = new THREE.Color('#000000');
+function ramp(U, o, sf) {   // hot／cool 沒給就由主色、描邊色推出來
+  const c = U.uC1.value.set(o.col || '#ffffff'), lit = c.r + c.g + c.b;
+  if (o.hot) U.uC0.value.set(o.hot); else U.uC0.value.copy(c).lerp(WHITE, sf.t === 'puff' || sf.t === 'chip' ? 0.35 : 0.68);
+  if (o.cool) U.uC2.value.set(o.cool); else { U.uC2.value.set(o.edge || o.col || '#ffffff'); if (U.uC2.value.r + U.uC2.value.g + U.uC2.value.b > lit) U.uC2.value.copy(c).lerp(BLACK, 0.45); }
+}
+const swarms = {}, keepList = [];
+/** 登記一種軌跡：body 要算出 p（位置）、l（0～1 的生命，<0 或 >1 不顯示）、sz（大小倍率） */
+const defSwarm = (key, body) => { swarms[key] = `
+attribute vec4 aS, aK; attribute vec2 aB; uniform float uT, uSize, uPix; uniform vec4 uQ1, uQ2; varying float vA, vRot, vL, vS;
+void main(){ vS = aS.z; float a = aS.x * 6.28318, l = 0.0, sz = 1.0; vec3 p = vec3(0.0);
+${body}
+  vA = step(0.0, l) * step(l, 1.0); vL = clamp(l, 0.0, 1.0); vRot = aS.w * 6.28318 + (aS.z - 0.5) * 5.0 * uT;
+  vec4 mv = modelViewMatrix * vec4(p, 1.0); gl_Position = projectionMatrix * mv; gl_PointSize = vA * uSize * sz * uPix / -mv.z; }`; };
+const swarmMat = (key) => new THREE.ShaderMaterial({ vertexShader: swarms[key], fragmentShader: FS, ...BL, uniforms: { uT: { value: 0 }, uSize: { value: 1 }, uPix: { value: 1 }, uSpin: { value: 1 }, uOp: { value: 1 }, uTex: { value: null }, uQ1: { value: new THREE.Vector4() }, uQ2: { value: new THREE.Vector4() }, ...softU() } });
 let keepMat = null;
-const newMat = () => new THREE.ShaderMaterial({ vertexShader: VS, fragmentShader: FS, transparent: true, depthWrite: false, uniforms: Object.fromEntries(['uT', 'uLife', 'uStag', 'uR', 'uR0', 'uH', 'uL', 'uW', 'uSize', 'uPix', 'uTurn', 'uG', 'uSpin', 'uOp', 'uMode', 'uTex'].map(k => [k, { value: k === 'uTex' ? null : 0 }])) });
+const BL = { transparent: true, depthWrite: false, blending: THREE.CustomBlending, blendEquation: THREE.AddEquation, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor };
+const softU = () => ({ uSoft: { value: 0 }, uAdd: { value: 0 }, uGrow: { value: 0 }, uC0: { value: new THREE.Color() }, uC1: { value: new THREE.Color() }, uC2: { value: new THREE.Color() } });
+const newMat = () => new THREE.ShaderMaterial({ vertexShader: VS, fragmentShader: FS, ...BL, uniforms: Object.fromEntries(['uT', 'uLife', 'uStag', 'uR', 'uR0', 'uH', 'uL', 'uW', 'uSize', 'uPix', 'uTurn', 'uG', 'uSpin', 'uOp', 'uMode', 'uTex'].map(k => [k, { value: k === 'uTex' ? null : 0 }]).concat(Object.entries(softU()))) });
 
 /** core＝game.js 給的基本功能；回傳 { moves, sets, warn, playFx, precompile } */
 export function createBossMoves(core) {
-  const moves = {}, sets = {}, fxs = {}, ults = {};
+  const moves = {}, sets = {}, fxs = {}, ults = {}, styles = {};
   const low = () => core.lowGfx();
   /** 發射粒子。at＝位置（y 是離地高度）。常用：shape col edge path n life stag R R0 H L W size spin rot follow turn g op */
   function emit(at, o = {}) {
@@ -74,13 +120,28 @@ export function createBossMoves(core) {
     geo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(n * 3), 3)); geo.setAttribute('aS', new THREE.BufferAttribute(s, 4)); geo.setAttribute('aB', new THREE.BufferAttribute(b, 2));
     const m = newMat(), U = m.uniforms, set = (k, v) => { U[k].value = v; };
     set('uLife', life); set('uStag', stag); set('uR', o.R ?? 2); set('uR0', o.R0 ?? 0); set('uH', o.H ?? 1.5); set('uL', o.L ?? 6); set('uW', o.W ?? 1); set('uSize', o.size ?? 0.45);
-    set('uTurn', o.turn ?? 1); set('uG', o.g ?? 1.2); set('uSpin', o.spin ?? 1); set('uOp', o.op ?? 1); set('uMode', PATHS[o.path] ?? 0); set('uTex', ptTex(o.shape || 'dot', o.col || '#ffffff', o.edge || '#ffffff'));
+    set('uTurn', o.turn ?? 1); set('uG', o.g ?? 1.2); set('uSpin', o.spin ?? 1); set('uOp', o.op ?? 1); set('uMode', PATHS[o.path] ?? 0); 
+    const sf = SOFT[o.shape || 'dot'];
+    if (sf && !o.hard) { set('uSoft', 1); set('uTex', softTex(sf.t)); set('uAdd', o.add ?? sf.add); set('uGrow', sf.grow); set('uSize', (o.size ?? 0.45) * sf.k); ramp(U, o, sf); if (sf.spin !== undefined) set('uSpin', sf.spin * (o.spin ?? 1)); }
+    else set('uTex', ptTex(o.shape || 'dot', o.col || '#ffffff', o.edge || '#ffffff'));
     const pts = new THREE.Points(geo, m); pts.frustumCulled = false; pts.position.set(at.x, at.y || 0, at.z); pts.rotation.y = o.rot || 0;
     return core.addFx(pts, life + stag, (g, k) => {
       U.uT.value = k * (life + stag); U.uPix.value = core.pix();
       if (o.follow) g.position.set(o.follow.x, at.y || 0, o.follow.z);
       if (o.while && !o.while()) return false;
     });
+  }
+  /** 自訂軌跡的大量粒子（一次畫完、全在 GPU 算）。key＝用 defSwarm 登記的軌跡；q1／q2＝四個數字的參數；extra＝每顆 4 個自訂數字；回傳 Points */
+  function swarm(at, o) {
+    if (!core.canFx()) return null;
+    let n = Math.round(o.n); const lowK = low() ? 0.55 : 1; n = Math.max(8, Math.ceil(n * lowK));
+    const geo = new THREE.BufferGeometry(), s = new Float32Array(n * 4), f = new Float32Array(n * 2), k4 = new Float32Array(n * 4), ex = o.extra, en = ex ? ex.length / 4 : 0;
+    for (let i = 0; i < n; i++) { for (let k = 0; k < 4; k++) { s[i * 4 + k] = Math.random(); if (en) k4[i * 4 + k] = ex[(i % en) * 4 + k]; } f[i * 2] = en ? Math.random() : (i + Math.random() * 0.6) / n; f[i * 2 + 1] = Math.random(); }
+    geo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(n * 3), 3)); geo.setAttribute('aS', new THREE.BufferAttribute(s, 4)); geo.setAttribute('aB', new THREE.BufferAttribute(f, 2)); geo.setAttribute('aK', new THREE.BufferAttribute(k4, 4));
+    const m = swarmMat(o.key), U = m.uniforms, sf = SOFT[o.shape || 'flame']; U.uQ1.value.set(...(o.q1 || [0, 0, 0, 0])); U.uQ2.value.set(...(o.q2 || [0, 0, 0, 0]));
+    U.uSoft.value = 1; U.uTex.value = softTex(sf.t); U.uAdd.value = o.add ?? sf.add; U.uSize.value = o.size || 1; U.uSpin.value = o.spin ?? sf.spin ?? 1; U.uOp.value = o.op ?? 1; ramp(U, o, sf);
+    const pts = new THREE.Points(geo, m); pts.frustumCulled = false; pts.position.set(at.x, at.y || 0, at.z); pts.rotation.y = o.rot || 0; if (o.order) pts.renderOrder = o.order;
+    core.addFx(pts, o.dur, (g, k) => { U.uT.value = k * o.dur; U.uPix.value = core.pix(); if (o.upd) o.upd(g, k * o.dur, U); }); return pts;
   }
   const r2 = (v) => +(+v || 0).toFixed(2);
   /** 播放登記過的特效；合作時隊友那邊會自動播同一份。o 只能放數字／文字／布林 */
@@ -119,19 +180,24 @@ export function createBossMoves(core) {
     /** 子彈：th＝skillfx 的 BOSS_TH 配色或 '#rrggbb'；homing 會慢慢追人；slow＝減速秒數 */
     shot: core.shot,
     hide: core.hide,
+    /** 召喚一群弱小手下 adds(e,{n,type,hp,atk,cap,R,at,angs})；瞬移 blink(e,x,z,離玩家最近幾公尺) */
+    swarm, defSwarm, softTex, BL, keep: (m) => { keepList.push(m); }, addFx: (o, life, f) => { if (core.canFx()) core.addFx(o, life, f); }, adds: core.adds, blink: core.blink, reach: core.reach,
   };
-  for (const inst of [installA, installB]) {
+  for (const inst of [installA, installB, installC]) {
     const r = inst(api) || {};
     for (const [k, v] of Object.entries(r.moves || {})) { if (moves[k]) console.error('Boss 招式名稱重複', k); moves[k] = v; }
     for (const [k, v] of Object.entries(r.fx || {})) { if (fxs[k]) console.error('Boss 特效名稱重複', k); fxs[k] = v; }
-    Object.assign(sets, r.sets || {}); Object.assign(ults, r.ults || {});
+    Object.assign(sets, r.sets || {}); Object.assign(ults, r.ults || {}); Object.assign(styles, r.styles || {});
   }
   return {
-    moves, sets, ults, playFx, api, fxNames: () => Object.keys(fxs),
+    moves, sets, ults, styles, playFx, api, fxNames: () => Object.keys(fxs),
     precompile(renderer, camera, scene) {
       if (keepMat) return; keepMat = newMat(); keepMat.uniforms.uTex.value = ptTex('dot', '#ffffff', '#ffffff');
       const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(3), 3)); g.setAttribute('aS', new THREE.BufferAttribute(new Float32Array(4), 4)); g.setAttribute('aB', new THREE.BufferAttribute(new Float32Array(2), 2));
-      const p = new THREE.Points(g, keepMat); p.frustumCulled = false; scene.add(p); renderer.compile(scene, camera); scene.remove(p); g.dispose();   // keepMat 留著，之後同一支 shader 不必重編
+      const p = new THREE.Points(g, keepMat); p.frustumCulled = false; scene.add(p);
+      g.setAttribute('aK', new THREE.BufferAttribute(new Float32Array(4), 4)); const box = new THREE.Group(), pl = new THREE.PlaneGeometry(0.01, 0.01); for (const k in swarms) { const m = swarmMat(k); m.uniforms.uTex.value = softTex('glow'); keepList.push(m); box.add(new THREE.Points(g, m)); }
+      for (const m of keepList) if (!m.uniforms.uQ1) box.add(m.userData.inst ? new THREE.InstancedMesh(pl, m, 1) : new THREE.Mesh(pl, m)); ['fire', 'puff', 'glow', 'chip'].forEach(softTex);
+      scene.add(box); renderer.compile(scene, camera); scene.remove(box); scene.remove(p); g.dispose(); pl.dispose();   // keepMat 留著，之後同一支 shader 不必重編
     },
   };
 }

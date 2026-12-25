@@ -1,31 +1,31 @@
 // DailyStudy · 遊戲主程式
 // 角色／骷髏模型：KayKit (Kay Lousberg) CC0；史萊姆、菇菇、場景為程式生成原創造型
 import * as THREE from 'three';
-import { GLTFLoader } from './lib/GLTFLoader.js?v=20261226a';
+import { GLTFLoader } from './lib/GLTFLoader.js?v=20261226b';
 import * as SkeletonUtils from './lib/SkeletonUtils.js';
-import * as P from './progress.js?v=20261226a';
+import * as P from './progress.js?v=20261226b';
 // 試玩新功能開關（家長專區開啟，只存在這台裝置；孩子的裝置預設關閉）：特殊關卡、星光通行證、營地家園
 // 小遊戲、星光通行證、營地家園：預設開啟，家長可在「家長專區 → 遊戲」對這台裝置關閉
 const BETA = P.preview || /[?&]beta=1/.test(location.search) || (() => { try { return localStorage.getItem('heroFeatOff') !== '1'; } catch (_) { return true; } })();
 const BETA_TOOLS = /[?&]beta=1/.test(location.search);   // 測試工具只有網址加 beta=1 才顯示
 P.setBeta(BETA);
-import { buildWorld as buildStageWorld, STAR_TEX } from './world.js?v=20261226a';
-import { BUILD } from './monsters.js?v=20261226a';
-import * as AU from './audio.js?v=20261226a';
-import * as Study from './study/study.js?v=20261226a';
-import * as NewHero from './newhero.js?v=20261226a';
-import * as WING3D from './wings3d.js?v=20261226a';
-import * as PETS3D from './pets3d.js?v=20261226a';
-import * as BOSS3D from './boss3d.js?v=20261226a';
-import { createSpecialManager, buildMimic } from './special.js?v=20261226a';
+import { buildWorld as buildStageWorld, STAR_TEX } from './world.js?v=20261226b';
+import { BUILD } from './monsters.js?v=20261226b';
+import * as AU from './audio.js?v=20261226b';
+import * as Study from './study/study.js?v=20261226b';
+import * as NewHero from './newhero.js?v=20261226b';
+import * as WING3D from './wings3d.js?v=20261226b';
+import * as PETS3D from './pets3d.js?v=20261226b';
+import * as BOSS3D from './boss3d.js?v=20261226b';
+import { createSpecialManager, buildMimic } from './special.js?v=20261226b';
 BUILD.mimic = buildMimic;
-import * as HOME3D from './home3d.js?v=20261226a';
-import { createHomeWalkManager } from './homewalk.js?v=20261226a';
-import { windFx, precompileWindFx, getWindFxPoolStats } from './windfx.js?v=20261226a';
-import { skillFx, precompileSkillFx, skillFxStats, bossShotMesh, tickBossShots } from './skillfx.js?v=20261226a';
-import { createBossMoves } from './bossmoves.js?v=20261226a';
-import { buildLoot } from './props3d.js?v=20261226a';
-import { SKILL_ICO, GEAR_ICO, ICO } from './icons.js?v=20261226a';
+import * as HOME3D from './home3d.js?v=20261226b';
+import { createHomeWalkManager } from './homewalk.js?v=20261226b';
+import { windFx, precompileWindFx, getWindFxPoolStats } from './windfx.js?v=20261226b';
+import { skillFx, precompileSkillFx, skillFxStats, bossShotMesh, tickBossShots } from './skillfx.js?v=20261226b';
+import { createBossMoves } from './bossmoves.js?v=20261226b';
+import { buildLoot } from './props3d.js?v=20261226b';
+import { SKILL_ICO, GEAR_ICO, ICO } from './icons.js?v=20261226b';
 
 // ================= 平衡數值（之後 100 關都從這裡調） =================
 const CLASSES = {
@@ -545,7 +545,8 @@ function ring(pos, color, maxR, life = 0.45) { skFx('uRing', pos, { y: 0, R: max
 // 主線 Boss 的一般招式不畫預警圈（看 Boss 的蓄力動作、特效和出手前的閃光判斷）；大絕招保留預警，但預備動作加快
 let teleOwner = null;
 const ULT_WIND = 1.45;   // 大絕招預備動作加快倍率（約 2 秒 → 1.4 秒），只影響第一次攻擊之前
-const isUlt = (e) => { const u = e && e.boss && BM.ults[e.type]; return !!u && u.move === e.state; };
+const bmKey = (e) => (e.star ? 'dragon' + e.star : e.type);   // 三隻星龍各有自己的招式
+const isUlt = (e) => { const u = e && e.boss && BM.ults[bmKey(e)]; return !!u && (u.move === e.state || !!(u.list && u.list.includes(e.state))); };
 function telegraph(pos, radius, dur, opts = {}) {
   const quiet = !!teleOwner && teleOwner.boss && mode === 'main' && !isUlt(teleOwner);
   if (teleOwner && isUlt(teleOwner)) { const rem = Math.max(0, (BOSS_WARN_MOVES[teleOwner.state] || 0) - (teleOwner.ultT || 0)); dur = dur <= rem ? dur / ULT_WIND : rem / ULT_WIND + dur - rem; }
@@ -3150,9 +3151,9 @@ const KAY_ANIM = {
 function eAnim(e, k, o) { if (!e.actor) return; const t = e.anims; const name = t[k + (e.big ? 'Big' : '')] || t[k]; if (k === 'swing' && (e.big || e.d.blade || e.d.show)) return e.actor.play(t.swingArmed, o); return e.actor.play(name, o); }
 // 全破後 Boss 挑戰：最終 Boss 依星級變大、換顏色、多新招
 const DRAGON_STAR = [null,
-  { name: '赤金三頭龍', size: 1.12, flame: 'fire', extra: ['quake'], moves: '震波' },
-  { name: '蒼焰三頭龍', size: 1.25, flame: 'blue', extra: ['quake', 'tail'], moves: '震波、甩尾' },
-  { name: '暗黑三頭龍', size: 1.4, flame: 'dark', extra: ['quake', 'tail', 'meteorRain'], moves: '震波、甩尾、隕石雨' },
+  { name: '赤金三頭龍', size: 1.12, flame: 'fire', extra: ['quake'], moves: '貫穿火焰炮、流星追擊、俯衝，大絕招「滿天流星雨」' },
+  { name: '蒼焰三頭龍', size: 1.25, flame: 'blue', extra: ['quake', 'tail'], moves: '三道龍捲風、落雷、疾風連衝，大絕招「蒼焰龍捲陣」' },
+  { name: '暗黑三頭龍', size: 1.4, flame: 'dark', extra: ['quake', 'tail', 'meteorRain'], moves: '熔岩裂縫、三頭貫穿炮、瞬移重踩，大絕招「熔岩大地」「三頭末日」' },
 ];
 function recolorDragon(model, star) {
   if (model.userData && model.userData.boss3d) {
@@ -3196,7 +3197,7 @@ function spawnEnemy(type, pos, elite = false, bossBig = false) {
     let model = d.build ? BUILD[d.build]() : kayRef(); model.scale.multiplyScalar(size * (dStar ? dStar.size : 1));
     const m3 = BOSS3D.buildBoss3d(type, model) || (d.build ? BOSS3D.buildBoss3d(d.build, model) : null);
     if (m3) { model = m3; e.m3d = m3; }   // 有上色好的 3D Boss 就換外觀（含三頭炎龍與星級挑戰龍）
-    if (dStar) { recolorDragon(model, chalStar); e.star = chalStar; e.flame = dStar.flame; e.dispName = dStar.name; e.moves = [...d.moves, ...dStar.extra]; e.radius *= dStar.size; }
+    if (dStar) { recolorDragon(model, chalStar); e.star = chalStar; e.flame = dStar.flame; e.dispName = dStar.name; e.moves = BM.sets[bmKey(e)] || [...d.moves, ...dStar.extra]; e.radius *= dStar.size; }
     e.body = new THREE.Group(); e.body.add(model);
     e.root = new THREE.Group(); e.root.add(e.body);
     e.mats = []; model.traverse(o => o.isMesh && o.material.emissive && e.mats.push(o.material));
@@ -3454,7 +3455,7 @@ const dirtAt = (e, th, r = 0.9) => skFx('mDirt', e.pos, { y: 0, R: r, th });
 function killEnemy(e, killer = null) {
   e.alive = false; e.hp = 0; kills++;
   if (BETA) SP.onEnemyKilled(e);
-  if (BETA && !demoBak && sv && state === 'play') recordPassAndToast('kill', 1);
+  if (BETA && !demoBak && sv && state === 'play' && !e.minion) recordPassAndToast('kill', 1);
   if (isNetHost() && e.nid) netEmit('ekill', { id: e.nid, x: +e.pos.x.toFixed(2), z: +e.pos.z.toFixed(2), boss: !!e.boss });
   if (e.beamFx) e.beamFx.visible = false;
   if (e.d.split && state === 'play' && !isNetGuest()) for (let i = 0; i < 2; i++) { const a = rand(0, 7); spawnEnemy(e.d.split, new THREE.Vector3(e.pos.x + Math.cos(a) * 1.2, 0, e.pos.z + Math.sin(a) * 1.2)); }
@@ -3464,6 +3465,7 @@ function killEnemy(e, killer = null) {
   if (e.tele) e.tele.dead = true;
   if (e.bar) { e.bar.remove(); e.bar = null; }
   fxDeath(e);
+  if (e.boss && !isNetGuest() && !enemies.some(x => x.boss && x.alive && x !== e)) enemies.forEach(x => { if (x.minion && x.alive) killEnemy(x, killer); });
   if (e.boss) { shake = Math.max(shake, 0.4); later(0.6, () => { shake = Math.max(shake, 0.6); lightFlash(e.pos, '#fff0c0', 60, 0.5); }); AU.sfx('bossKill'); if (state === 'play') startBossSlow(); } else AU.sfx('kill');
   if (e.tele) { e.tele.dead = true; e.tele = null; }
   if (e.actor) {
@@ -3547,7 +3549,7 @@ function hurtPlayer(src, mult, target = player) {
       ring(p.pos, '#d9b8ff', 2.6, 0.35); flash(new THREE.Vector3(p.pos.x, 1, p.pos.z), '#e3c2ff', 1.6, 0.3); burst(new THREE.Vector3(p.pos.x, 1.2, p.pos.z), '#e3c2ff', 14, 5);
       return;
     }
-    let { d } = calcDmg((src ? src.atk : 30) * p.mdrMul, mult, p.def, src && src.boss && BM.ults[src.type] && BM.ults[src.type].move === src.state ? 0 : 5);
+    let { d } = calcDmg((src ? src.atk : 30) * p.mdrMul, mult, p.def, isUlt(src) ? 0 : 5);
     if (p.dr > 0) d = Math.max(1, Math.round(d * (1 - Math.min(40, p.dr) / 100)));
     if (p.adv === 'berserker') d = Math.max(1, Math.round(d * rageGuard(p)));
     if (p.guard > 0) d = Math.max(1, Math.round(d * 0.90));
@@ -3882,7 +3884,7 @@ function tornado(follow, dur, rad = 1, gold = false) {
 const FX_SHEETS = {};
 const FX_N = { tornado_blue: 23, spin_gold: 24, spin_fire: 24, judge: 24, bash: 24, roar: 24, leap: 24, spin_lv1: 24, mage_fire: 24, mage_fire_blue: 24, mage_nova: 24, mage_heal: 24, mage_heal_gold: 24, mage_blink: 24, mage_storm: 24, knight_crush: 24, knight_crush_aw: 24, knight_flame: 24, knight_flame_aw: 24, mage_chain: 24, mage_chain_aw: 24, mage_vortex: 24, mage_vortex_aw: 24, dodge: 24, perfect_dodge: 24, perfect_block: 24, block_shield: 24 };   // 每張序列圖的格數（6×4）
 function fxSheet(name, cols, rows, n) {
-  if (!FX_SHEETS[name]) { const t = new THREE.TextureLoader().load(`assets/fx/${name}.webp?v=20261226a`); t.colorSpace = THREE.SRGBColorSpace; FX_SHEETS[name] = { t, cols, rows, n }; }
+  if (!FX_SHEETS[name]) { const t = new THREE.TextureLoader().load(`assets/fx/${name}.webp?v=20261226b`); t.colorSpace = THREE.SRGBColorSpace; FX_SHEETS[name] = { t, cols, rows, n }; }
   return FX_SHEETS[name];
 }
 // 序列圖：整張一個 sprite（不再拆上下兩層，避免中間一條切線、怪物一半在前一半在後）。
@@ -4885,8 +4887,8 @@ function updateEnemyCore(e, dt) {
   if (e.boss) {
     // 血量 60%、30% 召喚手下；30% 以下狂暴
     if (e.phase === 0 && e.hp < e.maxHp * 0.6) { e.phase = 1; summon(e); }
-    { const u = BM.ults[e.type], n = e.ultN || 0;   // 大絕招：血量每過一個門檻放一次（一場約 3 次），兩次至少隔 9 秒
-      if (u && e.state === 'chase' && n < u.at.length && e.hp < e.maxHp * u.at[n] && e.age - (e.ultAge ?? -99) > 9) { e.ultN = n + 1; e.ultAge = e.age; clearTele(e); e.ultT = 0; startMove(e, u.move); banner(`⚠️ 大絕招・${u.name}`, 1.6); AU.sfx('bossIntro'); bossFx('bRage', e.pos, { R: 3.6 }, e); } }
+    { const u = BM.ults[bmKey(e)], n = e.ultN || 0;   // 大絕招：血量每過一個門檻放一次（一場約 3 次），兩次至少隔 9 秒
+      if (u && e.state === 'chase' && n < u.at.length && e.hp < e.maxHp * u.at[n] && e.age - (e.ultAge ?? -99) > 9) { e.ultN = n + 1; e.ultAge = e.age; clearTele(e); e.ultT = 0; startMove(e, u.list ? u.list[n % u.list.length] : u.move); banner(`⚠️ 大絕招・${u.names ? u.names[n % u.names.length] : u.name}`, 1.6); AU.sfx('bossIntro'); bossFx('bRage', e.pos, { R: 3.6 }, e); } }
     if (e.phase === 1 && e.hp < e.maxHp * 0.3) { e.phase = 2; e.enraged = true; summon(e); bossFx('bRage', e.pos, { R: 3.6 }, e); banner(`${d.name}狂暴了！`, 1.4); }
   }
   if (e.elite && !e.enraged && e.hp < e.maxHp * 0.5) { e.enraged = true; banner(`${d.name}（精英）狂暴了！`, 1.2); ring(e.pos, '#ff7a6a', 3, 0.5); }
@@ -4909,7 +4911,20 @@ function updateEnemyCore(e, dt) {
       if (e.fleeT > 0) { e.fleeT -= dt; enemyFace(e, e.pos.x * 2 - p.x, e.pos.z * 2 - p.z); moveToward(e, e.pos.x * 2 - p.x, e.pos.z * 2 - p.z, sp * 1.15, dt); eAnim(e, 'run'); e.lift = Math.abs(Math.sin(e.age * 10)) * 0.14; break; }
       enemyFace(e, p.x, p.z);
       let moving = false;
-      if (d.kite) {
+      const sty = e.boss && BM.styles[bmKey(e)];
+      if (sty) {   // 每隻 Boss 自己的行動方式（bossmoves*.js 的 styles）
+        const v = sp * (sty.spd || 1), [k0, k1] = sty.keep || [0, reach];
+        if (sty.chase && sty.chase(e, dt, p, dist, v)) moving = !!e.styMove;
+        else if (!sty.still) {
+          if (dist > Math.max(k1, 0.5)) { moveToward(e, p.x, p.z, v, dt); moving = true; }
+          else if (dist < k0) { moveToward(e, e.pos.x * 2 - p.x, e.pos.z * 2 - p.z, v * 0.85, dt); moving = true; }
+          if (sty.strafe && dist < k1 + 3) {   // 繞著玩家轉
+            if ((e.strT = (e.strT || 0) - dt) <= 0) { e.strT = rand(1.4, 2.8); e.strD = Math.random() < 0.5 ? 1 : -1; }
+            const a = Math.atan2(p.x - e.pos.x, p.z - e.pos.z) + Math.PI / 2 * e.strD; e.pos.x += Math.sin(a) * v * sty.strafe * dt; e.pos.z += Math.cos(a) * v * sty.strafe * dt; moving = true;
+          }
+          const L = Math.hypot(e.pos.x, e.pos.z), M = curArena - 1.5; if (L > M) { e.pos.x *= M / L; e.pos.z *= M / L; e.strD = -(e.strD || 1); }
+        }
+      } else if (d.kite) {
         const far = big ? 10 : 7.5, near_ = big ? 5.5 : 4.5;
         if (dist > far) { moveToward(e, p.x, p.z, sp, dt); moving = true; }
         else if (dist < near_) { moveToward(e, e.pos.x * 2 - p.x, e.pos.z * 2 - p.z, sp * 0.8, dt); moving = true; }
@@ -5021,7 +5036,13 @@ function pose(e) {      // 程式生成怪的動作：壓扁／伸長、前傾�
   if (e.m3d) BOSS3D.animBoss3d(e.m3d, e.age || 0, e.state === 'chase' || e.state === 'move', !['chase', 'move', 'idle', 'spawn'].includes(e.state), e.state === 'sweep');
 }
 function clearTele(e) { if (e.tele) { e.tele.dead = true; e.tele = null; } }
-function done(e, cd) { if (mode === 'main') cd *= e.boss ? (e.hp < e.maxHp * 0.5 ? MAIN_CD.half : MAIN_CD.boss) : e.elite ? MAIN_CD.elite : MAIN_CD.mob; if (e.boss) cd *= 0.9; if (e.elite) cd *= 0.75; if (coopMode) cd *= COOP.cdMul; e.state = 'chase'; e.st = 0; e.sub = 0; e.hitDone = false; e.hitPlayers = null; e.warnMove = null; e.warnFlashed = false; e.root.position.y = 0; e.cd = cd; }
+function done(e, cd) {
+  const sty = e.boss && BM.styles[bmKey(e)];
+  if (sty && !isUlt(e)) {   // cd＝出招空檔倍率；combo＝[最少,最多] 連續出招，中間幾乎不停，連完休息 rest 秒
+    cd *= sty.cd || 1;
+    if (sty.combo) { if (!(e.comboN > 0)) e.comboN = Math.round(rand(sty.combo[0], sty.combo[1])); if (--e.comboN > 0) cd = sty.gap ?? 0.25; else cd = Math.max(cd, sty.rest || 0); }
+  }
+  if (mode === 'main') cd *= e.boss ? (e.hp < e.maxHp * 0.5 ? MAIN_CD.half : MAIN_CD.boss) : e.elite ? MAIN_CD.elite : MAIN_CD.mob; if (e.boss) cd *= 0.9; if (e.elite) cd *= 0.75; if (coopMode) cd *= COOP.cdMul; e.state = 'chase'; e.st = 0; e.sub = 0; e.hitDone = false; e.hitPlayers = null; e.warnMove = null; e.warnFlashed = false; e.root.position.y = 0; e.cd = cd; }
 // ================= Boss 招式粒子特效（只有畫面；傷害範圍、時間、紅色預警圈都不變） =================
 const BOSS_THEME = { general: 'soul', slimeKing: 'slime', grassKing: 'leaf', beeCaptain: 'honey', treeGuard: 'leaf', queenTree: 'honey', skMage: 'dark', rockScorpion: 'sand', hourglassLord: 'sand', iceWolf: 'ice', snowman: 'ice', frostColossus: 'ice', darkLord: 'shadow', twinSun: 'sun', twinMoon: 'moon' };
 const bossTh = (e) => e.type === 'dragon' || e.flame ? { blue: 'blue', dark: 'hell' }[e.flame] || 'fire' : BOSS_THEME[e.type] || ['dark', 'leaf', 'honey', 'sand', 'ice', 'dark'][P.chapterOf(curStage)] || 'dark';   // 菁英依章節配色
@@ -5070,6 +5091,7 @@ function pickMove(e, dist, reach) {
 // Boss 重招預警（只在 e.boss 且具完美格擋／閃避機會的招式觸發；數值為出手前搖秒數，與傷害對齊）
 const BOSS_WARN_MOVES = { swing: 0.9, volley: 0.85, charge: 0.95, nova: 1.05, slam: 1.18, breath: 1.0, sweep: 1.1, quake: 0.9, tail: 1.1, meteorRain: 1.2 };
 function startMove(e, m) {
+  e.ghost = false;
   const p = (e.target || player).pos, big = e.big;
   e.st = 0; e.sub = 0; e.hitDone = false; e.hitPlayers = new Set();
   e.warnMove = null; e.warnDur = 0; e.warnFlashed = false;
@@ -5534,6 +5556,7 @@ const BM = createBossMoves({
   clampArena: (p) => { const L = Math.hypot(p.x, p.z), M = curArena - 0.5; if (L > M) { p.x *= M / L; p.z *= M / L; } return p; },
   hazard: (e, x, z, r, life, kind) => addHazard(x, z, r, life, kind, e),
   hide: (e, on) => { e.hidden = !!on; if (e.body) e.body.visible = !on; if (e.actor && e.actor.model) e.actor.model.visible = !on; if (e.bar) e.bar.style.visibility = on ? 'hidden' : ''; },
+  adds: bossAdds, blink: bossBlink, reach: (e) => e.radius + 1.5,
   shot: (e, ang, speed, mult, o = {}) => {
     const x = o.x ?? e.pos.x + Math.sin(ang) * (e.radius + 0.3), z = o.z ?? e.pos.z + Math.cos(ang) * (e.radius + 0.3), th = o.th || bossTh(e), size = o.size || 1.25, life = o.life || 2.8;
     const m = bossShotMesh(th, size); m.rotation.y = ang; m.position.set(x, 1.4, z); scene.add(m);
@@ -5554,7 +5577,26 @@ function disposeEnemy(e) {
   });
   if (e.actor) { e.actor.mixer.stopAllAction(); e.actor.mixer.uncacheRoot(e.actor.model); }
 }
+// Boss 召喚一群弱小手下（o：n 隻數、type、hp 血量倍率、atk、cap 場上上限、R 出現半徑、at 中心、angs 指定角度）。Boss 倒下時一起消失，不算擊殺任務
+function bossAdds(boss, o = {}) {
+  if (isNetGuest()) return 0;
+  const on = enemies.filter(x => x.alive && !x.boss).length, n = Math.max(0, Math.min(o.n || 3, (o.cap || 8) - on)), c = o.at || boss.pos, type = o.type || boss.d.summon || CHAPTER_MON[P.chapterOf(curStage)].a, out = [];
+  for (let i = 0; i < n; i++) {
+    const a = o.angs ? o.angs[i % o.angs.length] : i / n * Math.PI * 2 + rand(-0.2, 0.2), R = o.R ?? 3.5, sp = new THREE.Vector3(c.x + Math.sin(a) * R, 0, c.z + Math.cos(a) * R), L = Math.hypot(sp.x, sp.z);
+    if (L > ARENA - 1) sp.multiplyScalar((ARENA - 1) / L);
+    const m = spawnEnemy(type, sp); if (!m) continue;
+    m.minion = true; m.hp = m.maxHp = Math.max(1, Math.round(m.maxHp * (o.hp ?? 0.3))); m.atk = Math.round(m.atk * (o.atk ?? 0.5)); out.push(m);
+  }
+  boss.lastSummon = boss.age; return out.length;
+}
+// 瞬移：原地消失、目的地出現（特效由招式自己放）。距離玩家至少 min 公尺，不會出場外
+function bossBlink(e, x, z, min = 2.2) {
+  for (const pl of alivePlayers()) { const dx = x - pl.pos.x, dz = z - pl.pos.z, d = Math.hypot(dx, dz); if (d < min) { const a = d > 0.01 ? Math.atan2(dx, dz) : rand(0, 6.28); x = pl.pos.x + Math.sin(a) * min; z = pl.pos.z + Math.cos(a) * min; } }
+  const L = Math.hypot(x, z), M = curArena - 1.5; if (L > M) { x *= M / L; z *= M / L; }
+  e.pos.x = x; e.pos.z = z; const p = (e.target || player).pos; e.ang = Math.atan2(p.x - x, p.z - z); e.root.rotation.y = e.ang;
+}
 function summon(boss) {
+  if (BM.styles[bmKey(boss)]?.noAdds) return;
   const aliveAdds = enemies.filter(o => o.alive && !o.boss).length;
   const cap = boss.d.summonCap ? (coopMode ? boss.d.summonCap + 1 : boss.d.summonCap) : Infinity;
   const cnt = Math.max(0, Math.min(coopMode ? COOP.summon : 2, cap - aliveAdds));
@@ -6016,6 +6058,7 @@ function separate() {
   // 玩家與怪物不重疊
   for (const pl of alivePlayers()) {
     for (const e of all) {
+      if (e.ghost) continue;   // 衝刺中不推人，直接撞過去
       const dx = pl.pos.x - e.pos.x, dz = pl.pos.z - e.pos.z, d = Math.hypot(dx, dz), min = e.radius + 0.45;
       if (d < min && d > 0.001 && pl.state !== 'dodge') { pl.pos.x += dx / d * (min - d); pl.pos.z += dz / d * (min - d); }
     }
@@ -11525,7 +11568,7 @@ setWorld(sv ? sv.stage : 1, false);
 loop();
 
 // ================= Service Worker 離線快取與背景預先下載 =================
-const SW_APP_VER = '20261226a';
+const SW_APP_VER = '20261226b';
 const SW_CORE_CACHE = `hero-core-${SW_APP_VER}`;
 const SW_ASSET_CACHE = `hero-assets-${SW_APP_VER}`;
 const SW_META_CACHE = 'hero-meta-v1';
@@ -12289,7 +12332,7 @@ function updateGuestEnemies(dt, animDt = dt) {
     const r1 = m1.get(e.nid);
     if (r1) {
       const r0 = m0.get(e.nid) || r1;
-      const a = pair.a;
+      const a = Math.hypot(r1[2] - r0[2], r1[3] - r0[3]) > 3 ? 1 : pair.a;   // 瞬移：直接跳過去，不滑行
       e.pos.x = r0[2] + (r1[2] - r0[2]) * a;
       e.pos.z = r0[3] + (r1[3] - r0[3]) * a;
       e.root.rotation.y = lerpAng(r0[4], r1[4], a);
@@ -12751,7 +12794,7 @@ function handleCoopMessage(type, data) {
 async function loadCoopMod() {
   if (coopMod) return coopMod;
   if (!coopModPromise) {
-    coopModPromise = import('./coop.js?v=20261226a').then((m) => {
+    coopModPromise = import('./coop.js?v=20261226b').then((m) => {
       coopMod = m;
       if (!coopMsgWired) {
         coopMsgWired = true;
