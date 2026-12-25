@@ -1,14 +1,14 @@
 // 星光勇者 · 特殊關卡（原有 6 種＋新小遊戲外掛）— 僅在試玩開關 BETA 開啟時運作
 import * as THREE from 'three';
-import { GLTFLoader } from './lib/GLTFLoader.js?v=20261225a';
-import * as mgStarfall from './minigames/starfall.js?v=20261225a';
-import * as mgWhack from './minigames/whack.js?v=20261225a';
-import * as mgRhythm from './minigames/rhythm.js?v=20261225a';
-import * as mgShadow from './minigames/shadow.js?v=20261225a';
-import * as mgIcerink from './minigames/icerink.js?v=20261225a';
-import * as mgMelontower from './minigames/melontower.js?v=20261225a';
-import * as mgSneeze from './minigames/sneeze.js?v=20261225a';
-import * as mgBoarbump from './minigames/boarbump.js?v=20261225a';
+import { GLTFLoader } from './lib/GLTFLoader.js?v=20261225b';
+import * as mgStarfall from './minigames/starfall.js?v=20261225b';
+import * as mgWhack from './minigames/whack.js?v=20261225b';
+import * as mgRhythm from './minigames/rhythm.js?v=20261225b';
+import * as mgShadow from './minigames/shadow.js?v=20261225b';
+import * as mgIcerink from './minigames/icerink.js?v=20261225b';
+import * as mgMelontower from './minigames/melontower.js?v=20261225b';
+import * as mgSneeze from './minigames/sneeze.js?v=20261225b';
+import * as mgBoarbump from './minigames/boarbump.js?v=20261225b';
 const MINIGAMES = {
   starfall: mgStarfall,
   whack: mgWhack,
@@ -56,7 +56,7 @@ function loadSpecialTex(filename, onLoaded) {
   }
   spTexCache.set(filename, null);
   spTexLoader.load(
-    `assets/special/${filename}?v=20261225a`,
+    `assets/special/${filename}?v=20261225b`,
     (tex) => {
       tex.flipY = false;
       tex.colorSpace = THREE.SRGBColorSpace;
@@ -85,7 +85,7 @@ function notifySpGlbReady() {
 function requestSpecialGlb(key) {
   if (!SP_GLB_KEY_SET.has(key) || spGlbCache.has(key)) return;
   spGlbCache.set(key, null);
-  spGlbLoader.loadAsync(`assets/special/${key}.glb?v=20261225a`).then(g => {
+  spGlbLoader.loadAsync(`assets/special/${key}.glb?v=20261225b`).then(g => {
     g.scene.traverse(o => {
       if (o.isMesh) {
         if (o.geometry && !o.geometry.attributes.normal) o.geometry.computeVertexNormals();
@@ -2005,7 +2005,7 @@ export function createSpecialManager(ctx) {
     } else if (type === 'puzzle') {
       const cnt = (active && active.puzzleList && active.puzzleList.length) || 3;
       win = `解開 <b>${cnt} 道機關</b>打開石門，開啟門後的 <b>星彩大寶箱</b>！`;
-      lose = '這關 <b>超時不會失敗</b>！可以安心慢慢解（解越快星級越高）。';
+      lose = '超過 2 分鐘會增援更多怪物；<b>10 分鐘（600 秒）</b>內未開寶箱則時間到結束（仍可領保底獎勵）。';
       tip = '符文要等數字 <b>依序亮完</b> 再照順序踩；卡住 30 秒會有 <b>金色箭頭</b> 提示！';
     } else if (type === 'survive') {
       win = `靠走位、閃避、格擋，平安撐過 <b>${stSec} 秒</b>就過關！`;
@@ -2533,11 +2533,11 @@ export function createSpecialManager(ctx) {
     { hp: 1.46, dmg: 1.03, shHits: 3.0, extraSh: 1 }, // Ch5（雙水晶）
   ];
   const SP_ESCORT_CH = [
-    { hp: 0.90, dmg: 0.94, shields: 1, shHits: 1.5, rangedSh: 1.5, rangeMin: 5.9, rangeMax: 6.4 }, // Ch1
-    { hp: 0.90, dmg: 0.94, shields: 1, shHits: 1.5, rangedSh: 1.5, rangeMin: 5.9, rangeMax: 6.4 }, // Ch2
-    { hp: 1.14, dmg: 0.94, shields: 2, shHits: 1.8, rangedSh: 1.5, rangeMin: 6.0, rangeMax: 6.6 }, // Ch3
-    { hp: 1.42, dmg: 1.03, shields: 3, shHits: 3.0, rangedSh: 2.8, rangeMin: 6.1, rangeMax: 6.7 }, // Ch4
-    { hp: 1.42, dmg: 1.00, shields: 3, shHits: 2.6, rangedSh: 2.4, rangeMin: 6.1, rangeMax: 6.7 }, // Ch5
+    { hp: 0.90, dmg: 0.76, shields: 1, shHits: 1.5, rangedSh: 0.8, rangeMin: 5.9, rangeMax: 6.4 }, // Ch1
+    { hp: 0.90, dmg: 0.76, shields: 1, shHits: 1.5, rangedSh: 0.8, rangeMin: 5.9, rangeMax: 6.4 }, // Ch2
+    { hp: 1.04, dmg: 0.76, shields: 2, shHits: 1.5, rangedSh: 0.9, rangeMin: 6.0, rangeMax: 6.6 }, // Ch3
+    { hp: 1.22, dmg: 0.82, shields: 3, shHits: 2.2, rangedSh: 1.4, rangeMin: 6.1, rangeMax: 6.7 }, // Ch4
+    { hp: 1.24, dmg: 0.80, shields: 3, shHits: 2.0, rangedSh: 1.3, rangeMin: 6.1, rangeMax: 6.7 }, // Ch5
   ];
 
   function pickNonSplitMob(stage, idx = 0) {
@@ -2863,7 +2863,7 @@ export function createSpecialManager(ctx) {
       }
     }
     const frac = sumHp / Math.max(1, sumMax);
-    const pct = Math.round(frac * 100);
+    const pct = sumHp > 0 ? Math.max(1, Math.round(frac * 100)) : 0;
     const rem = Math.max(0, ctx.getTimeLeft());
     setHud(`守護水晶 <b>${pct}%</b>｜剩 ${Math.ceil(rem)} 秒`, frac);
 
@@ -2992,7 +2992,7 @@ export function createSpecialManager(ctx) {
     const pMul = active.powerMul || 1;
     // sc.atk 已乘上 pMul；小精靈血量與攻城傷各分擔 √pMul（淨扣血比例＝pMul，避免 pMul² 過度懲罰）
     const baseAtk = sc.atk / pMul;
-    const fHp = Math.round(48 * 25 * baseAtk / Math.sqrt(pMul));
+    const fHp = Math.round(58 * 25 * baseAtk / Math.sqrt(pMul));
     const bar = makeBar('🧚 小精靈公主', 'fairy-bar');
     active.bars.push(bar);
     active.fairy = {
@@ -3199,7 +3199,7 @@ export function createSpecialManager(ctx) {
       active.ambushIdx++;
     }
 
-    const hpPct = Math.round((Math.max(0, f.hp) / f.maxHp) * 100);
+    const hpPct = f.hp > 0 ? Math.max(1, Math.round((f.hp / f.maxHp) * 100)) : 0;
     setHud(`護送小精靈 前進 <b>${Math.round(prog * 100)}%</b>`, prog, `小精靈血量 ${hpPct}%${f.stopped ? '｜❗ 遭遇敵人停步' : ''}`);
     renderArrows([{ x: f.pos.x, z: f.pos.z, color: '#ffe066', label: '小精靈' }]);
 
@@ -3707,6 +3707,16 @@ export function createSpecialManager(ctx) {
 
   function updatePuzzle(dt) {
     const pl = ctx.getPlayer();
+    if (!active.chestAnim && ctx.getTimeLeft() <= 0.15) {
+      active.ended = true;
+      clearRuneMsg();
+      renderArrows([]);
+      active.resultStars = 0;
+      active.resultNote = `已解開 ${active.puzzleIdx}/${active.puzzleList.length} 道機關（時間到）`;
+      ctx.banner(active.isPractice ? '⏰ 時間到！機關尚未完全解開' : '⏰ 時間到！機關尚未完全解開，仍可領取今日保底獎勵', 1.6);
+      ctx.endGame(false, true);
+      return;
+    }
     if (!active.overtime && active.elapsed >= active.softLimit) {
       active.overtime = true;
       ctx.banner('⏰ 超時！更多怪物湧來了，快解開機關！', 1.5);
@@ -5685,7 +5695,7 @@ export function createSpecialManager(ctx) {
         ctx.burst(e.pos.clone().setY(1.0), '#7be8ff', 8, 4.2);
       } else if (now >= (e.spShieldNextT || 0)) {
         e.spShieldNextT = now + 0.55;
-        e.spShieldHits -= (e.spMode === 'escort' ? 0.28 : 0.35);
+        e.spShieldHits -= (e.spMode === 'escort' ? 0.45 : 0.35);
         ctx.burst(e.pos.clone().setY(1.0), '#7be8ff', 5, 3.0);
       }
       if (e.spShieldHits <= 0) {

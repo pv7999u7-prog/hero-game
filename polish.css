@@ -107,7 +107,12 @@
 #result.win .r-chest.open .drop-list{opacity:1;transform:none}
 @media (orientation:portrait){
   #result.win{background:linear-gradient(180deg,rgba(30,20,70,0) 26%,rgba(30,20,70,.5) 60%);align-items:center;justify-content:flex-end;padding:0 14px max(18px,env(safe-area-inset-bottom))}
-  #result.win .panel{width:min(620px,94vw);max-width:620px;max-height:64vh}
+  #result.win .panel{width:min(620px,94vw);max-width:620px;max-height:74vh;padding:16px 18px}
+  #result.win #rstars{height:46px;margin:-2px 0 2px}
+  #result.win #rstars i{font-size:38px}
+  #result.win #rstars i:nth-child(2){font-size:46px;margin-top:-6px}
+  #result.win #rtitle{font-size:24px;margin-bottom:6px}
+  #result.win #rbody{font-size:15.5px;line-height:1.58}
   @keyframes panelIn{0%{opacity:0;transform:translateY(60px)}100%{opacity:1;transform:none}}
 }
 @media (max-height:500px){#rstars{height:40px}#rstars i{font-size:30px}#rstars i:nth-child(2){font-size:36px;margin-top:-4px}}

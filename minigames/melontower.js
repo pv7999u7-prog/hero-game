@@ -1,7 +1,7 @@
 // 小遊戲 6：🍉 頭頂瓜塔疊高高（melontower）— 僅在 BETA 開啟時運作
 // 撿西瓜疊在頭頂走回中央籃子交貨（疊越高倍率越高），急轉或急停會讓瓜塔搖晃，格擋可穩住塔，普攻趕走偷啄烏鴉，後段出現彈跳金瓜！
 import * as THREE from 'three';
-import { melonBodyGeo, melonTop, basket } from '../props3d.js?v=20261225a';
+import { melonBodyGeo, melonTop, basket } from '../props3d.js?v=20261225b';
 
 export const id = 'melontower';
 export const attackLocked = false;
@@ -22,11 +22,11 @@ const STACK_MUL = [1, 1.0, 1.5, 2.0, 2.5, 3.0, 3.5];
 
 // 第 1～5 章難度曲線（1/2/3 星門檻、搖晃靈敏度、烏鴉間隔、最多同時烏鴉數）
 const CH_CFG = [
-  { stars: [95,  145, 190], swayMul: 1.04, crowGap: 9.8, maxCrows: 1, crowSpd: 3.9 },
-  { stars: [105, 156, 202], swayMul: 1.10, crowGap: 8.8, maxCrows: 1, crowSpd: 4.15 },
-  { stars: [115, 168, 214], swayMul: 1.16, crowGap: 7.9, maxCrows: 2, crowSpd: 4.4 },
-  { stars: [125, 180, 226], swayMul: 1.22, crowGap: 7.2, maxCrows: 2, crowSpd: 4.65 },
-  { stars: [135, 192, 238], swayMul: 1.28, crowGap: 6.6, maxCrows: 2, crowSpd: 4.9 },
+  { stars: [86,  130, 172], swayMul: 1.02, crowGap: 9.8, maxCrows: 1, crowSpd: 3.9 },
+  { stars: [94,  140, 182], swayMul: 1.06, crowGap: 8.8, maxCrows: 1, crowSpd: 4.15 },
+  { stars: [102, 150, 192], swayMul: 1.10, crowGap: 7.9, maxCrows: 2, crowSpd: 4.4 },
+  { stars: [110, 160, 202], swayMul: 1.14, crowGap: 7.4, maxCrows: 2, crowSpd: 4.6 },
+  { stars: [118, 170, 212], swayMul: 1.18, crowGap: 6.9, maxCrows: 2, crowSpd: 4.8 },
 ];
 
 function cfgOf(ch) {
