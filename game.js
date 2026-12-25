@@ -1,30 +1,30 @@
 // DailyStudy · 遊戲主程式
 // 角色／骷髏模型：KayKit (Kay Lousberg) CC0；史萊姆、菇菇、場景為程式生成原創造型
 import * as THREE from 'three';
-import { GLTFLoader } from './lib/GLTFLoader.js?v=20261224y';
+import { GLTFLoader } from './lib/GLTFLoader.js?v=20261224z';
 import * as SkeletonUtils from './lib/SkeletonUtils.js';
-import * as P from './progress.js?v=20261224y';
+import * as P from './progress.js?v=20261224z';
 // 試玩新功能開關（家長專區開啟，只存在這台裝置；孩子的裝置預設關閉）：特殊關卡、星光通行證、營地家園
 // 小遊戲、星光通行證、營地家園：預設開啟，家長可在「家長專區 → 遊戲」對這台裝置關閉
 const BETA = P.preview || /[?&]beta=1/.test(location.search) || (() => { try { return localStorage.getItem('heroFeatOff') !== '1'; } catch (_) { return true; } })();
 const BETA_TOOLS = /[?&]beta=1/.test(location.search);   // 測試工具只有網址加 beta=1 才顯示
 P.setBeta(BETA);
-import { buildWorld as buildStageWorld, STAR_TEX } from './world.js?v=20261224y';
-import { BUILD } from './monsters.js?v=20261224y';
-import * as AU from './audio.js?v=20261224y';
-import * as Study from './study/study.js?v=20261224y';
-import * as NewHero from './newhero.js?v=20261224y';
-import * as WING3D from './wings3d.js?v=20261224y';
-import * as PETS3D from './pets3d.js?v=20261224y';
-import * as BOSS3D from './boss3d.js?v=20261224y';
-import { createSpecialManager, buildMimic } from './special.js?v=20261224y';
+import { buildWorld as buildStageWorld, STAR_TEX } from './world.js?v=20261224z';
+import { BUILD } from './monsters.js?v=20261224z';
+import * as AU from './audio.js?v=20261224z';
+import * as Study from './study/study.js?v=20261224z';
+import * as NewHero from './newhero.js?v=20261224z';
+import * as WING3D from './wings3d.js?v=20261224z';
+import * as PETS3D from './pets3d.js?v=20261224z';
+import * as BOSS3D from './boss3d.js?v=20261224z';
+import { createSpecialManager, buildMimic } from './special.js?v=20261224z';
 BUILD.mimic = buildMimic;
-import * as HOME3D from './home3d.js?v=20261224y';
-import { createHomeWalkManager } from './homewalk.js?v=20261224y';
-import { windFx, precompileWindFx, getWindFxPoolStats } from './windfx.js?v=20261224y';
-import { skillFx, precompileSkillFx, skillFxStats, bossShotMesh, tickBossShots } from './skillfx.js?v=20261224y';
-import { buildLoot } from './props3d.js?v=20261224y';
-import { SKILL_ICO, GEAR_ICO, ICO } from './icons.js?v=20261224y';
+import * as HOME3D from './home3d.js?v=20261224z';
+import { createHomeWalkManager } from './homewalk.js?v=20261224z';
+import { windFx, precompileWindFx, getWindFxPoolStats } from './windfx.js?v=20261224z';
+import { skillFx, precompileSkillFx, skillFxStats, bossShotMesh, tickBossShots } from './skillfx.js?v=20261224z';
+import { buildLoot } from './props3d.js?v=20261224z';
+import { SKILL_ICO, GEAR_ICO, ICO } from './icons.js?v=20261224z';
 
 // ================= 平衡數值（之後 100 關都從這裡調） =================
 const CLASSES = {
@@ -3865,7 +3865,7 @@ function tornado(follow, dur, rad = 1, gold = false) {
 const FX_SHEETS = {};
 const FX_N = { tornado_blue: 23, spin_gold: 24, spin_fire: 24, judge: 24, bash: 24, roar: 24, leap: 24, spin_lv1: 24, mage_fire: 24, mage_fire_blue: 24, mage_nova: 24, mage_heal: 24, mage_heal_gold: 24, mage_blink: 24, mage_storm: 24, knight_crush: 24, knight_crush_aw: 24, knight_flame: 24, knight_flame_aw: 24, mage_chain: 24, mage_chain_aw: 24, mage_vortex: 24, mage_vortex_aw: 24, dodge: 24, perfect_dodge: 24, perfect_block: 24, block_shield: 24 };   // 每張序列圖的格數（6×4）
 function fxSheet(name, cols, rows, n) {
-  if (!FX_SHEETS[name]) { const t = new THREE.TextureLoader().load(`assets/fx/${name}.webp?v=20261224y`); t.colorSpace = THREE.SRGBColorSpace; FX_SHEETS[name] = { t, cols, rows, n }; }
+  if (!FX_SHEETS[name]) { const t = new THREE.TextureLoader().load(`assets/fx/${name}.webp?v=20261224z`); t.colorSpace = THREE.SRGBColorSpace; FX_SHEETS[name] = { t, cols, rows, n }; }
   return FX_SHEETS[name];
 }
 // 序列圖：整張一個 sprite（不再拆上下兩層，避免中間一條切線、怪物一半在前一半在後）。
@@ -6505,7 +6505,9 @@ function startStageNow(opts = {}) {
       }
     }
   }
+  const preReady = Boolean(opts.coop && coopPreReady);
   cleanup(); $('camp').classList.add('hidden');
+  coopPreReady = preReady;   // 隊友比房主先載入完時，「準備好了」不能被 cleanup 清掉，否則兩邊乾等到逾時
   coopMode = Boolean(COOP_BOT || opts.coop || opts.peer);
   coopHelpMode = opts.coop && opts.coopModeType === 'help' ? 'help' : 'normal';
   coopHelperRole = opts.coop ? (opts.coopHelper || null) : null;
@@ -10576,13 +10578,64 @@ async function startDemo(stage, key, star = 0, directBoss = false, special = '')
   if (state !== 'play') { endDemo(); return; }
   if (directBoss) sbxJumpLastWave();
 }
+// ================= 家長雙人合作試打：兩台 iPad 各選職業，房主選 Boss，等級與裝備直接給該關「認真」程度；不存檔 =================
+const CT_JOBS = [['paladin', '聖騎士', 'knight'], ['berserker', '狂戰士', 'knight'], ['elem', '元素大法師', 'mage'], ['star', '星辰祭司', 'mage']];
+const NO_SAVE = {};   // 這台還沒有角色時，用來記住「原本沒有存檔」
+const ctPick = { boss: '8', job: 'paladin', from: 'boss' };
+let coopTry = null;   // { role, job, stage, star, direct }；房客連上房主後才知道 stage
+const ctJob = (id) => CT_JOBS.find(j => j[0] === id) || CT_JOBS[0];
+const ctBossName = (c) => (c.star ? `${'★'.repeat(c.star)} ${DRAGON_STAR[c.star].name}` : `第 ${c.stage} 關 ${bossTitle(c.stage)}`);
+// 對方傳來的設定先檢查再用
+function ctCfg(t) {
+  const stage = Math.round(Number(t && t.stage)), star = Math.min(3, Math.max(0, Math.round(Number(t && t.star)) || 0));
+  if (!P.isBossStage(stage) || (star && stage !== P.STAGES)) return null;
+  return { stage, star, direct: Boolean(t.direct) };
+}
+function ctSave(jobId, c) {
+  const [job, , key] = ctJob(jobId), s = P.refProfile(c.stage, key, 'mid');
+  if (s.adv) s.adv = job;
+  s.potions = 3; if (c.star) s.cleared = P.STAGES;
+  return s;
+}
+function ctSetSave() {
+  sv = ctSave(coopTry.job, coopTry);
+  sv.pin = demoBak.pin || ''; sv.name = demoBak.name || ''; sv.gender = P.normalizeGender(demoBak.gender);
+}
+// 隊友的等級、裝備一律由這台照同一套規則算，兩台數值才會一致
+function ctPeer(peer, c) {
+  return { ...P.coopProfileStats(ctSave(peer.trial && peer.trial.job, c)), name: peer.name || '', gender: peer.gender, trial: peer.trial };
+}
+const ctStartOpts = () => (coopTry ? { demo: true, ...(coopTry.star ? { challenge: true, star: coopTry.star } : {}) } : {});
+function coopTryHtml() {
+  const opt = (list, cur) => list.map(([v, t]) => `<option value="${v}" ${v === cur ? 'selected' : ''}>${t}</option>`).join('');
+  const bosses = P.CHAPTER_NAMES.map((nm, i) => `<optgroup label="第 ${i + 1} 章 ${nm}">${opt([8, 16, 24].map(r => { const st = i * P.CH_LEN + r; return [String(st), ctBossName({ stage: st })]; }), ctPick.boss)}</optgroup>`).join('')
+    + `<optgroup label="星級龍">${opt([1, 2, 3].map(k => [`s${k}`, ctBossName({ star: k })]), ctPick.boss)}</optgroup>`;
+  return `<div class="ct-card" id="ct-card"><b>👫 雙人合作試打</b>
+  <small>兩台 iPad 都打開這裡。兩人都直接用該關「認真」程度的等級和裝備，不會存檔，也不影響孩子的進度。</small>
+  <label><span>這台的職業</span><select id="ct-job">${opt(CT_JOBS, ctPick.job)}</select></label>
+  <small>第 1 章的 Boss 還沒到轉職等級時，會用劍士或法師。</small>
+  <label><span>要打的 Boss</span><select id="ct-boss">${bosses}</select></label>
+  <label><span>從哪裡開始</span><select id="ct-from">${opt([['boss', '直接打 Boss'], ['all', '從第 1 波開始']], ctPick.from)}</select></label>
+  <div class="ct-btns"><button class="mini" data-p="ctHost">開房間</button><button class="mini alt" data-p="ctJoin">輸入房號加入</button></div>
+  <small>開房間的那台決定 Boss，加入的那台只要選職業。</small></div>`;
+}
+function startCoopTry(role) {
+  if (demoBak || sbxBak || coopTry) return;
+  const star = ctPick.boss[0] === 's' ? +ctPick.boss[1] : 0;
+  coopTry = { role, job: ctPick.job, stage: star ? P.STAGES : role === 'host' ? +ctPick.boss : 8, star: role === 'host' ? star : 0, direct: ctPick.from === 'boss' };
+  if (role === 'guest') coopTry.stage = 8;
+  demoBak = sv || NO_SAVE; P.setSaveLock(true); ctSetSave();
+  openCoopModal();
+  if (role === 'host') startCoopHost(); else { coopView = 'keypad'; renderCoopModal(); }
+}
 function endDemo() {
   if (!demoBak) return;
+  coopTry = null;
   cleanup(); player = null;
   if (coopMod && coopMod.getState().code && $('coop-modal').classList.contains('hidden')) {
     coopMod.leave().catch(() => {});
   }
-  sv = demoBak; demoBak = null; P.setSaveLock(false);
+  sv = demoBak === NO_SAVE ? null : demoBak; demoBak = null; P.setSaveLock(false);
   $('hud').classList.add('hidden'); $('result').classList.add('hidden'); $('pause').classList.add('hidden');
   showTitle(); renderParent(); $('parent').classList.remove('hidden');
 }
@@ -10889,7 +10942,7 @@ function renderParent() {
   $('ptabs').querySelectorAll('button[data-ptab]').forEach(b => b.classList.toggle('on', b.dataset.ptab === parentTab));
   $('ptabs').querySelector('.on')?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
   if (parentTab !== 'game') { Study.renderParentStudy($('pbody'), parentTab); return; }
-  if (!sv) { $('pbody').innerHTML = previewCardHtml() + '<div class="pstat">還沒有建立遊戲角色。孩子選好角色後，這裡會出現遊戲設定。</div>'; return; }
+  if (!sv) { $('pbody').innerHTML = previewCardHtml() + coopTryHtml() + '<div class="pstat">還沒有建立遊戲角色。孩子選好角色後，這裡會出現遊戲設定。</div>'; return; }
   P.rollDay(sv);
   const cap = P.progressCap(sv), lag = P.behind(sv), bonus = sv.bonus && sv.bonus.day === sv.day;
   const ms = P.mainStatus(sv), wk = ['日', '一', '二', '三', '四', '五', '六'];
@@ -10916,6 +10969,7 @@ function renderParent() {
   ${P.preview ? '' : `<div class="prow"><span>🎪 小遊戲、星光通行證、家園佈置：<b>${BETA ? '開啟中' : '已關閉'}</b><small>只影響這台裝置；關閉不會刪除進度</small></span><button class="mini" data-p="beta">${BETA ? '關閉' : '開啟'}</button></div>`}
   ${addSpRowHtml}
   ${BETA_TOOLS && !P.preview ? `<div class="prow"><span>🌟 BETA 測試工具<small>僅改星彩幣、今日特殊關、通行證與家園進度，不動孩子等級、裝備與主線關卡<br><b id="p-sp-power-mul">打怪特殊關動態倍率：×${spPwr.mul.toFixed(2)}（第 ${spPwr.stage} 關基準，戰力比 ${Math.round(spPwr.ratio * 100)}%）</b></small></span><span style="display:flex;flex-wrap:wrap;gap:6px;justify-content:flex-end"><button class="mini" data-p="betaStar100">＋100 星彩幣</button><button class="mini alt" data-p="betaResetDailySp">重置今日特殊關卡</button><button class="mini" data-p="betaPass10">通行證 +10 階（測試）</button><button class="mini alt" data-p="betaHomeAll">解鎖全部家園裝飾（測試）</button><button class="mini gray" data-p="betaReset">重置通行證／家園（測試）</button></span></div>` : ''}
+  ${coopTryHtml()}
   ${demoHtml()}
   <small>今天是星期${wk[new Date().getDay()]}。主線狀態：${ms.ok ? '可以打' : MAIN_WHY[ms.why]}</small>`;
 }
@@ -10926,6 +10980,7 @@ $('p-close').addEventListener('click', () => {
 });
 $('pbody').addEventListener('change', (ev) => {
   if (parentTab !== 'game' || ev.target.id.startsWith('pv-')) return;
+  if (ev.target.id.startsWith('ct-')) { ctPick[ev.target.id.slice(3)] = ev.target.value; return; }
   if (ev.target.id === 'p-demo-cls') { demoCls = ev.target.value; return; }
   if (ev.target.id === 'p-demo-tier') { demoTier = ev.target.value; return; }
   if (ev.target.id === 'p-add-sp-sel') return;
@@ -10945,6 +11000,7 @@ $('pbody').addEventListener('click', (ev) => {
   const b = ev.target.closest('button[data-p]'); if (!b || b.disabled) return;
   const k = b.dataset.p;
   if (k === 'pvOn' || k === 'pvOff' || k === 'pvReset') { previewAction(k); return; }
+  if (k === 'ctHost' || k === 'ctJoin') { startCoopTry(k === 'ctHost' ? 'host' : 'guest'); return; }
   if (k === 'cap-') sv.capAdj = (sv.capAdj || 0) - 1;
   if (k === 'cap+') sv.capAdj = (sv.capAdj || 0) + 1;
   if (k === 'bonus' && confirm('今天加開一次補課（多 10 分鐘戰鬥＋5 分鐘營地）？')) { sv.battleUsed = Math.min(sv.battleUsed || 0, P.battleBase()); sv.campUsed = Math.min(sv.campUsed || 0, P.DAY.camp); sv.bonus = { day: sv.day, battle: P.DAY.battle, camp: P.DAY.camp }; }
@@ -11415,7 +11471,7 @@ setWorld(sv ? sv.stage : 1, false);
 loop();
 
 // ================= Service Worker 離線快取與背景預先下載 =================
-const SW_APP_VER = '20261224y';
+const SW_APP_VER = '20261224z';
 const SW_CORE_CACHE = `hero-core-${SW_APP_VER}`;
 const SW_ASSET_CACHE = `hero-assets-${SW_APP_VER}`;
 const SW_META_CACHE = 'hero-meta-v1';
@@ -11757,6 +11813,7 @@ function beginNetSession(role, peerObj) {
   updateCoopHud();
 }
 
+const ctFirstWave = () => (coopTry && coopTry.direct ? curWaves.length - 1 : 0);
 function hostStartCoopBattle() {
   if (!isNetHost() || net.battleStarted) return;
   net.battleStarted = true;
@@ -11764,9 +11821,9 @@ function hostStartCoopBattle() {
   net.lastRecvAt = Date.now();
   netEmit('go', { stage: curStage, timeLeft: +timeLeft.toFixed(1) });
   const ch = P.chapterOf(curStage);
-  banner(coopHelpMode === 'help' ? `🤝 幫手模式・第 ${curStage} 關 Boss` : `第 ${ch} 章 · ${P.CHAPTER_NAMES[ch - 1]} · 第 ${curStage} 關`, 1.4);
+  banner(coopTry ? `👫 合作試打・${ctBossName(coopTry)}` : coopHelpMode === 'help' ? `🤝 幫手模式・第 ${curStage} 關 Boss` : `第 ${ch} 章 · ${P.CHAPTER_NAMES[ch - 1]} · 第 ${curStage} 關`, 1.4);
   sendHostSnapshot();
-  later(1.2, () => { if (state === 'play') startWave(0); });
+  later(1.2, () => { if (state === 'play') startWave(ctFirstWave()); });
 }
 
 function packPlayer(pl) {
@@ -12433,10 +12490,10 @@ function handleNetDisconnect(reason, opts = {}) {
     if (coopMod) coopMod.leave().catch(() => {});
     banner('隊友斷線了，繼續單人戰鬥！', 2.8, true);
     if (!wasStarted && waveIdx < 0 && state === 'play') {
-      later(0.8, () => { if (state === 'play' && waveIdx < 0) startWave(0); });
+      later(0.8, () => { if (state === 'play' && waveIdx < 0) startWave(ctFirstWave()); });
     }
   } else if (role === 'guest') {
-    const refundBossTry = hostLeft && localOnline && !bothDown && bossMain;
+    const refundBossTry = hostLeft && localOnline && !bothDown && bossMain && !coopTry;
     net.ended = true;
     stopNetSync();
     coopMode = false;
@@ -12455,6 +12512,7 @@ function handleNetDisconnect(reason, opts = {}) {
     banner(banMsg, 2.0, true);
     net.campTimer = setTimeout(() => {
       net.campTimer = null;
+      if (demoBak) { endDemo(); toast(toastMsg, 3000); return; }
       openCamp().then(() => toast(toastMsg, 3000));
     }, 900);
   }
@@ -12480,7 +12538,7 @@ function handleCoopMessage(type, data) {
     if (coopStarting || net.active) return;
     const role = coopMod ? coopMod.getState().role : null;
     if (role !== 'guest') return;
-    if (data?.hostProfile) coopPeer = data.hostProfile;
+    if (data?.hostProfile && !coopTry) coopPeer = data.hostProfile;
     const el = checkCoopStartEligible(coopPeer, 'guest');
     if (!el.ok) {
       toast(el.msg);
@@ -12491,12 +12549,13 @@ function handleCoopMessage(type, data) {
     coopStartAbortMsg = '';
     $('coop-modal').classList.add('hidden');
     const startMode = data?.mode === 'help' ? 'help' : (data?.mode === 'normal' ? 'normal' : (el.mode || 'normal'));
-    const st = Number(data?.stage) || el.stage || sv.stage;
+    const st = coopTry ? coopTry.stage : Number(data?.stage) || el.stage || sv.stage;
     const startHelper = data?.helper !== undefined ? data.helper : el.helper;
-    const peerProf = data?.hostProfile || coopPeer;
-    startStage({ coop: true, role: 'guest', stage: st, peer: peerProf, coopModeType: startMode, coopHelper: startHelper })
-      .then((ok) => { if (!ok) coopStarting = false; })
-      .catch(() => { coopStarting = false; });
+    const peerProf = coopTry ? coopPeer : data?.hostProfile || coopPeer;
+    if (coopTry) $('parent').classList.add('hidden');
+    startStage({ coop: true, role: 'guest', stage: st, peer: peerProf, coopModeType: startMode, coopHelper: startHelper, ...ctStartOpts() })
+      .then((ok) => { if (!ok) { coopStarting = false; if (coopTry) endDemo(); } })
+      .catch(() => { coopStarting = false; if (coopTry) endDemo(); });
     return;
   }
   if (type === 'startReject') {
@@ -12629,7 +12688,7 @@ function handleCoopMessage(type, data) {
 async function loadCoopMod() {
   if (coopMod) return coopMod;
   if (!coopModPromise) {
-    coopModPromise = import('./coop.js?v=20261224y').then((m) => {
+    coopModPromise = import('./coop.js?v=20261224z').then((m) => {
       coopMod = m;
       if (!coopMsgWired) {
         coopMsgWired = true;
@@ -12682,6 +12741,11 @@ function myCoopWhyText(st) {
 
 function checkCoopStartEligible(peer = coopPeer, role = null) {
   if (!sv) return { ok: false, mode: null, stage: 0, helper: null, msg: '尚未建立角色' };
+  if (coopTry) {
+    if (peer && !(peer.trial && (coopTry.role === 'host' || ctCfg(peer.trial)))) return { ok: false, mode: null, stage: 0, helper: null, msg: '對方要從「家長專區 → 遊戲 → 雙人合作試打」進來' };
+    return { ok: true, mode: 'normal', stage: coopTry.stage, helper: null, msg: '' };
+  }
+  if (peer && peer.trial) return { ok: false, mode: null, stage: 0, helper: null, msg: '這是家長試打的房間，請從「家長專區 → 遊戲 → 雙人合作試打」加入' };
   const me = myCoopStatus();
   if (!me.studyDone) return { ok: false, mode: null, stage: 0, helper: null, msg: '請先完成今天的學習，才能一起打 Boss' };
   if (peer && peer.studyDone === false) return { ok: false, mode: null, stage: 0, helper: null, msg: '隊友還沒完成今天的學習' };
@@ -12751,6 +12815,8 @@ function checkCoopStartEligible(peer = coopPeer, role = null) {
 }
 
 function coopProfile() {
+  // 試打房間：不帶真實進度，沒更新的舊版也不會誤開一般合作
+  if (coopTry) return { ...P.coopProfileStats(sv), stage: coopTry.stage, cleared: 0, mainOk: false, bossOk: false, helpDone: true, battleLeft: 0, canStart: true, studyDone: true, trial: { job: coopTry.job, stage: coopTry.stage, star: coopTry.star, direct: coopTry.direct } };
   const st = myCoopStatus();
   return {
     ...P.coopProfileStats(sv),
@@ -12801,7 +12867,7 @@ function renderCoopModal() {
   } else if (coopView === 'waiting') {
     body.innerHTML = `
       <div class="coop-code" id="coop-room-code">${escHtml(coopRoomCode)}</div>
-      <div class="coop-sub">請另一台 iPad 輸入這個房號</div>
+      <div class="coop-sub">${coopTry ? `要打：<b>${ctBossName(coopTry)}</b><br>另一台 iPad 到「家長專區 → 遊戲 → 雙人合作試打」，選好職業後輸入這個房號` : '請另一台 iPad 輸入這個房號'}</div>
       <div class="coop-wait">等待隊友加入…</div>
       <button type="button" class="btn ghost" data-coop="leave">✖ 離開</button>
     `;
@@ -12847,7 +12913,7 @@ function renderCoopModal() {
     }
     body.innerHTML = `
       <div class="coop-ok">✅ 已連線！</div>
-      <div class="coop-sub">房號 <b>${escHtml(coopRoomCode)}</b></div>
+      <div class="coop-sub">房號 <b>${escHtml(coopRoomCode)}</b>${coopTry && el.ok ? `<br>要打：<b>${ctBossName(coopTry)}</b>${coopTry.direct ? '（直接打 Boss）' : ''}<br>這台：<b>Lv.${sv.level} ${P.advName(sv)}</b>` : ''}</div>
       <div class="coop-peer">
         <div class="coop-peer-info">${formatPeerLine(coopPeer)}</div>
         <div class="coop-ping" id="coop-ping">${transportLabel(mode)}・${coopPingMs !== null ? `延遲 ${coopPingMs} ms` : '延遲測試中…'}</div>
@@ -12876,6 +12942,10 @@ function coopCallbacks() {
   return {
     onPeer(peer) {
       coopPeer = peer;
+      if (coopTry && peer.trial) {
+        const c = coopTry.role === 'guest' ? ctCfg(peer.trial) : coopTry;
+        if (c) { if (coopTry.role === 'guest') { Object.assign(coopTry, c); ctSetSave(); } coopPeer = ctPeer(peer, coopTry); }
+      }
       coopPingMs = null;
       coopTransportMode = coopMod ? coopMod.transport() : 'relay';
       coopView = 'connected';
@@ -12940,11 +13010,13 @@ function openCoopModal() {
   coopStarting = false;
   coopStartAbortMsg = '';
   if (!net.active) net.ended = false;
+  $('coop-title').textContent = coopTry ? '👫 雙人合作試打' : '👫 合作打 Boss';
   renderCoopModal();
   $('coop-modal').classList.remove('hidden');
 }
 
 async function closeCoopModal() {
+  const wasTry = Boolean(coopTry);
   $('coop-modal').classList.add('hidden');
   coopBusy = false;
   coopStarting = false;
@@ -12953,6 +13025,7 @@ async function closeCoopModal() {
   coopPingMs = null;
   coopRoomCode = '';
   coopInput = '';
+  if (wasTry) { endDemo(); return; }   // 還原孩子的存檔、離開房間、回家長專區
   if (coopMod) {
     try { await coopMod.leave(); } catch (_) {}
   }
@@ -12995,7 +13068,7 @@ async function submitCoopJoin() {
     if (!res || $('coop-modal').classList.contains('hidden')) return;
     coopRoomCode = res.code;
     if (coopView !== 'connected') {
-      coopPeer = res.peer;
+      if (!coopTry) coopPeer = res.peer;
       coopView = 'connected';
       renderCoopModal();
     }
@@ -13024,11 +13097,12 @@ async function hostClickStartCoop() {
   const st = el.stage;
   coopMod.send('start', { mode: el.mode, stage: st, helper: el.helper, hostProfile: myProf }, { reliable: true });
   $('coop-modal').classList.add('hidden');
+  if (coopTry) $('parent').classList.add('hidden');
   try {
-    const started = await startStage({ coop: true, role: 'host', stage: st, peer: peerProf, coopModeType: el.mode, coopHelper: el.helper });
-    if (!started) coopStarting = false;
+    const started = await startStage({ coop: true, role: 'host', stage: st, peer: peerProf, coopModeType: el.mode, coopHelper: el.helper, ...ctStartOpts() });
+    if (!started) { coopStarting = false; if (coopTry) endDemo(); }
   } catch (_) {
-    coopStarting = false;
+    coopStarting = false; if (coopTry) endDemo();
   }
 }
 
@@ -13052,6 +13126,7 @@ $('coop-modal').addEventListener('click', (ev) => {
   else if (act === 'join') { coopInput = ''; coopErr = ''; coopBusy = false; coopView = 'keypad'; renderCoopModal(); }
   else if (act === 'submit') submitCoopJoin();
   else if (act === 'start') hostClickStartCoop();
+  else if (act === 'menu' && coopTry) closeCoopModal();
   else if (act === 'menu') {
     if (coopMod) coopMod.leave().catch(() => {});
     coopErr = ''; coopBusy = false; coopView = 'menu'; renderCoopModal();

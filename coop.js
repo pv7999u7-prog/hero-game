@@ -192,6 +192,9 @@ function cleanProfile(profile) {
     canStart: profile?.canStart !== false,
     studyDone: profile?.studyDone !== false,
   };
+  // 家長雙人合作試打：房主決定 Boss，雙方各帶職業
+  const t = profile?.trial;
+  if (t && typeof t === 'object') out.trial = { job: String(t.job || '').slice(0, 16), stage: num(t.stage, 8), star: num(t.star, 0), direct: Boolean(t.direct) };
   const st = cleanStats(profile?.stats);
   if (st) out.stats = st;
   return out;

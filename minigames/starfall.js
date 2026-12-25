@@ -1,7 +1,7 @@
 // 小遊戲 1：⭐ 流星收集賽（starfall）
 // 60 秒內收集落下的小／中／大星星（1／3／5 分），閃避密集落石與後段出現的深紅「炸彈星」（-5 分）
 import * as THREE from 'three';
-import { starBody, bombStar, sparkBall, meteorRock, trail } from '../props3d.js?v=20261224y';
+import { starBody, bombStar, sparkBall, meteorRock, trail } from '../props3d.js?v=20261224z';
 
 export const id = 'starfall';
 export const attackLocked = true;
