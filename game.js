@@ -1,30 +1,30 @@
 // DailyStudy · 遊戲主程式
 // 角色／骷髏模型：KayKit (Kay Lousberg) CC0；史萊姆、菇菇、場景為程式生成原創造型
 import * as THREE from 'three';
-import { GLTFLoader } from './lib/GLTFLoader.js?v=20261224x';
+import { GLTFLoader } from './lib/GLTFLoader.js?v=20261224y';
 import * as SkeletonUtils from './lib/SkeletonUtils.js';
-import * as P from './progress.js?v=20261224x';
+import * as P from './progress.js?v=20261224y';
 // 試玩新功能開關（家長專區開啟，只存在這台裝置；孩子的裝置預設關閉）：特殊關卡、星光通行證、營地家園
 // 小遊戲、星光通行證、營地家園：預設開啟，家長可在「家長專區 → 遊戲」對這台裝置關閉
 const BETA = P.preview || /[?&]beta=1/.test(location.search) || (() => { try { return localStorage.getItem('heroFeatOff') !== '1'; } catch (_) { return true; } })();
 const BETA_TOOLS = /[?&]beta=1/.test(location.search);   // 測試工具只有網址加 beta=1 才顯示
 P.setBeta(BETA);
-import { buildWorld as buildStageWorld, STAR_TEX } from './world.js?v=20261224x';
-import { BUILD } from './monsters.js?v=20261224x';
-import * as AU from './audio.js?v=20261224x';
-import * as Study from './study/study.js?v=20261224x';
-import * as NewHero from './newhero.js?v=20261224x';
-import * as WING3D from './wings3d.js?v=20261224x';
-import * as PETS3D from './pets3d.js?v=20261224x';
-import * as BOSS3D from './boss3d.js?v=20261224x';
-import { createSpecialManager, buildMimic } from './special.js?v=20261224x';
+import { buildWorld as buildStageWorld, STAR_TEX } from './world.js?v=20261224y';
+import { BUILD } from './monsters.js?v=20261224y';
+import * as AU from './audio.js?v=20261224y';
+import * as Study from './study/study.js?v=20261224y';
+import * as NewHero from './newhero.js?v=20261224y';
+import * as WING3D from './wings3d.js?v=20261224y';
+import * as PETS3D from './pets3d.js?v=20261224y';
+import * as BOSS3D from './boss3d.js?v=20261224y';
+import { createSpecialManager, buildMimic } from './special.js?v=20261224y';
 BUILD.mimic = buildMimic;
-import * as HOME3D from './home3d.js?v=20261224x';
-import { createHomeWalkManager } from './homewalk.js?v=20261224x';
-import { windFx, precompileWindFx, getWindFxPoolStats } from './windfx.js?v=20261224x';
-import { skillFx, precompileSkillFx, skillFxStats, bossShotMesh, tickBossShots } from './skillfx.js?v=20261224x';
-import { buildLoot } from './props3d.js?v=20261224x';
-import { SKILL_ICO, GEAR_ICO, ICO } from './icons.js?v=20261224x';
+import * as HOME3D from './home3d.js?v=20261224y';
+import { createHomeWalkManager } from './homewalk.js?v=20261224y';
+import { windFx, precompileWindFx, getWindFxPoolStats } from './windfx.js?v=20261224y';
+import { skillFx, precompileSkillFx, skillFxStats, bossShotMesh, tickBossShots } from './skillfx.js?v=20261224y';
+import { buildLoot } from './props3d.js?v=20261224y';
+import { SKILL_ICO, GEAR_ICO, ICO } from './icons.js?v=20261224y';
 
 // ================= 平衡數值（之後 100 關都從這裡調） =================
 const CLASSES = {
@@ -1912,6 +1912,7 @@ function disposePlayer(pl) {
   scene.remove(pl.a.root); pl.a.mixer.stopAllAction(); pl.a.mixer.uncacheRoot(pl.a.model);
   pl.a.root.traverse(o => {
     if (o.isSprite) { o.material.dispose(); return; }
+    if (o.isLineSegments) { o.geometry.dispose(); o.material.dispose(); return; }
     if (!o.isMesh || o.userData.shared) return;
     if (o.isSkinnedMesh && o.skeleton) o.skeleton.dispose();
     if (!o.isSkinnedMesh && !o.userData.glb && o.geometry !== FEATHER && o.geometry !== CREST) o.geometry.dispose();
@@ -2085,7 +2086,7 @@ function newPlayer(key, xray = false, custom = null) {
     titleText: pTitle, auraStyle: auraId,
     bar, titleBar, helpEl: null, revRing: null, reviveT: 0,
     cStat: { bossDmg: 0, totalDmg: 0, revives: 0, perfectBlock: 0, perfectDodge: 0, minHpFrac: 1, survived: true, ults: 0 },
-    adv: ad ? advId : '', advT: ad ? at : 0, aura, starCd: 0,
+    adv: ad ? advId : '', advT: ad ? at : 0, aura, starCd: 0, sg: { v: 0, t: 0, a: 0, g: null },
     a, c, key, bubble, hp: st.hp, maxHp: st.hp, atk: st.atk, def: st.def, crit: st.crit ?? 10, cdr: st.cdr ?? 0, skillBonus: st.skill ?? 0, bless: st.bless ?? 1,
     dmgPct: st.dmgPct || 0, aspd: st.aspd || 0, wingRegen: st.regen || 0, dr: st.dr || 0, wingRegenAcc: 0, wingRegenTicks: 0, wingRegenShown: 0,
     activePet: custom ? (custom.activePet || '') : ((sv && sv.activePet && P.PETS[sv.activePet]) ? sv.activePet : ''), pet: null, petName: custom ? custom.petName || '' : '',
@@ -3163,7 +3164,7 @@ function recolorDragon(model, star) {
 const FLAME = { fire: ['#ff3a0a', '#ffa030', ['#fff0a0', '#ffb04d', '#ff6a2a', '#ff3a1a']], blue: ['#1a5aff', '#8fe0ff', ['#e8fbff', '#9fe8ff', '#4fa8ff', '#2a6aff']], dark: ['#7a1aff', '#ff4ad0', ['#ffd0ff', '#ff6ae0', '#b04aff', '#6a1aff']] };
 const DRAGON_HP_CUT = 1.00;   // Boss 血量已整體下調，★1／★2 星級龍不再額外折減
 const DRAGON_HP3 = 0.96;      // 最終龍 ★3 專用血量係數
-const DRAGON_ATK = [0, 1.02, 1.09, 1.16];   // 最終龍 ★1／★2／★3 攻擊倍率：一定要依星級遞增（舊版 1.15／1.30／1.10，★2 反而比 ★3 難）
+const DRAGON_ATK = [0, 1.05, 1.13, 1.18];   // 最終龍 ★1／★2／★3 攻擊倍率：一定要依星級遞增（舊版 1.15／1.30／1.10，★2 反而比 ★3 難）
 const BOSS_SIZE = 2.4, BOSS_RAD = 1.25;   // 碰撞半徑 1.6→1.25（2026-12-19 Boss 外觀縮小後配合）
 const BOSS_H = 5.4;   // 2026-12-19 使用者：Boss 約主角（高 2.7）的 2 倍；最終星龍（dragon，第 120 關與星級挑戰）不縮   // Boss 外觀放大 2.4 倍才有魄力；碰撞半徑只放大 1.6 倍，攻擊範圍不會跟著暴增
 function kayRef() { const g = new THREE.Group(), m = new THREE.Mesh(new THREE.BoxGeometry(0.8, 1.75, 0.8)); m.position.y = 0.875; g.add(m); return g; }   // 骨架角色的身高參考（Q 版 3D 模型較壯，取原身高 7 成）
@@ -3333,7 +3334,7 @@ function banner(text, t = 1.8, localOnly = false) {
 }
 
 // ================= 戰鬥計算 =================
-const rageGuard = (p) => 1 - 0.35 * clamp(1 - p.hp / p.maxHp, 0, 1);   // 狂戰士：越受傷越耐打（最多 -35%）
+const rageGuard = (p) => 1 - 0.2 * clamp(1 - p.hp / p.maxHp, 0, 1);   // 狂戰士：越受傷越耐打（最多 -20%）
 function calcDmg(atk, mult, def, critRate = 10) {
   const crit = Math.random() < critRate / 100;
   let d = atk * mult * rand(0.9, 1.1) * (crit ? 1.6 : 1) - def * 0.5;
@@ -3363,7 +3364,7 @@ function damageEnemy(e, mult, opts = {}, pl = null) {
   if (opts.skill) mult *= SKILL_BOOST; else if (opts.basic) mult *= BASIC_MUL;
   const sid = opts.sid || '';   // 技能編號由呼叫端傳入（延遲落下的技能也不會算錯）
   let am = 1;
-  if (att.adv === 'berserker') am *= 1 + 0.3 * clamp(1 - att.hp / att.maxHp, 0, 1);   // 越受傷越猛
+  if (att.adv === 'berserker') { am *= 1 + 0.3 * clamp(1 - att.hp / att.maxHp, 0, 1); if (att.sg.v > 1) am *= 1.15; if (opts.basic || opts.skill) sigRage(att); }   // 越受傷越猛；狂暴中再 +15%
   if (att.dmgPct) am *= 1 + att.dmgPct / 100;
   if (att.dodgeBuff > 0) am *= 1.2;   // 完美閃避反擊增傷 +20%
   if (sid && (ADV_SK[att.adv] || []).includes(sid)) am *= ADV_SK_MUL[att.adv] || 1.25;
@@ -3518,7 +3519,7 @@ function hurtPlayer(src, mult, target = player) {
     let { d } = calcDmg(src ? src.atk : 30, mult * 0.25 * (p.adv === 'paladin' && p.advT >= 2 ? 0.92 : 1), p.def);
     if (p.dr > 0) d = Math.max(1, Math.round(d * (1 - Math.min(40, p.dr) / 100)));
     if (p.adv === 'berserker') d = Math.max(1, Math.round(d * rageGuard(p)));
-    p.hp -= d; floatText(d, p.pos, 'hurt'); AU.sfx('block');
+    d = sigAbsorb(p, d); p.hp -= d; floatText(d || '護盾', p.pos, d ? 'hurt' : 'info'); AU.sfx('block');
     if (BETA) SP.onPlayerHurt(p);
     { const frac = Math.max(0, p.hp) / Math.max(1, p.maxHp); if (p.cStat && frac < p.cStat.minHpFrac) p.cStat.minHpFrac = frac; if (isLocal(p)) { stats.tookDmg = true; if (frac < (stats.minHpFrac ?? 1)) stats.minHpFrac = frac; } }
     p.a.play(p.c.anim.blockHit, { loop: false, speed: 1.4 });
@@ -3545,7 +3546,7 @@ function hurtPlayer(src, mult, target = player) {
       if (isNetHost()) netEmit('fx', { k: 'petShield', who: p === player ? 0 : 1, on: false, proc: true });
     }
     if (p.adv === 'paladin' && p.advT >= 2) d = Math.max(1, Math.round(d * 0.92));
-    p.hp -= d; floatText(d, p.pos, 'hurt'); AU.sfx('hurt');
+    d = sigAbsorb(p, d); p.hp -= d; floatText(d || '護盾', p.pos, d ? 'hurt' : 'info'); AU.sfx(d ? 'hurt' : 'block');
     if (BETA) SP.onPlayerHurt(p);
     { const frac = Math.max(0, p.hp) / Math.max(1, p.maxHp); if (p.cStat && frac < p.cStat.minHpFrac) p.cStat.minHpFrac = frac; if (isLocal(p)) { stats.tookDmg = true; if (frac < (stats.minHpFrac ?? 1)) stats.minHpFrac = frac; } }
     if (isLocal(p) && window.__dmgLog) { const k = (src ? src.type : '?') + (mult > 1.5 ? '-slam' : ''); window.__dmgLog[k] = (window.__dmgLog[k] || 0) + d; }
@@ -3864,7 +3865,7 @@ function tornado(follow, dur, rad = 1, gold = false) {
 const FX_SHEETS = {};
 const FX_N = { tornado_blue: 23, spin_gold: 24, spin_fire: 24, judge: 24, bash: 24, roar: 24, leap: 24, spin_lv1: 24, mage_fire: 24, mage_fire_blue: 24, mage_nova: 24, mage_heal: 24, mage_heal_gold: 24, mage_blink: 24, mage_storm: 24, knight_crush: 24, knight_crush_aw: 24, knight_flame: 24, knight_flame_aw: 24, mage_chain: 24, mage_chain_aw: 24, mage_vortex: 24, mage_vortex_aw: 24, dodge: 24, perfect_dodge: 24, perfect_block: 24, block_shield: 24 };   // 每張序列圖的格數（6×4）
 function fxSheet(name, cols, rows, n) {
-  if (!FX_SHEETS[name]) { const t = new THREE.TextureLoader().load(`assets/fx/${name}.webp?v=20261224x`); t.colorSpace = THREE.SRGBColorSpace; FX_SHEETS[name] = { t, cols, rows, n }; }
+  if (!FX_SHEETS[name]) { const t = new THREE.TextureLoader().load(`assets/fx/${name}.webp?v=20261224y`); t.colorSpace = THREE.SRGBColorSpace; FX_SHEETS[name] = { t, cols, rows, n }; }
   return FX_SHEETS[name];
 }
 // 序列圖：整張一個 sprite（不再拆上下兩層，避免中間一條切線、怪物一半在前一半在後）。
@@ -4120,12 +4121,98 @@ function startUltStorm(center, lv = 1, extra = 0, pl = player) {
   }
 }
 
+// ================= 招牌能力：每個轉職從一轉起就有一個看得見的特色 =================
+// p.sg.v：聖騎士＝護盾剩餘比例 0～1；狂戰士＝怒氣 0～1，大於 1 是狂暴中；元素大法師＝元素球 0～3；星辰祭司＝守護星充能 0～1
+const SIG = { shieldCd: 10, shieldPct: [0.10, 0.14], rageHits: 16, rageDur: 6, starCd: 4.5, starHeal: [0.025, 0.035] };
+const sigTier = (p) => (p.advT >= 2 ? 1 : 0);
+function sigRage(p) {   // 狂戰士：打中累積怒氣；狂暴中打中回血（每 0.25 秒最多一次）
+  if (isNetGuest() || state !== 'play' || !isAlivePlayer(p)) return;
+  if (p.sg.v > 1) { if (p.sg.t <= 0) { p.sg.t = 0.25; const n = Math.round(p.maxHp * 0.012); if (p.hp < p.maxHp) p.hp = Math.min(p.maxHp, p.hp + n); } return; }
+  if (p.sg.t > 0) return;
+  p.sg.t = 0.12; p.sg.v = Math.min(1, p.sg.v + 1 / SIG.rageHits);
+  if (p.sg.v >= 0.999) { p.sg.v = 2; sigFx(p, 'rage', p.pos); }
+}
+function sigAbsorb(p, d) {   // 聖騎士：聖光護盾先吸收，破掉時反擊
+  if (p.adv !== 'paladin' || !(p.sg.v > 0)) return d;
+  const cap = p.maxHp * SIG.shieldPct[sigTier(p)], left = p.sg.v * cap - d;
+  if (left > 0) { p.sg.v = left / cap; return 0; }
+  p.sg.v = 0; p.sg.t = SIG.shieldCd; sigFx(p, 'holy', p.pos);
+  for (const e of near(p.pos, 3.8)) damageEnemy(e, 1.6, { color: '#ffe066', kb: 1.2, stun: 0.6, skill: true, pl: p });
+  return Math.round(-left);
+}
+function sigFx(p, s, at) {
+  const c = at.clone().setY(0);
+  if (s === 'holy') { skFx('aWave', c, { R: 3.9, th: HERO_COL.holy }); ring(c, '#ffe066', 3.8, 0.4); floatText('聖光反擊！', p.pos, 'info'); AU.sfx('perfect'); }
+  else if (s === 'shield') { ring(c, '#ffe28a', 1.9, 0.35); floatText('聖光護盾', p.pos, 'info'); }
+  else if (s === 'rage') { ring(c, '#ff5a3c', 3.0, 0.45); burst(new THREE.Vector3(c.x, 1.1, c.z), '#ff7a3c', 22, 6, 1.3); floatText('狂暴！', p.pos, 'info'); AU.sfx('cast_roar'); if (isLocal(p)) edgeFlash('#ff5a3c'); }
+  else if (s === 'elem') { skFx('aWave', c, { R: 3.9, th: HERO_COL.elem }); ring(c, '#8fe0ff', 3.2, 0.45); ring(c, '#c58cff', 2.2, 0.55); burst(new THREE.Vector3(c.x, 1, c.z), '#ffb066', 20, 6, 1.3); floatText('元素爆發！', p.pos, 'info'); AU.sfx('boom'); if (isLocal(p)) shake = Math.max(shake, 0.2); }
+  else if (s === 'star') {   // 守護星飛向敵人
+    const m = sigSprite('star', '#9a5cff', 1.3), a = new THREE.Vector3(p.pos.x, 2.3, p.pos.z), b = c.clone().setY(1);
+    addFx(m, 0.26, (o, k) => { o.position.lerpVectors(a, b, k); o.material.rotation = k * 8; }); later(0.26, () => { if (state === 'play') skFx('bPop', b, { R: 1.1, th: '#d9b8ff' }); }); AU.sfx('bolt');
+  }
+  if (isNetHost() && !net.inRemoteFx) netEmit('fx', { k: 'sig', s, who: p === player ? 0 : 1, x: +c.x.toFixed(1), z: +c.z.toFixed(1) });
+}
+const sigTexes = {};
+function sigTex(kind, c) {   // 專用貼圖：實色＋描邊，淺色地面也看得清楚（共用，不隨角色釋放）
+  const key = kind + c; if (sigTexes[key]) return sigTexes[key];
+  const cv = document.createElement('canvas'); cv.width = cv.height = 128; const x = cv.getContext('2d'), gr = (r0, r1, cy, st) => { const q = x.createRadialGradient(64, cy, r0, 64, cy, r1); st.forEach(([k, v]) => q.addColorStop(k, v)); return q; };
+  if (kind === 'flame') {
+    x.beginPath(); x.moveTo(72, 2); x.bezierCurveTo(70, 30, 104, 50, 102, 88); x.bezierCurveTo(100, 114, 84, 126, 64, 126); x.bezierCurveTo(42, 126, 26, 112, 26, 86); x.bezierCurveTo(26, 70, 36, 60, 40, 46); x.bezierCurveTo(46, 58, 50, 62, 54, 62); x.bezierCurveTo(52, 38, 58, 18, 72, 2);
+    x.fillStyle = gr(2, 92, 104, [[0, '#fff0a0'], [0.2, '#ffc23a'], [0.45, c], [0.8, c], [1, c + '30']]); x.fill();
+  } else if (kind === 'star') {
+    x.fillStyle = gr(10, 64, 64, [[0, c], [0.55, c + '66'], [1, c + '00']]); x.fillRect(0, 0, 128, 128);
+    x.beginPath(); for (let k = 0; k < 10; k++) { const q = k * Math.PI / 5 - Math.PI / 2, L = k % 2 ? 20 : 44; x[k ? 'lineTo' : 'moveTo'](64 + Math.cos(q) * L, 66 + Math.sin(q) * L); } x.closePath();
+    x.lineJoin = 'round'; x.lineWidth = 9; x.strokeStyle = '#ffffff'; x.stroke(); x.fillStyle = c; x.fill();
+  } else {
+    x.fillStyle = gr(20, 64, 64, [[0, c], [0.5, c + '80'], [1, c + '00']]); x.fillRect(0, 0, 128, 128);
+    x.beginPath(); x.arc(64, 64, 32, 0, 7); x.fillStyle = c; x.fill(); x.lineWidth = 5; x.strokeStyle = '#ffffff'; x.stroke(); x.beginPath(); x.arc(54, 53, 9, 0, 7); x.fillStyle = '#ffffffd0'; x.fill();
+  }
+  const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace; return sigTexes[key] = t;
+}
+const sigSprite = (kind, c, sc) => { const o = new THREE.Sprite(new THREE.SpriteMaterial({ map: sigTex(kind, c), transparent: true, depthWrite: false })); o.scale.setScalar(sc); return o; };
+function makeSig(p) {
+  const g = new THREE.Group(), k = g.userData.k = [], put = (o) => { g.add(o); k.push(o); };
+  if (p.adv === 'paladin') {   // 底色只畫背面，才不會把臉蓋灰
+    const geo = new THREE.IcosahedronGeometry(1.75, 1);
+    put(new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ color: '#ffcf3a', transparent: true, opacity: 0.4, side: THREE.BackSide, depthWrite: false })));
+    put(new THREE.LineSegments(new THREE.EdgesGeometry(geo), new THREE.LineBasicMaterial({ color: '#fff3b0', transparent: true, opacity: 0.9, depthWrite: false })));
+    k.forEach(o => { o.position.y = 1.3; });
+  } else if (p.adv === 'berserker') for (let i = 0; i < 14; i++) put(sigSprite('flame', ['#ff2f14', '#ff5a1c', '#ff7a20'][i % 3], 1));
+  else (p.adv === 'elem' ? [['orb', '#ff7a2e'], ['orb', '#3fb8ff'], ['orb', '#a45cff']] : [['star', '#9a5cff'], ['star', '#ffb81e']]).forEach(([a, c]) => put(sigSprite(a, c, 1)));
+  p.a.root.add(g); return g;
+}
+function updateSig(p, dt) {
+  if (!p.adv) return;
+  const s = p.sg, live = state === 'play' && isAlivePlayer(p), t = sigTier(p);
+  s.t = Math.max(0, s.t - dt); s.a += dt;
+  if (live && !isNetGuest()) {
+    if (p.adv === 'paladin' && s.v <= 0 && s.t <= 0) { s.v = 1; sigFx(p, 'shield', p.pos); }
+    else if (p.adv === 'berserker' && s.v > 1) { s.v -= dt / SIG.rageDur; if (s.v <= 1) s.v = 0; }
+    else if (p.adv === 'star') {
+      s.v = Math.min(1, s.v + dt / SIG.starCd);
+      const e = s.v >= 1 ? nearestEnemy(11, p) : null;
+      if (e) {
+        s.v = 0; sigFx(p, 'star', e.pos); later(0.26, () => { if (state === 'play' && e.alive) damageEnemy(e, 1.5 + 0.4 * t, { color: '#e3c2ff', kb: 0.3, pl: p }); });
+        for (const o of players) if (isAlivePlayer(o) && o.hp < o.maxHp && Math.hypot(o.pos.x - p.pos.x, o.pos.z - p.pos.z) < 9) heal(Math.round(o.maxHp * SIG.starHeal[t]), o);
+      }
+    }
+  }
+  if (!s.g) s.g = makeSig(p);
+  const g = s.g, k = g.userData.k; g.visible = live; if (!live) return;
+  if (p.adv === 'paladin') { g.visible = s.v > 0; k[1].rotation.y = k[0].rotation.y = s.a * 0.6; k[1].material.opacity = 0.3 + 0.65 * s.v; k[0].material.opacity = 0.15 + 0.3 * s.v; }
+  else if (p.adv === 'berserker') {
+    const on = s.v > 1, amt = on ? 1 : s.v;
+    k.forEach((o, i) => { const u = (s.a * (on ? 1.5 : 0.8) + i / k.length) % 1, a = i * 2.4 + s.a * 0.7, rr = on ? 0.95 : 0.8; o.visible = i < Math.ceil(amt * k.length); o.position.set(Math.cos(a) * rr, (on ? 0.75 : 0.4) + u * (on ? 1.9 : 0.8), Math.sin(a) * rr); { const z = (on ? 1.5 : 0.6) * (1 - u * 0.55); o.scale.set(z * 0.72, z * (1.1 + 0.2 * Math.sin(s.a * 14 + i * 2)), 1); } o.material.opacity = (on ? 0.95 : 0.8) * (1 - u * u); });
+  } else if (p.adv === 'elem') k.forEach((o, i) => { const full = s.v >= 3, a = s.a * (full ? 5 : 2.2) + i * 2.094; o.visible = i < s.v; o.position.set(Math.cos(a) * 1.65, 1.7 + 0.12 * Math.sin(s.a * 3 + i), Math.sin(a) * 1.65); o.scale.setScalar(full ? 1.75 : 1.3); });
+  else k.forEach((o, i) => { const a = s.a * 1.8 + i * Math.PI; o.position.set(Math.cos(a) * 1.65, 2.1 + 0.15 * Math.sin(s.a * 2.4 + i), Math.sin(a) * 1.65); o.scale.setScalar(1 + 0.8 * s.v); });
+}
+
 // ================= 攻擊與技能 =================
 function doAttack(pl = player, inp = pl?.input) {
   if (!pl) return;
   if (BETA && (SP.isAttackLocked() || SP.isBlocking())) return;
   const p = pl;
-  const sp = 1 + (p.aspd || 0) / 100;
+  const sp = (1 + (p.aspd || 0) / 100) * (p.adv === 'berserker' && p.sg.v > 1 ? 1.3 : 1);   // 狂暴：攻速 +30%
   p.lunge = 0;
   if (p.key === 'knight') {
     const t = faceTarget(7.5, p);
@@ -4245,6 +4332,7 @@ function castSkill(i, aim, pl = player, inp = pl?.input) {
   const { dir, target } = aimInfo(aim, sk.id, p, inp);
   const lvl = p.sl[sk.id] || 1;
   p.cds[i] = (sk.cd - ((sk.id === 'leap' || sk.id === 'blink') && lvl >= 3 ? 2 : 0)) * (1 - p.cdr / 100); p.skill = sk.id; p.hitDone = false; p.slv = lvl;
+  if (p.adv === 'elem' && !isNetGuest()) p.sg.v = Math.min(3, p.sg.v + 1);
   setState(p, 'skill'); AU.sfx('cast_' + sk.id);
   if (net.active && isLocal(p) && !net.inRemoteFx) {
     let sendAim = null;
@@ -4560,7 +4648,7 @@ function updatePlayer(pl, inp, dt) {
   p.summonCd = Math.max(0, p.summonCd - dt);
   p.potionCd = Math.max(0, (p.potionCd || 0) - dt);
   p.potionWarnT = Math.max(0, (p.potionWarnT || 0) - dt);
-  p.starCd = Math.max(0, p.starCd - dt);
+  p.starCd = Math.max(0, p.starCd - dt); updateSig(p, dt);
   const star = p.adv === 'star' && p.advT >= 2 && p.starCd <= 0 && isAlivePlayer(p);
   p.bubble.visible = (p.key === 'mage' && p.state === 'block') || star;
   updateBlockShield(p, dt);
@@ -5499,6 +5587,10 @@ function updateProjectiles(dt) {
             gone = true; break;
           }
           damageEnemy(e, b.mult, { color: b.color, kb: 0.4, basic: true, pl: owner }); if (!b.th) { flash(b.m.position.clone(), '#9fe8ff', 0.9, 0.2); burst(b.m.position, '#bff4ff', 8, 4, 1.2); }
+          if (owner && owner.adv === 'elem' && owner.sg.v >= 3 && !isNetGuest()) {   // 集滿 3 顆元素球：元素爆發
+            owner.sg.v = 0; const c = e.pos.clone().setY(0); sigFx(owner, 'elem', c);
+            for (const o of near(c, 3.8)) damageEnemy(o, owner.advT >= 2 ? 3 : 2.4, { color: '#ffb066', kb: 1, skill: true, stun: 0.8, pl: owner });
+          }
           if (owner && owner.adv === 'elem') {   // 元素大法師：普攻小爆炸
             const c = b.m.position.clone().setY(0); skFx('aWave', c, { R: 1.9, th: HERO_COL.elem });
             for (const o of near(c, 1.8)) if (o !== e) damageEnemy(o, b.mult * 0.5, { color: '#ffb066', kb: 0.3, basic: true, pl: owner });
@@ -7515,11 +7607,12 @@ function buildSkillDetail(id) {
     const advLines = isK
       ? [
           { active: adv === 'paladin' && advT >= 2, title: `${paths.paladin.icon} ${paths.paladin.name[1]}（Lv.${P.ADV_LV[1]} 二轉）`, text: '第 3 刀升級成大聖光波，範圍與傷害大幅提升！' },
-          { active: adv === 'berserker', title: `${paths.berserker.icon} ${paths.berserker.name[0]}（Lv.${P.ADV_LV[0]} 一轉／二轉）`, text: '血量越少打得越痛（最多 +30%）、也越耐打（受傷最多 -35%）；二轉打倒怪物回 4% 生命！' },
+          { active: adv === 'paladin', title: `${paths.paladin.icon} ${paths.paladin.name[0]}（Lv.${P.ADV_LV[0]} 一轉）`, text: '每 10 秒自動長出聖光護盾吸收傷害，被打破時爆出聖光反擊周圍敵人！' },
+          { active: adv === 'berserker', title: `${paths.berserker.icon} ${paths.berserker.name[0]}（Lv.${P.ADV_LV[0]} 一轉／二轉）`, text: '打中敵人累積怒氣，滿了進入狂暴 6 秒：攻速 +30%、傷害 +15%、打中回血！血量越少也打得越痛（最多 +30%）。' },
         ]
       : [
-          { active: adv === 'elem', title: `${paths.elem.icon} ${paths.elem.name[0]}（Lv.${P.ADV_LV[0]} 一轉）`, text: '普攻魔法彈命中敵人會炸出小火花，波及附近怪物！' },
-          { active: adv === 'star', title: `${paths.star.icon} ${paths.star.name[0]}（Lv.${P.ADV_LV[0]} 一轉）`, text: '普攻魔法彈可穿透打中 2 隻怪物，清怪更順手！' },
+          { active: adv === 'elem', title: `${paths.elem.icon} ${paths.elem.name[0]}（Lv.${P.ADV_LV[0]} 一轉）`, text: '每放一招多一顆元素球，集滿 3 顆時下一發普攻引發「元素爆發」大範圍爆炸！平常普攻也會炸出小火花。' },
+          { active: adv === 'star', title: `${paths.star.icon} ${paths.star.name[0]}（Lv.${P.ADV_LV[0]} 一轉）`, text: '兩顆守護星每 4.5 秒自動攻擊，同時幫自己和附近隊友補血！普攻還能穿透打中 2 隻怪物。' },
         ];
     return {
       id: 'basic',
@@ -9208,7 +9301,7 @@ function advBlock() {
   }
   const a = paths[sv.adv], other = Object.entries(paths).find(([id]) => id !== sv.adv);
   h += `<div class="advcard on" style="--c:${a.color}"><b>${a.icon} ${a.name[t - 1]}${t === 2 ? '（二轉）' : ''}</b>` + (t === 1 ? `<small>${a.t[0].split('｜').join('<br>')}</small>` : '') +
-    (t === 2 ? `<small style="color:${a.color}">${a.t[1].split('｜').join('<br>')}</small><small>（一轉被動保留）${a.t[0].split('｜').slice(1).join('、')}</small>` : `<small style="opacity:.75">二轉 ${a.name[1]}（Lv.${P.ADV_LV[1]}）：${a.t[1].split('｜').join('、')}</small>`) + `</div>`;
+    (t === 2 ? `<small style="color:${a.color}">${a.t[1].split('｜').join('<br>')}</small><small>（一轉被動保留）${a.t[0].split('｜').filter(x => !x.startsWith('生命 +')).join('、')}</small>` : `<small style="opacity:.75">二轉 ${a.name[1]}（Lv.${P.ADV_LV[1]}）：${a.t[1].split('｜').join('、')}</small>`) + `</div>`;
   if (t === 1) h += `<div class="row"><div class="grow"><b>二轉：${a.name[1]}</b><small>${sv.level >= P.ADV_LV[1] ? '可以二轉了！' : `Lv.${P.ADV_LV[1]} 可以二轉（還差 ${P.ADV_LV[1] - sv.level} 級）`}</small></div><button class="mini" data-act="adv2" ${sv.level >= P.ADV_LV[1] ? '' : 'disabled'}>二轉！</button></div>`;
   h += `<div class="row"><div class="grow"><b>改走「${other[1].name[t - 1]}」路線</b><small>${other[1].tag}（免費，轉數保留）</small></div><button class="mini alt" data-act="adv" data-k="${other[0]}">改路線</button></div>`;
   return h;
@@ -11322,7 +11415,7 @@ setWorld(sv ? sv.stage : 1, false);
 loop();
 
 // ================= Service Worker 離線快取與背景預先下載 =================
-const SW_APP_VER = '20261224x';
+const SW_APP_VER = '20261224y';
 const SW_CORE_CACHE = `hero-core-${SW_APP_VER}`;
 const SW_ASSET_CACHE = `hero-assets-${SW_APP_VER}`;
 const SW_META_CACHE = 'hero-meta-v1';
@@ -11688,6 +11781,7 @@ function packPlayer(pl) {
     pl.a.curName || '',
     +(pl.reviveT || 0).toFixed(2),
     +(pl.a.root.position.y || 0).toFixed(2),
+    +pl.sg.v.toFixed(2),
   ];
 }
 
@@ -11890,6 +11984,7 @@ function killRemoteEnemy(e) {
 
 function syncRemotePlayerVital(pl, row, localPl) {
   if (!pl || !row) return;
+  if (Number.isFinite(row[9])) pl.sg.v = row[9];   // 招牌能力的狀態跟著房主
   const [, , , hp, maxHp, st, , revT] = row;
   const prevHp = pl.hp;
   pl.maxHp = Math.max(1, maxHp || pl.maxHp);
@@ -12222,6 +12317,10 @@ function playRemoteFx(d) {
         burst(pl.pet ? petMuzzlePos(pl.pet) : new THREE.Vector3(pl.pos.x, 1.2, pl.pos.z), '#ffe88a', 8, 3, 1.0);
         break;
       }
+      case 'sig': {
+        const pl = d.who === 1 ? player : net.peerPlayer; if (pl) sigFx(pl, d.s, new THREE.Vector3(d.x || 0, 0, d.z || 0));
+        break;
+      }
       case 'petShield': {
         const pl = d.who === 1 ? player : net.peerPlayer;
         if (!pl) break;
@@ -12530,7 +12629,7 @@ function handleCoopMessage(type, data) {
 async function loadCoopMod() {
   if (coopMod) return coopMod;
   if (!coopModPromise) {
-    coopModPromise = import('./coop.js?v=20261224x').then((m) => {
+    coopModPromise = import('./coop.js?v=20261224y').then((m) => {
       coopMod = m;
       if (!coopMsgWired) {
         coopMsgWired = true;
