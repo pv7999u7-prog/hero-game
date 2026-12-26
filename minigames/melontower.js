@@ -1,7 +1,7 @@
 // 小遊戲 6：🍉 頭頂瓜塔疊高高（melontower）— 僅在 BETA 開啟時運作
 // 撿西瓜疊在頭頂走回中央籃子交貨（疊越高倍率越高），急轉或急停會讓瓜塔搖晃，格擋可穩住塔，普攻趕走偷啄烏鴉，後段出現彈跳金瓜！
 import * as THREE from 'three';
-import { melonBodyGeo, melonTop, basket } from '../props3d.js?v=20261226e';
+import { melonBodyGeo, melonTop, basket } from '../props3d.js?v=20261226f';
 
 export const id = 'melontower';
 export const attackLocked = false;

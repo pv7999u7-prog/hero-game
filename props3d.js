@@ -1,7 +1,7 @@
 // 星光勇者 · 物件精緻造型：地上裝備、小遊戲道具、營地家園 16 件、關卡場景 19 件（全部程式生成）
 import * as THREE from 'three';
-import { part, ball, cyl, cone, torus, lathe, tube, extr, rbox, crystal, starPts, puffStarGeo, grass, model, baked, kitMat, KIT_MAT, lineMat, flame, waveMat, GLOW } from './kit.js?v=20261226e';
-import { getSpriteTex, SHADOW_CIRCLE_GEO, SHADOW_DISC_MAT } from './sprites3d.js?v=20261226e';
+import { part, ball, cyl, cone, torus, lathe, tube, extr, rbox, crystal, starPts, puffStarGeo, grass, model, baked, kitMat, KIT_MAT, lineMat, flame, waveMat, GLOW } from './kit.js?v=20261226f';
+import { getSpriteTex, SHADOW_CIRCLE_GEO, SHADOW_DISC_MAT } from './sprites3d.js?v=20261226f';
 
 const G = () => new THREE.Group(), S2 = [-1, 1], PI = Math.PI, H = PI / 2;
 const group = (p, x = 0, y = 0, z = 0, r) => { const g = G(); g.position.set(x, y, z); if (r) g.rotation.set(...r); if (p) p.add(g); return g; };

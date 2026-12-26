@@ -933,13 +933,11 @@ export const CHALLENGE = [{ hp: 1.2, atk: 1.15, rw: 1.5 }, { hp: 1.5, atk: 1.3, 
 export const STONE_PRICES = [100, 150, 240, 340, 420];   // 第 1～5 章單顆強化石價格
 export const stonePrice = (stage) => STONE_PRICES[chapterOf(stage) - 1] ?? STONE_PRICES[0];
 
-// ---- 回復血罐（營地商店購買、戰鬥中喝；最多持有 5 瓶、回 30% 生命；主線等每場喝 3 瓶、冷卻 30 秒，星龍戰可喝 5 瓶、冷卻 20 秒、價格隨章節上升）----
+// ---- 回復血罐（營地商店購買、戰鬥中喝；最多持有 3 瓶、回 30% 生命、冷卻 30 秒、價格隨章節上升）----
 export const POTION = {
-  maxCarry: 5,
-  perFight: 3,
+  maxCarry: 3,
   healPct: 0.30,
   cd: 30,
-  dragon: { perFight: 5, cd: 20 },
   prices: [80, 130, 190, 250, 320],   // 第 1～5 章單瓶價格
 };
 export const potionPrice = (stage) => POTION.prices[chapterOf(stage) - 1] ?? POTION.prices[0];
@@ -965,7 +963,7 @@ export const ADV = {
       t: ['【招牌】元素爆發：放招集滿 3 顆元素球，下一發普攻大爆炸｜魔法護盾：每 12 秒長出，吸收 10% 生命的傷害，閃現後立刻補滿｜生命 +8%、攻擊 +7%、技能傷害 +12%｜4 招攻擊招傷害 +20%｜普攻命中小爆炸', '元素爆發更痛｜魔法護盾提高到 15%｜生命 +12%、攻擊 +13%、技能傷害 +17%｜火焰爆裂多一顆隕石｜冰霜新星冰凍更久'],
       mul: [{ hp: 1.08, atk: 1.07, skill: 12 }, { hp: 1.12, atk: 1.13, skill: 17 }] },
     star: { name: ['星辰祭司', '星辰大祭司'], icon: '🌟', color: '#c58cff', tag: '最會補：守護星自動攻擊，還幫隊友補血',
-      t: ['【招牌】守護星：每 4.5 秒自動攻擊，並幫自己和隊友補血｜魔法護盾：每 12 秒長出，吸收 10% 生命的傷害，閃現後立刻補滿｜生命 +10%、攻擊 +2%、技能傷害 +4%、冷卻 -8%｜治癒之光多回 8%｜普攻穿透 2 隻', '守護星補更多｜魔法護盾提高到 15%｜生命 +14%、攻擊 +4%、技能傷害 +8%、冷卻 -12%｜每 16 秒自動星盾擋下一次沒格擋到的攻擊｜星隕風暴多 2 顆'],
+      t: ['【招牌】守護星：每 4.5 秒自動攻擊，並幫自己和隊友補血｜魔法護盾：每 12 秒長出，吸收 5% 生命的傷害，閃現後立刻補滿｜生命 +10%、攻擊 +2%、技能傷害 +4%、冷卻 -8%｜治癒之光多回 8%｜普攻穿透 2 隻', '守護星補更多｜魔法護盾提高到 8%｜生命 +14%、攻擊 +4%、技能傷害 +8%、冷卻 -12%｜每 24 秒自動星盾擋下一次沒格擋到的攻擊｜星隕風暴多 2 顆'],
       mul: [{ hp: 1.10, atk: 1.02, skill: 4, cdr: 8 }, { hp: 1.14, atk: 1.04, skill: 8, cdr: 12 }] },
   },
 };
@@ -1299,6 +1297,7 @@ export function load() {
       bag: Array.isArray(s.bag) ? s.bag : [],
       wingBag,
       potions: Math.max(0, Math.min(POTION.maxCarry, Number(s.potions) || 0)),
+      coins: (Number(s.coins) || 0) + Math.max(0, Math.min(2, (Number(s.potions) || 0) - POTION.maxCarry)) * potionPrice(s.stage || 1),   // 上限曾短暫是 5 瓶：多買的照原價退金幣
       wingGot: Boolean(s.wingGot || eqWing || wingBag.length > 0),
       wingAwakened,
       wingRerolls: Math.max(0, Number(s.wingRerolls) || 0),
