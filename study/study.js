@@ -3,7 +3,7 @@ import * as E from './engine.js';
 import * as Push from './push.js';
 import * as PUI from './parent-ui.js';
 import { APP_NAME } from './config.js';
-import { SLOT, reviewInfo, spinsLeft, preview, previewCfg } from '../progress.js?v=20261226c';
+import { SLOT, reviewInfo, spinsLeft, preview, previewCfg } from '../progress.js?v=20261226d';
 
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
@@ -1711,7 +1711,7 @@ function renderHome(el) {
 const rich = (t) => esc(t).replace(/\*\*(.+?)\*\*/g, '<b>$1</b>').replace(/\*(.+?)\*/g, '<i>$1</i>');
 function notesHtml(ch) {
   if (!ch) return '';
-  const line = (l) => { const m = /^(重點|常考|易錯|記法|補充（段考）)：([\s\S]*)$/.exec(l); return m ? `<li><span class="ds-tag t${'重常易記補'.indexOf(m[1][0])}">${m[1]}</span><span>${rich(m[2])}</span></li>` : `<li><span>${rich(l)}</span></li>`; };
+  const line = (l) => { const m = /^(重點|常考|易錯|記法|補充(?:（段考）)?)：([\s\S]*)$/.exec(l); return m ? `<li><span class="ds-tag t${'重常易記補'.indexOf(m[1][0])}">${m[1]}</span><span>${rich(m[2])}</span></li>` : `<li><span>${rich(l)}</span></li>`; };
   return `<div class="st-pin-mask"><div class="st-pin-dialog ds-notes" role="dialog" aria-modal="true" aria-label="單元重點"><h3>${esc(ch.name)}</h3>
     <ul>${(ch.n || []).map(line).join('')}${(ch.own || []).map(x => `<li><span class="ds-tag">家長補充</span><span>${esc(x.n)}</span></li>`).join('')}</ul>
     <button class="btn" id="ds-note-close">看完了</button></div></div>`;
