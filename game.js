@@ -1,31 +1,31 @@
 // DailyStudy · 遊戲主程式
 // 角色／骷髏模型：KayKit (Kay Lousberg) CC0；史萊姆、菇菇、場景為程式生成原創造型
 import * as THREE from 'three';
-import { GLTFLoader } from './lib/GLTFLoader.js?v=20261226f';
+import { GLTFLoader } from './lib/GLTFLoader.js?v=20261226g';
 import * as SkeletonUtils from './lib/SkeletonUtils.js';
-import * as P from './progress.js?v=20261226f';
+import * as P from './progress.js?v=20261226g';
 // 試玩新功能開關（家長專區開啟，只存在這台裝置；孩子的裝置預設關閉）：特殊關卡、星光通行證、營地家園
 // 小遊戲、星光通行證、營地家園：預設開啟，家長可在「家長專區 → 遊戲」對這台裝置關閉
 const BETA = P.preview || /[?&]beta=1/.test(location.search) || (() => { try { return localStorage.getItem('heroFeatOff') !== '1'; } catch (_) { return true; } })();
 const BETA_TOOLS = /[?&]beta=1/.test(location.search);   // 測試工具只有網址加 beta=1 才顯示
 P.setBeta(BETA);
-import { buildWorld as buildStageWorld, STAR_TEX } from './world.js?v=20261226f';
-import { BUILD } from './monsters.js?v=20261226f';
-import * as AU from './audio.js?v=20261226f';
-import * as Study from './study/study.js?v=20261226f';
-import * as NewHero from './newhero.js?v=20261226f';
-import * as WING3D from './wings3d.js?v=20261226f';
-import * as PETS3D from './pets3d.js?v=20261226f';
-import * as BOSS3D from './boss3d.js?v=20261226f';
-import { createSpecialManager, buildMimic } from './special.js?v=20261226f';
+import { buildWorld as buildStageWorld, STAR_TEX } from './world.js?v=20261226g';
+import { BUILD } from './monsters.js?v=20261226g';
+import * as AU from './audio.js?v=20261226g';
+import * as Study from './study/study.js?v=20261226g';
+import * as NewHero from './newhero.js?v=20261226g';
+import * as WING3D from './wings3d.js?v=20261226g';
+import * as PETS3D from './pets3d.js?v=20261226g';
+import * as BOSS3D from './boss3d.js?v=20261226g';
+import { createSpecialManager, buildMimic } from './special.js?v=20261226g';
 BUILD.mimic = buildMimic;
-import * as HOME3D from './home3d.js?v=20261226f';
-import { createHomeWalkManager } from './homewalk.js?v=20261226f';
-import { windFx, precompileWindFx, getWindFxPoolStats } from './windfx.js?v=20261226f';
-import { skillFx, precompileSkillFx, skillFxStats, bossShotMesh, tickBossShots } from './skillfx.js?v=20261226f';
-import { createBossMoves } from './bossmoves.js?v=20261226f';
-import { buildLoot } from './props3d.js?v=20261226f';
-import { SKILL_ICO, GEAR_ICO, ICO } from './icons.js?v=20261226f';
+import * as HOME3D from './home3d.js?v=20261226g';
+import { createHomeWalkManager } from './homewalk.js?v=20261226g';
+import { windFx, precompileWindFx, getWindFxPoolStats } from './windfx.js?v=20261226g';
+import { skillFx, precompileSkillFx, skillFxStats, bossShotMesh, tickBossShots } from './skillfx.js?v=20261226g';
+import { createBossMoves } from './bossmoves.js?v=20261226g';
+import { buildLoot } from './props3d.js?v=20261226g';
+import { SKILL_ICO, GEAR_ICO, ICO } from './icons.js?v=20261226g';
 
 // ================= 平衡數值（之後 100 關都從這裡調） =================
 const CLASSES = {
@@ -211,7 +211,7 @@ const BOSS_HP_CH = [0.96, 0.98, 1.00, 1.02, 1.04];    // 各章 Boss 血量倍�
 const bossHp = (st) => BOSS_HP * (BOSS_HP_CH[P.chapterOf(st) - 1] ?? 1);
 const MAIN_UP = { hp: 1.2, atk: 1.2, gear: 1.8, gearBoss: 2.0 };   // 主線加強：傷害全部 +20%，血量 +20% 只加小怪與精英（Boss 血量在 makeBoss 除回來）；特殊關卡、星龍不套
 const mainAtk = (s, boss) => MAIN_UP.atk * (1 + ((boss ? MAIN_UP.gearBoss : MAIN_UP.gear) - 1) * Math.max(0, Math.min(1, (s - 4) / 12)));   // 主線怪物傷害再加（一般關 ×1.8、Boss 關 ×2.0），用裝備的「主線減傷」抵；第 1～4 關不加，到第 16 關加滿
-const BOSS_EVEN = { 16: 0.62, 24: 0.75, 32: 0.82, 48: 0.75, 56: 0.82, 80: 0.88, 104: 0.88, 112: 0.75 };   // 各 Boss 關難度拉平（傷害）
+const BOSS_EVEN = { 8: 0.88, 16: 0.56, 24: 0.66, 32: 0.66, 40: 0.94, 48: 0.75, 56: 0.82, 64: 0.85, 72: 0.90, 80: 0.88, 88: 0.88, 96: 0.80, 104: 0.74, 112: 0.66, 120: 0.84 };   // 各 Boss 關難度拉平（傷害）
 const MAIN_CD = { boss: 0.8, half: 0.7, elite: 0.88, mob: 0.88 };   // 主線怪物出招空檔縮短（預警時間不變）；Boss 剩一半血以下更快
 const ENDLESS_UP = { hp: 1.1, atk: 1.2 };   // 無盡練功：所有怪血量 +10%、傷害 +20%
 const COOP = { mobHp: 1.45, hp: 1.9, atk: 1.0, cdMul: 0.9, summon: 3 };   // 合作模式難度係數（小怪/精英 1.45×、Boss 本體 1.9×；只在 coopMode 套用）
@@ -3179,8 +3179,8 @@ function recolorDragon(model, star) {
   });
 }
 const FLAME = { fire: ['#ff3a0a', '#ffa030', ['#fff0a0', '#ffb04d', '#ff6a2a', '#ff3a1a']], blue: ['#1a5aff', '#8fe0ff', ['#e8fbff', '#9fe8ff', '#4fa8ff', '#2a6aff']], dark: ['#7a1aff', '#ff4ad0', ['#ffd0ff', '#ff6ae0', '#b04aff', '#6a1aff']] };
-const DRAGON_HP = [0, 1, 0.933, 0.78];    // 最終龍各星級血量係數（實際 ×1.2／×1.4／×1.56）
-const DRAGON_ATK = [0, 1.0, 1.05, 1.07];   // 最終龍各星級攻擊倍率：一定要依星級遞增
+const DRAGON_HP = [0, 1, 1.15, 0.78];    // 最終龍各星級血量係數（實際 ×1.2／×1.72／×1.56）
+const DRAGON_ATK = [0, 1.0, 1.21, 1.07];   // 最終龍各星級攻擊倍率（★3 招式本身較重，數字比 ★2 低但實際更難）
 const BOSS_SIZE = 2.4, BOSS_RAD = 1.25;   // 碰撞半徑 1.6→1.25（2026-12-19 Boss 外觀縮小後配合）
 const BOSS_H = 5.4;   // 2026-12-19 使用者：Boss 約主角（高 2.7）的 2 倍；最終星龍（dragon，第 120 關與星級挑戰）不縮   // Boss 外觀放大 2.4 倍才有魄力；碰撞半徑只放大 1.6 倍，攻擊範圍不會跟著暴增
 function kayRef() { const g = new THREE.Group(), m = new THREE.Mesh(new THREE.BoxGeometry(0.8, 1.75, 0.8)); m.position.y = 0.875; g.add(m); return g; }   // 骨架角色的身高參考（Q 版 3D 模型較壯，取原身高 7 成）
@@ -3883,7 +3883,7 @@ function tornado(follow, dur, rad = 1, gold = false) {
 const FX_SHEETS = {};
 const FX_N = { tornado_blue: 23, spin_gold: 24, spin_fire: 24, judge: 24, bash: 24, roar: 24, leap: 24, spin_lv1: 24, mage_fire: 24, mage_fire_blue: 24, mage_nova: 24, mage_heal: 24, mage_heal_gold: 24, mage_blink: 24, mage_storm: 24, knight_crush: 24, knight_crush_aw: 24, knight_flame: 24, knight_flame_aw: 24, mage_chain: 24, mage_chain_aw: 24, mage_vortex: 24, mage_vortex_aw: 24, dodge: 24, perfect_dodge: 24, perfect_block: 24, block_shield: 24 };   // 每張序列圖的格數（6×4）
 function fxSheet(name, cols, rows, n) {
-  if (!FX_SHEETS[name]) { const t = new THREE.TextureLoader().load(`assets/fx/${name}.webp?v=20261226f`); t.colorSpace = THREE.SRGBColorSpace; FX_SHEETS[name] = { t, cols, rows, n }; }
+  if (!FX_SHEETS[name]) { const t = new THREE.TextureLoader().load(`assets/fx/${name}.webp?v=20261226g`); t.colorSpace = THREE.SRGBColorSpace; FX_SHEETS[name] = { t, cols, rows, n }; }
   return FX_SHEETS[name];
 }
 // 序列圖：整張一個 sprite（不再拆上下兩層，避免中間一條切線、怪物一半在前一半在後）。
@@ -4141,17 +4141,17 @@ function startUltStorm(center, lv = 1, extra = 0, pl = player) {
 
 // ================= 招牌能力：每個轉職從一轉起就有一個看得見的特色 =================
 // p.sg.v：聖騎士＝護盾剩餘比例 0～1；狂戰士＝怒氣 0～1，大於 1 是狂暴中；元素大法師＝元素球 0～3；星辰祭司＝守護星充能 0～1
-const SIG = { shieldCd: 10, shieldPct: [0.14, 0.18], rageHits: 16, rageDur: 6, starCd: 4.5, starHeal: [0.018, 0.025] };
+const SIG = { shieldCd: 10, shieldPct: [0.16, 0.21], rageHits: 16, rageDur: 6, starCd: 4.5, starHeal: [0.018, 0.025] };
 const sigTier = (p) => (p.advT >= 2 ? 1 : 0);
 function sigRage(p) {   // 狂戰士：打中累積怒氣；狂暴中打中回血（每 0.25 秒最多一次）
   if (isNetGuest() || state !== 'play' || !isAlivePlayer(p)) return;
-  if (p.sg.v > 1) { if (p.sg.t <= 0) { p.sg.t = 0.25; const n = Math.round(p.maxHp * 0.016); if (p.hp < p.maxHp) p.hp = Math.min(p.maxHp, p.hp + n); } return; }
+  if (p.sg.v > 1) { if (p.sg.t <= 0) { p.sg.t = 0.25; const n = Math.round(p.maxHp * 0.021); if (p.hp < p.maxHp) p.hp = Math.min(p.maxHp, p.hp + n); } return; }
   if (p.sg.t > 0) return;
   p.sg.t = 0.12; p.sg.v = Math.min(1, p.sg.v + 1 / SIG.rageHits);
   if (p.sg.v >= 0.999) { p.sg.v = 2; sigFx(p, 'rage', p.pos); }
 }
 // 法師轉職後的魔法護盾，吸收最大血量 [一轉 Lv20, 二轉 Lv35]（星辰祭司會自動補血，護盾較薄）；每 12 秒補滿一層，閃現後立刻補滿
-const MSH = { cd: 12, pct: { elem: [0.10, 0.15], star: [0.05, 0.08] } };
+const MSH = { cd: 12, pct: { elem: [0.15, 0.15], star: [0.08, 0.08] } };
 const mshPct = (p) => (p.key === 'mage' && MSH.pct[p.adv] ? MSH.pct[p.adv][sigTier(p)] : 0);
 function mageShield(p) { if (!mshPct(p) || isNetGuest() || !isAlivePlayer(p)) return; p.msh = 1; p.mshT = MSH.cd; }
 function mageAbsorb(p, d) {
@@ -5700,7 +5700,7 @@ function updateProjectiles(dt) {
           }
           damageEnemy(e, b.mult, { color: b.color, kb: 0.4, basic: true, pl: owner }); if (!b.th) { flash(b.m.position.clone(), '#9fe8ff', 0.9, 0.2); burst(b.m.position, '#bff4ff', 8, 4, 1.2); }
           if (owner && owner.adv === 'elem' && owner.sg.v >= 3 && !isNetGuest()) {   // 集滿 3 顆元素球：元素爆發
-            owner.sg.v = 0; const c = e.pos.clone().setY(0); sigFx(owner, 'elem', c);
+            owner.sg.v = 0; const c = e.pos.clone().setY(0); sigFx(owner, 'elem', c); mageShield(owner);
             for (const o of near(c, 3.8)) damageEnemy(o, owner.advT >= 2 ? 3 : 2.4, { color: '#ffb066', kb: 1, skill: true, stun: 0.8, pl: owner });
           }
           if (owner && owner.adv === 'elem') {   // 元素大法師：普攻小爆炸
@@ -7730,7 +7730,7 @@ function buildSkillDetail(id) {
           { active: adv === 'berserker', title: `${paths.berserker.icon} ${paths.berserker.name[0]}（Lv.${P.ADV_LV[0]} 一轉／二轉）`, text: '打中敵人累積怒氣，滿了進入狂暴 6 秒：攻速 +30%、傷害 +15%、打中回血！血量越少也打得越痛（最多 +30%）。' },
         ]
       : [
-          { active: adv === 'elem', title: `${paths.elem.icon} ${paths.elem.name[0]}（Lv.${P.ADV_LV[0]} 一轉）`, text: '每放一招多一顆元素球，集滿 3 顆時下一發普攻引發「元素爆發」大範圍爆炸！平常普攻也會炸出小火花。' },
+          { active: adv === 'elem', title: `${paths.elem.icon} ${paths.elem.name[0]}（Lv.${P.ADV_LV[0]} 一轉）`, text: '每放一招多一顆元素球，集滿 3 顆時下一發普攻引發「元素爆發」大範圍爆炸，還會補滿魔法護盾！平常普攻也會炸出小火花。' },
           { active: adv === 'star', title: `${paths.star.icon} ${paths.star.name[0]}（Lv.${P.ADV_LV[0]} 一轉）`, text: '兩顆守護星每 4.5 秒自動攻擊，同時幫自己和附近隊友補血！普攻還能穿透打中 2 隻怪物。' },
         ];
     return {
@@ -11588,7 +11588,7 @@ setWorld(sv ? sv.stage : 1, false);
 loop();
 
 // ================= Service Worker 離線快取與背景預先下載 =================
-const SW_APP_VER = '20261226f';
+const SW_APP_VER = '20261226g';
 const SW_CORE_CACHE = `hero-core-${SW_APP_VER}`;
 const SW_ASSET_CACHE = `hero-assets-${SW_APP_VER}`;
 const SW_META_CACHE = 'hero-meta-v1';
@@ -12816,7 +12816,7 @@ function handleCoopMessage(type, data) {
 async function loadCoopMod() {
   if (coopMod) return coopMod;
   if (!coopModPromise) {
-    coopModPromise = import('./coop.js?v=20261226f').then((m) => {
+    coopModPromise = import('./coop.js?v=20261226g').then((m) => {
       coopMod = m;
       if (!coopMsgWired) {
         coopMsgWired = true;

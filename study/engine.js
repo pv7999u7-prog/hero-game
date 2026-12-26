@@ -1,5 +1,5 @@
 // 每日學習核心引擎：時間預算、整學期模式、交錯出題、新題型、計分、存檔、錯題本、教學進度、段考分段複習（純資料邏輯，不碰 DOM）
-import { today, SLOT, SEMESTER_START, SEMESTER_END } from '../progress.js?v=20261226f';
+import { today, SLOT, SEMESTER_START, SEMESTER_END } from '../progress.js?v=20261226g';
 import { DEFAULT_EXAMS } from './data/exams.js';
 import * as C from './content.js';
 export { C as Content };

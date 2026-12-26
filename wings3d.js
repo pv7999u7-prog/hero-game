@@ -1,15 +1,15 @@
 // 新版 3D 翅膀（騰訊 Hunyuan3D 轉檔＋概念圖投影上色）；左右兩片可拍動。還沒下載好時回傳 null，由呼叫端先用程式翅膀頂著
 import * as THREE from 'three';
-import { GLTFLoader } from './lib/GLTFLoader.js?v=20261226f';
+import { GLTFLoader } from './lib/GLTFLoader.js?v=20261226g';
 
 const cache = new Map(), loading = new Map();
 const loader = new GLTFLoader();
 let META = null;
-const metaP = fetch('assets/wings/meta.json?v=20261226f').then(r => r.json()).then(m => { META = m; return m; }).catch(() => null);
+const metaP = fetch('assets/wings/meta.json?v=20261226g').then(r => r.json()).then(m => { META = m; return m; }).catch(() => null);
 
 export function preloadWing3d(key) {
   if (!loading.has(key)) {
-    loading.set(key, metaP.then(() => loader.loadAsync(`assets/wings/${key}.glb?v=20261226f`)).then(g => { cache.set(key, g.scene); return g.scene; }).catch(() => null));
+    loading.set(key, metaP.then(() => loader.loadAsync(`assets/wings/${key}.glb?v=20261226g`)).then(g => { cache.set(key, g.scene); return g.scene; }).catch(() => null));
   }
   return loading.get(key);
 }
