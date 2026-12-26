@@ -113,6 +113,14 @@ export function renderSetup(el, { hooks, onDone, onCancel }) {
       <label class="ds-row"><span>學期結束日</span><input type="date" id="ds-end" value="${esc(d.endDate)}"></label>
       ${ex.map((x, i) => `<label class="ds-row"><span>${esc(x.name)}</span><input type="date" data-ds-ex="${i}" value="${esc(x.date)}"></label>`).join('')}
       <label class="ds-row"><span>使用內容</span><select id="ds-sem">${semOptions()}</select></label>`, '下一步', '上一步');
+    // 換學期時考試次數可能不同（國三下只有兩次），馬上重畫日期欄，已填的日期照名稱帶過去
+    $('#ds-sem').addEventListener('change', (ev) => {
+      const val = { a: $('#ds-start').value, b: $('#ds-end').value }, old = [...el.querySelectorAll('[data-ds-ex]')].map((i, n) => [ex[n].name, i.value]);
+      E.setSemMode(ev.target.value); s3();
+      $('#ds-start').value = val.a; $('#ds-end').value = val.b;
+      const now = E.getExams(course.grade);
+      el.querySelectorAll('[data-ds-ex]').forEach((i, n) => { i.value = old.find(o => o[0] === now[n].name)?.[1] || i.value; });
+    });
     $('#ds-back').addEventListener('click', () => go(2));
     $('#ds-next').addEventListener('click', async () => {
       const a = $('#ds-start').value, b = $('#ds-end').value;
@@ -208,12 +216,18 @@ export function bindBackup(box, { toast, beforeRestore }) {
     if (!v || v.app !== 'DailyStudy' || !v.study || typeof v.study !== 'object') return toast('這不是 DailyStudy 的備份檔');
     if (!confirm('還原後，這台裝置現在的學習紀錄和遊戲進度會被備份取代。要繼續嗎？')) return;
     const pin = getLs(SAVE_KEY)?.pin || E.getState().pin || '';
+    const keys = [E.STUDY.storageKey, SAVE_KEY, C.CUSTOM_KEY], old = keys.map(k => localStorage.getItem(k));
     beforeRestore();
     try {
       v.study.pin = pin; localStorage.setItem(E.STUDY.storageKey, JSON.stringify(v.study));
       if (v.save && typeof v.save === 'object') { v.save.pin = pin; localStorage.setItem(SAVE_KEY, JSON.stringify(v.save)); } else localStorage.removeItem(SAVE_KEY);
       localStorage.setItem(C.CUSTOM_KEY, JSON.stringify(Array.isArray(v.custom) ? v.custom.map(C.cleanCustom).filter(Boolean) : []));
-    } catch { alert('裝置空間不足，還原沒有完成，請再試一次'); }
+      localStorage.removeItem(E.QUIZ_KEY);
+    } catch {
+      keys.forEach(k => localStorage.removeItem(k));
+      keys.forEach((k, i) => { if (old[i] !== null) localStorage.setItem(k, old[i]); });
+      alert('裝置空間不足，還原沒有完成，原本的資料都還在');
+    }
     location.reload();
   });
 }

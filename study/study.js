@@ -3,7 +3,7 @@ import * as E from './engine.js';
 import * as Push from './push.js';
 import * as PUI from './parent-ui.js';
 import { APP_NAME } from './config.js';
-import { SLOT, reviewInfo, spinsLeft, preview, previewCfg } from '../progress.js?v=20261226j';
+import { SLOT, reviewInfo, spinsLeft, preview, previewCfg } from '../progress.js?v=20261226k';
 
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
@@ -462,7 +462,8 @@ function prepareDisplayCard(card) {
 }
 
 function normSpell(s) {
-  return String(s ?? '').trim().toLowerCase().replace(/[‘’ʼ′]/g, "'").replace(/\s+/g, ' ');
+  return String(s ?? '').replace(/[！-～]/g, (c) => String.fromCharCode(c.charCodeAt(0) - 0xfee0)).replace(/　/g, ' ')
+    .toLowerCase().replace(/[‘’ʼ′]/g, "'").replace(/\s+/g, ' ').trim().replace(/[\s.?!。，,]+$/, '');   // 句尾標點聽不出來，不列入對錯
 }
 
 function resetItemTransientState() {
@@ -492,7 +493,37 @@ function withoutCards(cards) {
   return ids.size ? { ...curData, questions: curData.questions.filter(q => !ids.has(q.id)) } : curData;
 }
 
+// ---- 做到一半離開或關頁：今天第一回會記住進度，回來接著做（不能重抽題目，也不會白做） ----
+function readQuizStore() {
+  try { const o = JSON.parse(localStorage.getItem(E.QUIZ_KEY)); return o && o.day === E.currentDay() && o.key === E.contentKey() && o.q ? o : { day: E.currentDay(), key: E.contentKey(), q: {} }; } catch { return { day: E.currentDay(), key: E.contentKey(), q: {} }; }
+}
+function writeQuizStore(o) { try { localStorage.setItem(E.QUIZ_KEY, JSON.stringify(o)); } catch { /* 空間不足就不記 */ } }
+function saveQuiz() {
+  if (!quiz || quiz.review || quiz.isChallenge || !quiz.firstRound || !(quiz.answered || quiz.attempt || quiz.untaughtUsed)) return;
+  const o = readQuizStore();
+  o.q[quiz.subjId] = { ...quiz, hw: null, hwSnapshots: [], reserve: quiz.reserve.slice(0, 12), elapsed: currentElapsedSec() };
+  writeQuizStore(o);
+}
+function dropQuiz(subjId) { const o = readQuizStore(); if (o.q[subjId]) { delete o.q[subjId]; writeQuizStore(o); } }
+const pausedQuiz = (subjId) => (E.hasCompletedRoundToday(subjId) ? null : readQuizStore().q[subjId] || null);
+function resumeQuiz(rec) {
+  const { elapsed, ...q } = rec;
+  quiz = { ...q, startedAt: Date.now() - (elapsed || 0) * 1000, itemStartedAt: Date.now() };
+  if (quiz.answeredNow) {
+    if (quiz.stoppedByTime || quiz.idx + 1 >= quiz.items.length) { finishQuiz(); return; }
+    quiz.idx++; resetItemTransientState();
+  }
+  view = 'quiz'; render(); startQuizTimer();
+  showNoticeToast('接著剛才做到一半的題目！');
+}
+// 最後一題已經看到對錯才按離開：直接結算這一回
+function quitAsDone() {
+  if (!quiz || quiz.review || quiz.isChallenge || !quiz.answeredNow || (quiz.idx + 1 < quiz.items.length && !quiz.stoppedByTime)) return false;
+  finishQuiz(); return true;
+}
+
 function startQuiz({ review = false, challenge = false } = {}) {
+  if (!review && !challenge) { const rec = pausedQuiz(curSubjId); if (rec) { resumeQuiz(rec); return; } }
   if (challenge) {
     const pickedQs = E.pickSemesterChallengeQuestions(curData, E.STUDY.challengeSize);
     if (!pickedQs.length) {
@@ -595,6 +626,10 @@ function startQuiz({ review = false, challenge = false } = {}) {
     const isSummary = termInfo.mode === 'summary';
     const examPlan = termInfo.mode === 'exam_review' ? E.getExamReviewPlan(subj, curData.grade) : null;
     const isD1Light = Boolean(examPlan && examPlan.phase === 'light');
+    if (!isD1Light && !isWarmup && !isSummary && !selectedChKeys.size) {
+      showNoticeToast('請至少選一個章節再開始！');
+      return;
+    }
     if (!isD1Light && !isWarmup && !isSummary) {
       const lockedKey = [...selectedChKeys].find(k => E.isChapterLocked(subj, k, curData.grade));
       if (lockedKey && !roundEarlierApproved) {
@@ -617,7 +652,7 @@ function startQuiz({ review = false, challenge = false } = {}) {
       : (isWarmup ? E.STUDY.time.warmupPerSubject : (isSummary ? E.STUDY.time.summaryPerSubject : E.STUDY.time.perSubject));
     const hardStopSec = isWarmup
       ? E.STUDY.time.warmupHardStop
-      : (isSummary ? E.STUDY.time.summaryHardStop : E.STUDY.time.hardStop);
+      : (isSummary ? E.STUDY.time.summaryHardStop : (isD1Light ? termInfo.hardStopSec : E.STUDY.time.hardStop));
     const cardPick = E.pickCardsForRound(curCards, curData, curSubjId, curData.grade);
     const cardItems = cardPick.cards.map(c => ({
       ...prepareDisplayCard(c),
@@ -644,7 +679,7 @@ function startQuiz({ review = false, challenge = false } = {}) {
         // D-1 沒有錯題也沒有已學卡片：直接完成本科輕量複習，不卡住孩子
         const shouldShowDone = !E.isDoneSummaryShown();
         const rec = E.recordRound(curSubjId, {
-          lv: roundLv,
+          lv: 1,
           answered: 1,
           correct: 1,
           qAnswered: 0,
@@ -702,6 +737,7 @@ function startQuiz({ review = false, challenge = false } = {}) {
       review: false,
       isChallenge: false,
       subjId: curSubjId,
+      firstRound: !E.hasCompletedRoundToday(curSubjId),
       subjName: subj.name,
       subjIcon: subj.icon,
       lv: roundLv,
@@ -991,10 +1027,11 @@ function handleNumSubmit() {
     showNoticeToast('請輸入有效的數字（整數、小數或分數如 1/2）');
     return;
   }
-  const ok = E.compareNumericAnswers(raw, cur.numInfo.answerText);
+  const needRed = E.needsReduced(cur.q), same = E.compareNumericAnswers(raw, cur.numInfo.answerText);
+  const ok = same && (!needRed || E.compareNumericAnswers(raw, cur.numInfo.answerText, { requireReduced: true }));
   if (!ok && quiz.attempt === 0) {
     quiz.attempt = 1; quiz.firstTry = cur.numInfo.unit ? `${raw} ${cur.numInfo.unit}` : raw;
-    quiz.retryMsg = cur.q.hint
+    quiz.retryMsg = same ? '🤔 大小對了，但還沒約成最簡分數，再約一次看看！（還有 1 次機會）' : cur.q.hint
       ? `🤔 再想想！💡 提示：${cur.q.hint}`
       : '🤔 再想想！數字不太對，再算一次看看！（還有 1 次機會）';
     render();
@@ -1196,6 +1233,7 @@ function openWriteSelfCheck(noticeText) {
   const hw = quiz.hw;
   hw.busy = true;
   hw.selfCheck = true;
+  document.getElementById('st-untaught-btn')?.remove();   // 已經看到答案，不能再跳過
   quiz.hwSnapshots = captureHwSnapshots();
   if (noticeText) setHwMsg(esc(noticeText), false);
   const act = document.getElementById('st-hw-actions');
@@ -1262,7 +1300,9 @@ async function handleWriteSubmit() {
   const guess = results.map((r, k) => (okEach[k] ? hw.chars[k] : (r[0] || '？'))).join('');
   quiz.hwGuess = guess;
   if (quiz.attempt === 0) {
-    quiz.attempt = 1;
+    quiz.attempt = 1; quiz.firstTry = `辨識為「${guess}」`;
+    document.getElementById('st-untaught-btn')?.remove();
+    saveQuiz();
     okEach.forEach((ok, k) => { if (!ok) clearHwBox(k); });
     const hintExtra = cur.q.hint ? `<br>💡 提示：${esc(cur.q.hint)}` : '';
     setHwMsg(`🤔 再想想！看起來像「${esc(guess)}」，筆畫寫清楚一點，再寫一次看看！（還有 1 次機會）${hintExtra}`, true);
@@ -1274,7 +1314,7 @@ async function handleWriteSubmit() {
 }
 
 function handleUntaught() {
-  if (!quiz || quiz.review || quiz.isChallenge || quiz.answeredNow || quiz.attempt > 0) return;
+  if (!quiz || quiz.review || quiz.isChallenge || quiz.answeredNow || quiz.attempt > 0 || quiz.hw?.selfCheck) return;
   if (!quiz.untaughtUnlimited && quiz.untaughtUsed >= E.STUDY.maxUntaught) return;
   const cur = quiz.items[quiz.idx];
   if (cur.isCard) return;
@@ -1327,6 +1367,14 @@ function nextQuestion() {
 function finishQuiz() {
   if (!quiz) return;
   stopQuizTimer();
+  if (!quiz.review && !quiz.isChallenge) {
+    dropQuiz(quiz.subjId);
+    if (!quiz.answered) {   // 題目全部跳過：沒有作答就不算完成
+      showNoticeToast('這個範圍的題目都還沒教，請換其他章節再做！');
+      quiz = null; view = 'subject'; render();
+      return;
+    }
+  }
   const elapsedSec = Math.max(1, currentElapsedSec());
 
   if (quiz.isChallenge) {
@@ -1648,7 +1696,7 @@ function renderHome(el) {
       <div class="st-subj-grid">
         ${curData.subjects.map(s => {
           const rec = sum.bySubj[s.id];
-          const wCnt = E.countWrongBySubject(s.id);
+          const wCnt = E.countWrongBySubject(s.id, curData);
           const exCnt = activeExam ? E.getExamScopeForSubject(s.id, curData.grade).size : 0;
           const doneTxt = !sum.formalScore
             ? `✅ 完成（${esc(termInfo.shortLabel)}）`
@@ -1713,7 +1761,7 @@ function notesHtml(ch) {
   if (!ch) return '';
   const line = (l) => { const m = /^(重點|常考|易錯|記法|補充(?:（段考）)?)：([\s\S]*)$/.exec(l); return m ? `<li><span class="ds-tag t${'重常易記補'.indexOf(m[1][0])}">${m[1]}</span><span>${rich(m[2])}</span></li>` : `<li><span>${rich(l)}</span></li>`; };
   return `<div class="st-pin-mask"><div class="st-pin-dialog ds-notes" role="dialog" aria-modal="true" aria-label="單元重點"><h3>${esc(ch.name)}</h3>
-    <ul>${(ch.n || []).map(line).join('')}${(ch.own || []).map(x => `<li><span class="ds-tag">家長補充</span><span>${esc(x.n)}</span></li>`).join('')}</ul>
+    <ul>${(ch.n || []).filter(l => !/^\|[\s:|-]+\|$/.test(l)).map(l => /^\|.*\|$/.test(l) ? l.slice(1, -1).split('|').map(x => x.trim()).filter(Boolean).join('：') : l).map(line).join('')}${(ch.own || []).map(x => `<li><span class="ds-tag">家長補充</span><span>${esc(x.n)}</span></li>`).join('')}</ul>
     <button class="btn" id="ds-note-close">看完了</button></div></div>`;
 }
 
@@ -1867,7 +1915,7 @@ function renderSubject(el) {
           `).join('')}
         </div>
         <button class="btn" id="st-start-quiz" style="margin-top:16px;font-size:20px;padding:15px;cursor:pointer">
-          ${startLabel}
+          ${pausedQuiz(curSubjId) ? '▶️ 接著做剛才做到一半的題目' : startLabel}
         </button>
       </div>
 
@@ -1937,7 +1985,7 @@ function renderSubject(el) {
           <div class="st-pin-ic">🔒</div>
           <h3>家長確認</h3>
           <p class="st-pin-desc">
-            「<b>${esc(pinModal.chName)}</b>」屬於較早的章節${pinModal.curChName ? `（目前章節：${esc(pinModal.curChName)}）` : ''}。<br>
+            ${pinModal.back ? `取消「<b>${esc(pinModal.chName)}</b>」的已教節次，會讓教學進度往前退。` : `「<b>${esc(pinModal.chName)}</b>」屬於較早的章節${pinModal.curChName ? `（目前章節：${esc(pinModal.curChName)}）` : ''}。`}<br>
             ${hooks.hasParentPin()
               ? '請家長輸入家長專區密碼，確認成功僅對這一回有效。'
               : '尚未設定家長密碼，請家長輸入 4 位數字（或萬用碼），確認成功僅對這一回有效。'}
@@ -1979,7 +2027,7 @@ function renderSubject(el) {
   el.querySelector('#st-ch-all').addEventListener('click', () => {
     selectedChKeys = new Set(
       subj.chapters
-        .filter(c => !E.isChapterLocked(subj, c.key, curData.grade) || roundEarlierApproved)
+        .filter(c => isWarmup || isSummary || !E.isChapterLocked(subj, c.key, curData.grade) || roundEarlierApproved)
         .map(c => c.key)
     );
     render();
@@ -1992,7 +2040,7 @@ function renderSubject(el) {
     chk.addEventListener('change', () => {
       const k = chk.dataset.chChk;
       if (chk.checked) {
-        if (E.isChapterLocked(subj, k, curData.grade) && !roundEarlierApproved) {
+        if (!isWarmup && !isSummary && E.isChapterLocked(subj, k, curData.grade) && !roundEarlierApproved) {
           chk.checked = false;
           const ch = subj.chapters.find(c => c.key === k);
           pinModal = {
@@ -2015,7 +2063,15 @@ function renderSubject(el) {
     chk.addEventListener('change', () => {
       const ch = subj.chapters.find(c => c.key === chk.dataset.secCh);
       if (ch) {
+        const st0 = E.getState(), keep = JSON.stringify(st0.taughtSecs), before = E.getCurrentChapterIndex(subj, curData.grade);
         E.setTaughtSec(ch, chk.dataset.secId, chk.checked, subj.chapters);
+        // 取消勾選讓「目前章節」往前退＝解開較早章節的鎖，要家長確認
+        if (!chk.checked && !roundEarlierApproved && E.getCurrentChapterIndex(subj, curData.grade) < before) {
+          st0.taughtSecs = JSON.parse(keep); E.saveState(st0);
+          pinModal = { chKey: '', chName: ch.name, curChName: '', back: true, errMsg: '' };
+          render();
+          return;
+        }
         if (!roundEarlierApproved) {
           for (const k of [...selectedChKeys]) {
             if (E.isChapterLocked(subj, k, curData.grade)) selectedChKeys.delete(k);
@@ -2039,7 +2095,7 @@ function renderSubject(el) {
         return;
       }
       roundEarlierApproved = true;
-      selectedChKeys.add(pinModal.chKey);
+      if (pinModal.chKey) selectedChKeys.add(pinModal.chKey);
       pinModal = null;
       showNoticeToast('🔓 家長確認成功（僅對這一回有效）');
       render();
@@ -2223,6 +2279,7 @@ function renderQuestionBodyHtml(cur, answered, letters) {
 
 function renderQuiz(el) {
   if (!quiz || !quiz.items.length) { view = 'home'; render(); return; }
+  saveQuiz();
   const cur = quiz.items[quiz.idx];
   const isCard = Boolean(cur.isCard);
   const answered = Boolean(quiz.answeredNow);
@@ -2326,6 +2383,7 @@ function renderQuiz(el) {
 
     el.querySelector('#st-quit-quiz').addEventListener('click', () => {
       stopQuizTimer();
+      if (quitAsDone()) return;
       quiz = null;
       view = 'subject';
       render();
@@ -2366,7 +2424,7 @@ function renderQuiz(el) {
   const modeLabelMap = { num: '🔢 數字輸入', order: '🧩 排序題', type: '⌨️ 英文打字', write: '✍️ 手寫生字' };
   const isWarmupPreview = quiz.termMode === 'warmup' && cur.source === 'warmup_preview';
   let sourceTag = '';
-  if (cur.source === 'prev_term') sourceTag = '<span class="st-chip st-src-prev">📚 上學期複習</span>';
+  if (cur.source === 'prev_term') sourceTag = `<span class="st-chip st-src-prev">${curData.sem === '上' ? '🔁 基本能力複習' : '📚 上學期複習'}</span>`;
   else if (cur.source === 'prev_term_wrong') sourceTag = '<span class="st-chip st-src-prev">📕 上學期錯題</span>';
   else if (cur.source === 'warmup_preview') sourceTag = '<span class="st-chip st-src-preview">🌱 第一章預習（不扣分）</span>';
   else if (cur.source === 'post_exam_review') sourceTag = '<span class="st-chip st-src-post">📝 考後檢討</span>';
@@ -2473,6 +2531,7 @@ function renderQuiz(el) {
   el.querySelector('#st-quit-quiz').addEventListener('click', () => {
     const wasChal = Boolean(quiz && quiz.isChallenge);
     stopQuizTimer();
+    if (quitAsDone()) return;
     quiz = null;
     view = wasChal ? 'home' : 'subject';
     render();
@@ -2942,11 +3001,11 @@ export async function renderParentStudy(container, tab = 'overview') {
         ${data.subjects.map(s => {
           const stat = E.get7DayStats(s.id);
           const td = sum.bySubj[s.id];
-          const wc = E.countWrongBySubject(s.id);
+          const wc = E.countWrongBySubject(s.id, data);
           const ts = timeStats.bySubj[s.id];
           return `<tr>
             <td><b>${s.icon} ${esc(s.name)}</b></td>
-            <td>${td.done ? `${td.firstScore} 分` : '未做'}</td>
+            <td>${td.done ? (sum.formalScore ? `${td.firstScore} 分` : '已完成') : '未做'}</td>
             <td>${ts && ts.avgRoundSec !== null ? fmtDuration(ts.avgRoundSec) : '--'}</td>
             <td>${stat.acc !== null ? `${stat.acc}% (${stat.n}題)` : '--'}</td>
             <td>${wc} 題</td>
@@ -3107,10 +3166,10 @@ export async function renderParentStudy(container, tab = 'overview') {
   PUI.bindCourse(courseBox.querySelector('[data-ds-course]'), () => { courseSave.disabled = false; });
   container.querySelector('#ps-semmode').addEventListener('change', (ev) => { E.setSemMode(ev.target.value); again(); });
   courseSave.addEventListener('click', () => {
-    const v = PUI.readCourse(courseBox), msg = PUI.saveCourse(v);
+    const wasDone = !E.needsSetup(), v = PUI.readCourse(courseBox), msg = PUI.saveCourse(v);
     if (msg) { container.querySelector('#ps-course-msg').textContent = msg; return; }
     parentSubjFilter = ''; parentExpandedExamIdx = -1;
-    if (!E.needsSetup()) E.markSetupDone(v.grade);
+    if (wasDone) E.markSetupDone(v.grade);
     hooks.onUnlockChange();
     showNoticeToast('已儲存年級與版本');
     again();
@@ -3126,6 +3185,7 @@ export async function renderParentStudy(container, tab = 'overview') {
   if (semStartEl) {
     semStartEl.addEventListener('change', () => {
       if (/^\d{4}-\d{2}-\d{2}$/.test(semStartEl.value)) {
+        if (semStartEl.value >= E.getSemesterDates().endDate) { showNoticeToast('開學日要在學期結束日之前，請先改學期結束日'); again(); return; }
         E.setSemesterDates({ startDate: semStartEl.value });
         hooks.setSemesterDates({ startDate: semStartEl.value });
         again();
@@ -3136,6 +3196,7 @@ export async function renderParentStudy(container, tab = 'overview') {
   if (semEndEl) {
     semEndEl.addEventListener('change', () => {
       if (/^\d{4}-\d{2}-\d{2}$/.test(semEndEl.value)) {
+        if (semEndEl.value <= E.getSemesterDates().startDate) { showNoticeToast('學期結束日要在開學日之後，請先改開學日'); again(); return; }
         E.setSemesterDates({ endDate: semEndEl.value });
         hooks.setSemesterDates({ endDate: semEndEl.value });
         again();

@@ -1,7 +1,7 @@
 // 小遊戲 1：⭐ 流星收集賽（starfall）
 // 60 秒內收集落下的小／中／大星星（1／3／5 分），閃避密集落石與後段出現的深紅「炸彈星」（-5 分）
 import * as THREE from 'three';
-import { starBody, bombStar, sparkBall, meteorRock, trail } from '../props3d.js?v=20261226j';
+import { starBody, bombStar, sparkBall, meteorRock, trail } from '../props3d.js?v=20261226k';
 
 export const id = 'starfall';
 export const attackLocked = true;
@@ -661,7 +661,7 @@ export function buildDiagramSvg() {
       <circle r="20" fill="rgba(255,56,40,.18)" stroke="#ff3828" stroke-width="1.6" stroke-dasharray="4 3"/>
       <polygon points="0,-16 5,-5 16,-5 7,2 10,14 0,7 -10,14 -7,2 -16,-5 -5,-5" fill="#321426" stroke="#ff4a2e" stroke-width="2"/>
       <circle cx="0" cy="-19" r="3.5" fill="#ffd438"/>
-      <text x="0" y="32" text-anchor="middle" font-size="11" font-weight="900" fill="#ff9a8a">炸彈星 -5</text>
+      <text x="0" y="32" text-anchor="middle" font-size="11" font-weight="900" fill="#ff9a8a">炸彈星扣分</text>
     </g>
     <g transform="translate(310,48)">
       <ellipse cx="0" cy="18" rx="22" ry="7" fill="rgba(20,8,20,.65)" stroke="#ff5e40" stroke-width="2" stroke-dasharray="5 3"/>

@@ -719,6 +719,10 @@ export function update(active, dt, api) {
   const pl = ctx.getPlayer();
   const cfg = active.bbCfg;
 
+  if (pl) {   // 只能待在發光圈內，站到圈外山豬就打不到了
+    const pr = Math.hypot(pl.pos.x, pl.pos.z);
+    if (pr > PLAY_R) { pl.pos.x *= PLAY_R / pr; pl.pos.z *= PLAY_R / pr; }
+  }
   if (pl && pl.input) {
     pl.input.summon = false;
     pl.input.ult = false;
@@ -934,11 +938,9 @@ export function update(active, dt, api) {
               }
             } else {
               stunBoar(b, 1.5, false);
-              if (b.provoked) {
-                active.bbScore += 4;
-                active.bbPillarHits++;
-                ctx.floatText('🪨 豬王撞柱！+4', new THREE.Vector3(pil.x, 2.6, pil.z), 'info');
-              }
+              active.bbScore += 4;
+              active.bbPillarHits++;
+              ctx.floatText('🪨 豬王撞柱！+4', new THREE.Vector3(pil.x, 2.6, pil.z), 'info');
             }
             ctx.burst(new THREE.Vector3(pil.x, 1.2, pil.z), '#d8e4ff', 14, 5.2);
             ctx.ring(new THREE.Vector3(pil.x, 0.14, pil.z), '#88d8ff', 2.8, 0.36);
@@ -961,7 +963,6 @@ export function update(active, dt, api) {
             const rawDmg = Math.max(12, Math.round(pl.maxHp * cfg.hitFrac * (b.isKing ? 1.25 : 1.0)));
             const dmg = pl.state === 'block' ? Math.round(rawDmg * 0.42) : rawDmg;
             pl.hp = Math.max(0, pl.hp - dmg);
-            pl.iframe = 1.05;
             ctx.floatText(pl.state === 'block' ? `🛡️ 擋住 -${dmg}` : `💥 撞飛 -${dmg}`, pl.pos, 'hurt');
             ctx.burst(new THREE.Vector3(pl.pos.x, 1.1, pl.pos.z), '#ff5848', 14, 5.5);
             ctx.edgeFlash();
@@ -969,6 +970,7 @@ export function update(active, dt, api) {
             if (ctx.knockbackPlayer && pl.state !== 'block') {
               ctx.knockbackPlayer(pl, b.x, b.z, 3.2);
             }
+            pl.iframe = 1.05;   // 先撞飛再給無敵，不然擊退會被無敵擋掉
             if (pl.hp <= 0) {
               onPlayerDown(active, pl, api);
               return;

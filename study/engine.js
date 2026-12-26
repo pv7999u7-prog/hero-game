@@ -1,5 +1,5 @@
 // 每日學習核心引擎：時間預算、整學期模式、交錯出題、新題型、計分、存檔、錯題本、教學進度、段考分段複習（純資料邏輯，不碰 DOM）
-import { today, SLOT, SEMESTER_START, SEMESTER_END } from '../progress.js?v=20261226j';
+import { today, SLOT, SEMESTER_START, SEMESTER_END } from '../progress.js?v=20261226k';
 import { DEFAULT_EXAMS } from './data/exams.js';
 import * as C from './content.js';
 export { C as Content };
@@ -147,10 +147,10 @@ function normalizeExamList(list, grade) {
   return list.map((ex, idx) => normalizeExamItem(ex, `g${g}-ex${idx + 1}`));
 }
 
-export function getDefaultExams(grade = 5) {
+export function getDefaultExams(grade = 5, sem = getSemester()) {
   const g = normGrade(grade);
   // 國三下學期只有兩次段考（會考之後不再考）
-  const src = g === 9 && getSemester() === '下' ? DEFAULT_EXAMS[9].filter((x, i) => i !== 1).map((x, i) => (i ? { ...x, name: '第二次段考' } : x)) : (DEFAULT_EXAMS[g] || []);
+  const src = g === 9 && sem === '下' ? DEFAULT_EXAMS[9].filter((x, i) => i !== 1).map((x, i) => (i ? { ...x, name: '第二次段考' } : x)) : (DEFAULT_EXAMS[g] || []);
   return normalizeExamList(src, g);
 }
 
@@ -183,6 +183,7 @@ export function loadState() {
       scopeSig: typeof pObj.scopeSig === 'string' ? pObj.scopeSig : '',
       flags: objOf(pObj.flags),
       hidden: objOf(pObj.hidden),
+      mig7: pObj.mig7 ? 1 : 0,
       days: pObj.days && typeof pObj.days === 'object' ? pObj.days : {},
       qHist: pObj.qHist && typeof pObj.qHist === 'object' ? pObj.qHist : {},
       timeHist: pObj.timeHist && typeof pObj.timeHist === 'object' ? pObj.timeHist : {},
@@ -267,9 +268,11 @@ export function updateSettings(patch) {
   return st.settings;
 }
 
+export const QUIZ_KEY = 'hero-study-quiz-v1';   // 今天做到一半的題目（離開或關頁後接著做）
 export function clearTodayRecord(dayStr = currentDay()) {
   const st = getState();
   delete st.days[dayStr];
+  try { localStorage.removeItem(QUIZ_KEY); } catch { /* 沒有做到一半的題目 */ }
   if (st.doneSummaryDay === dayStr) st.doneSummaryDay = '';
   saveState(st);
   return st;
@@ -339,8 +342,22 @@ export function contentKey(grade = getState().grade, sem = getSemester()) {
 export async function loadGradeData(grade) {
   const { pubs, extra } = getPubs(grade);
   const data = await C.loadContent(grade, { sem: getSemester(), pubs, extra, hidden: getState().hidden });
-  if (normGrade(grade) === getState().grade) fillExamScopes(data);
+  if (normGrade(grade) === getState().grade) { renameG7(data); fillExamScopes(data); }
   return data;
+}
+// 國一舊題庫的編號加了 g7_：把這台裝置原本的作答紀錄搬過去一次（同時用過小五的裝置分不清是誰的，就不搬）
+function renameG7(data) {
+  const st = getState();
+  if (data.grade !== 7 || st.mig7) return;
+  if (!st.setup[5] && !st.pubs[5]) {
+    const ids = data.questions.filter(q => String(q.id).startsWith('g7_')).map(q => q.id);
+    for (const id of ids) {
+      const old = id.slice(3);
+      for (const box of [st.qHist, st.wrongBook, st.flags, st.hidden]) if (box[old] !== undefined && box[id] === undefined) { box[id] = box[old]; delete box[old]; }
+      const p = st.pendingLearn.find(x => x.id === old); if (p) p.id = id;
+    }
+  }
+  if (data.questions.some(q => String(q.id).startsWith('g7_'))) { st.mig7 = 1; saveState(st); }
 }
 export async function loadGradeCards(grade) {
   return (await loadGradeData(grade)).cards;
@@ -354,7 +371,9 @@ export function fillExamScopes(data, force = false) {
     for (const s of data.subjects) {
       const keys = s.chapters.map(c => c.key);
       const old = (ex.scope?.[s.id] || []).filter(k => keys.includes(k));
-      scope[s.id] = !force && old.length ? old : s.chapters.filter(c => (c.exam || 0) === i + 1).map(c => c.key);
+      // 換出版社後單元不一樣，舊範圍只要有一項對不上就整科重新推定，不能只留下剛好同名的幾項
+      const same = old.length > 0 && old.length === (ex.scope?.[s.id] || []).length;
+      scope[s.id] = !force && same ? old : s.chapters.filter(c => (c.exam || 0) === i + 1).map(c => c.key);
     }
     return { ...ex, scope };
   });
@@ -396,7 +415,10 @@ export function unhideAll() {
 
 // ---- 數學數字／分數／小數解析與等值比較 ----
 const MATH_UNIT_RE = /^([+-－−]?\s*(?:(?:\d+\s*又\s*\d+\s*[/／]\s*\d+)|(?:\d+\s*[/／]\s*\d+)|(?:\d+(?:\.\d+)?|\.\d+)))\s*(cm²|cm³|m²|m³|cm|mm|m|km|g|kg|ml|L|°C|°|公分|公尺|公里|公克|公斤|毫升|公升|平方公分|平方公尺|立方公分|立方公尺|度|分|秒|小時|時|天|年|元|人|個|條|組|片|塊|本|枝|張|瓶|顆|包|盒|袋|倍|次|輛|隻|位|頁|題|座|棟)?$/;
-const MATH_MC_ONLY_RE = /下列|以下|何者|帶分數/;
+// 題目本身有好幾個正確答案（第三邊可能是…、不可能是…、反例）時一定要留著選項
+const MATH_MC_ONLY_RE = /下列|以下|何者|帶分數|不可能|可以是|無法|反例/;
+const multiAnswer = (t) => MATH_MC_ONLY_RE.test(t) || /可能(是|為)/.test(t.replace(/最[大小多少高低長短][^，。？]{0,4}可能(是|為)/g, ''));
+export const needsReduced = (q) => /最簡|約分|約成/.test(String(q?.q || ''));
 
 function gcdInt(a, b) {
   let x = Math.abs(a);
@@ -513,7 +535,7 @@ export function extractMathNumericInfo(q) {
   }
   if (q.s !== 'mat') return null;
   if (q.t !== 'mc' || !Array.isArray(q.o) || q.o.length === 0) return null;
-  if (MATH_MC_ONLY_RE.test(String(q.q || ''))) return null;
+  if (multiAnswer(String(q.q || ''))) return null;
   const ansText = String(q.o[q.a] ?? '').trim();
   const parsed = parseNumericAnswerText(ansText);
   if (!parsed) return null;
@@ -1059,7 +1081,7 @@ export function pickQuestions(data, subjId, chKeys, lv = 1, count = STUDY.time.d
   const { questions: qs, reserve, sources, composition } = res;
   const fixed = (q) => ['wrong', 'prev_term_wrong', 'post_exam_review'].includes(sources[q.id]);
   const sel = new Set(chKeys || []);
-  const srcOf = (q) => res.termMode === 'warmup' ? (q.prev ? 'prev_term' : 'warmup_preview')
+  const srcOf = (q) => res.termMode === 'warmup' ? (q.prev || q.both || q.ch !== data.subjects.find(s => s.id === subjId)?.chapters?.[0]?.key ? 'prev_term' : 'warmup_preview')
     : res.termMode === 'summary' ? 'summary_review'
       : q.prev ? 'prev_term' : (!sel.size || sel.has(q.ch)) ? 'primary' : 'earlier';
   const bucket = (src) => (src === 'primary' || src === 'warmup_preview' ? 'primary' : 'earlier');
@@ -1132,13 +1154,15 @@ function pickQuestionsBase(data, subjId, chKeys, lv, count, opts) {
 
   // ---- 暖身週：上學期複習（保留上學期題庫與錯題本，標成「上學期」）＋本學期第一章輕量預習（只出 lv1 基礎題） ----
   const hasPrev = data.questions.some(q => q.prev && q.s === subjId);
+  // 沒有上學期題庫時，只能用「能力｜…」這種不分進度的單元補題，不可以抽到還沒教的課
+  const isAbility = (k) => /^能力/.test(chMap.get(k)?.name || '');
   if (termInfo.mode === 'warmup') {
     const firstChKey = chapters[0]?.key || '';
     const wbLv1 = getWrongQuestions(data, subjId, { dayStr })
       .map(x => x.q)
       .filter(q => (q.lv || 1) === 1 && !isPendingCooldown(q.id, dayStr));
     const prevTermPool = data.questions.filter(
-      q => isEligibleNoSec(q) && (q.lv || 1) === 1 && (hasPrev ? q.prev : q.ch !== firstChKey)
+      q => isEligibleNoSec(q) && (q.lv || 1) === 1 && (hasPrev ? (q.prev || q.both) : isAbility(q.ch) && q.ch !== firstChKey)
     );
     const previewPool = data.questions.filter(
       q => isEligibleNoSec(q) && (q.lv || 1) === 1 && q.ch === firstChKey
@@ -1184,7 +1208,7 @@ function pickQuestionsBase(data, subjId, chKeys, lv, count, opts) {
     // 補足至 count 題
     for (const q of [...previewOrdered, ...prevOrdered, ...wbLv1]) {
       if (picked.length >= count) break;
-      tryWarmAdd(q, q.ch === firstChKey ? 'warmup_preview' : 'prev_term');
+      tryWarmAdd(q, q.ch === firstChKey && !q.prev ? 'warmup_preview' : 'prev_term');
     }
 
     const reserve = [];
@@ -1214,7 +1238,7 @@ function pickQuestionsBase(data, subjId, chKeys, lv, count, opts) {
 
   // ---- 學期總結週：不出新內容，專注全學期錯題與已學最常忘題目 ----
   if (termInfo.mode === 'summary') {
-    const wbList = getWrongQuestions(data, subjId, { dayStr }).map(x => x.q);
+    const wbList = getWrongQuestions(data, subjId, { dayStr, respectPending: true }).map(x => x.q);
     const histWrong = [];
     const histLearned = [];
     for (const q of data.questions) {
@@ -1291,7 +1315,7 @@ function pickQuestionsBase(data, subjId, chKeys, lv, count, opts) {
   // ---- 段考 D-1（輕量複習：只做錯題本，不出一般題） ----
   if (examPlan && examPlan.phase === 'light') {
     const scopeSet = new Set(examPlan.scopeChapters);
-    const wbList = getWrongQuestions(data, subjId, { dayStr });
+    const wbList = getWrongQuestions(data, subjId, { dayStr, respectPending: true });
     wbList.sort((a, b) => {
       if (scopeSet.size > 0) {
         const ai = scopeSet.has(a.q.ch) ? 0 : 1;
@@ -1333,7 +1357,8 @@ function pickQuestionsBase(data, subjId, chKeys, lv, count, opts) {
   }
 
   // 主攻章節集合
-  let primaryKeys = Array.isArray(chKeys) && chKeys.length ? chKeys.filter(k => chMap.has(k)) : [...chMap.keys()];
+  let primaryKeys = Array.isArray(chKeys) && chKeys.length ? chKeys.filter(k => chMap.has(k)) : [];
+  if (primaryKeys.length === 0) primaryKeys = [...chMap.keys()].filter(k => !isChapterLocked(subj, k, grade, dayStr));
   if (primaryKeys.length === 0) primaryKeys = [...chMap.keys()];
   const primarySet = new Set(primaryKeys);
 
@@ -1361,7 +1386,7 @@ function pickQuestionsBase(data, subjId, chKeys, lv, count, opts) {
 
   const yesterday = addDays(dayStr, -1);
   const scopeSet = examPlan ? new Set(examPlan.scopeChapters) : new Set();
-  const wrongRaw = interleave ? getWrongQuestions(data, subjId, { dayStr }) : [];
+  const wrongRaw = interleave ? getWrongQuestions(data, subjId, { dayStr, respectPending: true }) : [];
   wrongRaw.sort((a, b) => {
     if (examPlan && examPlan.phase === 'segment') {
       const aY = a.meta.addedDay === yesterday ? 0 : 1;
@@ -1478,12 +1503,12 @@ function pickQuestionsBase(data, subjId, chKeys, lv, count, opts) {
     // 4. 若仍在第 1 章且尚無較早章節／考過試，從上學期複習題保底補滿
     if (picked.length < remainCount) {
       const prevFallbackAll = data.questions.filter(
-        q => !primarySet.has(q.ch) && isEligibleNoSec(q) && (!hasPrev || q.prev)
+        q => !primarySet.has(q.ch) && (hasPrev ? isEligibleNoSec(q) && q.prev : isEligibleBasic(q) && isAbility(q.ch))
       );
       const prevSorted = bucketSortByLevel(prevFallbackAll, st.qHist, dayStr, lvl).ordered;
       for (const q of prevSorted) {
         if (picked.length >= remainCount) break;
-        if (tryAdd(q, 'prev_term', 'earlier')) autoFillDetail.addedPrevTerm++;
+        if (tryAdd(q, hasPrev ? 'prev_term' : 'earlier', 'earlier')) autoFillDetail.addedPrevTerm++;
       }
     }
     const addedReview = autoFillDetail.addedWrong + autoFillDetail.addedRecentExam + autoFillDetail.addedEarlier + autoFillDetail.addedPrevTerm;
@@ -1716,7 +1741,8 @@ export function getWrongQuestions(data, subjId, opts = {}) {
   return out;
 }
 
-export function countWrongBySubject(subjId) {
+export function countWrongBySubject(subjId, data = null) {
+  if (data) return getWrongQuestions(data, subjId).length;   // 換年級或版本後，只算現在題庫裡看得到的錯題
   const st = getState();
   let n = 0;
   for (const meta of Object.values(st.wrongBook)) {
@@ -1756,21 +1782,30 @@ export function recommendDiff(subjId, dayStr = currentDay()) {
 
 // ---- 段考設定與考前分段複習期（D-10~D-4 主攻段、D-3~D-2 全範圍模擬、D-1 輕量 3 分鐘） ----
 // 上下學期各存一份，切換學期不會弄混日期；舊存檔只有年級一份，沒有新的就先沿用
-function examKeyOf(grade) {
-  return `${normGrade(grade)}${getSemester()}`;
+function examKeyOf(grade, dayStr) {
+  return `${normGrade(grade)}${getSemester(dayStr)}`;
 }
-function savedExams(grade) {
-  const st = getState();
-  return st.exams[examKeyOf(grade)] || st.exams[normGrade(grade)];
+function savedExams(grade, dayStr) {
+  const st = getState(), g = normGrade(grade), sem = getSemester(dayStr);
+  const own = st.exams[g + sem] || st.exams[g];
+  if (own) return own;
+  // 開學前就先填好的下一學期考試日期，存在前一個學期那份：開學後把日期接過來（範圍由新學期內容重新推定）
+  const { startDate, endDate } = getSemesterDates();
+  const early = (st.exams[g + (sem === '上' ? '下' : '上')] || []).filter(x => isYmd(x.date) && x.date >= startDate && x.date <= endDate);
+  if (!early.length) return undefined;
+  const list = getDefaultExams(g, sem), left = [];
+  for (const x of early) { const d = list.find(y => !y.date && y.name === x.name); if (d) d.date = x.date; else left.push(x); }
+  for (const x of left) { const d = list.find(y => !y.date); if (d) d.date = x.date; else list.push({ ...x, scope: {} }); }
+  return list.sort((a, b) => (a.date || '9').localeCompare(b.date || '9'));
 }
 
 export function hasCustomExams(grade = getState().grade) {
   return Array.isArray(savedExams(grade || 5));
 }
 
-export function getExams(grade = getState().grade) {
-  const g = normGrade(grade || 5), saved = savedExams(g);
-  return Array.isArray(saved) ? normalizeExamList(saved, g) : getDefaultExams(g);
+export function getExams(grade = getState().grade, dayStr = currentDay()) {
+  const g = normGrade(grade || 5), saved = savedExams(g, dayStr);
+  return Array.isArray(saved) ? normalizeExamList(saved, g) : getDefaultExams(g, getSemester(dayStr));
 }
 
 export function setExams(grade, examList) {
@@ -1819,7 +1854,7 @@ export function removeExam(grade, idx) {
 }
 
 export function getNextExam(grade = getState().grade, dayStr = currentDay()) {
-  const list = getExams(grade);
+  const list = getExams(grade, dayStr);
   let best = null;
   for (const exam of list) {
     if (!isYmd(exam.date)) continue;
@@ -1969,7 +2004,7 @@ export function pickCardsForRound(cards, data, subjId, grade = getState().grade,
     for (const c of subjCards) {
       const rec = st.cards[c.id];
       if (rec && (rec.n || 0) > 0) learned.push({ card: c, rec });
-      else if (subjCards.some(x => x.prev) ? c.prev : c.ch !== firstChKey) prevUnseen.push(c);
+      else if (subjCards.some(x => x.prev) ? (c.prev || c.both) : c.ch !== firstChKey && /^能力/.test(subj?.chapters?.find(x => x.key === c.ch)?.name || '')) prevUnseen.push(c);
     }
     learned.sort((a, b) => {
       const wCmp = (b.rec.w || 0) - (a.rec.w || 0);
@@ -2221,7 +2256,7 @@ function isFinalExamObj(ex, datedExams) {
 }
 
 export function getLastPastExam(grade = getState().grade, dayStr = currentDay()) {
-  const list = getExams(grade).filter(ex => isYmd(ex.date));
+  const list = getExams(grade, dayStr).filter(ex => isYmd(ex.date));
   let best = null;
   for (const exam of list) {
     const daysAfter = daysSince(exam.date, dayStr);
@@ -2237,7 +2272,7 @@ export function getTermMode(grade = getState().grade, dayStr = currentDay()) {
   const st = getState();
   const g = normGrade(grade || st.grade);
   const { startDate, endDate } = getSemesterDates();
-  const datedExams = getExams(g)
+  const datedExams = getExams(g, dayStr)
     .filter(ex => isYmd(ex.date))
     .slice()
     .sort((a, b) => a.date.localeCompare(b.date));
@@ -2549,21 +2584,22 @@ export function pickSemesterChallengeQuestions(data, count = STUDY.challengeSize
     let got = 0;
     for (const q of pool) {
       if (got >= perSubj || picked.length >= count) break;
-      if (used.has(q.id)) continue;
+      if (used.has(sameQ(q.id))) continue;
       if (q.t === 'write' && writeCnt >= STUDY.time.maxWritePerRound) continue;
-      used.add(q.id);
+      used.add(sameQ(q.id));
       picked.push(q);
       if (q.t === 'write') writeCnt++;
       got++;
     }
   }
   if (picked.length < count) {
-    const rest = (data?.questions || []).filter(q => q && !q.prev && isPlayableQuestion(q) && !used.has(q.id));
+    const rest = (data?.questions || []).filter(q => q && !q.prev && isPlayableQuestion(q) && !used.has(sameQ(q.id)));
     shuffleInPlace(rest);
     for (const q of rest) {
       if (picked.length >= count) break;
+      if (used.has(sameQ(q.id))) continue;
       if (q.t === 'write' && writeCnt >= STUDY.time.maxWritePerRound) continue;
-      used.add(q.id);
+      used.add(sameQ(q.id));
       picked.push(q);
       if (q.t === 'write') writeCnt++;
     }
@@ -2572,10 +2608,15 @@ export function pickSemesterChallengeQuestions(data, count = STUDY.challengeSize
   return picked;
 }
 
+// 上下學期分開記；以前只有年級一份的紀錄，是這學期玩的才沿用
+const challengeKey = (st, grade) => `${normGrade(grade || st.grade)}${getSemester()}`;
+function challengeRec(st, grade) {
+  const all = st.term?.challengeBest || {}, old = all[String(normGrade(grade || st.grade))];
+  return all[challengeKey(st, grade)] || (old && String(old.lastDay || '') >= getSemesterDates().startDate ? old : null);
+}
 export function getChallengeBest(grade = getState().grade) {
   const st = getState();
-  const k = String(normGrade(grade || st.grade));
-  const rec = st.term?.challengeBest?.[k];
+  const rec = challengeRec(st, grade);
   if (!rec) return { bestScore: null, bestCorrect: 0, total: STUDY.challengeSize, plays: 0, lastScore: null, lastDay: '' };
   return { ...rec };
 }
@@ -2584,8 +2625,8 @@ export function recordChallengeScore(grade = getState().grade, score = 0, correc
   const st = getState();
   if (!st.term || typeof st.term !== 'object') st.term = { warmupEndedFor: '', challengeBest: {} };
   if (!st.term.challengeBest || typeof st.term.challengeBest !== 'object') st.term.challengeBest = {};
-  const k = String(normGrade(grade || st.grade));
-  const prev = st.term.challengeBest[k];
+  const k = challengeKey(st, grade);
+  const prev = challengeRec(st, grade);
   const sc = Math.max(0, Math.min(100, Math.round(Number(score) || 0)));
   const isNewBest = !prev || prev.bestScore === null || sc > prev.bestScore;
   const next = {
@@ -2608,6 +2649,9 @@ export function buildSemesterReportCard(data, cards, achvList = null, dayStr = c
   const { startDate, endDate } = getSemesterDates();
   const subjects = data?.subjects || [];
 
+  // 只算這個年級、這個學期的題目和日期
+  const termIds = new Set((data?.questions || []).filter(q => !q.prev).map(q => q.id));
+
   // 1. 各科掌握度與背誦卡統計
   const bySubject = [];
   let totalCardsAll = 0;
@@ -2619,8 +2663,8 @@ export function buildSemesterReportCard(data, cards, achvList = null, dayStr = c
   for (const subj of subjects) {
     let qN = 0;
     let qR = 0;
-    for (const h of Object.values(st.qHist || {})) {
-      if (!h || h.s !== subj.id) continue;
+    for (const [qid, h] of Object.entries(st.qHist || {})) {
+      if (!h || h.s !== subj.id || !termIds.has(qid)) continue;
       qN += Number(h.n) || 0;
       qR += Number(h.r) || 0;
     }
@@ -2659,7 +2703,7 @@ export function buildSemesterReportCard(data, cards, achvList = null, dayStr = c
 
   // 2. 答對率走勢（依有作答紀錄的日期排序，最多取最近 14 個學習日）
   const trendAll = [];
-  const dayKeys = Object.keys(st.days || {}).filter(isYmd).sort();
+  const dayKeys = Object.keys(st.days || {}).filter(dk => isYmd(dk) && dk >= startDate && dk <= endDate).sort();
   for (const dk of dayKeys) {
     const rec = st.days[dk];
     if (!rec) continue;

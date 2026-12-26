@@ -72,7 +72,8 @@ function loadSentMap() {
 function saveSentMap(obj) {
   try {
     // 只保留最近 30 筆鍵值，避免 localStorage 膨脹
-    const keys = Object.keys(obj).sort();
+    const day = (k) => (/\d{4}-\d{2}-\d{2}/.exec(k) || [''])[0];   // 依日期由舊到新，不能依年級
+    const keys = Object.keys(obj).sort((a, b) => day(a).localeCompare(day(b)));
     while (keys.length > 30) {
       delete obj[keys.shift()];
     }
@@ -344,7 +345,7 @@ export function buildReportPayload(st, data, cards, dayStr = E.currentDay(), ach
 
 function enqueueReport(payload) {
   const q = getPendingQueue();
-  const idx = q.findIndex(x => Number(x.grade) === Number(payload.grade) && x.date === payload.date);
+  const idx = q.findIndex(x => Number(x.grade) === Number(payload.grade) && x.date === payload.date && (x.type || 'daily') === (payload.type || 'daily'));
   if (idx >= 0) {
     const prev = q[idx];
     const prevScore = Number(prev.totalScore ?? -1);

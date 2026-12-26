@@ -1,14 +1,14 @@
 // 星光勇者 · 特殊關卡（原有 6 種＋新小遊戲外掛）— 僅在試玩開關 BETA 開啟時運作
 import * as THREE from 'three';
-import { GLTFLoader } from './lib/GLTFLoader.js?v=20261226j';
-import * as mgStarfall from './minigames/starfall.js?v=20261226j';
-import * as mgWhack from './minigames/whack.js?v=20261226j';
-import * as mgRhythm from './minigames/rhythm.js?v=20261226j';
-import * as mgShadow from './minigames/shadow.js?v=20261226j';
-import * as mgIcerink from './minigames/icerink.js?v=20261226j';
-import * as mgMelontower from './minigames/melontower.js?v=20261226j';
-import * as mgSneeze from './minigames/sneeze.js?v=20261226j';
-import * as mgBoarbump from './minigames/boarbump.js?v=20261226j';
+import { GLTFLoader } from './lib/GLTFLoader.js?v=20261226k';
+import * as mgStarfall from './minigames/starfall.js?v=20261226k';
+import * as mgWhack from './minigames/whack.js?v=20261226k';
+import * as mgRhythm from './minigames/rhythm.js?v=20261226k';
+import * as mgShadow from './minigames/shadow.js?v=20261226k';
+import * as mgIcerink from './minigames/icerink.js?v=20261226k';
+import * as mgMelontower from './minigames/melontower.js?v=20261226k';
+import * as mgSneeze from './minigames/sneeze.js?v=20261226k';
+import * as mgBoarbump from './minigames/boarbump.js?v=20261226k';
 const MINIGAMES = {
   starfall: mgStarfall,
   whack: mgWhack,
@@ -48,23 +48,28 @@ function hasSpecialGlb(key) {
   return SP_GLB_KEY_SET.has(key);
 }
 
+const spTexWait = new Map();   // 還在下載時又有人要同一張圖：排隊，下載好一起通知
+let spGen = 0;                 // 每離開一次特殊關 +1，用來認出已經離場的物件
 function loadSpecialTex(filename, onLoaded) {
   if (spTexCache.has(filename)) {
     const cached = spTexCache.get(filename);
     if (cached && onLoaded) onLoaded(cached);
+    else if (onLoaded) spTexWait.set(filename, [...(spTexWait.get(filename) || []), onLoaded]);
     return cached;
   }
   spTexCache.set(filename, null);
   spTexLoader.load(
-    `assets/special/${filename}?v=20261226j`,
+    `assets/special/${filename}?v=20261226k`,
     (tex) => {
       tex.flipY = false;
       tex.colorSpace = THREE.SRGBColorSpace;
       spTexCache.set(filename, tex);
       if (onLoaded) onLoaded(tex);
+      for (const fn of spTexWait.get(filename) || []) fn(tex);
+      spTexWait.delete(filename);
     },
     undefined,
-    () => { spTexCache.delete(filename); }
+    () => { spTexCache.delete(filename); spTexWait.delete(filename); }
   );
   return null;
 }
@@ -85,7 +90,7 @@ function notifySpGlbReady() {
 function requestSpecialGlb(key) {
   if (!SP_GLB_KEY_SET.has(key) || spGlbCache.has(key)) return;
   spGlbCache.set(key, null);
-  spGlbLoader.loadAsync(`assets/special/${key}.glb?v=20261226j`).then(g => {
+  spGlbLoader.loadAsync(`assets/special/${key}.glb?v=20261226k`).then(g => {
     g.scene.traverse(o => {
       if (o.isMesh) {
         if (o.geometry && !o.geometry.attributes.normal) o.geometry.computeVertexNormals();
@@ -171,8 +176,9 @@ function mountSpecialGlb(host, key, fallbackBuilder, tintHex = null, onMounted =
   const fb = new THREE.Group();
   fallbackBuilder(fb);
   host.add(fb);
+  const gen = spGen, inScene = () => { let r = host; while (r.parent) r = r.parent; return Boolean(r.isScene); };
   const unsub = onSpecialGlbReady(() => {
-    if (!host.parent) { unsub(); return; }
+    if (gen !== spGen && !inScene()) { unsub(); return; }   // 已經離場的物件不再換模型
     const m = cloneSpecialModel(key);
     if (!m) return;
     unsub();
@@ -683,6 +689,8 @@ export function buildMimic() {
       else if (nm === 'lid' || nm === 'lid_pivot') lidPivot = o;
       else if (nm === 'tongue') tongue = o;
     });
+    // 寶箱怪會隱身（改透明度），材質要自己一份，不能動到共用的
+    glb.traverse(o => { if (o.isMesh && o.material) { const own = (m) => { const c = m.clone(); c.userData = { sharedMap: true }; return c; }; o.material = Array.isArray(o.material) ? o.material.map(own) : own(o.material); } });
     g.userData.mimicParts = { legs, lidPivot, tongue, isGlb: true };
   });
 
@@ -1625,6 +1633,7 @@ function buildSwitchMesh() {
 
 // 12) 可愛魔法砲台（stage_survive.jpg：石灰色圓筒、紫水晶頂、金色環、紫色發光眼；優先用 GLB）
 function buildTurretMesh() {
+  let orb = null;
   const g = new THREE.Group();
   const host = new THREE.Group();
   g.add(host);
@@ -1664,18 +1673,18 @@ function buildTurretMesh() {
       })
     );
     crystal.scale.set(0.95, 1.42, 0.95);
-    crystal.position.y = 2.08; fb.add(crystal);
+    crystal.position.y = 2.08; fb.add(crystal); orb = crystal;
     const barrel = new THREE.Mesh(new THREE.CylinderGeometry(0.26, 0.32, 0.72, 10), stoneDark);
     barrel.rotation.x = Math.PI / 2; barrel.position.set(0, 1.06, 0.68); fb.add(barrel);
     const muzzleRim = new THREE.Mesh(new THREE.TorusGeometry(0.27, 0.06, 7, 16), goldM);
     muzzleRim.position.set(0, 1.06, 1.04); fb.add(muzzleRim);
-  });
+  }, null, () => { orb = null; g.userData.orb = null; });
 
   const muzzleCore = new THREE.Mesh(new THREE.CircleGeometry(0.22, 12), glowMat('#ffd978', 0.85, true));
   muzzleCore.position.set(0, 1.06, 1.11); g.add(muzzleCore);
 
   g.scale.setScalar(1.06);
-  g.userData = { orb: host, barrel: host, muzzleCore };
+  g.userData = { orb, barrel: host, muzzleCore };
   return g;
 }
 
@@ -1894,7 +1903,7 @@ export function createSpecialManager(ctx) {
         <text x="88" y="73" text-anchor="middle" font-size="12">⚔️</text>
         <g transform="translate(212,68)"><circle r="13" fill="#ff7898" stroke="#ffd8e4" stroke-width="2"/><text x="0" y="5" text-anchor="middle" font-size="12">👾</text></g>
         <g transform="translate(316,50)"><ellipse rx="18" ry="26" fill="rgba(164,124,255,.45)" stroke="#d8c0ff" stroke-width="2.5"/><ellipse rx="10" ry="17" fill="#c6a2ff"/><text x="0" y="38" text-anchor="middle" font-size="11" font-weight="900" fill="#ffe998">終點</text></g>
-        <text x="180" y="110" text-anchor="middle" font-size="12" font-weight="800" fill="#fff0b8">待在小精靈光圈旁牠才會往前飛 → 安全送到終點！</text>
+        <text x="180" y="110" text-anchor="middle" font-size="12" font-weight="800" fill="#fff0b8">清掉靠近的怪物，小精靈就會往前飛 → 安全送到終點！</text>
       </svg>`;
     }
     if (type === 'rescue') {
@@ -1995,7 +2004,7 @@ export function createSpecialManager(ctx) {
     } else if (type === 'escort') {
       win = '一路保護小精靈沿著金色小路，安全飛進 <b>終點傳送門</b>！';
       lose = `小精靈血量歸零，或在 <b>${stSec} 秒</b>內還沒走到終點就失敗。`;
-      tip = '<b>靠近小精靈</b>牠才會往前飛！看到衝來的怪物先清掉（補血技補不到小精靈）。';
+      tip = '附近有怪物時小精靈會停下來，<b>把怪物清掉</b>牠就繼續往前飛（補血技補不到小精靈）。';
     } else if (type === 'rescue') {
       const tot = (active && active.totalCages) || 6;
       const need = Math.ceil(tot / 2);
@@ -2381,6 +2390,7 @@ export function createSpecialManager(ctx) {
   // ================= 特殊關卡通用清理 =================
 
   function cleanupSpecial() {
+    spGen++;
     clearIntro();
     clearRuneMsg();
     clearTopTip();
@@ -4670,8 +4680,10 @@ export function createSpecialManager(ctx) {
     pr.mesh.position.y = Math.sin(active.elapsed * 2.5) * 0.2;
 
     active.turrets.forEach((t, idx) => {
-      t.mesh.userData.orb.rotation.y += dt * 1.4;
-      t.mesh.userData.orb.position.y = 2.08 + Math.sin(active.elapsed * 3.5 + idx) * 0.08;
+      const orb = t.mesh.userData.orb;   // 只有頂部水晶會轉和浮動；3D 模型版沒有獨立水晶
+      if (!orb) return;
+      orb.rotation.y += dt * 1.4;
+      orb.position.y = 2.08 + Math.sin(active.elapsed * 3.5 + idx) * 0.08;
     });
 
     for (let i = active.pendingHits.length - 1; i >= 0; i--) {
@@ -5190,7 +5202,6 @@ export function createSpecialManager(ctx) {
             ctx.AU.sfx('cast_blink');
           }
         }
-        e.slow = Math.max(0, (e.slow || 0) - dt);
         return true;
       }
       if (e.mimicFadeInT > 0) {
@@ -5221,7 +5232,6 @@ export function createSpecialManager(ctx) {
           e.mimicTurnT = 1.0;
           e.mimicDashT = 1.1;
         }
-        e.slow = Math.max(0, (e.slow || 0) - dt);
         return true;
       }
       e.invuln = false;
@@ -5329,7 +5339,6 @@ export function createSpecialManager(ctx) {
                 spawnStealthSmoke(e.pos, '#dccbff');
                 ctx.floatText('💨 隱身瞬移！', e.pos, 'info');
                 ctx.AU.sfx('cast_blink');
-                e.slow = Math.max(0, (e.slow || 0) - dt);
                 return true;
               }
             }
@@ -5393,7 +5402,6 @@ export function createSpecialManager(ctx) {
           }
         }
       }
-      e.slow = Math.max(0, (e.slow || 0) - dt);
       return true;
     }
 
@@ -5407,7 +5415,6 @@ export function createSpecialManager(ctx) {
         if (d < bd) { bd = d; best = c; }
       }
       const sp = e.speed * (e.slow > 0 ? 0.72 : 1);
-      e.slow = Math.max(0, (e.slow || 0) - dt);
       const dirX = (best.x - e.pos.x) / (bd || 1), dirZ = (best.z - e.pos.z) / (bd || 1);
       e.root.rotation.y = Math.atan2(dirX, dirZ);
 
@@ -5457,7 +5464,6 @@ export function createSpecialManager(ctx) {
       const dx = f.pos.x - e.pos.x, dz = f.pos.z - e.pos.z, d = Math.hypot(dx, dz) || 1;
       const dirX = dx / d, dirZ = dz / d;
       const sp = e.speed * (e.slow > 0 ? 0.78 : 1);
-      e.slow = Math.max(0, (e.slow || 0) - dt);
       e.root.rotation.y = Math.atan2(dirX, dirZ);
 
       // 絕不追主角，僅在主角緊貼路徑阻擋時極輕微擦傷
@@ -5610,7 +5616,6 @@ export function createSpecialManager(ctx) {
           const dx = ix - e.pos.x, dz = iz - e.pos.z, d = Math.hypot(dx, dz);
           if (d > 0.6) {
             const sp = e.speed * (e.slow > 0 ? 0.5 : 1) * 1.08;
-            e.slow = Math.max(0, (e.slow || 0) - dt);
             e.pos.x += (dx / d) * sp * dt;
             e.pos.z += (dz / d) * sp * dt;
             e.root.rotation.y = Math.atan2(pl.pos.x - e.pos.x, pl.pos.z - e.pos.z);
@@ -5640,7 +5645,6 @@ export function createSpecialManager(ctx) {
       if (best) {
         const dx = best.x - e.pos.x, dz = best.z - e.pos.z;
         const sp = e.speed * (e.slow > 0 ? 0.5 : 1) * 1.12;
-        e.slow = Math.max(0, (e.slow || 0) - dt);
         e.root.rotation.y = Math.atan2(dx, dz);
         if (bd > 1.85) {
           e.pos.x += (dx / (bd || 1)) * sp * dt;
@@ -5912,7 +5916,7 @@ export function createSpecialManager(ctx) {
       if (active.respawnT <= 0) {
         const p = ctx.getPlayer();
         if (p) {
-          p.hp = Math.round(p.maxHp * 0.6);
+          p.hp = Math.max(p.hp, Math.round(p.maxHp * 0.6));
           p.iframe = 2.0;
           p.state = 'idle'; p.st = 0;
           p.a.play(p.c.anim.idle);
@@ -5953,6 +5957,7 @@ export function createSpecialManager(ctx) {
       shadowLv: active.type === 'shadow' ? (active.shadowLv || 1) : 0,
       isPractice: Boolean(active.isPractice),
       note: active.resultNote || '',
+      elapsedSec: active.type === 'icerink' ? active.elapsed : 0,   // 冰湖三局分開計時，用實際玩的時間
     };
   }
 
@@ -6013,6 +6018,8 @@ export function createSpecialManager(ctx) {
     onPlayerHurt,
     onPlayerPerfect,
     onPlayerDown,
+    isRespawning: () => Boolean(active && active.respawnT > 0),
+    stopJudging() { if (active) active.ended = true; },   // 主角倒下後不再判定過關或超時
     getResultSummary,
     cleanup() { cleanupSpecial(); },
   };

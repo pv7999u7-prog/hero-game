@@ -1383,7 +1383,8 @@ export function progressCap(sv) {
   if (preview) return previewCap(previewDay(sv));
   const d = sv.day || today();
   const from = trial(sv) ? (sv.born || d) : (sv.startDate || SEMESTER_START);
-  return Math.max(0, Math.min(STAGES, daysBetween(from, d, sv.noWeekend) + (sv.capAdj || 0)));
+  const n = daysBetween(from, d, sv.noWeekend);
+  return Math.max(0, Math.min(STAGES, (d >= from ? Math.max(1, n) : n) + (sv.capAdj || 0)));   // 從週末開始又不算週末時，第一天也要有第 1 關
 }
 export const behind = (sv) => preview ? 0 : Math.max(0, progressCap(sv) - sv.cleared);   // 還有幾關可以補（含今天這關）
 // 現在能不能打主線、不能的原因
@@ -1462,7 +1463,7 @@ export function setPreviewCfg(c) {
 export function previewLive() { const c = previewCfg(), t = today(); return Boolean(c && c.from <= t && t <= c.to); }
 export const preview = previewLive();   // 開頁時決定；開始或到期要重新載入才會換存檔
 function saveKey() { return preview ? PV_KEY : KEY; }
-export const previewNeedsPick = (sv) => preview && !(sv && sv.pv && sv.pv.day === today());   // 每天第一次進遊戲先選職業
+export const previewNeedsPick = (sv) => preview && !(sv && sv.pv && sv.pv.day >= today());   // 每天第一次進遊戲先選職業
 export const wipePreview = () => localStorage.removeItem(PV_KEY);
 export function mainPin() { try { return (JSON.parse(localStorage.getItem(KEY)) || {}).pin || ''; } catch { return ''; } }
 export function patchMain(fields) {   // 搶先玩期間改密碼或學期日期時，同步寫回正式存檔（還沒有正式存檔就不用）
@@ -1482,7 +1483,8 @@ export function newPreviewSave(cls, hair = '', gender = 'male') {
 // 每天換職業：等級、裝備、金幣、關卡共用；能力點與技能各職業分開記，第一次換過去自動配好
 export function pickPreviewClass(sv, cls, hair = '', gender = 'male') {
   const pv = sv.pv = { cls: {}, n: 1, ...sv.pv };
-  if (pv.day !== today()) {
+  const newDay = !pv.day || pv.day < today();   // 日期往回調不算新的一天
+  if (newDay) {
     pv.n = previewDay(sv) + 1;
     if (pv.n === PREVIEW.bossDay && sv.stage < PREVIEW.boss) { sv.stage = PREVIEW.boss; sv.cleared = PREVIEW.boss - 1; sv.fails = 0; }   // 前三天沒打完也直接到 Boss，確保第 4 天打得到
   }
@@ -1502,8 +1504,8 @@ export function pickPreviewClass(sv, cls, hair = '', gender = 'male') {
     }
   }
   if (HAIR_COLORS[hair]) sv.hairColor = hair;
-  if (pv.day !== today()) pv.start = sv.stage;
-  sv.gender = normalizeGender(gender); pv.day = today();
+  if (newDay) { pv.start = sv.stage; pv.day = today(); }
+  sv.gender = normalizeGender(gender);
 }
 export function addExp(sv, n) {
   sv.exp += n; let ups = 0;
@@ -1564,6 +1566,7 @@ export function grantReview(sv, score, maxSpins = 2) {
   const cap = maxSpins === 1 ? 1 : 2;
   const n = (cap >= 2 && score >= SLOT.pass) ? 2 : 1;
   const r = reviewToday(sv) || (sv.review = { day: sv.day, score: 0, spins: 0, used: 0 });
+  if (cap === 1) r.informal = true;   // 暖身週、總結週沒有正式分數
   r.score = Math.max(r.score, score); r.spins = Math.max(r.spins, n);
   return r;
 }
@@ -1787,10 +1790,14 @@ export function readStudyDays() {
     if (!raw) return 0;
     const obj = JSON.parse(raw);
     if (!obj || typeof obj !== 'object' || !obj.days || typeof obj.days !== 'object') return 0;
+    // 家長設成「不用」的科目不列入
+    const pubs = obj.pubs && obj.pubs[obj.grade], ex = obj.engExtra && obj.engExtra[obj.grade];
+    let need = pubs ? STUDY_SUBJ_IDS.filter(id => pubs[id] || (id === 'eng' && ex)) : STUDY_SUBJ_IDS;
+    if (!need.length) need = STUDY_SUBJ_IDS;
     let cnt = 0;
     for (const dayRec of Object.values(obj.days)) {
       if (!dayRec || typeof dayRec !== 'object') continue;
-      const doneAll = STUDY_SUBJ_IDS.every(sid => Array.isArray(dayRec[sid]) && dayRec[sid].length > 0);
+      const doneAll = need.every(sid => Array.isArray(dayRec[sid]) && dayRec[sid].length > 0);
       if (doneAll) cnt++;
     }
     return cnt;
@@ -2477,7 +2484,7 @@ export function sanitizeHomeData(raw) {
     ? [...new Set(raw.bossUnlocked.filter(id => validBoss.has(id)))]
     : [];
   const timeMode = ['night', 'day', 'auto'].includes(raw.timeMode) ? raw.timeMode : 'night';
-  return { placed, owned, statueDisplay, bossUnlocked, timeMode };
+  return { placed, owned, statueDisplay, statueNone: raw.statueNone ? 1 : 0, bossUnlocked, timeMode };
 }
 
 export function ensureHome(sv) {
@@ -2499,7 +2506,7 @@ export function isBossStatueUnlocked(sv, bossId) {
 export function getHomeStatueDisplay(sv) {
   const h = ensureHome(sv);
   const valid = h.statueDisplay.filter(id => isBossStatueUnlocked(sv, id));
-  if (valid.length > 0) return valid.slice(0, 3);
+  if (valid.length > 0 || h.statueNone) return valid.slice(0, 3);
   return HOME_BOSS_STATUES.filter(b => isBossStatueUnlocked(sv, b.id)).slice(0, 3).map(b => b.id);
 }
 
@@ -2514,7 +2521,7 @@ export function toggleHomeBossStatue(sv, bossId) {
     if (cur.length >= 3) cur.shift();
     cur.push(bossId);
   }
-  h.statueDisplay = cur;
+  h.statueDisplay = cur; h.statueNone = cur.length ? 0 : 1;   // 孩子自己清空，就不要再自動擺上去
   return true;
 }
 

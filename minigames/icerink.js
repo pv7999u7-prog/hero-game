@@ -1,7 +1,7 @@
 // 小遊戲 5：⛸️ 冰湖滑行（icerink）— 僅在 BETA 開啟時運作
 // 在滑溜冰面慣性滑行收集寶石，外圈冰環會出現紅紋裂開並掉落冰湖，別滑出邊緣落水！
 import * as THREE from 'three';
-import { gemModel } from '../props3d.js?v=20261226j';
+import { gemModel } from '../props3d.js?v=20261226k';
 
 export const id = 'icerink';
 export const attackLocked = true;
@@ -460,8 +460,8 @@ export function overrideMove(active, pl, inp, dt, api) {
   const mLen = Math.hypot(mx, mz);
 
   // 冰上「閃避」＝急煞轉向（冷卻 1.6 秒）
-  if (inp && inp.dodge && pl.dodgeCd <= 0) {
-    inp.dodge = false;
+  if (inp && (inp.dodge || inp.block) && pl.dodgeCd <= 0) {   // 沒推搖桿時，按鈕送出的是格擋
+    inp.dodge = false; inp.block = false;
     pl.dodgeCd = 1.6;
     active.vx *= 0.26;
     active.vz *= 0.26;

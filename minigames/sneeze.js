@@ -666,6 +666,7 @@ function refreshHud(active, api) {
   );
 }
 
+const streakGeo = new THREE.BoxGeometry(2.6, 0.08, 0.14);   // 風絲共用一份，不要每場重建
 export function init(active, api) {
   const { ctx } = api;
   const cfg = cfgOf(active.ch);
@@ -704,7 +705,6 @@ export function init(active, api) {
 
   // 強風線段特效池（12 條輕量風絲，不掉幀）
   const windStreaks = [];
-  const streakGeo = new THREE.BoxGeometry(2.6, 0.08, 0.14);
   for (let i = 0; i < 12; i++) {
     const sm = new THREE.Mesh(
       streakGeo,

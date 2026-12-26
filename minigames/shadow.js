@@ -363,6 +363,12 @@ export function init(active, api, opts = {}) {
   );
 }
 
+// 分身的預警圈記下來：被暈眩時一起取消，不會預警消失後才突然出招
+function shTele(active, ctx, ...a) {
+  const t = ctx.telegraph(...a);
+  if (t) (active.shTeles = (active.shTeles || []).filter(x => !x.dead)).push(t);
+  return t;
+}
 export function updateEnemyAI(active, e, dt, api) {
   if (!e.isShadowClone) return false;
   const { ctx, clamp, rand } = api;
@@ -614,7 +620,7 @@ export function updateEnemyAI(active, e, dt, api) {
             pl.pos.z + rand(-2.2, 2.2)
           );
           clampArenaPos(d0.pos, maxR - 1.2);
-          ctx.telegraph(d0.pos, 2.8, 1.00, { color: '#ff66d8' });
+          shTele(active, ctx, d0.pos, 2.8, 1.00, { color: '#ff66d8' });
         }
         act.nextIdx++;
       }
@@ -735,7 +741,7 @@ export function updateEnemyAI(active, e, dt, api) {
         faceDir(e, pl.pos.x, pl.pos.z);
         const hitPos = new THREE.Vector3(e.pos.x + ux * 1.4, 0, e.pos.z + uz * 1.4);
         const windup = clamp(0.68 - smart * 0.10, 0.56, 0.70);
-        ctx.telegraph(hitPos, 2.45, windup, { color: '#ff68dc' });
+        shTele(active, ctx, hitPos, 2.45, windup, { color: '#ff68dc' });
         ctx.ring(e.pos, '#e4a8ff', 2.1, 0.42);
         e.shState = 'cast';
         e.shT = 0;
@@ -815,6 +821,14 @@ export function update(active, dt, api) {
   const pl = ctx.getPlayer();
   const clone = active.clone;
   const ch = active.ch || 2;
+
+  if (clone && clone.alive && clone.stun > 0 && !clone.shStunned) {
+    clone.shStunned = true;
+    for (const t of active.shTeles || []) t.dead = true;
+    active.shTeles = [];
+    clone.shState = 'chase'; clone.shT = 0; clone.shAct = null;
+    clone.shBlockShield = false; clone.shieldT = 0; clone.invuln = false;
+  } else if (clone && !(clone.stun > 0)) clone.shStunned = false;
 
   if (pl && dt > 0.001) {
     active.plVel.x = (pl.pos.x - active.lastPlPos.x) / dt;
@@ -991,7 +1005,7 @@ function startShadowSkill(active, e, pl, sk, ux, uz, smart, maxR, api) {
   switch (sk.id) {
     case 'spin': {
       const w = clamp(0.96 - windCut, 0.80, 1.00);
-      ctx.telegraph(e.pos.clone(), 3.6, w, { color: '#ff68dc' });
+      shTele(active, ctx, e.pos.clone(), 3.6, w, { color: '#ff68dc' });
       e.shDur = w + 1.30;
       e.shAct = { kind: 'spin', windup: w, r: 3.6, started: false, tickAcc: 0.30 };
       e.actor && e.actor.play('Idle');
@@ -1001,7 +1015,7 @@ function startShadowSkill(active, e, pl, sk, ux, uz, smart, maxR, api) {
       const w = clamp(1.00 - windCut, 0.84, 1.04);
       const mid = new THREE.Vector3(e.pos.x + ux * 3.8, 0, e.pos.z + uz * 3.8);
       clampArenaPos(mid, maxR - 1);
-      ctx.telegraph(mid, 2.35, w, { color: '#ff68c4' });
+      shTele(active, ctx, mid, 2.35, w, { color: '#ff68c4' });
       e.shDur = w + 0.50;
       e.shAct = { kind: 'bash', windup: w, dirX: ux, dirZ: uz, started: false };
       e.actor && e.actor.play('Blocking');
@@ -1010,7 +1024,7 @@ function startShadowSkill(active, e, pl, sk, ux, uz, smart, maxR, api) {
     case 'leap': {
       const w = clamp(0.92 - windCut, 0.78, 0.96);
       const landAt = w + 0.52;
-      ctx.telegraph(pred.clone(), 3.35, landAt, { color: '#ff68dc' });
+      shTele(active, ctx, pred.clone(), 3.35, landAt, { color: '#ff68dc' });
       e.shDur = landAt + 0.30;
       e.shAct = { kind: 'leap', windup: w, landAt, fromX: e.pos.x, fromZ: e.pos.z, toX: pred.x, toZ: pred.z, toPos: pred.clone(), r: 3.35, started: false };
       break;
@@ -1018,7 +1032,7 @@ function startShadowSkill(active, e, pl, sk, ux, uz, smart, maxR, api) {
     case 'judge': {
       const w = clamp(0.88 - windCut * 0.5, 0.75, 0.92);
       const landAt = w + 0.68;
-      ctx.telegraph(pred.clone(), 4.1, landAt, { color: '#ff54c8' });
+      shTele(active, ctx, pred.clone(), 4.1, landAt, { color: '#ff54c8' });
       e.shDur = landAt + 0.42;
       e.shAct = { kind: 'judge', windup: w, landAt, fromX: e.pos.x, fromZ: e.pos.z, toX: pred.x, toZ: pred.z, toPos: pred.clone(), r: 4.1, started: false };
       break;
@@ -1026,7 +1040,7 @@ function startShadowSkill(active, e, pl, sk, ux, uz, smart, maxR, api) {
     case 'crush': {
       const w = clamp(1.00 - windCut, 0.84, 1.04);
       const hitPos = new THREE.Vector3(e.pos.x + ux * 2.1, 0, e.pos.z + uz * 2.1);
-      ctx.telegraph(hitPos, 3.05, w, { color: '#ff64b8' });
+      shTele(active, ctx, hitPos, 3.05, w, { color: '#ff64b8' });
       e.shDur = w + 0.36;
       e.shAct = { kind: 'crush', pos: hitPos, r: 3.05, hitAt: w };
       e.actor && e.actor.play('1H_Melee_Attack_Chop', { loop: false, speed: 0.70 });
@@ -1036,7 +1050,7 @@ function startShadowSkill(active, e, pl, sk, ux, uz, smart, maxR, api) {
       const w = clamp(0.95 - windCut, 0.80, 0.98);
       const p2 = new THREE.Vector3(e.pos.x + ux * 4.4, 0, e.pos.z + uz * 4.4);
       clampArenaPos(p2, maxR - 1);
-      ctx.telegraph(p2, 2.35, w, { color: '#ff68dc' });
+      shTele(active, ctx, p2, 2.35, w, { color: '#ff68dc' });
       e.shDur = w + 0.36;
       e.shAct = { kind: 'flame', dirX: ux, dirZ: uz, hitAt: w };
       break;
@@ -1050,7 +1064,7 @@ function startShadowSkill(active, e, pl, sk, ux, uz, smart, maxR, api) {
         clampArenaPos(t2, maxR - 1);
         targets.push(t2);
       }
-      targets.forEach((tp) => ctx.telegraph(tp, 2.75, w, { color: '#ff68dc' }));
+      targets.forEach((tp) => shTele(active, ctx, tp, 2.75, w, { color: '#ff68dc' }));
       e.shDur = w + 0.34;
       e.shAct = { kind: 'fire', targets, r: 2.75, hitAt: w };
       e.actor && e.actor.play('Spellcast_Long', { loop: false, speed: 1.2 });
@@ -1058,7 +1072,7 @@ function startShadowSkill(active, e, pl, sk, ux, uz, smart, maxR, api) {
     }
     case 'nova': {
       const w = clamp(0.95 - windCut, 0.80, 0.98);
-      ctx.telegraph(e.pos.clone(), 4.15, w, { color: '#78d0ff' });
+      shTele(active, ctx, e.pos.clone(), 4.15, w, { color: '#78d0ff' });
       e.shDur = w + 0.34;
       e.shAct = { kind: 'nova', r: 4.15, hitAt: w };
       e.actor && e.actor.play('Spellcast_Raise', { loop: false, speed: 1.2 });
@@ -1066,7 +1080,7 @@ function startShadowSkill(active, e, pl, sk, ux, uz, smart, maxR, api) {
     }
     case 'chain': {
       const w = clamp(0.92 - windCut, 0.78, 0.96);
-      ctx.telegraph(pred.clone(), 2.45, w, { color: '#ff68dc' });
+      shTele(active, ctx, pred.clone(), 2.45, w, { color: '#ff68dc' });
       e.shDur = w + 0.32;
       e.shAct = { kind: 'chain', pos: pred.clone(), r: 2.45, hitAt: w };
       e.actor && e.actor.play('Spellcast_Shoot', { loop: false, speed: 1.2 });
@@ -1074,7 +1088,7 @@ function startShadowSkill(active, e, pl, sk, ux, uz, smart, maxR, api) {
     }
     case 'vortex': {
       const w = clamp(0.96 - windCut, 0.80, 1.00);
-      ctx.telegraph(pred.clone(), 3.2, w, { color: '#a868ff' });
+      shTele(active, ctx, pred.clone(), 3.2, w, { color: '#a868ff' });
       e.shDur = w + 0.32;
       e.shAct = { kind: 'vortex', pos: pred.clone(), r: 3.2, hitAt: w };
       e.actor && e.actor.play('Spellcast_Long', { loop: false, speed: 1.2 });

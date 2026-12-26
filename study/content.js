@@ -37,6 +37,16 @@ export function cleanCustom(x) {
   }
   return okStr(x.n, 300) ? { ...o, n: x.n.trim() } : null;
 }
+// 填空卡：同一句裡又出現答案的地方遮起來，免得照抄
+const KEEP = ['you'];   // 答案同時是題目線索，不能遮
+export function maskCard(c) {
+  const a = String(c.answer || '');
+  if (c.kind !== 'cloze' || !a || a.includes(' ') || KEEP.includes(a) || !c.front.includes(a)) return c;
+  const esc = a.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const re = /^[\x20-\x7e]+$/.test(a) ? new RegExp(`(^|[^A-Za-z'])${esc}(?![A-Za-z'])`, 'g') : new RegExp(`()${esc}`, 'g');
+  const front = c.front.replace(re, (m, p) => `${p}＿＿`);
+  return front === c.front ? c : { ...c, front };
+}
 let customCache = null, customVer = 0;
 export function getCustom() {
   if (customCache) return customCache;
@@ -74,14 +84,16 @@ async function part(g, s, pub, sem) {
   if (sem === '上' && LEGACY[g]?.[s] === pub) {
     const [d, c, alt] = await Promise.all([imp(`./data/g${g}.js`), imp(`./data/cards_g${g}.js`), imp('./data/alt.js').catch(() => null)]);
     const sub = d.default.subjects.find(x => x.id === s);
-    return { chapters: sub.chapters, questions: [...d.default.questions, ...(alt?.default[g] || [])].filter(q => q.s === s), cards: c.default.filter(x => x.s === s) };
+    // 國一和小五的舊題庫有 168 題編號一樣、內容不同：國一的編號加上 g7_，錯題本和紀錄才不會互相混到
+    const id7 = (x, k) => (g === 7 && x[k] ? { ...x, [k]: 'g7_' + x[k] } : x);
+    return { chapters: sub.chapters, questions: [...d.default.questions, ...(alt?.default[g] || [])].filter(q => q.s === s).map(q => id7(q, 'id')), cards: c.default.filter(x => x.s === s).map(x => id7(x, 'qid')) };
   }
   const m = await imp(`./packs/g${g}_${s}_${pub}.js`);
   return m.default[sem] || { chapters: [], questions: [], cards: [] };
 }
 
 export async function loadContent(grade, { sem, pubs, extra, hidden = {} }) {
-  const g = normGrade(grade), key = `${keyOf(g, sem, pubs, extra)}|${customVer}|${Object.keys(hidden).length}`;
+  const g = normGrade(grade), key = `${keyOf(g, sem, pubs, extra)}|${customVer}|${Object.keys(hidden).sort().join(',')}`;
   if (cache.key === key) return cache.data;
   const data = { key, grade: g, sem, subjects: [], questions: [], cards: [], chNames: {} };
   const parts = await Promise.all(SUBJECT_IDS.map(async (s) => {
@@ -104,9 +116,13 @@ export async function loadContent(grade, { sem, pubs, extra, hidden = {} }) {
       chapters.push(...eng.ENG_SUBJECT.chapters.map(c => ({ ...c, exam: 0 })));
       qs.push(...eng.ENG_QUESTIONS); cards.push(...engCards.ENG_CARDS);
     }
+    // 同一學期有同名單元時加上（一）（二），選章節和家長加題才分得出來
+    const names = {}, nth = {};
+    for (const c of chapters) names[c.name] = (names[c.name] || 0) + 1;
+    for (const c of chapters) if (names[c.name] > 1) { const n = nth[c.name] = (nth[c.name] || 0) + 1; c.name0 = c.name; c.name += `（${'一二三四五六'[n - 1] || n}）`; }
     for (const x of custom) {
       if (x.subject !== s || x.pub !== pub) continue;
-      const ch = chapters.find(c => c.name === x.unit);
+      const ch = chapters.find(c => c.name === x.unit) || chapters.find(c => c.name0 === x.unit);
       if (!ch) continue;
       if (x.n) (ch.own = ch.own || []).push(x);
       else qs.push({ id: 'u-' + hash(x.q + '|' + x.a), s, ch: ch.key, sec: '', t: 'mc', q: x.q, o: [x.a, ...x.w], a: 0, e: x.x, lv: 1, own: true });
@@ -117,9 +133,18 @@ export async function loadContent(grade, { sem, pubs, extra, hidden = {} }) {
     data.questions.push(...qs, ...(prev?.questions || []).map(q => ({ ...q, prev: true })));
     data.cards.push(...cards, ...(prev?.cards || []).map(c => ({ ...c, prev: true })));
   }
-  const seen = new Set();
-  data.questions = data.questions.filter(q => !hidden[q.id] && !seen.has(q.id) && seen.add(q.id));
-  data.cards = data.cards.filter(c => !(c.qid && hidden[c.qid]) && !hidden[c.id]);
+  // 上下學期都有的「能力」題和卡只留一份；標 both，暖身週複習上學期時仍然用得到
+  const once = (list, bad) => {
+    const at = new Map(), out = [];
+    for (const x of list) {
+      if (bad(x)) continue;
+      if (!at.has(x.id)) { at.set(x.id, out.length); out.push(x); } else if (x.prev) { const i = at.get(x.id); if (!out[i].prev && !out[i].both) out[i] = { ...out[i], both: true }; }
+    }
+    return out;
+  };
+  data.questions = once(data.questions, q => hidden[q.id]);
+  data.cards = once(data.cards, c => (c.qid && hidden[c.qid]) || hidden[c.id]);
+  data.cards = data.cards.map(maskCard);
   cache = { key, data };
   return data;
 }
