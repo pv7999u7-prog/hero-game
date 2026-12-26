@@ -803,6 +803,14 @@ export const ENDLESS_MS = {   // 里程碑：金幣是一關金幣的幾成＋�
   20: { coins: 0.2, rar: [0, 0, 92, 8], stones: 1 },
   25: { coins: 0.25, rar: [0, 0, 78, 22], stones: 2 },
 };
+// 第 120 關過關（星龍挑戰開放）後：傳說機率提高、每個里程碑多一件，並優先給還沒有傳說的部位，讓裝備補得滿
+export const ENDLESS_MS_DRAGON = { items: 2, rar: { 10: [0, 55, 40, 5], 15: [0, 38, 50, 12], 20: [0, 0, 75, 25], 25: [0, 0, 60, 40] } };
+export const dragonOpen = (sv) => (sv.cleared || 0) >= STAGES;
+function endlessSlot(sv, got) {   // 星耀傳說還缺的部位（身上、背包、這次剛拿到的都算有）
+  const have = [...Object.values(sv.equip || {}), ...(sv.bag || []), ...got].filter(it => it && it.rarity === 3 && it.set === chapterOf(STAGES)).map(it => it.slot);
+  const miss = SLOTS.filter(s => !have.includes(s)), L = miss.length ? miss : SLOTS;
+  return L[(Math.random() * L.length) | 0];
+}
 export const endlessStage = (sv) => Math.max(1, Math.min(STAGES, sv.cleared || 1));
 const eDay = (sv) => (sv.endless && sv.endless.day === sv.day ? sv.endless : (sv.endless = { day: sv.day, exp: 0, coins: 0, ms: [] }));
 export function endlessWaveReward(sv, n) {
@@ -823,7 +831,10 @@ export function endlessMilestone(sv, n) {
     stones = Math.min(cfg.stones, Math.max(0, DAILY_EXTRA_STONE_CAP - used));
     g.stones = used + stones;
   }
-  return { n, coins: Math.round(stageReward(st, true).coins * cfg.coins), stones, stonesCapped: BETA && stones < cfg.stones, item: makeItem(SLOTS[(Math.random() * 4) | 0], chapterOf(st), rollWeightedRarity(cfg.rar)) };
+  const items = [];
+  if (dragonOpen(sv)) for (let i = 0; i < ENDLESS_MS_DRAGON.items; i++) items.push(makeItem(endlessSlot(sv, items), chapterOf(st), rollWeightedRarity(ENDLESS_MS_DRAGON.rar[Math.min(25, n)])));
+  else items.push(makeItem(SLOTS[(Math.random() * 4) | 0], chapterOf(st), rollWeightedRarity(cfg.rar)));
+  return { n, coins: Math.round(stageReward(st, true).coins * cfg.coins), stones, stonesCapped: BETA && stones < cfg.stones, items, item: items.reduce((a, b) => (b.rarity > a.rarity ? b : a)) };
 }
 
 export function sanitizeDailySpecial(raw) {
@@ -922,11 +933,13 @@ export const CHALLENGE = [{ hp: 1.2, atk: 1.15, rw: 1.5 }, { hp: 1.5, atk: 1.3, 
 export const STONE_PRICES = [100, 150, 240, 340, 420];   // 第 1～5 章單顆強化石價格
 export const stonePrice = (stage) => STONE_PRICES[chapterOf(stage) - 1] ?? STONE_PRICES[0];
 
-// ---- 回復血罐（營地商店購買、戰鬥中喝；最多持有 3 瓶、回 30% 生命、冷卻 30 秒、價格隨章節上升）----
+// ---- 回復血罐（營地商店購買、戰鬥中喝；最多持有 5 瓶、回 30% 生命；主線等每場喝 3 瓶、冷卻 30 秒，星龍戰可喝 5 瓶、冷卻 20 秒、價格隨章節上升）----
 export const POTION = {
-  maxCarry: 3,
+  maxCarry: 5,
+  perFight: 3,
   healPct: 0.30,
   cd: 30,
+  dragon: { perFight: 5, cd: 20 },
   prices: [80, 130, 190, 250, 320],   // 第 1～5 章單瓶價格
 };
 export const potionPrice = (stage) => POTION.prices[chapterOf(stage) - 1] ?? POTION.prices[0];
@@ -949,10 +962,10 @@ export const ADV = {
   },
   mage: {
     elem: { name: ['元素大法師', '元素賢者'], icon: '☄️', color: '#ff8a3d', tag: '爆發最強：集滿 3 顆元素球就引發大爆炸',
-      t: ['【招牌】元素爆發：放招集滿 3 顆元素球，下一發普攻大爆炸｜生命 +8%、攻擊 +7%、技能傷害 +12%｜4 招攻擊招傷害 +20%｜普攻命中小爆炸', '元素爆發更痛｜生命 +12%、攻擊 +13%、技能傷害 +17%｜火焰爆裂多一顆隕石｜冰霜新星冰凍更久'],
+      t: ['【招牌】元素爆發：放招集滿 3 顆元素球，下一發普攻大爆炸｜魔法護盾：每 12 秒長出，吸收 10% 生命的傷害，閃現後立刻補滿｜生命 +8%、攻擊 +7%、技能傷害 +12%｜4 招攻擊招傷害 +20%｜普攻命中小爆炸', '元素爆發更痛｜魔法護盾提高到 15%｜生命 +12%、攻擊 +13%、技能傷害 +17%｜火焰爆裂多一顆隕石｜冰霜新星冰凍更久'],
       mul: [{ hp: 1.08, atk: 1.07, skill: 12 }, { hp: 1.12, atk: 1.13, skill: 17 }] },
     star: { name: ['星辰祭司', '星辰大祭司'], icon: '🌟', color: '#c58cff', tag: '最會補：守護星自動攻擊，還幫隊友補血',
-      t: ['【招牌】守護星：每 4.5 秒自動攻擊，並幫自己和隊友補血｜生命 +10%、攻擊 +2%、技能傷害 +4%、冷卻 -8%｜治癒之光多回 8%｜普攻穿透 2 隻', '守護星補更多｜生命 +14%、攻擊 +4%、技能傷害 +8%、冷卻 -12%｜每 16 秒自動星盾擋下一次沒格擋到的攻擊｜星隕風暴多 2 顆'],
+      t: ['【招牌】守護星：每 4.5 秒自動攻擊，並幫自己和隊友補血｜魔法護盾：每 12 秒長出，吸收 10% 生命的傷害，閃現後立刻補滿｜生命 +10%、攻擊 +2%、技能傷害 +4%、冷卻 -8%｜治癒之光多回 8%｜普攻穿透 2 隻', '守護星補更多｜魔法護盾提高到 15%｜生命 +14%、攻擊 +4%、技能傷害 +8%、冷卻 -12%｜每 16 秒自動星盾擋下一次沒格擋到的攻擊｜星隕風暴多 2 顆'],
       mul: [{ hp: 1.10, atk: 1.02, skill: 4, cdr: 8 }, { hp: 1.14, atk: 1.04, skill: 8, cdr: 12 }] },
   },
 };

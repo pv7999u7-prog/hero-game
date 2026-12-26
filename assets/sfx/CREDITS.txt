@@ -1,0 +1,5 @@
+戰鬥音效 battle.wav：由下列 CC0 1.0（公眾領域）錄音剪輯、混合而成，不需標示來源，仍在此致謝。
+- 20 Sword Sound Effects、10 Impact/Shield blocks — StarNinjas（opengameart.org）
+- Impact Sounds、RPG Audio、Sci-fi Sounds — Kenney（kenney.nl）
+- Basic / Druid / Healing Spell Impacts — lentikula（lentikula.itch.io）
+- Swishes Sound Pack、Ice Breaking/Shattering（opengameart.org）

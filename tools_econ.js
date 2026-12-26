@@ -200,7 +200,7 @@ export function run(cls = 'knight', mode = 'normal', days = 140, advPick = 0, se
             const ew = P.endlessWaveReward(sv, w);
             P.addExp(sv, ew.exp); sv.coins += ew.coins; earned.coins += ew.coins;
             const ms = P.endlessMilestone(sv, w);
-            if (ms) { sv.coins += ms.coins; sv.stones += ms.stones; sv.bag.push(ms.item); earned.coins += ms.coins; earned.stones += ms.stones; }
+            if (ms) { sv.coins += ms.coins; sv.stones += ms.stones; sv.bag.push(...ms.items); earned.coins += ms.coins; earned.stones += ms.stones; }
           }
         }
 

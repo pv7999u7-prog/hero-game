@@ -1,4 +1,4 @@
-// 星光勇者：背景音樂＋音效（全部用 Web Audio 即時合成，不載入任何音檔；旋律為本遊戲原創）
+// 星光勇者：背景音樂（Web Audio 即時合成，旋律為本遊戲原創）＋戰鬥音效（CC0 真實錄音，見 assets/sfx/CREDITS.txt；載入前或載不到時用合成音代替）
 const LS_M = 'hero_music', LS_S = 'hero_sfx';
 let ctx = null, master = null, musicBus = null, sfxBus = null, noiseBuf = null;
 const lsGet = (k) => { try { return localStorage.getItem(k); } catch (_) { return null; } };
@@ -17,6 +17,7 @@ function init() {
   master.connect(comp); comp.connect(ctx.destination);
   musicBus = ctx.createGain(); musicBus.gain.value = musicOn ? MUSIC_VOL : 0; musicBus.connect(master);
   sfxBus = ctx.createGain(); sfxBus.gain.value = sfxOn ? SFX_VOL : 0; sfxBus.connect(master);
+  loadClips();
   noiseBuf = ctx.createBuffer(1, ctx.sampleRate, ctx.sampleRate);
   const d = noiseBuf.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
   return ctx;
@@ -70,7 +71,7 @@ function noise(out, { type = 'bandpass', f = 1000, to = null, q = 1, vol = 0.3, 
 // 強化的 8 聲「登」：由慢到快，第幾秒響、第幾秒揭曉；畫面跟著同一份時間
 export const ENH_AT = [0, 0.72, 1.33, 1.85, 2.3, 2.68, 2.99, 3.27], ENH_END = 3.5;
 const lastPlay = {};
-const THR_KEY = { crit: 'hit', bigBoom: 'boom', thunder: 'boom', ice: 'boom', kill: 'kill', bossKill: 'kill' };
+const THR_KEY = { crit: 'hit', bigBoom: 'boom', thunder: 'boom', ice: 'boom', kill: 'kill', bossKill: 'kill', hitk: 'hit', hitm: 'hit' };
 const THR_GAP = { hit: 0.06, boom: 0.12, kill: 0.07, bossWarn: 0.35 };   // 同類聲音最短間隔（一招打一群不會疊到爆音）
 const S = {
   swing: (t) => { noise(sfxBus, { f: 700, to: 2600, q: 1.4, vol: 0.22, dur: 0.11, t }); },
@@ -168,13 +169,61 @@ export function rhythmBeat(beatIdx = 0) {
     noise(out, { type: 'highpass', f: 7200, vol: inBar === 0 ? 0.065 : 0.04, dur: 0.025, rel: 0.02, t });
   } catch (_) {}
 }
+// ---------- 真實錄音的戰鬥音效：全部接在同一個檔案，[開始秒, 長度] ----------
+const CLIP = {
+  bigBoom: [[0.0, 1.509]],
+  block: [[1.5591, 0.256], [1.865, 0.281]],
+  bolt: [[2.1958, 0.348], [2.5935, 0.344]],
+  boom: [[2.9872, 1.093], [4.1298, 1.085]],
+  cast_bash: [[5.2647, 0.562]],
+  cast_blink: [[5.8771, 0.447]],
+  cast_chain: [[6.3738, 0.787]],
+  cast_crush: [[7.2107, 0.831]],
+  cast_fire: [[8.092, 0.938]],
+  cast_flame: [[9.0802, 0.911]],
+  cast_heal: [[10.0415, 1.152]],
+  cast_judge: [[11.2436, 1.271]],
+  cast_leap: [[12.5645, 0.794]],
+  cast_nova: [[13.409, 0.884]],
+  cast_roar: [[14.343, 0.984]],
+  cast_spin: [[15.377, 0.891]],
+  cast_storm: [[16.3179, 1.292]],
+  cast_summon: [[17.6596, 1.273]],
+  cast_vortex: [[18.983, 1.271]],
+  crit: [[20.3042, 0.345]],
+  dodge: [[20.6996, 0.296]],
+  hitk: [[21.0454, 0.316], [21.4118, 0.28], [21.7422, 0.288]],
+  hitm: [[22.0806, 0.296], [22.4265, 0.292]],
+  hurt: [[22.7685, 0.31]],
+  ice: [[23.1284, 0.946]],
+  kill: [[24.1241, 0.463]],
+  perfect: [[24.6372, 0.486]],
+  swing3: [[25.1735, 0.446]],
+  swing: [[25.6699, 0.351], [26.0713, 0.358], [26.4796, 0.307]],
+  thunder: [[26.8367, 1.174], [28.0603, 1.176]],
+};
+const CLIP_VOL = { swing: 0.34, swing3: 0.46, hitk: 0.5, hitm: 0.46, crit: 0.62, kill: 0.46, hurt: 0.5, dodge: 0.36, bolt: 0.34, block: 0.55, perfect: 0.6, bigBoom: 0.85, boom: 0.62, ice: 0.62, thunder: 0.6, cast_heal: 0.5, cast_summon: 0.5 };
+const CLIP_ALT = { hitk: 'hit', hitm: 'hit' };   // 沒有錄音時改用哪個合成音
+let clipBuf = null, clipTry = 0;
+function loadClips() {
+  if (clipBuf || clipTry >= 3 || !ctx) return; clipTry++;
+  fetch('assets/sfx/battle.wav').then(r => (r.ok ? r.arrayBuffer() : Promise.reject(r.status))).then(b => new Promise((ok, no) => { const p = ctx.decodeAudioData(b, ok, no); if (p && p.catch) p.catch(() => {}); })).then(b => { clipBuf = b; }).catch(() => { setTimeout(loadClips, 8000); });
+}
+const lastClip = {};
+function clip(name, t) {
+  const L = CLIP[name]; if (!clipBuf || !L) return false;
+  let i = (Math.random() * L.length) | 0; if (L.length > 1 && i === lastClip[name]) i = (i + 1) % L.length; lastClip[name] = i;   // 不連續播同一段
+  const s = ctx.createBufferSource(), g = ctx.createGain();
+  s.buffer = clipBuf; s.playbackRate.value = 0.94 + Math.random() * 0.12; g.gain.value = CLIP_VOL[name] ?? 0.56;
+  s.connect(g); g.connect(sfxBus); s.start(t, L[i][0], L[i][1]); return true;
+}
 // 同一個聲音 50ms 內最多 2 次（一招打到一群怪不會爆音）
 export function sfx(name, delay = 0) {
-  if (!sfxOn || !ctx || ctx.state !== 'running' || !S[name]) return;
+  if (!sfxOn || !ctx || ctx.state !== 'running' || !(S[name] || CLIP[name])) return;
   const key = THR_KEY[name] || name, gap = THR_GAP[key] || 0.05, now = ctx.currentTime;
   if (now - (lastPlay[key] ?? -9) < gap) return;
   lastPlay[key] = now;
-  try { S[name](now + delay); } catch (_) {}
+  try { if (!clip(name, now + delay)) (S[name] || S[CLIP_ALT[name]])(now + delay); } catch (_) {}
 }
 
 // ---------- 背景音樂（步進編曲，可無縫循環） ----------
