@@ -3,7 +3,7 @@ import * as E from './engine.js';
 import * as Push from './push.js';
 import * as PUI from './parent-ui.js';
 import { APP_NAME } from './config.js';
-import { SLOT, reviewInfo, spinsLeft, preview, previewCfg } from '../progress.js?v=20261226h';
+import { SLOT, reviewInfo, spinsLeft, preview, previewCfg } from '../progress.js?v=20261226i';
 
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 

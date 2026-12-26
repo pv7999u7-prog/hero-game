@@ -1188,36 +1188,56 @@ export default function installA(api) {
     },
   };
 
-  moves.a_honeyCurtain = {
-    warn: 0.85, range: [0, 26], w: 3,
+  // 落點提示：地上一灘蜂蜜慢慢長大到實際範圍，正上方有蜜滴落下
+  const honeyMat = () => new api.THREE.ShaderMaterial({
+    transparent: true, depthWrite: false, uniforms: { uK: { value: 0 }, uS: { value: 0 } },
+    vertexShader: 'varying vec2 vP; void main(){ vP = uv * 2.0 - 1.0; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+    fragmentShader: `uniform float uK, uS; varying vec2 vP;
+      void main(){
+        float a = atan(vP.y, vP.x), d = length(vP) * 1.12;
+        float w = 0.035 * sin(a * 5.0 + uS) + 0.025 * sin(a * 9.0 - uS * 2.0);
+        float rim = smoothstep(0.86, 0.89, d + w) * (1.0 - smoothstep(0.99, 1.02, d + w));
+        float r = 0.2 + 0.7 * uK, pud = 1.0 - smoothstep(r - 0.03, r, d + w);
+        float edge = smoothstep(r - 0.13, r - 0.09, d + w) * pud;
+        float hi = 1.0 - smoothstep(0.08, 0.12, length((vP - vec2(-0.25, 0.3) * r) * vec2(0.7, 1.4)));
+        vec3 c = mix(vec3(1.0, 0.70, 0.08), vec3(0.62, 0.30, 0.02), edge);
+        c = mix(c, vec3(1.0, 0.94, 0.62), hi * pud);
+        c = mix(c, vec3(0.42, 0.19, 0.02), rim * (1.0 - pud));
+        gl_FragColor = vec4(c, max(pud * 0.78, rim * 0.9) * smoothstep(0.0, 0.08, uK));
+      }`,
+  });
+  fx.a_honeyDropWarn = (at, o) => {
+    const T = api.THREE, dur = o.dur || 0.95, R = o.R || 2.3, g = new T.Group();
+    const m = honeyMat(); m.uniforms.uS.value = (at.x || 0) * 1.7 + (at.z || 0);
+    const pud = new T.Mesh(new T.PlaneGeometry(R * 2.24, R * 2.24).rotateX(-Math.PI / 2), m); pud.position.y = 0.06;
+    const drop = new T.Mesh(new T.SphereGeometry(0.42, 14, 10), new T.MeshBasicMaterial({ color: '#ffb81f' })); drop.scale.set(1, 1.5, 1);
+    g.add(pud, drop); g.position.set(at.x, 0, at.z);
+    api.addFx(g, dur, (_, k) => { m.uniforms.uK.value = k; drop.position.y = 0.4 + 7.5 * (1 - k * k); });
+  };
+  // 蜂蜜雨：落點先出預警圈，遠近都一樣好躲（取代貼身時躲不掉的扇形簾幕）
+  moves.a_honeyRain = {
+    warn: 0.95, range: [0, 26], w: 3,
     start(e, p) {
       clearList(e);
-      e._hcAng = api.ang(e.pos, p);
-      e.root.rotation.y = e._hcAng;
-      e.tele = api.tele(e.pos, 13.0, 0.85, { arc: 1.55, angle: e._hcAng });
-      api.fx(e, 'a_queenFanWarn', e.pos, { ang: e._hcAng });
+      e._hrWave = 0;
+      const a0 = api.rand(0, 6.28);
+      e._hrPts = [0, 1, 2, 3].map((i) => (i === 0 ? clampIn(p.clone(), 1.8) : clampIn(api.at(p, a0 + i * 2.09, 5.8), 1.8)));
+      e.root.rotation.y = api.ang(e.pos, p);
+      for (const q of e._hrPts) { addTele(e, q, 2.3, 0.95); api.fx(e, 'a_honeyDropWarn', q, { dur: 0.95, R: 2.3 }); }
     },
     update(e, dt, p, dist, big, enr) {
-      if (e.sub === 0 && e.st >= 0.85) {
-        e.sub = 1; clearList(e); api.sfx('wave'); api.shake(0.18);
-        for (let i = 0; i < 6; i++) {
-          const a = e._hcAng + (i - 2.5) * 0.28;
-          api.shot(e, a, 8.4, 0.56, { th: 'honey', size: 1.12, life: 2.8 });
-        }
-        for (const off of [-0.45, 0.45]) {
-          const dp = clampIn(api.at(e.pos, e._hcAng + off, 6.2), 1.8);
-          api.hazard(e, dp.x, dp.z, 2.0, 3.2, 'dust');
-        }
-      } else if (e.sub === 1 && e.st >= 1.35) {
-        e.sub = 2; api.sfx('bolt');
-        const a2 = api.ang(e.pos, p);
-        for (let i = 0; i < 5; i++) {
-          const a = a2 + (i - 2) * 0.32;
-          api.shot(e, a, 7.6, 0.56, { th: 'honey', size: 1.12, life: 2.8 });
-        }
-      } else if (e.st >= 1.85) {
-        clearList(e); api.done(e, api.rand(1.6, 2.2) * enr);
-      }
+      const land = () => {
+        clearList(e);
+        api.sfx('boom'); api.shake(0.18);
+        const once = new Set();
+        for (const q of e._hrPts) { api.skFx('bPop', q, { R: 2.4, th: 'honey' }); api.hitCircle(e, q, 2.3, 0.52, { once }); }
+      };
+      if (e._hrWave === 0 && e.st >= 0.95) {
+        e._hrWave = 1; land();
+        e._hrPts = [clampIn(p.clone(), 1.8), clampIn(api.at(p, api.rand(0, 6.28), 4.8), 1.8)];
+        for (const q of e._hrPts) { addTele(e, q, 2.3, 0.9); api.fx(e, 'a_honeyDropWarn', q, { dur: 0.9, R: 2.3 }); }
+      } else if (e._hrWave === 1 && e.st >= 1.85) { e._hrWave = 2; land(); }
+      else if (e.st >= 2.3) { clearList(e); api.done(e, api.rand(1.6, 2.2) * enr); }
     },
   };
 
@@ -1262,7 +1282,7 @@ export default function installA(api) {
     },
   };
 
-  sets.queenTree = ['a_spiralNeedles', 'a_swarmHatch', 'a_honeyCurtain'];
+  sets.queenTree = ['a_spiralNeedles', 'a_swarmHatch', 'a_honeyRain'];
   ults.queenTree = { move: 'a_queenDecree', name: '女王蜂巢號令', at: [0.75, 0.5, 0.25] };
 
   // ==================== 7. skMage 骷髏法師（瞬移法師：出招前後瞬移、側背彈幕、真假幻影） ====================

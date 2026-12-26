@@ -511,10 +511,10 @@ export default function installB(api) {
       clearAllTele(e);
       const a0 = api.ang(e.pos, p);
       e._sbAng = a0;
-      e._sbBalls = [0, 0.34].map((off) => ({
+      e._sbBalls = [0, 0.6].map((off) => ({
         pos: e.pos.clone(),
-        vx: Math.sin(a0 + off) * 16.5,
-        vz: Math.cos(a0 + off) * 16.5,
+        vx: Math.sin(a0 + off) * 14,
+        vz: Math.cos(a0 + off) * 14,
         bounced: false,
         hit1: new Set(),
         hit2: new Set(),
@@ -523,7 +523,7 @@ export default function installB(api) {
       e._sbDone = false;
       e.root.rotation.y = a0;
       e.tele = trackTele(e, api.tele(e.pos, 0, 0.92, { rect: [18.0, 2.8], angle: a0 }));
-      trackTele(e, api.tele(e.pos, 0, 0.92, { rect: [18.0, 2.8], angle: a0 + 0.34 }));
+      trackTele(e, api.tele(e.pos, 0, 0.92, { rect: [18.0, 2.8], angle: a0 + 0.6 }));
       api.anim(e, 'cast', { loop: false });
       api.fx(e, 'b_iceCharge', e.pos, { dur: 0.88, R: 3.0 });
       api.fx(e, 'b_snowAim', e.pos, { ang: a0, L: 16.0, dur: 0.9 });
@@ -559,7 +559,7 @@ export default function installB(api) {
             b.stepT = 0;
             api.fx(e, 'b_snowRollStep', b.pos, { r: b.bounced ? 1.55 : 1.3, sz: b.bounced ? 1.28 : 1.05 });
           }
-          api.hitCircle(e, b.pos, b.bounced ? 1.75 : 1.55, b.bounced ? 0.92 : 0.85, { once: b.bounced ? b.hit2 : b.hit1, push: 1.3, slow: 1.1 });
+          api.hitCircle(e, b.pos, b.bounced ? 1.5 : 1.45, b.bounced ? 0.5 : 0.68, { once: b.bounced ? b.hit2 : b.hit1, push: 1.3, slow: 1.1 });
         }
       } else if (!e._sbDone) {
         e._sbDone = true; clearAllTele(e);
@@ -612,7 +612,7 @@ export default function installB(api) {
         const pt = e._lbPts[e._lbHit++];
         api.sfx('ice'); api.shake(0.2);
         api.fx(e, 'b_icicleFall', pt, { R: 2.7 });
-        api.hitCircle(e, pt, 2.7, 0.72, { once: e._lbOnce, slow: 1.0 });
+        api.hitCircle(e, pt, 2.7, 0.62, { once: e._lbOnce, slow: 1.0 });
       }
       if (e.st > 2.35) { clearAllTele(e); api.done(e, api.rand(2.0, 2.6) * enr); }
     },
@@ -966,7 +966,7 @@ export default function installB(api) {
         e._bcStep = 1; clearAllTele(e);
         api.sfx('swing3'); api.shake(0.16);
         api.fx(e, 'b_shadowSlash', e.pos, { ang: e._bcAng, L: 5.2 });
-        api.hitArc(e, e.pos, 5.2, e._bcAng, 1.65, 0.34);
+        api.hitArc(e, e.pos, 5.2, e._bcAng, 1.65, 0.27);
         // 立刻預警第 2 斬
         e._bcAng = api.ang(e.pos, p);
         trackTele(e, api.tele(e.pos, 5.2, 0.48, { arc: 1.65, angle: e._bcAng }));
@@ -977,7 +977,7 @@ export default function installB(api) {
         e._bcStep = 2; clearAllTele(e);
         api.sfx('swing3'); api.shake(0.18);
         api.fx(e, 'b_shadowSlash', e.pos, { ang: e._bcAng, L: 5.2 });
-        api.hitArc(e, e.pos, 5.2, e._bcAng, 1.65, 0.36);
+        api.hitArc(e, e.pos, 5.2, e._bcAng, 1.65, 0.29);
       }
       if (!e._bcSwapped && e.st >= 1.16) {
         e._bcSwapped = true;
@@ -997,7 +997,7 @@ export default function installB(api) {
         e._bcStep = 3; clearAllTele(e);
         api.sfx('swing3'); api.shake(0.22);
         api.fx(e, 'b_shadowSlash', e.pos, { ang: e._bcAng, L: 5.8, big: true });
-        api.hitArc(e, e.pos, 5.8, e._bcAng, 1.95, 0.42, { push: 0.4 });
+        api.hitArc(e, e.pos, 5.8, e._bcAng, 1.95, 0.34, { push: 0.4 });
         // 第 4 段突刺預警
         e._bcAng = api.ang(e.pos, p);
         trackTele(e, api.tele(e.pos, 0, 0.52, { rect: [8.8, 2.3], angle: e._bcAng }));
@@ -1007,7 +1007,7 @@ export default function installB(api) {
         e._bcStep = 4; clearAllTele(e);
         api.sfx('boom'); api.shake(0.25);
         api.fx(e, 'b_shadowSlash', e.pos, { ang: e._bcAng, L: 8.8, big: true });
-        api.hitRect(e, e.pos, e._bcAng, 8.8, 2.3, 0.52, { push: 0.8 });
+        api.hitRect(e, e.pos, e._bcAng, 8.8, 2.3, 0.42, { push: 0.8 });
       }
       e.root.rotation.y = e._bcAng;
       if (e.st > 2.55) { clearAllTele(e); api.done(e, api.rand(1.6, 2.2) * enr); }
@@ -1053,7 +1053,7 @@ export default function installB(api) {
         const once = new Set();
         for (const ln of e._triLanes) {
           api.fx(e, 'b_shadowCloneSlash', ln.pos, { ang: ln.ang, L: ln.len });
-          api.hitRect(e, ln.pos, ln.ang, ln.len, ln.wid, 0.98, { once });
+          api.hitRect(e, ln.pos, ln.ang, ln.len, ln.wid, 0.84, { once });
         }
       }
       if (e.st > 1.65) { e.lean = 0; api.done(e, api.rand(1.8, 2.4) * enr); }
@@ -1335,7 +1335,7 @@ export default function installB(api) {
     const base = o.base || 0, L = o.L || 16.5;
     api.skFx('bCast', at, { R: 2.2, rot: base, th: 'sun' });
     for (let i = -2; i <= 2; i++) {
-      const a = base + i * 0.36;
+      const a = base + i * 0.46;
       api.emit(at, { shape: 'flame', col: '#ff6e14', edge: '#fff2a8', path: 'line', n: 18, L, W: 1.45, H: 1.7, rot: a, life: 0.56, stag: 0.14, size: 0.96 });
       api.emit(at, { shape: 'star', col: '#ffd94a', edge: '#5a1604', path: 'line', n: 10, L, W: 1.1, H: 1.4, rot: a, life: 0.52, stag: 0.14, size: 0.78 });
     }
@@ -1353,7 +1353,7 @@ export default function installB(api) {
       e._sfAng = api.ang(e.pos, p);
       e._sfLen = 16.5;
       for (let i = -2; i <= 2; i++) {
-        const a = e._sfAng + i * 0.36;
+        const a = e._sfAng + i * 0.46;
         const t = api.tele(e.pos, 0, 0.90, { rect: [e._sfLen, 1.75], angle: a });
         if (i === 0) e.tele = t;
         trackTele(e, t);
@@ -1370,7 +1370,7 @@ export default function installB(api) {
         api.sfx('cast_fire'); api.sfx('boom'); api.shake(0.28);
         api.fx(e, 'b_solarFan', e.pos, { base: e._sfAng, L: e._sfLen });
         const once = new Set();
-        for (let i = -2; i <= 2; i++) api.hitRect(e, e.pos, e._sfAng + i * 0.36, e._sfLen, 1.75, 1.10, { once });
+        for (let i = -2; i <= 2; i++) api.hitRect(e, e.pos, e._sfAng + i * 0.46, e._sfLen, 1.75, 0.7, { once });
       }
       if (e.st > 1.65) api.done(e, api.rand(2.0, 2.7) * enr * (e.solo ? 0.7 : 1));
     },
@@ -1545,7 +1545,7 @@ export default function installB(api) {
         for (const off of [-0.36, 0, 0.36]) {
           const a = e._mbAng + off;
           api.fx(e, 'b_moonBladeLine', e._mbFrom, { ang: a, L: e._mbLen, back: false });
-          api.hitRect(e, e._mbFrom, a, e._mbLen, 2.1, 0.78, { once });
+          api.hitRect(e, e._mbFrom, a, e._mbLen, 2.1, 0.55, { once });
         }
         for (const off of [-0.36, 0, 0.36]) {
           const a = e._mbAng + off;
@@ -1561,7 +1561,7 @@ export default function installB(api) {
           const a = e._mbAng + off;
           const endPt = api.at(e._mbFrom, a, e._mbLen);
           api.fx(e, 'b_moonBladeLine', endPt, { ang: a + Math.PI, L: e._mbLen, back: true });
-          api.hitRect(e, endPt, a + Math.PI, e._mbLen, 2.1, 0.84, { once });
+          api.hitRect(e, endPt, a + Math.PI, e._mbLen, 2.1, 0.45, { once });
         }
       }
       if (e.st > 2.25) { clearAllTele(e); api.done(e, api.rand(1.9, 2.6) * enr * (e.solo ? 0.7 : 1)); }
@@ -1604,7 +1604,7 @@ export default function installB(api) {
         const i = e._stHit++;
         api.sfx('cast_nova'); api.shake(0.2);
         api.fx(e, 'b_starNode', e._stPts[i], { R: 2.9 });
-        api.hitCircle(e, e._stPts[i], 2.9, 1.08, { once: e._stOnce });
+        api.hitCircle(e, e._stPts[i], 2.9, 0.8, { once: e._stOnce });
       }
       if (e.st > 2.2) { clearAllTele(e); api.done(e, api.rand(1.9, 2.6) * enr * (e.solo ? 0.7 : 1)); }
     },
@@ -1773,7 +1773,7 @@ export default function installB(api) {
         }
         // 第 2 段：左右兩頭內夾角度噴射（提前 0.85s 預警）
         e._tfAng2 = api.ang(e.pos, p);
-        for (const off of [-0.34, 0.34]) {
+        for (const off of [-0.5, 0.5]) {
           const a = e._tfAng2 + off;
           trackTele(e, api.tele(e.pos, 0, 0.85, { rect: [16.5, 3.0], angle: a }));
           api.fx(e, 'b_dragAim', e.pos, { ang: a, L: 15.0, dur: 0.82, fl });
@@ -1783,12 +1783,12 @@ export default function installB(api) {
         e._tfStage = 2; clearAllTele(e);
         api.sfx('cast_fire'); api.shake(0.28);
         const once = new Set();
-        for (const off of [-0.34, 0.34]) {
+        for (const off of [-0.5, 0.5]) {
           const a = e._tfAng2 + off;
           api.fx(e, 'b_dragHeadBeam', e.pos, { ang: a, L: 16.5, W: 3.0, fl });
           api.hitRect(e, e.pos, a, 16.5, 3.0, 0.66, { once });
         }
-        for (let k = -2; k <= 2; k++) api.shot(e, e._tfAng2 + k * 0.25, 8.6, 0.40, { th: P.th, size: 1.15, life: 2.1 });
+        for (let k = -2; k <= 2; k++) api.shot(e, e._tfAng2 + k * 0.32, 8.6, 0.30, { th: P.th, size: 1.15, life: 2.1 });
       }
       if (e.st > 2.4) { e.lift = 0; clearAllTele(e); api.done(e, api.rand(2.4, 3.1) * enr); }
     },
@@ -1928,16 +1928,16 @@ export default function installB(api) {
         e._tcStage = 1; clearAllTele(e);
         api.sfx('swing3'); api.shake(0.28);
         api.skFx('bSwing', e.pos, { R: 7.6, rot: e._tcAng, arc: 2.0, th: P.th });
-        api.hitArc(e, e.pos, 7.6, e._tcAng, 2.0, 0.68, { push: 0.8 });
-        // 接 360° 龍尾橫掃（提前 0.78s 預警）
-        trackTele(e, api.tele(e.pos, 8.2, 0.78));
+        api.hitArc(e, e.pos, 7.6, e._tcAng, 2.0, 0.58, { push: 0.8 });
+        // 接 360° 龍尾橫掃（提前 0.92s 預警，衝出去就躲得掉）
+        trackTele(e, api.tele(e.pos, 6.4, 0.92));
         api.fx(e, 'b_dragCharge', e.pos, { dur: 0.75, R: 5.5, fl });
       }
-      if (e._tcStage === 1 && e.st >= 1.60) {
+      if (e._tcStage === 1 && e.st >= 1.74) {
         e._tcStage = 2; clearAllTele(e);
         api.sfx('bigBoom'); api.shake(0.34);
-        api.fx(e, 'b_dragTailSweep', e.pos, { R: 8.2, fl });
-        api.hitCircle(e, e.pos, 8.2, 0.74, { push: 1.2 });
+        api.fx(e, 'b_dragTailSweep', e.pos, { R: 6.4, fl });
+        api.hitCircle(e, e.pos, 6.4, 0.6, { push: 1.2 });
       }
       if (e.st > 2.2) { clearAllTele(e); api.done(e, api.rand(2.3, 3.0) * enr); }
     },

@@ -1,31 +1,31 @@
 // DailyStudy · 遊戲主程式
 // 角色／骷髏模型：KayKit (Kay Lousberg) CC0；史萊姆、菇菇、場景為程式生成原創造型
 import * as THREE from 'three';
-import { GLTFLoader } from './lib/GLTFLoader.js?v=20261226h';
+import { GLTFLoader } from './lib/GLTFLoader.js?v=20261226i';
 import * as SkeletonUtils from './lib/SkeletonUtils.js';
-import * as P from './progress.js?v=20261226h';
+import * as P from './progress.js?v=20261226i';
 // 試玩新功能開關（家長專區開啟，只存在這台裝置；孩子的裝置預設關閉）：特殊關卡、星光通行證、營地家園
 // 小遊戲、星光通行證、營地家園：預設開啟，家長可在「家長專區 → 遊戲」對這台裝置關閉
 const BETA = P.preview || /[?&]beta=1/.test(location.search) || (() => { try { return localStorage.getItem('heroFeatOff') !== '1'; } catch (_) { return true; } })();
 const BETA_TOOLS = /[?&]beta=1/.test(location.search);   // 測試工具只有網址加 beta=1 才顯示
 P.setBeta(BETA);
-import { buildWorld as buildStageWorld, STAR_TEX } from './world.js?v=20261226h';
-import { BUILD } from './monsters.js?v=20261226h';
-import * as AU from './audio.js?v=20261226h';
-import * as Study from './study/study.js?v=20261226h';
-import * as NewHero from './newhero.js?v=20261226h';
-import * as WING3D from './wings3d.js?v=20261226h';
-import * as PETS3D from './pets3d.js?v=20261226h';
-import * as BOSS3D from './boss3d.js?v=20261226h';
-import { createSpecialManager, buildMimic } from './special.js?v=20261226h';
+import { buildWorld as buildStageWorld, STAR_TEX } from './world.js?v=20261226i';
+import { BUILD } from './monsters.js?v=20261226i';
+import * as AU from './audio.js?v=20261226i';
+import * as Study from './study/study.js?v=20261226i';
+import * as NewHero from './newhero.js?v=20261226i';
+import * as WING3D from './wings3d.js?v=20261226i';
+import * as PETS3D from './pets3d.js?v=20261226i';
+import * as BOSS3D from './boss3d.js?v=20261226i';
+import { createSpecialManager, buildMimic } from './special.js?v=20261226i';
 BUILD.mimic = buildMimic;
-import * as HOME3D from './home3d.js?v=20261226h';
-import { createHomeWalkManager } from './homewalk.js?v=20261226h';
-import { windFx, precompileWindFx, getWindFxPoolStats } from './windfx.js?v=20261226h';
-import { skillFx, precompileSkillFx, skillFxStats, bossShotMesh, tickBossShots } from './skillfx.js?v=20261226h';
-import { createBossMoves } from './bossmoves.js?v=20261226h';
-import { buildLoot } from './props3d.js?v=20261226h';
-import { SKILL_ICO, GEAR_ICO, ICO } from './icons.js?v=20261226h';
+import * as HOME3D from './home3d.js?v=20261226i';
+import { createHomeWalkManager } from './homewalk.js?v=20261226i';
+import { windFx, precompileWindFx, getWindFxPoolStats } from './windfx.js?v=20261226i';
+import { skillFx, precompileSkillFx, skillFxStats, bossShotMesh, tickBossShots } from './skillfx.js?v=20261226i';
+import { createBossMoves } from './bossmoves.js?v=20261226i';
+import { buildLoot } from './props3d.js?v=20261226i';
+import { SKILL_ICO, GEAR_ICO, ICO } from './icons.js?v=20261226i';
 
 // ================= 平衡數值（之後 100 關都從這裡調） =================
 const CLASSES = {
@@ -211,7 +211,8 @@ const BOSS_HP_CH = [0.96, 0.98, 1.00, 1.02, 1.04];    // 各章 Boss 血量倍�
 const bossHp = (st) => BOSS_HP * (BOSS_HP_CH[P.chapterOf(st) - 1] ?? 1);
 const MAIN_UP = { hp: 1.2, atk: 1.2, gear: 1.8, gearBoss: 2.0 };   // 主線加強：傷害全部 +20%，血量 +20% 只加小怪與精英（Boss 血量在 makeBoss 除回來）；特殊關卡、星龍不套
 const mainAtk = (s, boss) => MAIN_UP.atk * (1 + ((boss ? MAIN_UP.gearBoss : MAIN_UP.gear) - 1) * Math.max(0, Math.min(1, (s - 4) / 12)));   // 主線怪物傷害再加（一般關 ×1.8、Boss 關 ×2.0），用裝備的「主線減傷」抵；第 1～4 關不加，到第 16 關加滿
-const BOSS_EVEN = { 8: 0.88, 16: 0.56, 24: 0.66, 32: 0.66, 40: 0.94, 48: 0.75, 56: 0.82, 64: 0.80, 72: 0.90, 80: 0.88, 88: 0.84, 96: 0.76, 104: 0.74, 112: 0.66, 120: 0.84 };   // 各 Boss 關難度拉平（傷害）
+const BOSS_EVEN = { 8: 0.88, 16: 0.56, 24: 0.66, 32: 0.66, 40: 0.94, 48: 0.78, 56: 0.82, 64: 0.80, 72: 0.90, 80: 0.88, 88: 0.83, 96: 0.76, 104: 0.73, 112: 0.70, 120: 0.81 };   // 各 Boss 關難度拉平（傷害）
+const BOSS_MOB = { 104: 0.6, 112: 0.6, 120: 0.6 };   // 最後三個 Boss 關前面的小怪傷害：原本會先把狂戰士磨掉一大半血
 const mobEven = (st) => (st >= 28 && st <= 35 ? 0.8 : st >= 36 && st <= 39 ? 0.88 : st >= 17 && st <= 27 ? 0.9 : 1);   // 一轉前的一般關調弱（傷害）：法師這時還沒有魔法護盾，原本第 28～36 關幾乎打不過
 const MAIN_CD = { boss: 0.8, half: 0.7, elite: 0.88, mob: 0.88 };   // 主線怪物出招空檔縮短（預警時間不變）；Boss 剩一半血以下更快
 const ENDLESS_UP = { hp: 1.1, atk: 1.2 };   // 無盡練功：所有怪血量 +10%、傷害 +20%
@@ -3180,14 +3181,14 @@ function recolorDragon(model, star) {
   });
 }
 const FLAME = { fire: ['#ff3a0a', '#ffa030', ['#fff0a0', '#ffb04d', '#ff6a2a', '#ff3a1a']], blue: ['#1a5aff', '#8fe0ff', ['#e8fbff', '#9fe8ff', '#4fa8ff', '#2a6aff']], dark: ['#7a1aff', '#ff4ad0', ['#ffd0ff', '#ff6ae0', '#b04aff', '#6a1aff']] };
-const DRAGON_HP = [0, 1, 1.15, 0.78];    // 最終龍各星級血量係數（實際 ×1.2／×1.72／×1.56）
-const DRAGON_ATK = [0, 1.0, 1.21, 1.07];   // 最終龍各星級攻擊倍率（★3 招式本身較重，數字比 ★2 低但實際更難）
+const DRAGON_HP = [0, 1, 1.19, 0.78];    // 最終龍各星級血量係數（實際 ×1.2／×1.79／×1.56）
+const DRAGON_ATK = [0, 1.0, 1.31, 1.07];   // 最終龍各星級攻擊倍率（★3 招式本身較重，數字比 ★2 低但實際更難）
 const BOSS_SIZE = 2.4, BOSS_RAD = 1.25;   // 碰撞半徑 1.6→1.25（2026-12-19 Boss 外觀縮小後配合）
 const BOSS_H = 5.4;   // 2026-12-19 使用者：Boss 約主角（高 2.7）的 2 倍；最終星龍（dragon，第 120 關與星級挑戰）不縮   // Boss 外觀放大 2.4 倍才有魄力；碰撞半徑只放大 1.6 倍，攻擊範圍不會跟著暴增
 function kayRef() { const g = new THREE.Group(), m = new THREE.Mesh(new THREE.BoxGeometry(0.8, 1.75, 0.8)); m.position.y = 0.875; g.add(m); return g; }   // 骨架角色的身高參考（Q 版 3D 模型較壯，取原身高 7 成）
 function spawnEnemy(type, pos, elite = false, bossBig = false) {
   const d = ENEMY[type], sc = stageScale, eh = elite ? 6 : 1, hpBump = bossBig ? 1 : DIFF_BUMP;
-  const e = { type, d, elite, boss: false, big: !!d.big || elite, hp: Math.round(d.hp * sc.hp * eh * hpBump), maxHp: Math.round(d.hp * sc.hp * eh * hpBump), atk: Math.round(d.atk * sc.atk * DIFF_BUMP * (elite ? 1.25 * (P.chapterOf(curStage) === 1 ? ROOKIE_ELITE_ATK : 1) : 1)), def: Math.round(d.def * sc.def), speed: d.speed, radius: d.radius * (elite ? 1.3 : 1) * (bossBig ? (type === 'dragon' ? 1.6 : BOSS_RAD) : 1),
+  const e = { type, d, elite, boss: false, big: !!d.big || elite, hp: Math.round(d.hp * sc.hp * eh * hpBump), maxHp: Math.round(d.hp * sc.hp * eh * hpBump), atk: Math.round(d.atk * sc.atk * DIFF_BUMP * (mode === 'main' && !bossBig ? BOSS_MOB[curStage] || 1 : 1) * (elite ? 1.25 * (P.chapterOf(curStage) === 1 ? ROOKIE_ELITE_ATK : 1) : 1)), def: Math.round(d.def * sc.def), speed: d.speed, radius: d.radius * (elite ? 1.3 : 1) * (bossBig ? (type === 'dragon' ? 1.6 : BOSS_RAD) : 1),
     moves: elite ? [...new Set([...d.moves.filter(m => m !== 'summonOnly'), 'slam', 'charge'])] : d.moves,   // 菁英多會重擊、衝撞
     state: 'spawn', st: 0, cd: rand(0.5, 1.5), stun: 0, slow: 0, alive: true, tele: null, sq: 0, lean: 0, lift: 0 };
   const size = (d.scale || 1) * (elite ? 1.35 : 1) * (bossBig ? BOSS_SIZE : 1);
@@ -3884,7 +3885,7 @@ function tornado(follow, dur, rad = 1, gold = false) {
 const FX_SHEETS = {};
 const FX_N = { tornado_blue: 23, spin_gold: 24, spin_fire: 24, judge: 24, bash: 24, roar: 24, leap: 24, spin_lv1: 24, mage_fire: 24, mage_fire_blue: 24, mage_nova: 24, mage_heal: 24, mage_heal_gold: 24, mage_blink: 24, mage_storm: 24, knight_crush: 24, knight_crush_aw: 24, knight_flame: 24, knight_flame_aw: 24, mage_chain: 24, mage_chain_aw: 24, mage_vortex: 24, mage_vortex_aw: 24, dodge: 24, perfect_dodge: 24, perfect_block: 24, block_shield: 24 };   // 每張序列圖的格數（6×4）
 function fxSheet(name, cols, rows, n) {
-  if (!FX_SHEETS[name]) { const t = new THREE.TextureLoader().load(`assets/fx/${name}.webp?v=20261226h`); t.colorSpace = THREE.SRGBColorSpace; FX_SHEETS[name] = { t, cols, rows, n }; }
+  if (!FX_SHEETS[name]) { const t = new THREE.TextureLoader().load(`assets/fx/${name}.webp?v=20261226i`); t.colorSpace = THREE.SRGBColorSpace; FX_SHEETS[name] = { t, cols, rows, n }; }
   return FX_SHEETS[name];
 }
 // 序列圖：整張一個 sprite（不再拆上下兩層，避免中間一條切線、怪物一半在前一半在後）。
@@ -4142,7 +4143,7 @@ function startUltStorm(center, lv = 1, extra = 0, pl = player) {
 
 // ================= 招牌能力：每個轉職從一轉起就有一個看得見的特色 =================
 // p.sg.v：聖騎士＝護盾剩餘比例 0～1；狂戰士＝怒氣 0～1，大於 1 是狂暴中；元素大法師＝元素球 0～3；星辰祭司＝守護星充能 0～1
-const SIG = { shieldCd: 10, shieldPct: [0.16, 0.21], rageHits: 16, rageDur: 6, starCd: 4.5, starHeal: [0.018, 0.025] };
+const SIG = { shieldCd: 10, shieldPct: [0.16, 0.21], rageHits: 16, rageDur: 6, starCd: 4.5, starHeal: [0.018, 0.02125] };
 const sigTier = (p) => (p.advT >= 2 ? 1 : 0);
 function sigRage(p) {   // 狂戰士：打中累積怒氣；狂暴中打中回血（每 0.25 秒最多一次）
   if (isNetGuest() || state !== 'play' || !isAlivePlayer(p)) return;
@@ -4799,6 +4800,19 @@ function moveToward(e, tx, tz, sp, dt) {
   e.pos.x += dx / L * sp * dt; e.pos.z += dz / L * sp * dt;
   return L;
 }
+// Boss 不會被主角一路逼到牆角：最多連續後退 1.2 秒；場地外圈不再往外退，改從主角旁邊繞回場中央
+function bossHold(e, ox, oz, p, sp, dt) {
+  const ax = ox - p.x, az = oz - p.z, away = Math.hypot(ax, az), L0 = Math.hypot(ox, oz), L = Math.hypot(e.pos.x, e.pos.z);
+  if (away < 0.01) return;
+  const pinned = L0 > curArena * 0.6 && away < e.radius + 3 && Math.hypot(p.x, p.z) < L0;   // 跳撲、衝刺後停在牆邊又被貼住
+  if (!pinned && (e.pos.x - ox) * ax + (e.pos.z - oz) * az <= 1e-6 * away) { e.backT = Math.max(0, (e.backT || 0) - dt * 0.5); return; }
+  if (!pinned) e.backT = Math.min(2, (e.backT || 0) + dt);
+  if (!pinned && e.backT < 1.2 && !(L > L0 && L > curArena * 0.5)) return;
+  let tx = -az / away, tz = ax / away;
+  if (L0 > 3) { if (tx * ox + tz * oz > 0) { tx = -tx; tz = -tz; } } else if (e.strD === -1) { tx = -tx; tz = -tz; }
+  const k = L0 > curArena * 0.5 ? 0.8 : 0.35, inn = L0 > curArena * 0.55 ? sp * 0.7 * dt / L0 : 0;   // 已經在外圈：邊繞邊往中央走
+  e.pos.x = ox + tx * sp * k * dt - ox * inn; e.pos.z = oz + tz * sp * k * dt - oz * inn;
+}
 function nearestAlivePlayer(pos) {
   const list = alivePlayers();
   if (!list.length) return player;
@@ -4923,7 +4937,7 @@ function updateEnemyCore(e, dt) {
       }
       if (e.fleeT > 0) { e.fleeT -= dt; enemyFace(e, e.pos.x * 2 - p.x, e.pos.z * 2 - p.z); moveToward(e, e.pos.x * 2 - p.x, e.pos.z * 2 - p.z, sp * 1.15, dt); eAnim(e, 'run'); e.lift = Math.abs(Math.sin(e.age * 10)) * 0.14; break; }
       enemyFace(e, p.x, p.z);
-      let moving = false;
+      let moving = false; const ox = e.pos.x, oz = e.pos.z;
       const sty = e.boss && BM.styles[bmKey(e)];
       if (sty) {   // 每隻 Boss 自己的行動方式（bossmoves*.js 的 styles）
         const v = sp * (sty.spd || 1), [k0, k1] = sty.keep || [0, reach];
@@ -4942,6 +4956,7 @@ function updateEnemyCore(e, dt) {
         if (dist > far) { moveToward(e, p.x, p.z, sp, dt); moving = true; }
         else if (dist < near_) { moveToward(e, e.pos.x * 2 - p.x, e.pos.z * 2 - p.z, sp * 0.8, dt); moving = true; }
       } else if (dist > reach) { moveToward(e, p.x, p.z, sp, dt); moving = true; }
+      if (e.boss && e.state === 'chase') bossHold(e, ox, oz, p, sp, dt);
       eAnim(e, moving ? (e.boss ? 'walk' : 'run') : 'idle');
       if (moving && !e.fly) e.lift = Math.abs(Math.sin(e.age * 8)) * 0.14 * (big ? 1.4 : 1);
       if (e.cd <= 0) pickMove(e, dist, reach);
@@ -5613,7 +5628,7 @@ function bossAdds(boss, o = {}) {
 // 瞬移：原地消失、目的地出現（特效由招式自己放）。距離玩家至少 min 公尺，不會出場外
 function bossBlink(e, x, z, min = 2.2) {
   for (const pl of alivePlayers()) { const dx = x - pl.pos.x, dz = z - pl.pos.z, d = Math.hypot(dx, dz); if (d < min) { const a = d > 0.01 ? Math.atan2(dx, dz) : rand(0, 6.28); x = pl.pos.x + Math.sin(a) * min; z = pl.pos.z + Math.cos(a) * min; } }
-  const L = Math.hypot(x, z), M = curArena - 1.5; if (L > M) { x *= M / L; z *= M / L; }
+  const L = Math.hypot(x, z), M = curArena * 0.62; if (L > M) { x *= M / L; z *= M / L; }   // 不瞬移到牆邊
   e.pos.x = x; e.pos.z = z; const p = (e.target || player).pos; e.ang = Math.atan2(p.x - x, p.z - z); e.root.rotation.y = e.ang;
 }
 function summon(boss) {
@@ -6074,7 +6089,7 @@ function separate() {
   const all = enemies.filter(e => e.alive && !e.hidden && e.state !== 'hop' && e.state !== 'slam' && e.state !== 'charge');
   for (let i = 0; i < all.length; i++) for (let j = i + 1; j < all.length; j++) {
     const a = all[i], b = all[j], dx = b.pos.x - a.pos.x, dz = b.pos.z - a.pos.z, d = Math.hypot(dx, dz), min = a.radius + b.radius;
-    if (d < min && d > 0.001) { const push = (min - d) / 2; a.pos.x -= dx / d * push; a.pos.z -= dz / d * push; b.pos.x += dx / d * push; b.pos.z += dz / d * push; }
+    if (d < min && d > 0.001) { const push = min - d, ka = a.boss === b.boss ? 0.5 : a.boss ? 0 : 1, kb = 1 - ka; a.pos.x -= dx / d * push * ka; a.pos.z -= dz / d * push * ka; b.pos.x += dx / d * push * kb; b.pos.z += dz / d * push * kb; }   // 小怪推不動 Boss
   }
   // 玩家與怪物不重疊
   for (const pl of alivePlayers()) {
@@ -11593,7 +11608,7 @@ setWorld(sv ? sv.stage : 1, false);
 loop();
 
 // ================= Service Worker 離線快取與背景預先下載 =================
-const SW_APP_VER = '20261226h';
+const SW_APP_VER = '20261226i';
 const SW_CORE_CACHE = `hero-core-${SW_APP_VER}`;
 const SW_ASSET_CACHE = `hero-assets-${SW_APP_VER}`;
 const SW_META_CACHE = 'hero-meta-v1';
@@ -12821,7 +12836,7 @@ function handleCoopMessage(type, data) {
 async function loadCoopMod() {
   if (coopMod) return coopMod;
   if (!coopModPromise) {
-    coopModPromise = import('./coop.js?v=20261226h').then((m) => {
+    coopModPromise = import('./coop.js?v=20261226i').then((m) => {
       coopMod = m;
       if (!coopMsgWired) {
         coopMsgWired = true;
