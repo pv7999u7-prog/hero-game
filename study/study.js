@@ -3,7 +3,7 @@ import * as E from './engine.js';
 import * as Push from './push.js';
 import * as PUI from './parent-ui.js';
 import { APP_NAME } from './config.js';
-import { SLOT, reviewInfo, spinsLeft, preview, previewCfg } from '../progress.js?v=20261226g';
+import { SLOT, reviewInfo, spinsLeft, preview, previewCfg } from '../progress.js?v=20261226h';
 
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
@@ -2698,6 +2698,7 @@ function renderDoneSummary(el) {
 }
 
 // ================= 家長專區「📚 學習」分頁 =================
+export function cancelParentStudy() { parentLoad++; }   // 切到遊戲分頁時，別讓還在載入的學習內容蓋過去
 export async function renderParentStudy(container, tab = 'overview') {
   const seq = ++parentLoad;
   const again = () => renderParentStudy(container, tab);
@@ -2712,7 +2713,7 @@ export async function renderParentStudy(container, tab = 'overview') {
     return;
   }
   let data;
-  try { data = await E.loadGradeData(grade); } catch { container.innerHTML = '<div class="pstat">題庫讀取失敗，請確認網路後再切換一次分頁。</div>'; return; }
+  try { data = await E.loadGradeData(grade); } catch { if (seq !== parentLoad) return; container.innerHTML = '<div class="pstat">題庫讀取失敗，請確認網路後再切換一次分頁。</div>'; return; }
   if (seq !== parentLoad) return;
   const cards = data.cards;
   if (curData && curData.key !== data.key) { curData = data; curCards = cards; }

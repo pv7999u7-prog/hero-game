@@ -1,31 +1,31 @@
 // DailyStudy · 遊戲主程式
 // 角色／骷髏模型：KayKit (Kay Lousberg) CC0；史萊姆、菇菇、場景為程式生成原創造型
 import * as THREE from 'three';
-import { GLTFLoader } from './lib/GLTFLoader.js?v=20261226g';
+import { GLTFLoader } from './lib/GLTFLoader.js?v=20261226h';
 import * as SkeletonUtils from './lib/SkeletonUtils.js';
-import * as P from './progress.js?v=20261226g';
+import * as P from './progress.js?v=20261226h';
 // 試玩新功能開關（家長專區開啟，只存在這台裝置；孩子的裝置預設關閉）：特殊關卡、星光通行證、營地家園
 // 小遊戲、星光通行證、營地家園：預設開啟，家長可在「家長專區 → 遊戲」對這台裝置關閉
 const BETA = P.preview || /[?&]beta=1/.test(location.search) || (() => { try { return localStorage.getItem('heroFeatOff') !== '1'; } catch (_) { return true; } })();
 const BETA_TOOLS = /[?&]beta=1/.test(location.search);   // 測試工具只有網址加 beta=1 才顯示
 P.setBeta(BETA);
-import { buildWorld as buildStageWorld, STAR_TEX } from './world.js?v=20261226g';
-import { BUILD } from './monsters.js?v=20261226g';
-import * as AU from './audio.js?v=20261226g';
-import * as Study from './study/study.js?v=20261226g';
-import * as NewHero from './newhero.js?v=20261226g';
-import * as WING3D from './wings3d.js?v=20261226g';
-import * as PETS3D from './pets3d.js?v=20261226g';
-import * as BOSS3D from './boss3d.js?v=20261226g';
-import { createSpecialManager, buildMimic } from './special.js?v=20261226g';
+import { buildWorld as buildStageWorld, STAR_TEX } from './world.js?v=20261226h';
+import { BUILD } from './monsters.js?v=20261226h';
+import * as AU from './audio.js?v=20261226h';
+import * as Study from './study/study.js?v=20261226h';
+import * as NewHero from './newhero.js?v=20261226h';
+import * as WING3D from './wings3d.js?v=20261226h';
+import * as PETS3D from './pets3d.js?v=20261226h';
+import * as BOSS3D from './boss3d.js?v=20261226h';
+import { createSpecialManager, buildMimic } from './special.js?v=20261226h';
 BUILD.mimic = buildMimic;
-import * as HOME3D from './home3d.js?v=20261226g';
-import { createHomeWalkManager } from './homewalk.js?v=20261226g';
-import { windFx, precompileWindFx, getWindFxPoolStats } from './windfx.js?v=20261226g';
-import { skillFx, precompileSkillFx, skillFxStats, bossShotMesh, tickBossShots } from './skillfx.js?v=20261226g';
-import { createBossMoves } from './bossmoves.js?v=20261226g';
-import { buildLoot } from './props3d.js?v=20261226g';
-import { SKILL_ICO, GEAR_ICO, ICO } from './icons.js?v=20261226g';
+import * as HOME3D from './home3d.js?v=20261226h';
+import { createHomeWalkManager } from './homewalk.js?v=20261226h';
+import { windFx, precompileWindFx, getWindFxPoolStats } from './windfx.js?v=20261226h';
+import { skillFx, precompileSkillFx, skillFxStats, bossShotMesh, tickBossShots } from './skillfx.js?v=20261226h';
+import { createBossMoves } from './bossmoves.js?v=20261226h';
+import { buildLoot } from './props3d.js?v=20261226h';
+import { SKILL_ICO, GEAR_ICO, ICO } from './icons.js?v=20261226h';
 
 // ================= 平衡數值（之後 100 關都從這裡調） =================
 const CLASSES = {
@@ -100,7 +100,7 @@ const ENEMY = {
   // 第 2 章 糖霜森林
   sprite:   { name: '小樹精',   hp: 100, atk: 22, def: 1, speed: 2.8, radius: 0.8, build: 'sprite', moves: ['swing'] },
   bee:      { name: '蜜蜂兵',   hp: 110, atk: 24, def: 1, speed: 3.0, radius: 0.7, build: 'bee', moves: ['charge'], fly: true },
-  snail:    { name: '糖果蝸牛', hp: 220, atk: 26, def: 6, speed: 1.8, radius: 0.8, build: 'snail', moves: ['shot'], shot: 'candy', kite: true, n: 3 },
+  snail:    { name: '糖果蝸牛', hp: 190, atk: 20, def: 5, speed: 1.8, radius: 0.8, build: 'snail', moves: ['shot'], shot: 'candy', kite: true, n: 3 },
   beeCaptain:{ name: '毒刺蜂隊長', hp: 5000, atk: 31, def: 8, speed: 3.4, radius: 1.2, build: 'beeCaptain', big: true, fly: true, moves: ['charge', 'volley', 'swing'], shot: 'sting', summon: 'bee' },
   treeGuard:{ name: '古樹守衛', hp: 5200, atk: 40, def: 10, speed: 2.4, radius: 1.6, build: 'treeGuard', big: true, moves: ['swing', 'slam', 'nova'], shot: 'spore', summon: 'sprite' },
   queenTree:{ name: '蜂后巨樹', hp: 4900, atk: 42, def: 10, speed: 2.0, radius: 2.0, build: 'queenTree', big: true, moves: ['volley', 'nova', 'swing', 'summonOnly'], shot: 'sting', summon: 'bee', summonCd: 14 },
@@ -211,7 +211,8 @@ const BOSS_HP_CH = [0.96, 0.98, 1.00, 1.02, 1.04];    // 各章 Boss 血量倍�
 const bossHp = (st) => BOSS_HP * (BOSS_HP_CH[P.chapterOf(st) - 1] ?? 1);
 const MAIN_UP = { hp: 1.2, atk: 1.2, gear: 1.8, gearBoss: 2.0 };   // 主線加強：傷害全部 +20%，血量 +20% 只加小怪與精英（Boss 血量在 makeBoss 除回來）；特殊關卡、星龍不套
 const mainAtk = (s, boss) => MAIN_UP.atk * (1 + ((boss ? MAIN_UP.gearBoss : MAIN_UP.gear) - 1) * Math.max(0, Math.min(1, (s - 4) / 12)));   // 主線怪物傷害再加（一般關 ×1.8、Boss 關 ×2.0），用裝備的「主線減傷」抵；第 1～4 關不加，到第 16 關加滿
-const BOSS_EVEN = { 8: 0.88, 16: 0.56, 24: 0.66, 32: 0.66, 40: 0.94, 48: 0.75, 56: 0.82, 64: 0.85, 72: 0.90, 80: 0.88, 88: 0.88, 96: 0.80, 104: 0.74, 112: 0.66, 120: 0.84 };   // 各 Boss 關難度拉平（傷害）
+const BOSS_EVEN = { 8: 0.88, 16: 0.56, 24: 0.66, 32: 0.66, 40: 0.94, 48: 0.75, 56: 0.82, 64: 0.80, 72: 0.90, 80: 0.88, 88: 0.84, 96: 0.76, 104: 0.74, 112: 0.66, 120: 0.84 };   // 各 Boss 關難度拉平（傷害）
+const mobEven = (st) => (st >= 28 && st <= 35 ? 0.8 : st >= 36 && st <= 39 ? 0.88 : st >= 17 && st <= 27 ? 0.9 : 1);   // 一轉前的一般關調弱（傷害）：法師這時還沒有魔法護盾，原本第 28～36 關幾乎打不過
 const MAIN_CD = { boss: 0.8, half: 0.7, elite: 0.88, mob: 0.88 };   // 主線怪物出招空檔縮短（預警時間不變）；Boss 剩一半血以下更快
 const ENDLESS_UP = { hp: 1.1, atk: 1.2 };   // 無盡練功：所有怪血量 +10%、傷害 +20%
 const COOP = { mobHp: 1.45, hp: 1.9, atk: 1.0, cdMul: 0.9, summon: 3 };   // 合作模式難度係數（小怪/精英 1.45×、Boss 本體 1.9×；只在 coopMode 套用）
@@ -3883,7 +3884,7 @@ function tornado(follow, dur, rad = 1, gold = false) {
 const FX_SHEETS = {};
 const FX_N = { tornado_blue: 23, spin_gold: 24, spin_fire: 24, judge: 24, bash: 24, roar: 24, leap: 24, spin_lv1: 24, mage_fire: 24, mage_fire_blue: 24, mage_nova: 24, mage_heal: 24, mage_heal_gold: 24, mage_blink: 24, mage_storm: 24, knight_crush: 24, knight_crush_aw: 24, knight_flame: 24, knight_flame_aw: 24, mage_chain: 24, mage_chain_aw: 24, mage_vortex: 24, mage_vortex_aw: 24, dodge: 24, perfect_dodge: 24, perfect_block: 24, block_shield: 24 };   // 每張序列圖的格數（6×4）
 function fxSheet(name, cols, rows, n) {
-  if (!FX_SHEETS[name]) { const t = new THREE.TextureLoader().load(`assets/fx/${name}.webp?v=20261226g`); t.colorSpace = THREE.SRGBColorSpace; FX_SHEETS[name] = { t, cols, rows, n }; }
+  if (!FX_SHEETS[name]) { const t = new THREE.TextureLoader().load(`assets/fx/${name}.webp?v=20261226h`); t.colorSpace = THREE.SRGBColorSpace; FX_SHEETS[name] = { t, cols, rows, n }; }
   return FX_SHEETS[name];
 }
 // 序列圖：整張一個 sprite（不再拆上下兩層，避免中間一條切線、怪物一半在前一半在後）。
@@ -6632,7 +6633,7 @@ function startStageNow(opts = {}) {
   const boss = mode !== 'endless' && mode !== 'special' && P.isBossStage(curStage);
   { const s = mode === 'challenge' ? P.STAGES : curStage; stageScale.hp *= chDiff(s); stageScale.atk *= chDiffAtk(s); }   // 各章整體難度（小怪、精英、Boss 都套）
   if (!boss && (mode === 'main' || mode === 'special')) { const h = stageHard(curStage); stageScale.hp *= h.hp; stageScale.atk *= h.atk; }   // 一般關稍微難一點
-  if (mode === 'main') { stageScale.hp *= MAIN_UP.hp; stageScale.atk *= mainAtk(curStage, boss) * (boss ? BOSS_EVEN[curStage] || 1 : 1); }
+  if (mode === 'main') { stageScale.hp *= MAIN_UP.hp; stageScale.atk *= mainAtk(curStage, boss) * (boss ? BOSS_EVEN[curStage] || 1 : mobEven(curStage)); }
   if (mode === 'endless') { stageScale.hp *= ENDLESS_UP.hp; stageScale.atk *= ENDLESS_UP.atk; }
   if (coopMode) { stageScale.hp *= COOP.mobHp; stageScale.atk *= COOP.atk; }
   bossMain = boss && mode === 'main' && !isHelper; bossLong = bossMain || (boss && isHelper) || mode === 'challenge';
@@ -10673,6 +10674,7 @@ $('b-cont').addEventListener('click', () => openCamp());
 let demoBak = null, demoCls = '', demoTier = 'base';
 // 試玩角色強度：基準＝剛好能過；認真＝認真玩；滿裝＝全身傳說 +12
 const DEMO_TIER = { base: { name: '基準' }, mid: { name: '認真' }, max: { name: '滿裝' } };
+const demoJobNow = () => demoCls || (CT_JOBS.find(j => j[0] === sv.adv) || CT_JOBS.find(j => j[2] === sv.cls) || CT_JOBS[0])[0];   // 沒選過就用孩子目前的職業
 function demoHtml() {
   const rows = P.CHAPTER_NAMES.map((nm, i) => {
     const b = i * P.CH_LEN;
@@ -10681,13 +10683,15 @@ function demoHtml() {
     return `<div class="demo-ch"><div class="demo-row"><b>第 ${i + 1} 章</b><span class="demo-btns">${btn(b + 1, `第 ${b + 1} 關`)}${btn(b + 8, `Boss ${b + 8}`)}${btn(b + 16, `Boss ${b + 16}`)}${btn(b + 24, `👑 ${b + 24}`)}</span></div><div class="demo-row demo-boss-row"><span class="demo-boss-lbl">直打 Boss</span><span class="demo-btns">${bbtn(b + 8, `⚡ Boss ${b + 8}`)}${bbtn(b + 16, `⚡ Boss ${b + 16}`)}${bbtn(b + 24, `👑 Boss ${b + 24}`)}</span></div></div>`;
   }).join('') + `<div class="demo-ch"><div class="demo-row"><b>🐉 星級龍</b><span class="demo-btns">${[1, 2, 3].map(k => `<button class="mini" data-p="demoStar" data-star="${k}">${'★'.repeat(k)} ${DRAGON_STAR[k].name}</button>`).join('')}</span></div><div class="demo-row demo-boss-row"><span class="demo-boss-lbl">直打星龍</span><span class="demo-btns">${[1, 2, 3].map(k => `<button class="mini boss-direct" data-p="demoStarBoss" data-star="${k}">⚡ ${'★'.repeat(k)} 直打</button>`).join('')}</span></div></div>`
     + (BETA ? `<div class="demo-ch"><div class="demo-row demo-sp-row"><b>🧪 特殊關卡</b><span class="demo-btns">${P.SPECIAL_LIST.filter(sp => P.isSpecialLoaded(sp.id)).map(sp => `<button class="mini alt" data-p="demoSpecial" data-sp="${sp.id}">${sp.icon} ${sp.name}</button>`).join('')}</span></div></div>` : '');
-  return `<div class="pdemo"><div class="prow"><button class="mini sbx-entry" data-p="sandbox">🧪 自選測試角色（技能／等級／裝備／翅膀／寵物，可看外觀或直接打 Boss）</button></div><div class="prow demo-ctrl"><span>🎮 家長試玩關卡<small>照該關的等級與轉職進度直接開打，不存檔、不影響孩子的進度<br>基準＝全身稀有（後半傳武）｜認真＝2～3 件傳說、較高強化｜滿裝＝全身傳說 +12</small></span><span class="demo-sels"><select id="p-demo-tier">${Object.entries(DEMO_TIER).map(([v, t]) => `<option value="${v}" ${demoTier === v ? 'selected' : ''}>${t.name}</option>`).join('')}</select><select id="p-demo-cls">${[['knight', '劍士'], ['mage', '法師']].map(([v, t]) => `<option value="${v}" ${(demoCls || sv.cls) === v ? 'selected' : ''}>${t}</option>`).join('')}</select></span></div>${rows}</div>`;
+  return `<div class="pdemo"><div class="prow"><button class="mini sbx-entry" data-p="sandbox">🧪 自選測試角色（技能／等級／裝備／翅膀／寵物，可看外觀或直接打 Boss）</button></div><div class="prow demo-ctrl"><span>🎮 家長試玩關卡<small>照該關的等級與轉職進度直接開打，不存檔、不影響孩子的進度<br>基準＝全身稀有（後半傳武）｜認真＝2～3 件傳說、較高強化｜滿裝＝全身傳說 +12<br>第 40 關起（Lv.${P.ADV_LV[0]}）才會轉職，前面的關卡會用劍士或法師</small></span><span class="demo-sels"><select id="p-demo-tier">${Object.entries(DEMO_TIER).map(([v, t]) => `<option value="${v}" ${demoTier === v ? 'selected' : ''}>${t.name}</option>`).join('')}</select><select id="p-demo-cls">${CT_JOBS.map(([v, t]) => `<option value="${v}" ${demoJobNow() === v ? 'selected' : ''}>${t}</option>`).join('')}</select></span></div>${rows}</div>`;
 }
-async function startDemo(stage, key, star = 0, directBoss = false, special = '') {
+async function startDemo(stage, jobId, star = 0, directBoss = false, special = '') {
   if (demoBak) return;
   demoBak = sv; P.setSaveLock(true);
   const tier = DEMO_TIER[demoTier] ? demoTier : 'base';
-  sv = P.refProfile(stage, key, tier); sv.pin = demoBak.pin; sv.potions = 3;
+  const [job, , key] = ctJob(jobId);
+  sv = P.refProfile(stage, key, tier); if (sv.adv) sv.adv = job;
+  sv.pin = demoBak.pin; sv.potions = 3;
   sv.gender = P.normalizeGender(demoBak && demoBak.gender);
   if (star) sv.cleared = P.STAGES;   // 試玩星級龍＝已破關
   $('parent').classList.add('hidden');
@@ -11059,6 +11063,7 @@ function renderParent() {
   $('ptabs').querySelectorAll('button[data-ptab]').forEach(b => b.classList.toggle('on', b.dataset.ptab === parentTab));
   $('ptabs').querySelector('.on')?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
   if (parentTab !== 'game') { Study.renderParentStudy($('pbody'), parentTab); return; }
+  Study.cancelParentStudy();
   if (!sv) { $('pbody').innerHTML = previewCardHtml() + coopTryHtml() + '<div class="pstat">還沒有建立遊戲角色。孩子選好角色後，這裡會出現遊戲設定。</div>'; return; }
   P.rollDay(sv);
   const cap = P.progressCap(sv), lag = P.behind(sv), bonus = sv.bonus && sv.bonus.day === sv.day;
@@ -11588,7 +11593,7 @@ setWorld(sv ? sv.stage : 1, false);
 loop();
 
 // ================= Service Worker 離線快取與背景預先下載 =================
-const SW_APP_VER = '20261226g';
+const SW_APP_VER = '20261226h';
 const SW_CORE_CACHE = `hero-core-${SW_APP_VER}`;
 const SW_ASSET_CACHE = `hero-assets-${SW_APP_VER}`;
 const SW_META_CACHE = 'hero-meta-v1';
@@ -12816,7 +12821,7 @@ function handleCoopMessage(type, data) {
 async function loadCoopMod() {
   if (coopMod) return coopMod;
   if (!coopModPromise) {
-    coopModPromise = import('./coop.js?v=20261226g').then((m) => {
+    coopModPromise = import('./coop.js?v=20261226h').then((m) => {
       coopMod = m;
       if (!coopMsgWired) {
         coopMsgWired = true;
