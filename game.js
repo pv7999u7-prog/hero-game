@@ -1,31 +1,31 @@
 // DailyStudy · 遊戲主程式
 // 角色／骷髏模型：KayKit (Kay Lousberg) CC0；史萊姆、菇菇、場景為程式生成原創造型
 import * as THREE from 'three';
-import { GLTFLoader } from './lib/GLTFLoader.js?v=20261226k';
+import { GLTFLoader } from './lib/GLTFLoader.js?v=20261226l';
 import * as SkeletonUtils from './lib/SkeletonUtils.js';
-import * as P from './progress.js?v=20261226k';
+import * as P from './progress.js?v=20261226l';
 // 試玩新功能開關（家長專區開啟，只存在這台裝置；孩子的裝置預設關閉）：特殊關卡、星光通行證、營地家園
 // 小遊戲、星光通行證、營地家園：預設開啟，家長可在「家長專區 → 遊戲」對這台裝置關閉
 const BETA = P.preview || /[?&]beta=1/.test(location.search) || (() => { try { return localStorage.getItem('heroFeatOff') !== '1'; } catch (_) { return true; } })();
 const BETA_TOOLS = /[?&]beta=1/.test(location.search);   // 測試工具只有網址加 beta=1 才顯示
 P.setBeta(BETA);
-import { buildWorld as buildStageWorld, STAR_TEX } from './world.js?v=20261226k';
-import { BUILD } from './monsters.js?v=20261226k';
-import * as AU from './audio.js?v=20261226k';
-import * as Study from './study/study.js?v=20261226k';
-import * as NewHero from './newhero.js?v=20261226k';
-import * as WING3D from './wings3d.js?v=20261226k';
-import * as PETS3D from './pets3d.js?v=20261226k';
-import * as BOSS3D from './boss3d.js?v=20261226k';
-import { createSpecialManager, buildMimic } from './special.js?v=20261226k';
+import { buildWorld as buildStageWorld, STAR_TEX } from './world.js?v=20261226l';
+import { BUILD } from './monsters.js?v=20261226l';
+import * as AU from './audio.js?v=20261226l';
+import * as Study from './study/study.js?v=20261226l';
+import * as NewHero from './newhero.js?v=20261226l';
+import * as WING3D from './wings3d.js?v=20261226l';
+import * as PETS3D from './pets3d.js?v=20261226l';
+import * as BOSS3D from './boss3d.js?v=20261226l';
+import { createSpecialManager, buildMimic } from './special.js?v=20261226l';
 BUILD.mimic = buildMimic;
-import * as HOME3D from './home3d.js?v=20261226k';
-import { createHomeWalkManager } from './homewalk.js?v=20261226k';
-import { windFx, precompileWindFx, getWindFxPoolStats } from './windfx.js?v=20261226k';
-import { skillFx, precompileSkillFx, skillFxStats, bossShotMesh, tickBossShots } from './skillfx.js?v=20261226k';
-import { createBossMoves } from './bossmoves.js?v=20261226k';
-import { buildLoot } from './props3d.js?v=20261226k';
-import { SKILL_ICO, GEAR_ICO, ICO } from './icons.js?v=20261226k';
+import * as HOME3D from './home3d.js?v=20261226l';
+import { createHomeWalkManager } from './homewalk.js?v=20261226l';
+import { windFx, precompileWindFx, getWindFxPoolStats } from './windfx.js?v=20261226l';
+import { skillFx, precompileSkillFx, skillFxStats, bossShotMesh, tickBossShots } from './skillfx.js?v=20261226l';
+import { createBossMoves } from './bossmoves.js?v=20261226l';
+import { buildLoot } from './props3d.js?v=20261226l';
+import { SKILL_ICO, GEAR_ICO, ICO } from './icons.js?v=20261226l';
 
 // ================= 平衡數值（之後 100 關都從這裡調） =================
 const CLASSES = {
@@ -211,8 +211,8 @@ const BOSS_HP_CH = [0.96, 0.98, 1.00, 1.02, 1.04];    // 各章 Boss 血量倍�
 const bossHp = (st) => BOSS_HP * (BOSS_HP_CH[P.chapterOf(st) - 1] ?? 1);
 const MAIN_UP = { hp: 1.2, atk: 1.2, gear: 1.8, gearBoss: 2.0 };   // 主線加強：傷害全部 +20%，血量 +20% 只加小怪與精英（Boss 血量在 makeBoss 除回來）；特殊關卡、星龍不套
 const mainAtk = (s, boss) => MAIN_UP.atk * (1 + ((boss ? MAIN_UP.gearBoss : MAIN_UP.gear) - 1) * Math.max(0, Math.min(1, (s - 4) / 12)));   // 主線怪物傷害再加（一般關 ×1.8、Boss 關 ×2.0），用裝備的「主線減傷」抵；第 1～4 關不加，到第 16 關加滿
-const BOSS_EVEN = { 8: 0.88, 16: 0.56, 24: 0.66, 32: 0.77, 40: 0.94, 48: 0.78, 56: 0.82, 64: 0.80, 72: 1.04, 80: 0.88, 88: 0.83, 96: 0.82, 104: 0.73, 112: 0.70, 120: 0.81 };   // 各 Boss 關難度拉平（傷害）
-const BOSS_MOB = { 32: 0.75, 72: 0.75, 104: 0.6, 112: 0.6, 120: 0.6 };   // 這幾個 Boss 關前面的小怪傷害：原本還沒見到 Boss 就先磨掉一大半血
+const BOSS_EVEN = { 8: 0.88, 16: 0.56, 24: 0.66, 32: 0.77, 40: 0.94, 48: 0.78, 56: 0.82, 64: 0.80, 72: 1.04, 80: 0.88, 88: 0.83, 96: 0.82, 104: 0.73, 112: 0.67, 120: 0.81 };   // 各 Boss 關難度拉平（傷害）
+const BOSS_MOB = { 32: 0.75, 72: 0.75, 104: 0.6, 112: 0.55, 120: 0.6 };   // 這幾個 Boss 關前面的小怪傷害：原本還沒見到 Boss 就先磨掉一大半血
 const mobEven = (st) => (st >= 28 && st <= 35 ? 0.8 : st >= 36 && st <= 39 ? 0.88 : st >= 17 && st <= 27 ? 0.9 : 1);   // 一轉前的一般關調弱（傷害）：法師這時還沒有魔法護盾，原本第 28～36 關幾乎打不過
 const MAIN_CD = { boss: 0.8, half: 0.7, elite: 0.88, mob: 0.88 };   // 主線怪物出招空檔縮短（預警時間不變）；Boss 剩一半血以下更快
 const ENDLESS_UP = { hp: 1.1, atk: 1.2 };   // 無盡練功：所有怪血量 +10%、傷害 +20%
@@ -3889,7 +3889,7 @@ function tornado(follow, dur, rad = 1, gold = false) {
 const FX_SHEETS = {};
 const FX_N = { tornado_blue: 23, spin_gold: 24, spin_fire: 24, judge: 24, bash: 24, roar: 24, leap: 24, spin_lv1: 24, mage_fire: 24, mage_fire_blue: 24, mage_nova: 24, mage_heal: 24, mage_heal_gold: 24, mage_blink: 24, mage_storm: 24, knight_crush: 24, knight_crush_aw: 24, knight_flame: 24, knight_flame_aw: 24, mage_chain: 24, mage_chain_aw: 24, mage_vortex: 24, mage_vortex_aw: 24, dodge: 24, perfect_dodge: 24, perfect_block: 24, block_shield: 24 };   // 每張序列圖的格數（6×4）
 function fxSheet(name, cols, rows, n) {
-  if (!FX_SHEETS[name]) { const t = new THREE.TextureLoader().load(`assets/fx/${name}.webp?v=20261226k`); t.colorSpace = THREE.SRGBColorSpace; FX_SHEETS[name] = { t, cols, rows, n }; }
+  if (!FX_SHEETS[name]) { const t = new THREE.TextureLoader().load(`assets/fx/${name}.webp?v=20261226l`); t.colorSpace = THREE.SRGBColorSpace; FX_SHEETS[name] = { t, cols, rows, n }; }
   return FX_SHEETS[name];
 }
 // 序列圖：整張一個 sprite（不再拆上下兩層，避免中間一條切線、怪物一半在前一半在後）。
@@ -11624,7 +11624,7 @@ setWorld(sv ? sv.stage : 1, false);
 loop();
 
 // ================= Service Worker 離線快取與背景預先下載 =================
-const SW_APP_VER = '20261226k';
+const SW_APP_VER = '20261226l';
 const SW_CORE_CACHE = `hero-core-${SW_APP_VER}`;
 const SW_ASSET_CACHE = `hero-assets-${SW_APP_VER}`;
 const SW_META_CACHE = 'hero-meta-v1';
@@ -12855,7 +12855,7 @@ function handleCoopMessage(type, data) {
 async function loadCoopMod() {
   if (coopMod) return coopMod;
   if (!coopModPromise) {
-    coopModPromise = import('./coop.js?v=20261226k').then((m) => {
+    coopModPromise = import('./coop.js?v=20261226l').then((m) => {
       coopMod = m;
       if (!coopMsgWired) {
         coopMsgWired = true;
