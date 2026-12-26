@@ -811,7 +811,7 @@ export default function installA(api) {
           e.sub = 1; e.pos.copy(e._fjTo); e.lean = 0.35;
           clearList(e); api.sfx('swing'); api.shake(0.12);
           api.fx(e, 'a_beeJabHit', e._fjTo, { ang: e._fjAng });
-          api.hitArc(e, e._fjTo, 5.1, e._fjAng, 1.3, 0.4);
+          api.hitArc(e, e._fjTo, 5.1, e._fjAng, 1.3, 0.35);
         }
       } else if (e.st >= 0.72) {
         e.lean = 0; api.done(e, api.rand(1.2, 1.7) * enr);
@@ -838,7 +838,7 @@ export default function installA(api) {
       if (e.sub === 0 && e.st >= 0.46) {
         e.sub = 1; clearList(e); api.sfx('bolt');
         const a = api.ang(e.pos, p);
-        for (const off of [-0.18, 0, 0.18]) api.shot(e, a + off, 12.2, 0.4, { th: 'honey', size: 1.0, life: 2.2 });
+        for (const off of [-0.18, 0, 0.18]) api.shot(e, a + off, 11.4, 0.34, { th: 'honey', size: 1.0, life: 2.2 });
       } else if (e.st >= 0.76) {
         api.done(e, api.rand(1.2, 1.7) * enr);
       }
@@ -865,9 +865,10 @@ export default function installA(api) {
       e._ssR = R;
       e._ssEyes = [
         pickEye(p, a0 + 0.85),
-        pickEye(p, a0 - 1.15),
-        pickEye(p, a0 + 2.55),
       ];
+      // 後兩個風眼接著上一個往旁邊移，走路就跟得上（原本隨機跳遠，沒有衝刺招的法師追不到）
+      e._ssEyes.push(clampIn(api.at(e._ssEyes[0], a0 - 1.15, 4.6), 4.5));
+      e._ssEyes.push(clampIn(api.at(e._ssEyes[1], a0 + 2.55, 4.6), 4.5));
       e._ssFrom = e.pos.clone();
       e.tele = addTele(e, e._ssEyes[0], R, 1.85, { rIn: 5.0 });
       api.fx(e, 'a_beeUltGather', e.pos, {});
@@ -878,7 +879,7 @@ export default function installA(api) {
         e.pos.copy(eye); e.lift = 0;
         clearList(e); api.sfx('bigBoom'); api.shake(0.36);
         api.fx(e, 'a_beeStormRing', eye, { r0: 5.0, r1: 20.0 });
-        api.hitCircle(e, eye, e._ssR, 1.24, { rIn: 5.0 });
+        api.hitCircle(e, eye, e._ssR, 1.0, { rIn: 5.0 });
       };
       if (e.sub === 0) {
         const k = api.clamp(e.st / 0.65, 0, 1);
@@ -887,27 +888,27 @@ export default function installA(api) {
         if (e.st >= 1.85) {
           e.sub = 1; fireEye(0);
           e._ssFrom = e.pos.clone();
-          addTele(e, e._ssEyes[1], e._ssR, 0.9, { rIn: 5.0 });
+          addTele(e, e._ssEyes[1], e._ssR, 1.15, { rIn: 5.0 });
           api.fx(e, 'a_beeDash', e._ssFrom, { L: api.dist(e._ssFrom, e._ssEyes[1]), ang: api.ang(e._ssFrom, e._ssEyes[1]) });
         }
       } else if (e.sub === 1) {
         const k = api.clamp((e.st - 1.85) / 0.35, 0, 1);
         e.pos.lerpVectors(e._ssFrom, e._ssEyes[1], k);
         e.lift = 0.5 + Math.sin(e.st * 18) * 0.2;
-        if (e.st >= 2.75) {
+        if (e.st >= 3.0) {
           e.sub = 2; fireEye(1);
           e._ssFrom = e.pos.clone();
-          addTele(e, e._ssEyes[2], e._ssR, 0.9, { rIn: 5.0 });
+          addTele(e, e._ssEyes[2], e._ssR, 1.15, { rIn: 5.0 });
           api.fx(e, 'a_beeDash', e._ssFrom, { L: api.dist(e._ssFrom, e._ssEyes[2]), ang: api.ang(e._ssFrom, e._ssEyes[2]) });
         }
       } else if (e.sub === 2) {
-        const k = api.clamp((e.st - 2.75) / 0.35, 0, 1);
+        const k = api.clamp((e.st - 3.0) / 0.35, 0, 1);
         e.pos.lerpVectors(e._ssFrom, e._ssEyes[2], k);
         e.lift = 0.5 + Math.sin(e.st * 18) * 0.2;
-        if (e.st >= 3.65) {
+        if (e.st >= 4.15) {
           e.sub = 3; fireEye(2);
         }
-      } else if (e.st >= 4.2) {
+      } else if (e.st >= 4.7) {
         e.lift = 0; clearList(e); api.done(e, api.rand(1.8, 2.4) * enr);
       }
     },

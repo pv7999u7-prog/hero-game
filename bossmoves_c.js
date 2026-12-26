@@ -216,7 +216,7 @@ void main(){ float r = length(vP), a = atan(vP.y, vP.x); if (r > 1.0 || r > uIn)
     [[5, 2, 0.55], [11, 4, -0.38], [17, 7, 0.28]].forEach(([r, n, w]) => { for (let i = 0; i < n; i++) { const dl = api.rand(0, 0.9), a0 = b + (i / n) * TAU + w * s * dl; tele(e, V(Math.sin(a0) * r, Math.cos(a0) * r), 3.5, T + dl); Q.push([t0 + T + dl, () => { api.sfx('cast_fire', 0.4); api.shake(0.1); tornado(e, { mode: 1, r, a0, w: w * s, R: 3.5, dur: dur - dl }, mult); }]); } }); return Q; };
   moves.c_twinTornado = { warn: 1.35, range: [0, 40], w: 3,   // 三道龍捲風從龍身邊掃向玩家，一直吹到場邊
     start(e) { begin(e); const a0 = aimed(e, e.pos), p = e.pos.clone(); e._a = a0; for (const d of [-0.5, 0, 0.5]) tele(e, p, 0, 1.35, { rect: [34, 4], angle: a0 + d }); api.fx(e, 'c_charge', p, { dur: 1.25, fl: e.flame });
-      plan(e, [[1.35, () => { wipe(e); api.sfx('cast_fire'); for (const d of [-0.5, 0, 0.5]) tornado(e, { mode: 0, x0: p.x, z0: p.z, vx: Math.sin(a0 + d) * 8.5, vz: Math.cos(a0 + d) * 8.5, R: 2, dur: 3.6 }, 1.05); }]]); },
+      plan(e, [[1.35, () => { wipe(e); api.sfx('cast_fire'); for (const d of [-0.5, 0, 0.5]) tornado(e, { mode: 0, x0: p.x, z0: p.z, vx: Math.sin(a0 + d) * 8.5, vz: Math.cos(a0 + d) * 8.5, R: 2, dur: 3.6 }, 1.2); }]]); },
     update(e, dt, p, dist, big, enr) { run(e); e.root.rotation.y = e._a; if (e.st > 1.95) fin(e, enr, 1.3, 1.9); } };
   moves.c_thunderGrid = { warn: 1.0, range: [0, 40], w: 3,   // 落雷格子：隔行劈下，再換另一半劈
     start(e) { begin(e); const t = (e.target || everyone()[0]).pos, a = Math.floor(api.rand(0, 4)) * Math.PI / 4, W = 4.4, lane = (k) => { const c = api.at(t, a + Math.PI / 2, k * W * 2), q = api.at(c, a + Math.PI, 22); return q; };
@@ -226,7 +226,7 @@ void main(){ float r = length(vP), a = atan(vP.y, vP.x); if (r > 1.0 || r > uIn)
   moves.c_windRush = { warn: 1.05, range: [0, 40], w: 2,   // 疾風連衝三次，每次重新瞄準
     start(e) { begin(e, 'charge'); e._n = 0; e._aimT = 0; this.aim(e, 1.05); },
     aim(e, T) { const t = (e.target || everyone()[0]).pos, f = e.pos.clone(), a = api.ang(f, t), to = inA(api.at(f, a, Math.max(9, api.dist(f, t) + 4)), 2.5); e._f = f; e._to = to; e._a = api.ang(f, to); e._t0 = e.st + T; e._once = new Set(); tele(e, f, 0, T, { rect: [Math.max(3, api.dist(f, to)) + 2, 4.4], angle: e._a }); },
-    update(e, dt, p, dist, big, enr) { e.root.rotation.y = e._a; const k = (e.st - e._t0) / 0.38; if (k >= 0 && e._n < 3) { if (e._ct.length) { wipe(e); e.ghost = true; api.sfx('cast_fire'); api.fx(e, 'c_dash', e._f, { ang: e._a, L: Math.max(3, api.dist(e._f, e._to)), W: 3.8, dur: 0.38, fl: e.flame }); } e.pos.lerpVectors(e._f, e._to, Math.min(1, k)); api.hitCircle(e, e.pos, 2.3, 1.1, { once: e._once, push: 1.2 }); if (k >= 1 && ++e._n < 3) this.aim(e, 1.0); } if (e._n >= 3 && e.st > e._t0 + 0.9) fin(e, enr, 1.6, 2.2); } };
+    update(e, dt, p, dist, big, enr) { e.root.rotation.y = e._a; const k = (e.st - e._t0) / 0.38; if (k >= 0 && e._n < 3) { if (e._ct.length) { wipe(e); e.ghost = true; api.sfx('cast_fire'); api.fx(e, 'c_dash', e._f, { ang: e._a, L: Math.max(3, api.dist(e._f, e._to)), W: 3.8, dur: 0.38, fl: e.flame }); } e.pos.lerpVectors(e._f, e._to, Math.min(1, k)); api.hitCircle(e, e.pos, 2.3, 0.75, { once: e._once, push: 1.2 }); if (k >= 1 && ++e._n < 3) this.aim(e, 1.0); } if (e._n >= 3 && e.st > e._t0 + 0.9) fin(e, enr, 1.6, 2.2); } };
   moves.c_tornadoField = { warn: 2.3, range: [0, 40], w: 0,   // 大絕招：滿場龍捲風＋落雷 → 合成一道超大龍捲風把人往中間吸 → 爆開
     start(e) { begin(e, 'summon'); api.sfx('bossIntro'); api.shake(0.3); api.fx(e, 'c_open', e.pos, { dur: 10.7, cd: 1.6, fl: e.flame });
       const R = 6.2, O = V(0, 0), o = { mode: 1, r: 0, a0: 0, w: 0, R, H: 13, dur: 2.3 };
@@ -238,14 +238,14 @@ void main(){ float r = length(vP), a = atan(vP.y, vP.x); if (r > 1.0 || r > uIn)
   // ================= ★3 暗黑三頭龍：熔岩大地與三頭貫穿炮 =================
   moves.c_lavaRift = { warn: 1.35, range: [0, 40], w: 3,   // 地面裂開三道熔岩，把場地切開 4 秒
     start(e) { begin(e, 'slam'); const t = (e.target || everyone()[0]).pos.clone(), a = api.rand(0, Math.PI), L = [0, 1, 2].map(i => { const g = a + i * Math.PI / 3; return [api.at(t, g + Math.PI, 24), g]; }); for (const [q, g] of L) tele(e, q, 0, 1.35, { rect: [48, 3], angle: g }); api.fx(e, 'c_charge', e.pos, { dur: 1.25, fl: e.flame });
-      plan(e, [[1.35, () => { wipe(e); api.sfx('boom'); api.shake(0.35); const once = new Set(); for (const [q, g] of L) { api.hitRect(e, q, g, 48, 3, 1.2, { once }); lavaStrip(e, q, g, 48, 3, 4, 0.42); } }]]); },
+      plan(e, [[1.35, () => { wipe(e); api.sfx('boom'); api.shake(0.35); const once = new Set(); for (const [q, g] of L) { api.hitRect(e, q, g, 48, 3, 1.2, { once }); lavaStrip(e, q, g, 48, 3, 4, 0.45); } }]]); },
     update(e, dt, p, dist, big, enr) { run(e); if (e.st > 1.95) fin(e, enr, 1.4, 2.0); } };
   moves.c_tripleCannon = { warn: 1.1, range: [0, 40], w: 3,   // 三個頭同時轟出貫穿炮，再換到縫隙的角度補一輪
     start(e) { begin(e); const p = e.pos.clone(), a = aimed(e, p), go = (b, T) => { for (const d of [-0.62, 0, 0.62]) tele(e, p, 0, T, { rect: [42, 3.8], angle: b + d }); }, fire = (b) => { wipe(e); const once = new Set(); for (const d of [-0.62, 0, 0.62]) beam(e, p, b + d, 1.4, 3.8, { once, dur: 0.6 }); }; e._a = a; go(a, 1.1); api.fx(e, 'c_charge', p, { dur: 1, fl: e.flame });
       plan(e, [[1.1, () => { fire(a); go(a + 0.31, 1.0); }], [2.1, () => { fire(a + 0.31); }]]); },
     update(e, dt, p, dist, big, enr) { run(e); e.root.rotation.y = e._a; if (e.st > 3) fin(e, enr, 1.6, 2.2); } };
   moves.c_shadowPounce = { warn: 0.95, range: [0, 40], w: 3,   // 化成黑霧瞬移到玩家旁，重踩，連續兩次
-    start(e) { begin(e, 'slam'); const hop = (T) => { const t = e.target || everyone()[0], b = api.rand(0, TAU); api.fx(e, 'c_vanish', e.pos, { fl: e.flame }); api.blink(e, t.pos.x + Math.sin(b) * 4, t.pos.z + Math.cos(b) * 4, 3.4); api.fx(e, 'c_vanish', e.pos, { fl: e.flame }); wipe(e); tele(e, e.pos.clone(), 7, T); }, slam = () => { wipe(e); api.sfx('boom'); api.shake(0.35); api.fx(e, 'c_slam', e.pos, { R: 7, fl: e.flame }); api.hitCircle(e, e.pos, 7, 1.4, { push: 2 }); };
+    start(e) { begin(e, 'slam'); const hop = (T) => { const t = e.target || everyone()[0], b = api.rand(0, TAU); api.fx(e, 'c_vanish', e.pos, { fl: e.flame }); api.blink(e, t.pos.x + Math.sin(b) * 4, t.pos.z + Math.cos(b) * 4, 3.4); api.fx(e, 'c_vanish', e.pos, { fl: e.flame }); wipe(e); tele(e, e.pos.clone(), 7, T); }, slam = () => { wipe(e); api.sfx('boom'); api.shake(0.35); api.fx(e, 'c_slam', e.pos, { R: 7, fl: e.flame }); api.hitCircle(e, e.pos, 7, 1.05, { push: 2 }); };
       hop(0.95); plan(e, [[0.95, slam], [1.45, () => hop(1.05)], [2.5, slam]]); },
     update(e, dt, p, dist, big, enr) { run(e); const q = e.st < 0.95 ? e.st / 0.95 : e.st < 1.45 ? 1 : Math.min(1, (e.st - 1.45) / 1.05); e.lift = q < 1 ? 1.8 * q : 0; if (e.st > 3.2) fin(e, enr, 1.6, 2.2); } };
   const VR0 = 4.9, VR1 = 7.1, flowR = (t) => VR0 + (VR1 - VR0) * (1 - Math.pow(1 - Math.min(1, Math.max(0, (t - 0.5) / 2.7)), 1.6));

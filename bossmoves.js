@@ -1,9 +1,9 @@
 // Boss 專屬招式框架：每隻 Boss 的招式寫在 bossmoves_a.js（第 1～3 章）與 bossmoves_b.js（第 3～5 章）
 // 這裡提供共用工具：預警圈、命中判定、粒子發射器、合作同步。招式檔只透過 api 做事，不直接碰 game.js。
 import * as THREE from 'three';
-import installA from './bossmoves_a.js?v=20261226i';
-import installB from './bossmoves_b.js?v=20261226i';
-import installC from './bossmoves_c.js?v=20261226i';
+import installA from './bossmoves_a.js?v=20261226j';
+import installB from './bossmoves_b.js?v=20261226j';
+import installC from './bossmoves_c.js?v=20261226j';
 
 const TAU = Math.PI * 2;
 // ---------- 粒子貼圖：實色＋描邊，亮地面也看得清楚 ----------

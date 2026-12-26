@@ -108,7 +108,7 @@ export default function installB(api) {
       e._cfStage = 0;
       // 懸停預告：前方 5 道細長瞄準線
       for (let i = -2; i <= 2; i++) {
-        const t = api.tele(e.pos, 0, 0.92, { rect: [13.5, 1.3], angle: e._cfAng + i * 0.24 });
+        const t = api.tele(e.pos, 0, 0.92, { rect: [13.5, 1.3], angle: e._cfAng + i * 0.3 });
         if (i === 0) e.tele = t;
         trackTele(e, t);
       }
@@ -125,10 +125,10 @@ export default function installB(api) {
         api.fx(e, 'b_freezeBurst', e.pos, { ang: e._cfAng });
         // 時間恢復流動：5 發高速星刃同時齊射
         for (let i = -2; i <= 2; i++) {
-          api.shot(e, e._cfAng + i * 0.24, 10.2, 0.56, { th: 'sand', size: 1.2, life: 2.2, slow: 0.6 });
+          api.shot(e, e._cfAng + i * 0.3, 9.6, 0.46, { th: 'sand', size: 1.2, life: 2.2 });
         }
         // 第 2 波：周圍 8 方向停滯星刃 0.55 秒後同時散射
-        e._cfAng2 = api.ang(e.pos, p);
+        e._cfAng2 = api.ang(e.pos, p) + Math.PI / 8;   // 玩家在兩顆之間的空隙，站穩或小幅移動就能躲
         api.fx(e, 'b_freezeRing', e.pos, { dur: 0.55, ang: e._cfAng2 });
       }
       if (e._cfStage === 1 && e.st >= 1.48) {
@@ -136,7 +136,7 @@ export default function installB(api) {
         api.sfx('thunder'); api.shake(0.22);
         api.fx(e, 'b_freezeBurst', e.pos, { ang: e._cfAng2 });
         for (let i = 0; i < 8; i++) {
-          api.shot(e, e._cfAng2 + i * (Math.PI / 4), 9.0, 0.52, { th: 'sand', size: 1.15, life: 2.2 });
+          api.shot(e, e._cfAng2 + i * (Math.PI / 4), 8.6, 0.42, { th: 'sand', size: 1.15, life: 2.2 });
         }
       }
       if (e.st > 2.05) { e.lift = 0; clearAllTele(e); api.done(e, api.rand(2.5, 3.2) * enr); }
@@ -160,10 +160,10 @@ export default function installB(api) {
     start(e, p) {
       clearAllTele(e);
       e._vPos = clampIn(p.clone(), 2.8);
-      e.tele = trackTele(e, api.tele(e._vPos, 4.6, 0.95));
+      e.tele = trackTele(e, api.tele(e._vPos, 4.1, 0.95));
       api.anim(e, 'cast', { loop: false });
       api.fx(e, 'b_sandCharge', e.pos, { dur: 0.9, R: 3.0 });
-      api.fx(e, 'b_slowFieldWarn', e._vPos, { dur: 0.95, R: 4.6 });
+      api.fx(e, 'b_slowFieldWarn', e._vPos, { dur: 0.95, R: 4.1 });
     },
     update(e, dt, p, dist, big, enr) {
       e.root.rotation.y = e.ang;
@@ -171,9 +171,9 @@ export default function installB(api) {
       if (!e.hitDone) {
         e.hitDone = true; e.lift = 0; clearAllTele(e);
         api.sfx('boom'); api.shake(0.28);
-        api.fx(e, 'b_sandVortex', e._vPos, { R: 4.6 });
-        api.hitCircle(e, e._vPos, 4.6, 0.78, { pull: 1.0, slow: 1.3 });
-        api.hazard(e, e._vPos.x, e._vPos.z, 3.6, 2.2, 'sand');
+        api.fx(e, 'b_sandVortex', e._vPos, { R: 4.1 });
+        api.hitCircle(e, e._vPos, 4.1, 0.64, { pull: 1.0, slow: 0.9 });
+        api.hazard(e, e._vPos.x, e._vPos.z, 3.2, 1.8, 'sand');
       }
       if (e.st > 1.7) api.done(e, api.rand(2.5, 3.2) * enr);
     },
@@ -764,7 +764,7 @@ export default function installB(api) {
         if (i === 0) e.sq = 0.35;
         api.sfx(i === 0 ? 'bigBoom' : 'ice'); api.shake(0.32);
         api.fx(e, 'b_frostRingWave', e._frC, { r0: Math.max(0.5, r0), r1 });
-        api.hitCircle(e, e._frC, r1, 0.98, { rIn: r0, slow: 1.2, push: i === 0 ? 1.0 : 0.4 });
+        api.hitCircle(e, e._frC, r1, i === 0 ? 0.8 : 0.64, { rIn: r0, slow: 1.2, push: i === 0 ? 1.0 : 0.4 });
         if (i < 2) {
           const [nr0, nr1] = e._frBands[i + 1];
           trackTele(e, api.tele(e._frC, nr1, 0.83, { rIn: nr0 }));
@@ -815,7 +815,7 @@ export default function installB(api) {
         for (let i = 0; i < e._psPts.length; i++) {
           const pt = e._psPts[i], R = i === 0 ? 3.5 : 4.6;
           api.fx(e, 'b_icePillarBurst', pt, { R });
-          api.hitCircle(e, pt, R, 1.05, { once, slow: 1.4, root: 0.5 });
+          api.hitCircle(e, pt, R, 0.84, { once, slow: 1.0 });
         }
       }
       if (e.st > 1.85) api.done(e, api.rand(2.4, 3.1) * enr);
@@ -825,9 +825,9 @@ export default function installB(api) {
   fx.b_fissureBlast = (at, o) => {
     const base = o.base || 0, L = o.L || 15.0;
     api.skFx('bSlam', at, { R: 4.6, th: 'ice' });
-    api.skFx('bSwing', at, { R: L * 0.82, rot: base, arc: 2.35, th: 'ice' });
+    api.skFx('bSwing', at, { R: L * 0.82, rot: base, arc: 1.9, th: 'ice' });
     for (let i = -2; i <= 2; i++) {
-      const a = base + i * 0.45;
+      const a = base + i * 0.4;
       api.emit(at, { shape: 'shard', col: '#188eff', edge: '#05194a', path: 'line', n: 18, L, W: 2.0, H: 2.5, rot: a, life: 0.72, stag: 0.14, size: 1.02 });
     }
   };
@@ -837,10 +837,10 @@ export default function installB(api) {
       clearAllTele(e);
       e._fBase = api.ang(e.pos, p);
       e._fLen = 15.5;
-      e.tele = trackTele(e, api.tele(e.pos, e._fLen, 1.05, { arc: 2.35, angle: e._fBase }));
+      e.tele = trackTele(e, api.tele(e.pos, e._fLen, 1.05, { arc: 1.9, angle: e._fBase }));
       api.anim(e, 'slam', { loop: false, speed: 0.8 });
       api.fx(e, 'b_iceCharge', e.pos, { dur: 1.0, R: 4.5 });
-      for (const off of [-0.65, 0, 0.65]) api.fx(e, 'b_snowAim', e.pos, { ang: e._fBase + off, L: e._fLen, dur: 1.0 });
+      for (const off of [-0.6, 0, 0.6]) api.fx(e, 'b_snowAim', e.pos, { ang: e._fBase + off, L: e._fLen, dur: 1.0 });
     },
     update(e, dt, p, dist, big, enr) {
       e.root.rotation.y = e._fBase;
@@ -849,7 +849,7 @@ export default function installB(api) {
         e.hitDone = true; e.lift = 0; e.sq = 0.38; clearAllTele(e);
         api.sfx('bigBoom'); api.sfx('ice'); api.shake(0.4);
         api.fx(e, 'b_fissureBlast', e.pos, { base: e._fBase, L: e._fLen });
-        api.hitArc(e, e.pos, e._fLen, e._fBase, 2.35, 1.15, { slow: 1.4, push: 1.4 });
+        api.hitArc(e, e.pos, e._fLen, e._fBase, 1.9, 0.92, { slow: 1.4, push: 1.4 });
       }
       e.sq = 0.38 * Math.max(0, 1 - (e.st - 1.05) / 0.5);
       if (e.st > 1.9) { e.sq = 0; api.done(e, api.rand(2.5, 3.1) * enr); }
