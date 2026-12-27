@@ -1,31 +1,31 @@
 // DailyStudy · 遊戲主程式
 // 角色／骷髏模型：KayKit (Kay Lousberg) CC0；史萊姆、菇菇、場景為程式生成原創造型
 import * as THREE from 'three';
-import { GLTFLoader } from './lib/GLTFLoader.js?v=20261227b';
+import { GLTFLoader } from './lib/GLTFLoader.js?v=20261227c';
 import * as SkeletonUtils from './lib/SkeletonUtils.js';
-import * as P from './progress.js?v=20261227b';
+import * as P from './progress.js?v=20261227c';
 // 試玩新功能開關（家長專區開啟，只存在這台裝置；孩子的裝置預設關閉）：特殊關卡、星光通行證、營地家園
 // 小遊戲、星光通行證、營地家園：預設開啟，家長可在「家長專區 → 遊戲」對這台裝置關閉
 const BETA = P.preview || /[?&]beta=1/.test(location.search) || (() => { try { return localStorage.getItem('heroFeatOff') !== '1'; } catch (_) { return true; } })();
 const BETA_TOOLS = /[?&]beta=1/.test(location.search);   // 測試工具只有網址加 beta=1 才顯示
 P.setBeta(BETA);
-import { buildWorld as buildStageWorld, STAR_TEX } from './world.js?v=20261227b';
-import { BUILD } from './monsters.js?v=20261227b';
-import * as AU from './audio.js?v=20261227b';
-import * as Study from './study/study.js?v=20261227b';
-import * as NewHero from './newhero.js?v=20261227b';
-import * as WING3D from './wings3d.js?v=20261227b';
-import * as PETS3D from './pets3d.js?v=20261227b';
-import * as BOSS3D from './boss3d.js?v=20261227b';
-import { createSpecialManager, buildMimic } from './special.js?v=20261227b';
+import { buildWorld as buildStageWorld, STAR_TEX } from './world.js?v=20261227c';
+import { BUILD } from './monsters.js?v=20261227c';
+import * as AU from './audio.js?v=20261227c';
+import * as Study from './study/study.js?v=20261227c';
+import * as NewHero from './newhero.js?v=20261227c';
+import * as WING3D from './wings3d.js?v=20261227c';
+import * as PETS3D from './pets3d.js?v=20261227c';
+import * as BOSS3D from './boss3d.js?v=20261227c';
+import { createSpecialManager, buildMimic } from './special.js?v=20261227c';
 BUILD.mimic = buildMimic;
-import * as HOME3D from './home3d.js?v=20261227b';
-import { createHomeWalkManager } from './homewalk.js?v=20261227b';
-import { windFx, precompileWindFx, getWindFxPoolStats } from './windfx.js?v=20261227b';
-import { skillFx, precompileSkillFx, skillFxStats, bossShotMesh, tickBossShots } from './skillfx.js?v=20261227b';
-import { createBossMoves } from './bossmoves.js?v=20261227b';
-import { buildLoot } from './props3d.js?v=20261227b';
-import { SKILL_ICO, GEAR_ICO, ICO } from './icons.js?v=20261227b';
+import * as HOME3D from './home3d.js?v=20261227c';
+import { createHomeWalkManager } from './homewalk.js?v=20261227c';
+import { windFx, precompileWindFx, getWindFxPoolStats } from './windfx.js?v=20261227c';
+import { skillFx, precompileSkillFx, skillFxStats, bossShotMesh, tickBossShots } from './skillfx.js?v=20261227c';
+import { createBossMoves } from './bossmoves.js?v=20261227c';
+import { buildLoot } from './props3d.js?v=20261227c';
+import { SKILL_ICO, GEAR_ICO, ICO } from './icons.js?v=20261227c';
 
 // ================= 平衡數值（之後 100 關都從這裡調） =================
 const CLASSES = {
@@ -221,10 +221,10 @@ const MOB_EVEN = [   // 一般關每關一個數字（每行一章；第 8、16�
   153, 187, 149, 169, 211, 138, 185, 100, 160, 196, 144, 186, 137, 155, 141, 100, 196, 143, 159, 142, 165, 192, 160, 100,
   160, 161, 175, 124, 128, 126, 129, 100, 159, 133, 135, 176, 162, 140, 149, 100, 148, 142, 150, 145, 142, 172, 183, 100,
 ];
-const BOSS_EVEN = [95.3, 61.6, 67.2, 76.8, 100.6, 83.0, 78.0, 84.1, 110.7, 103.3, 78.6, 90.0, 67.8, 73.0, 88.2];   // 第 8、16、24…120 關
+const BOSS_EVEN = [95.3, 61.6, 67.2, 76.8, 100.6, 83.0, 78.0, 84.1, 110.7, 103.3, 78.6, 90.0, 67.8, 71.9, 88.2];   // 第 8、16、24…120 關
 const DRAGON_ATK = [0, 124.1, 133.2, 106.0];   // 最終龍 ★1～★3
 const MOB_CLS = [[108, 108, 93, 93], [107, 107, 95, 95], [112, 107, 88, 98], [99, 108, 103, 93], [93, 111, 107, 93], [92, 104, 99, 108], [83, 96, 110, 117]];
-const BOSS_CLS = [[93, 93, 108, 108], [99, 99, 101, 101], [97, 97, 103, 103], [98, 98, 102, 102], [94, 107, 99, 100], [89, 98, 109, 105], [111, 104, 92, 94], [89, 96, 110, 106], [101, 108, 96, 96], [104, 92, 98, 106], [106, 109, 86, 101], [93, 100, 97, 112], [98, 89, 102, 113], [100, 93, 99, 109], [103, 92, 96, 109]];
+const BOSS_CLS = [[93, 93, 108, 108], [99, 99, 101, 101], [97, 97, 103, 103], [98, 98, 102, 102], [94, 107, 99, 100], [89, 98, 109, 105], [111, 104, 92, 94], [89, 96, 110, 106], [101, 108, 96, 96], [104, 92, 98, 106], [106, 109, 86, 101], [93, 100, 97, 112], [98, 89, 102, 113], [94, 93, 99, 109], [103, 92, 96, 109]];
 const DRAGON_CLS = [[110, 101, 93, 97], [94, 102, 99, 105], [95, 97, 101, 108]];
 const BOSS_PCT = { early: 0.3, main: 0.5, star: 0.58, mob: 0.3 };   // 傷害裡按最大生命比例算的部分（mob＝一般怪，第 25 關起）
 const FLOWER_HEAL = 0.18;   // 每波之間的補血花
@@ -3906,7 +3906,7 @@ function tornado(follow, dur, rad = 1, gold = false) {
 const FX_SHEETS = {};
 const FX_N = { tornado_blue: 23, spin_gold: 24, spin_fire: 24, judge: 24, bash: 24, roar: 24, leap: 24, spin_lv1: 24, mage_fire: 24, mage_fire_blue: 24, mage_nova: 24, mage_heal: 24, mage_heal_gold: 24, mage_blink: 24, mage_storm: 24, knight_crush: 24, knight_crush_aw: 24, knight_flame: 24, knight_flame_aw: 24, mage_chain: 24, mage_chain_aw: 24, mage_vortex: 24, mage_vortex_aw: 24, dodge: 24, perfect_dodge: 24, perfect_block: 24, block_shield: 24 };   // 每張序列圖的格數（6×4）
 function fxSheet(name, cols, rows, n) {
-  if (!FX_SHEETS[name]) { const t = new THREE.TextureLoader().load(`assets/fx/${name}.webp?v=20261227b`); t.colorSpace = THREE.SRGBColorSpace; FX_SHEETS[name] = { t, cols, rows, n }; }
+  if (!FX_SHEETS[name]) { const t = new THREE.TextureLoader().load(`assets/fx/${name}.webp?v=20261227c`); t.colorSpace = THREE.SRGBColorSpace; FX_SHEETS[name] = { t, cols, rows, n }; }
   return FX_SHEETS[name];
 }
 // 序列圖：整張一個 sprite（不再拆上下兩層，避免中間一條切線、怪物一半在前一半在後）。
@@ -11677,7 +11677,7 @@ setWorld(sv ? sv.stage : 1, false);
 loop();
 
 // ================= Service Worker 離線快取與背景預先下載 =================
-const SW_APP_VER = '20261227b';
+const SW_APP_VER = '20261227c';
 const SW_CORE_CACHE = `hero-core-${SW_APP_VER}`;
 const SW_ASSET_CACHE = `hero-assets-${SW_APP_VER}`;
 const SW_META_CACHE = 'hero-meta-v1';
@@ -12908,7 +12908,7 @@ function handleCoopMessage(type, data) {
 async function loadCoopMod() {
   if (coopMod) return coopMod;
   if (!coopModPromise) {
-    coopModPromise = import('./coop.js?v=20261227b').then((m) => {
+    coopModPromise = import('./coop.js?v=20261227c').then((m) => {
       coopMod = m;
       if (!coopMsgWired) {
         coopMsgWired = true;
