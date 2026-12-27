@@ -1098,7 +1098,7 @@ export function summonStats(sv, stage) {
 
 // ---- 怪物強度（固定難度）：依固定基準表 REF_SCALE_PLUS 算 enemyScale，確保調整參考檔位不連動改動怪物基準 ----
 const REF_SCALE_PLUS = [7, 8, 9, 10, 10];
-const REF_END_PLUS = { base: [6, 7, 7, 8, 8], mid: [9, 10, 10, 10, 10] };
+const REF_END_PLUS = [6, 7, 7, 8, 8];   // 基準角色每章結束時的強化
 function refLevel(stage) {
   let lv = 1, exp = 0;
   for (let s = 1; s < stage; s++) { exp += Math.round(stageReward(s, true).exp * 1.15); while (lv < MAX_LV && exp >= expNeed(lv)) { exp -= expNeed(lv); lv++; } }
@@ -1110,10 +1110,18 @@ function refSkills(stage, cls, lv) {
   const sv = { cls, level: lv, skillPts: sp, sl: {} }; autoSkills(sv); return sv.sl;
 }
 export const refSkillMul = (stage, cls) => { const level = refLevel(stage); return skillMul({ cls, level, sl: refSkills(stage, cls, level) }); };
-// 參考角色存檔：tier = 'base'（運氣差：1 傳說 +8～+9）／'mid'（認真玩：2～3 傳說 +10）／'max'（滿裝：全傳說 +12）
+// 參考角色存檔：tier = 'base'（運氣差：1 傳說 +8～+9）／'mid'（認真玩）／'lucky'（認真玩又好運）／'max'（滿裝：全傳說 +12）
+// 認真／好運的裝備：用 tools_econ.js 模擬 800 個「每天認真玩」的學期，取打那一關之前的中位數／前 10%（受當時的石頭、金幣、掉寶限制，不是全滿）
+// 每關一組：等級 本章件數 本章傳說 舊章傳說 本章稀有以上 強化總和
+const REF_GEAR = {
+  mid: '1 4 0 0 0 0,2 4 0 0 1 5,3 4 0 0 2 9,4 4 0 0 2 12,5 4 0 0 3 15,6 4 0 0 3 18,6 4 1 0 3 20,7 4 1 0 4 22,8 4 1 0 4 25,8 4 1 0 4 27,9 4 1 0 4 29,9 4 1 0 4 31,10 4 1 0 4 32,10 4 1 0 4 33,11 4 2 0 4 35,11 4 2 0 4 36,12 4 2 0 4 36,13 4 2 0 4 37,13 4 2 0 4 37,14 4 2 0 4 37,14 4 2 0 4 38,14 4 2 0 4 38,15 4 2 0 4 38,15 4 2 0 4 39,16 0 0 2 0 39,16 2 0 1 1 33,17 3 0 1 2 32,17 4 0 0 2 32,18 4 0 0 3 32,18 4 0 0 3 33,18 4 1 0 3 34,19 4 1 0 3 35,19 4 1 0 4 36,20 4 1 0 4 36,20 4 1 0 4 37,21 4 1 0 4 37,21 4 1 0 4 38,21 4 1 0 4 38,22 4 2 0 4 38,22 4 2 0 4 39,23 4 2 0 4 39,23 4 2 0 4 40,23 4 2 0 4 40,24 4 2 0 4 40,24 4 2 0 4 40,24 4 2 0 4 40,25 4 2 0 4 41,25 4 2 0 4 41,26 0 0 2 0 41,26 1 0 2 1 38,26 2 0 1 2 37,27 3 0 1 2 36,27 3 0 1 3 36,27 3 1 1 3 36,28 4 1 0 3 36,28 4 1 0 3 37,28 4 1 0 4 37,29 4 1 0 4 37,29 4 1 0 4 38,29 4 1 0 4 38,30 4 1 0 4 38,30 4 2 0 4 39,30 4 2 0 4 39,31 4 2 0 4 39,31 4 2 0 4 40,32 4 2 0 4 40,32 4 2 0 4 40,32 4 2 0 4 40,32 4 2 0 4 41,33 4 2 0 4 41,33 4 2 0 4 41,33 4 2 0 4 41,34 0 0 3 0 41,34 1 0 2 1 40,35 2 0 2 1 38,35 2 0 2 2 38,35 2 0 2 2 38,35 3 0 1 2 38,36 3 1 1 2 38,36 3 1 1 3 38,36 3 1 1 3 38,37 3 1 1 3 38,37 3 1 1 3 39,37 3 1 1 3 39,38 3 1 1 3 39,38 3 2 1 3 40,38 3 2 1 3 40,39 3 2 1 3 40,39 3 2 1 3 40,39 3 2 1 3 40,40 3 2 1 3 40,40 3 2 1 3 41,40 3 2 1 3 41,40 3 2 0 3 41,41 4 2 0 4 41,41 4 2 0 4 42,41 0 0 3 0 42,42 1 0 2 1 39,42 2 0 2 2 38,42 3 0 1 2 37,43 3 0 1 3 37,43 3 0 1 3 37,43 3 1 1 3 37,43 4 1 0 3 37,44 4 1 0 4 38,44 4 1 0 4 38,44 4 1 0 4 38,45 4 1 0 4 39,45 4 1 0 4 39,45 4 2 0 4 39,45 4 2 0 4 40,46 4 2 0 4 40,46 4 2 0 4 40,46 4 2 0 4 40,47 4 2 0 4 41,47 4 2 0 4 41,47 4 2 0 4 41,47 4 2 0 4 41,48 4 2 0 4 41,48 4 2 0 4 42',
+  lucky: '1 4 0 0 0 0,2 4 1 0 2 7,3 4 1 0 3 11,4 4 1 0 3 14,5 4 1 0 4 17,6 4 2 0 4 20,7 4 2 0 4 22,7 4 2 0 4 24,8 4 2 0 4 27,9 4 2 0 4 29,9 4 2 0 4 31,10 4 3 0 4 33,10 4 3 0 4 34,11 4 3 0 4 36,11 4 3 0 4 36,12 4 3 0 4 37,13 4 3 0 4 37,13 4 3 0 4 38,13 4 3 0 4 38,14 4 3 0 4 38,14 4 3 0 4 39,15 4 3 0 4 39,15 4 4 0 4 40,16 4 4 0 4 40,16 0 0 4 0 40,17 3 1 1 2 37,17 4 1 0 3 35,18 4 1 0 3 34,18 4 1 0 4 35,18 4 1 0 4 36,19 4 2 0 4 36,19 4 2 0 4 36,20 4 2 0 4 37,20 4 2 0 4 38,21 4 2 0 4 38,21 4 3 0 4 38,21 4 3 0 4 39,22 4 3 0 4 39,22 4 3 0 4 40,22 4 3 0 4 40,23 4 3 0 4 40,23 4 3 0 4 41,24 4 3 0 4 41,24 4 3 0 4 41,24 4 3 0 4 41,25 4 3 0 4 42,25 4 3 0 4 42,25 4 3 0 4 42,26 0 0 4 0 42,26 3 1 1 2 41,27 3 1 1 3 40,27 4 1 0 3 39,27 4 1 0 4 39,28 4 2 0 4 38,28 4 2 0 4 38,28 4 2 0 4 39,29 4 2 0 4 39,29 4 2 0 4 39,30 4 3 0 4 39,30 4 3 0 4 39,30 4 3 0 4 40,31 4 3 0 4 40,31 4 3 0 4 40,31 4 3 0 4 40,32 4 3 0 4 41,32 4 3 0 4 41,32 4 3 0 4 41,33 4 3 0 4 41,33 4 4 0 4 42,33 4 4 0 4 42,34 4 4 0 4 42,34 4 4 0 4 42,34 0 0 4 0 43,35 2 1 2 2 42,35 3 1 1 2 41,35 3 1 1 3 41,36 4 1 0 3 40,36 4 1 0 3 40,36 4 2 0 4 40,36 4 2 0 4 40,37 4 2 0 4 40,37 4 2 0 4 40,37 4 2 0 4 40,38 4 3 0 4 41,38 4 3 0 4 41,38 4 3 0 4 41,39 4 3 0 4 41,39 4 3 0 4 41,39 4 3 0 4 41,40 4 3 0 4 42,40 4 3 0 4 42,40 4 3 0 4 42,41 4 3 0 4 42,41 4 3 0 4 42,41 4 3 0 4 43,41 4 4 0 4 43,42 0 0 4 0 43,42 3 1 1 2 42,42 3 1 1 3 41,43 4 1 0 3 40,43 4 1 0 4 40,43 4 2 0 4 40,44 4 2 0 4 40,44 4 2 0 4 40,44 4 2 0 4 40,45 4 2 0 4 40,45 4 3 0 4 40,45 4 3 0 4 40,45 4 3 0 4 40,46 4 3 0 4 41,46 4 3 0 4 41,46 4 3 0 4 41,47 4 3 0 4 41,47 4 3 0 4 42,47 4 3 0 4 42,47 4 3 0 4 42,48 4 3 0 4 42,48 4 4 0 4 42,48 4 4 0 4 43,48 4 4 0 4 43',
+};
+const refGear = (tier, stage) => REF_GEAR[tier].split(',')[Math.max(1, Math.min(STAGES, stage)) - 1].split(' ').map(Number);
 export function refProfile(stage, cls, tier = 'base') {
-  const tName = tier === 'mid' || tier === 'max' ? tier : 'base';
-  const lv = refLevel(stage);
+  const tName = tier === 'mid' || tier === 'lucky' || tier === 'max' ? tier : 'base';
+  const rg = REF_GEAR[tName] ? refGear(tName, stage) : null;
+  const lv = rg ? rg[0] : refLevel(stage);
   const pts = (lv - 1) * STAT_PER_LV, main = Math.round(pts * 0.6);
   const c = chapterOf(stage), rel = relOf(stage), t = (rel - 1) / (CH_LEN - 1);
   const sv = newSave(cls);
@@ -1122,16 +1130,19 @@ export function refProfile(stage, cls, tier = 'base') {
   if (lv >= ADV_LV[0]) { sv.adv = Object.keys(ADV[cls])[0]; sv.advT = lv >= ADV_LV[1] ? 2 : 1; }
   if (tName === 'max') {
     for (const slot of SLOTS) sv.equip[slot] = makeItem(slot, c, 3, MAX_PLUS);
+  } else if (rg) {
+    const [, cur, leg, oleg, rare, plus] = rg;
+    ['weapon', 'acc', 'off', 'armor'].forEach((slot, i) => {   // 先換到新章的、傳說的都算在武器和飾品
+      const now = i < cur || c === 1, rar = now ? (i < leg ? 3 : i < rare ? 2 : stage > 1 ? 1 : 0) : (i - cur < oleg ? 3 : 2);
+      sv.equip[slot] = makeItem(slot, now ? c : c - 1, rar, Math.floor(plus / 4) + (i < plus % 4 ? 1 : 0));
+    });
   } else {
-    const ends = REF_END_PLUS[tName];
+    const ends = REF_END_PLUS;
     const prevEnd = c === 1 ? 3 : ends[c - 2];
     const start = prevEnd - 3;
     const plus = Math.round(start + (ends[c - 1] - start) * t);
-    const legs = tName === 'mid'
-      ? (c <= 2 ? ['weapon', 'acc'] : ['weapon', 'acc', 'off'])
-      : (rel >= 12 ? ['acc'] : []);
-    const baseRar = tName === 'mid' ? 2 : 1;
-    for (const slot of SLOTS) sv.equip[slot] = makeItem(slot, c, legs.includes(slot) ? 3 : baseRar, plus);
+    const legs = rel >= 12 ? ['acc'] : [];
+    for (const slot of SLOTS) sv.equip[slot] = makeItem(slot, c, legs.includes(slot) ? 3 : 1, plus);
   }
   if (stage > PET_STAGE) { sv.petPicked = true; sv.pets = ['starling']; sv.activePet = 'starling'; }
   if (stage > WING_AWAKEN_STAGE) { sv.equip.wing = makeAvgWing(true); sv.wingGot = true; sv.wingAwakened = true; }
