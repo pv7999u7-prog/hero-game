@@ -443,6 +443,7 @@ export default function installA(api) {
   };
 
   // 大絕「果凍海嘯壓頂」：同心三段海嘯衝擊環（內圈 0~6.5 → 中環 6.0~13.5 → 外環 12.5~26 + 中心再壓 0~6.2），100% 全場覆蓋
+  const jellyMul = () => (api.isCoop() ? 1.38 : 1.85);   // 雙人時全場震波常把兩人同時打倒，傷害降低
   moves.a_megaJellyDrop = {
     warn: 1.95, range: [0, 24], w: 1,
     start(e, p) {
@@ -464,7 +465,7 @@ export default function installA(api) {
           e.sub = 1; e.pos.copy(e._dropPos); e.root.position.y = 0; e.sq = 0.65;
           clearList(e); api.sfx('bigBoom'); api.shake(0.45);
           api.fx(e, 'a_slimeTsunami', e._dropPos, { r0: 0.5, r1: 6.5 });
-          api.hitCircle(e, e._dropPos, 6.4, 1.85, { push: 1.6 });
+          api.hitCircle(e, e._dropPos, 6.4, jellyMul(), { push: 1.6 });
           // 第 2 波：中環 6.0~13.5（玩家往內縮即可躲開）
           addTele(e, e._dropPos, 13.5, 0.95, { rIn: 6.0 });
         }
@@ -473,7 +474,7 @@ export default function installA(api) {
         if (e.st >= 2.9) {
           e.sub = 2; clearList(e); api.sfx('bigBoom'); api.shake(0.4);
           api.fx(e, 'a_slimeTsunami', e._dropPos, { r0: 6.0, r1: 13.5 });
-          api.hitCircle(e, e._dropPos, 13.4, 1.85, { rIn: 6.0 });
+          api.hitCircle(e, e._dropPos, 13.4, jellyMul(), { rIn: 6.0 });
           // 第 3 波：外環 12.5~26 + 中心再跳壓 0~6.2（中環 6.2~12.5 安全）
           addTele(e, e._dropPos, 26.0, 0.95, { rIn: 12.5 });
           addTele(e, e._dropPos, 6.2, 0.95);
@@ -487,8 +488,8 @@ export default function installA(api) {
           api.fx(e, 'a_slimeTsunami', e._dropPos, { r0: 12.5, r1: 21.0 });
           api.fx(e, 'a_slimeSplash', e._dropPos, { R: 6.2, n: 44 });
           const once = new Set();
-          api.hitCircle(e, e._dropPos, 26.0, 1.85, { rIn: 12.5, once });
-          api.hitCircle(e, e._dropPos, 6.1, 1.85, { once, push: 2.0 });
+          api.hitCircle(e, e._dropPos, 26.0, jellyMul(), { rIn: 12.5, once });
+          api.hitCircle(e, e._dropPos, 6.1, jellyMul(), { once, push: 2.0 });
           api.adds(e, { n: 2, type: 'slime', hp: 0.2, atk: 0.38, cap: 5, R: 3.0, at: e._dropPos });
         }
       } else if (e.st >= 4.45) {

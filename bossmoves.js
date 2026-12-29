@@ -1,9 +1,9 @@
 // Boss 專屬招式框架：每隻 Boss 的招式寫在 bossmoves_a.js（第 1～3 章）與 bossmoves_b.js（第 3～5 章）
 // 這裡提供共用工具：預警圈、命中判定、粒子發射器、合作同步。招式檔只透過 api 做事，不直接碰 game.js。
 import * as THREE from 'three';
-import installA from './bossmoves_a.js?v=20261229a';
-import installB from './bossmoves_b.js?v=20261229a';
-import installC from './bossmoves_c.js?v=20261229a';
+import installA from './bossmoves_a.js?v=20261229b';
+import installB from './bossmoves_b.js?v=20261229b';
+import installC from './bossmoves_c.js?v=20261229b';
 
 const TAU = Math.PI * 2;
 // ---------- 粒子貼圖：實色＋描邊，亮地面也看得清楚 ----------
@@ -164,7 +164,7 @@ export function createBossMoves(core) {
   const each = (f) => { let n = 0; for (const pl of core.players()) if (f(pl)) n++; return n; };
   const api = {
     THREE, TAU, rand: core.rand, clamp: core.clamp, emit, fx, skFx: (n, at, o = {}) => (softs2[n] ? softs2[n](at, o) : core.skFx(n, at, o)), softMap: (m) => Object.assign(softs2, m), ring: core.ring, burst: core.burst,
-    sfx: core.sfx, banner: core.banner, shake: core.shake, players: core.players, arena: core.arena, clampArena: core.clampArena, anim: core.anim, done: core.done, clearTele: core.clearTele, hazard: core.hazard, moveToward: core.moveToward,
+    isCoop: () => !!(core.isCoop && core.isCoop()), sfx: core.sfx, banner: core.banner, shake: core.shake, players: core.players, arena: core.arena, clampArena: core.clampArena, anim: core.anim, done: core.done, clearTele: core.clearTele, hazard: core.hazard, moveToward: core.moveToward,
     ang: (a, b) => Math.atan2(b.x - a.x, b.z - a.z), dist: (a, b) => Math.hypot(a.x - b.x, a.z - b.z),
     at: (p, ang, d) => new THREE.Vector3(p.x + Math.sin(ang) * d, 0, p.z + Math.cos(ang) * d),
     /** 延後執行；Boss 死了或戰鬥結束就不執行 */

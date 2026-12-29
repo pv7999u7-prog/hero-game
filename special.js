@@ -1,14 +1,14 @@
 // 星光勇者 · 特殊關卡（原有 6 種＋新小遊戲外掛）— 僅在試玩開關 BETA 開啟時運作
 import * as THREE from 'three';
-import { GLTFLoader } from './lib/GLTFLoader.js?v=20261229a';
-import * as mgStarfall from './minigames/starfall.js?v=20261229a';
-import * as mgWhack from './minigames/whack.js?v=20261229a';
-import * as mgRhythm from './minigames/rhythm.js?v=20261229a';
-import * as mgShadow from './minigames/shadow.js?v=20261229a';
-import * as mgIcerink from './minigames/icerink.js?v=20261229a';
-import * as mgMelontower from './minigames/melontower.js?v=20261229a';
-import * as mgSneeze from './minigames/sneeze.js?v=20261229a';
-import * as mgBoarbump from './minigames/boarbump.js?v=20261229a';
+import { GLTFLoader } from './lib/GLTFLoader.js?v=20261229b';
+import * as mgStarfall from './minigames/starfall.js?v=20261229b';
+import * as mgWhack from './minigames/whack.js?v=20261229b';
+import * as mgRhythm from './minigames/rhythm.js?v=20261229b';
+import * as mgShadow from './minigames/shadow.js?v=20261229b';
+import * as mgIcerink from './minigames/icerink.js?v=20261229b';
+import * as mgMelontower from './minigames/melontower.js?v=20261229b';
+import * as mgSneeze from './minigames/sneeze.js?v=20261229b';
+import * as mgBoarbump from './minigames/boarbump.js?v=20261229b';
 const MINIGAMES = {
   starfall: mgStarfall,
   whack: mgWhack,
@@ -59,7 +59,7 @@ function loadSpecialTex(filename, onLoaded) {
   }
   spTexCache.set(filename, null);
   spTexLoader.load(
-    `assets/special/${filename}?v=20261229a`,
+    `assets/special/${filename}?v=20261229b`,
     (tex) => {
       tex.flipY = false;
       tex.colorSpace = THREE.SRGBColorSpace;
@@ -90,7 +90,7 @@ function notifySpGlbReady() {
 function requestSpecialGlb(key) {
   if (!SP_GLB_KEY_SET.has(key) || spGlbCache.has(key)) return;
   spGlbCache.set(key, null);
-  spGlbLoader.loadAsync(`assets/special/${key}.glb?v=20261229a`).then(g => {
+  spGlbLoader.loadAsync(`assets/special/${key}.glb?v=20261229b`).then(g => {
     g.scene.traverse(o => {
       if (o.isMesh) {
         if (o.geometry && !o.geometry.attributes.normal) o.geometry.computeVertexNormals();
@@ -2708,7 +2708,7 @@ export function createSpecialManager(ctx) {
     const pMul = active.powerMul || 1;
     // sc.atk 已乘上 pMul；水晶血量與攻城傷各分擔 √pMul（淨扣血比例＝pMul，避免 pMul² 過度懲罰）
     const baseAtk = sc.atk / pMul;
-    const hpEach = Math.round((two ? 74 : 100) * 25 * baseAtk / Math.sqrt(pMul));
+    const hpEach = Math.round((two ? 74 : 100) * 25 * baseAtk / Math.sqrt(pMul) * (ctx.getPlayer()?.key === 'mage' ? (stage <= 8 ? 1.6 : 1.3) : 1));   // 法師清四面來的怪較慢，水晶加厚
     const gemSvg = `<svg class="cr-gem" viewBox="0 0 24 32" width="16" height="21" aria-hidden="true"><polygon points="12,1 22,11 19,25 12,31 5,25 2,11" fill="#78c4ff" stroke="#e8f8ff" stroke-width="1.6"/><polygon points="12,1 17,12 12,31 7,12" fill="#a89cff" opacity="0.72"/><polygon points="12,3 15,11 12,18 9,11" fill="#ffffff" opacity="0.65"/></svg>`;
     active.crystals = spots.map(([x, z], idx) => {
       const m = buildCrystalMesh(two ? 0.80 : 1.08);
