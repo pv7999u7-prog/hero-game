@@ -201,7 +201,7 @@ export function download(name, obj) {
   document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 8000);
 }
 async function readJson(file) { if (!file) return null; try { return JSON.parse(await file.text()); } catch { return null; } }
-const SAVE_KEY = 'hero-save-v1';
+const SAVE_KEY = 'hero-save-v1', DIFF_KEY = 'heroDifficulty';   // DIFF_KEY：怪物難度（game.js 讀取時會檢查內容）
 const getLs = (k) => { try { return JSON.parse(localStorage.getItem(k)); } catch { return null; } };
 export const backupHtml = () => `<div class="sec">💾 備份與還原</div><div class="st-p-sec-box"><small>換裝置或清除瀏覽器資料前，先下載備份。裡面有孩子的學習紀錄和遊戲進度，不要給別人。家長密碼不會放進備份。</small>
   <div class="ds-btns"><button class="mini" data-ds-backup>下載備份</button><label class="mini alt">還原備份<input type="file" accept=".json,application/json" data-ds-restore hidden></label></div></div>`;
@@ -209,7 +209,7 @@ export function bindBackup(box, { toast, beforeRestore }) {
   box.querySelector('[data-ds-backup]').addEventListener('click', () => {
     const save = getLs(SAVE_KEY), study = getLs(E.STUDY.storageKey);
     if (save) save.pin = ''; if (study) study.pin = '';
-    download(`DailyStudy_備份_${E.currentDay()}.json`, { app: 'DailyStudy', v: 1, save, study, custom: C.getCustom() });
+    download(`DailyStudy_備份_${E.currentDay()}.json`, { app: 'DailyStudy', v: 1, save, study, custom: C.getCustom(), diff: getLs(DIFF_KEY) });
   });
   box.querySelector('[data-ds-restore]').addEventListener('change', async (ev) => {
     const v = await readJson(ev.target.files[0]); ev.target.value = '';
@@ -222,6 +222,7 @@ export function bindBackup(box, { toast, beforeRestore }) {
       v.study.pin = pin; localStorage.setItem(E.STUDY.storageKey, JSON.stringify(v.study));
       if (v.save && typeof v.save === 'object') { v.save.pin = pin; localStorage.setItem(SAVE_KEY, JSON.stringify(v.save)); } else localStorage.removeItem(SAVE_KEY);
       localStorage.setItem(C.CUSTOM_KEY, JSON.stringify(Array.isArray(v.custom) ? v.custom.map(C.cleanCustom).filter(Boolean) : []));
+      if (v.diff && typeof v.diff === 'object') localStorage.setItem(DIFF_KEY, JSON.stringify(v.diff));
       localStorage.removeItem(E.QUIZ_KEY);
     } catch {
       keys.forEach(k => localStorage.removeItem(k));

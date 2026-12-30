@@ -1,31 +1,31 @@
 // DailyStudy · 遊戲主程式
 // 角色／骷髏模型：KayKit (Kay Lousberg) CC0；史萊姆、菇菇、場景為程式生成原創造型
 import * as THREE from 'three';
-import { GLTFLoader } from './lib/GLTFLoader.js?v=20261230c';
+import { GLTFLoader } from './lib/GLTFLoader.js?v=20261230d';
 import * as SkeletonUtils from './lib/SkeletonUtils.js';
-import * as P from './progress.js?v=20261230c';
+import * as P from './progress.js?v=20261230d';
 // 試玩新功能開關（家長專區開啟，只存在這台裝置；孩子的裝置預設關閉）：特殊關卡、星光通行證、營地家園
 // 小遊戲、星光通行證、營地家園：預設開啟，家長可在「家長專區 → 遊戲」對這台裝置關閉
 const BETA = P.preview || /[?&]beta=1/.test(location.search) || (() => { try { return localStorage.getItem('heroFeatOff') !== '1'; } catch (_) { return true; } })();
 const BETA_TOOLS = /[?&]beta=1/.test(location.search);   // 測試工具只有網址加 beta=1 才顯示
 P.setBeta(BETA);
-import { buildWorld as buildStageWorld, STAR_TEX } from './world.js?v=20261230c';
-import { BUILD } from './monsters.js?v=20261230c';
-import * as AU from './audio.js?v=20261230c';
-import * as Study from './study/study.js?v=20261230c';
-import * as NewHero from './newhero.js?v=20261230c';
-import * as WING3D from './wings3d.js?v=20261230c';
-import * as PETS3D from './pets3d.js?v=20261230c';
-import * as BOSS3D from './boss3d.js?v=20261230c';
-import { createSpecialManager, buildMimic } from './special.js?v=20261230c';
+import { buildWorld as buildStageWorld, STAR_TEX } from './world.js?v=20261230d';
+import { BUILD } from './monsters.js?v=20261230d';
+import * as AU from './audio.js?v=20261230d';
+import * as Study from './study/study.js?v=20261230d';
+import * as NewHero from './newhero.js?v=20261230d';
+import * as WING3D from './wings3d.js?v=20261230d';
+import * as PETS3D from './pets3d.js?v=20261230d';
+import * as BOSS3D from './boss3d.js?v=20261230d';
+import { createSpecialManager, buildMimic } from './special.js?v=20261230d';
 BUILD.mimic = buildMimic;
-import * as HOME3D from './home3d.js?v=20261230c';
-import { createHomeWalkManager } from './homewalk.js?v=20261230c';
-import { windFx, precompileWindFx, getWindFxPoolStats } from './windfx.js?v=20261230c';
-import { skillFx, precompileSkillFx, skillFxStats, bossShotMesh, tickBossShots } from './skillfx.js?v=20261230c';
-import { createBossMoves } from './bossmoves.js?v=20261230c';
-import { buildLoot } from './props3d.js?v=20261230c';
-import { SKILL_ICO, GEAR_ICO, ICO } from './icons.js?v=20261230c';
+import * as HOME3D from './home3d.js?v=20261230d';
+import { createHomeWalkManager } from './homewalk.js?v=20261230d';
+import { windFx, precompileWindFx, getWindFxPoolStats } from './windfx.js?v=20261230d';
+import { skillFx, precompileSkillFx, skillFxStats, bossShotMesh, tickBossShots } from './skillfx.js?v=20261230d';
+import { createBossMoves } from './bossmoves.js?v=20261230d';
+import { buildLoot } from './props3d.js?v=20261230d';
+import { SKILL_ICO, GEAR_ICO, ICO } from './icons.js?v=20261230d';
 
 // ================= 平衡數值（之後 100 關都從這裡調） =================
 const CLASSES = {
@@ -237,6 +237,17 @@ const FLOWER_HEAL = 0.18;   // 每波之間的補血花
 /*END*/
 const SOLO_ATK = 1;   // 單人主線全部關卡的攻擊倍率（雙人不套）。模擬：1.12 會讓認真裝勝率從約 72% 掉到約 35%
 const SOLO_BOSS = { 56: 0.97, 72: 0.95, 88: 0.95 };   // 2026-12-30 使用者定：這幾關 Boss 關攻擊降 3～5%；只有單人主線
+// 家長專區的難度：現在的難度＝普通，簡單／困難只改怪物攻擊力（血量、打法不變）；只套單人主線。存在這台裝置，重新開始也保留
+const DIFF_LV = { easy: ['簡單', 0.9], normal: ['普通', 1], hard: ['困難', 1.1] };
+const DIFF_KEY = 'heroDifficulty';
+function readDiff() {
+  let v = null; try { v = JSON.parse(localStorage.getItem(DIFF_KEY) || 'null'); } catch (_) {}
+  const o = { all: v && DIFF_LV[v.all] ? v.all : 'normal', one: {} };
+  for (const [st, lv] of Object.entries((v && v.one) || {})) { const n = Number(st); if (Number.isInteger(n) && n >= 1 && n <= P.STAGES && DIFF_LV[lv]) o.one[n] = lv; }
+  return o;
+}
+function writeDiff(d) { try { localStorage.setItem(DIFF_KEY, JSON.stringify(d)); return true; } catch (_) { return false; } }
+const diffOf = (st, d = readDiff()) => d.one[st] || d.all;
 const mobEven = (st) => MOB_EVEN[st - 1] / 100;
 const evenSeg = (st) => (st < 8 ? 0 : st < 24 ? 1 : st < 40 ? 2 : st < 64 ? 3 : st < 72 ? 4 : st < 96 ? 5 : 6);
 // 各職業的耐打度校正（受到的傷害倍率）：讓四職業打每一關的勝率接近；順序＝聖騎士、狂戰士、元素大法師、星辰祭司，還沒轉職用同職業兩條路的平均
@@ -3916,7 +3927,7 @@ function tornado(follow, dur, rad = 1, gold = false) {
 const FX_SHEETS = {};
 const FX_N = { tornado_blue: 23, spin_gold: 24, spin_fire: 24, judge: 24, bash: 24, roar: 24, leap: 24, spin_lv1: 24, mage_fire: 24, mage_fire_blue: 24, mage_nova: 24, mage_heal: 24, mage_heal_gold: 24, mage_blink: 24, mage_storm: 24, knight_crush: 24, knight_crush_aw: 24, knight_flame: 24, knight_flame_aw: 24, mage_chain: 24, mage_chain_aw: 24, mage_vortex: 24, mage_vortex_aw: 24, dodge: 24, perfect_dodge: 24, perfect_block: 24, block_shield: 24 };   // 每張序列圖的格數（6×4）
 function fxSheet(name, cols, rows, n) {
-  if (!FX_SHEETS[name]) { const t = new THREE.TextureLoader().load(`assets/fx/${name}.webp?v=20261230c`); t.colorSpace = THREE.SRGBColorSpace; FX_SHEETS[name] = { t, cols, rows, n }; }
+  if (!FX_SHEETS[name]) { const t = new THREE.TextureLoader().load(`assets/fx/${name}.webp?v=20261230d`); t.colorSpace = THREE.SRGBColorSpace; FX_SHEETS[name] = { t, cols, rows, n }; }
   return FX_SHEETS[name];
 }
 // 序列圖：整張一個 sprite（不再拆上下兩層，避免中間一條切線、怪物一半在前一半在後）。
@@ -6720,7 +6731,7 @@ function startStageNow(opts = {}) {
   if (mode === 'main') { stageScale.hp *= MAIN_UP.hp; stageScale.atk *= mainAtk(curStage, boss) * (boss ? BOSS_EVEN[curStage / 8 - 1] / 100 : mobEven(curStage)); }
   if (mode === 'endless') { stageScale.hp *= ENDLESS_UP.hp; stageScale.atk *= ENDLESS_UP.atk; }
   if (coopMode) { stageScale.hp *= COOP.mobHp; stageScale.atk *= coopAtk(); }
-  else if (mode === 'main') stageScale.atk *= SOLO_ATK * (SOLO_BOSS[curStage] || 1);
+  else if (mode === 'main') stageScale.atk *= SOLO_ATK * (SOLO_BOSS[curStage] || 1) * DIFF_LV[diffOf(curStage)][1];
   bossMain = boss && mode === 'main' && !isHelper; bossLong = bossMain || (boss && isHelper) || mode === 'challenge';
   if (bossMain && !TEST) { sv.bossTry = sv.day; P.save(sv); }   // 一進 Boss 關就算今天挑戰過了（中途關掉也算）
   if (isHelper && !TEST) { sv.helpDay = sv.day; P.save(sv); }   // 幫手開戰即記錄今天已幫過（不記 bossTry）
@@ -11147,12 +11158,30 @@ function previewAction(k) {
   }
   if (!pvStale()) { toast('已儲存'); renderParent(); }
 }
+let diffSt = 0;   // 單關設定目前選的關卡
+function diffHtml() {
+  const d = readDiff(), st = diffSt || (diffSt = Math.max(1, Math.min(P.STAGES, (sv && sv.stage) || 1))), one = Object.entries(d.one), sp = P.isBossStage(st) ? null : P.specialStageOf(st);
+  const btns = (k, on) => Object.entries(DIFF_LV).map(([id, [name]]) => `<button class="mini ${on === id ? '' : 'gray'}" data-p="${k}" data-lv="${id}" aria-pressed="${on === id}">${name}</button>`).join('');
+  const what = P.isBossStage(st) ? `Boss：${bossTitle(st)}` : sp ? '特殊關卡（小遊戲類不受難度影響）' : '一般關';
+  return `<div class="pdiff"><b>⚔️ 怪物難度</b><small>普通＝現在的難度；簡單＝怪物攻擊少 10%，困難＝多 10%。怪物血量、打法和獎勵都不變。只影響單人主線（家長試玩也會套用），從下一場開始生效。</small>
+    <div class="prow"><span>全部關卡</span><span class="pdiff-b">${btns('diffAll', d.all)}</span></div>
+    <div class="prow"><span>單獨設定：第 <input type="number" id="df-st" min="1" max="${P.STAGES}" value="${st}" inputmode="numeric"> 關<small>${what}　目前：${DIFF_LV[diffOf(st, d)][0]}${d.one[st] ? '（單獨設定）' : '（跟全部關卡一樣）'}</small></span><span class="pdiff-b">${btns('diffOne', d.one[st])}</span></div>
+    ${one.length ? `<div class="pdiff-list"><small>有單獨設定的關卡（點一下取消）：</small>${one.map(([n, lv]) => `<button class="mini gray" data-p="diffDel" data-st="${n}" aria-label="取消第 ${n} 關的單獨設定">第 ${n} 關 ${DIFF_LV[lv][0]} ✕</button>`).join('')}<button class="mini" data-p="diffClear">全部取消</button></div>` : ''}</div>`;
+}
+function diffAction(b) {
+  const d = readDiff(), k = b.dataset.p, lv = b.dataset.lv; let msg = '';
+  if (k === 'diffAll') { d.all = lv; const n = Object.keys(d.one).length; msg = `全部關卡改成「${DIFF_LV[lv][0]}」${n ? `（${n} 關單獨設定的不變）` : ''}`; }
+  if (k === 'diffOne') { d.one[diffSt] = lv; msg = `第 ${diffSt} 關改成「${DIFF_LV[lv][0]}」`; }
+  if (k === 'diffDel') { delete d.one[b.dataset.st]; msg = `第 ${b.dataset.st} 關改回跟全部關卡一樣`; }
+  if (k === 'diffClear') { if (!confirm('取消所有單獨設定，每一關都跟「全部關卡」一樣？')) return; d.one = {}; msg = '已取消所有單獨設定'; }
+  toast(writeDiff(d) ? msg : '這台裝置存不下設定，請清出一些空間再試'); renderParent();
+}
 function renderParent() {
   $('ptabs').querySelectorAll('button[data-ptab]').forEach(b => b.classList.toggle('on', b.dataset.ptab === parentTab));
   $('ptabs').querySelector('.on')?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
   if (parentTab !== 'game') { Study.renderParentStudy($('pbody'), parentTab); return; }
   Study.cancelParentStudy();
-  if (!sv) { $('pbody').innerHTML = previewCardHtml() + coopTryHtml() + '<div class="pstat">還沒有建立遊戲角色。孩子選好角色後，這裡會出現遊戲設定。</div>'; return; }
+  if (!sv) { $('pbody').innerHTML = previewCardHtml() + diffHtml() + coopTryHtml() + '<div class="pstat">還沒有建立遊戲角色。孩子選好角色後，這裡會出現遊戲設定。</div>'; return; }
   P.rollDay(sv);
   const cap = P.progressCap(sv), lag = P.behind(sv), bonus = sv.bonus && sv.bonus.day === sv.day;
   const ms = P.mainStatus(sv), wk = ['日', '一', '二', '三', '四', '五', '六'];
@@ -11165,6 +11194,7 @@ function renderParent() {
     今天（${sv.day}）戰鬥剩 ${mmss(P.battleLeft(sv))}、營地剩 ${mmss(P.campLeft(sv))}${sv.bossTry === sv.day ? '　Boss 今天挑戰過了' : ''}
     ${!P.preview && P.trial(sv) ? '<br><small>現在是試玩期（開學前從建立存檔那天算）。開學那天建議回標題「重新開始」。</small>' : ''}
     ${sv.dateWarn ? `<br><b style="color:#e0335a">⚠️ iPad 日期（${sv.dateWarn}）比上次玩的日期（${sv.day}）還早，主線已鎖住</b>` : ''}</div>
+  ${diffHtml()}
   ${P.preview ? '' : `<div class="prow"><span>開學日<small>從這天開始，第 N 天最多打到第 N 關（學習第 1 週為暖身週）</small></span><input type="date" id="p-start" value="${sv.startDate}"></div>
   <div class="prow"><span>學期結束日（休業式）<small>期末考隔天到這天為學期總結週</small></span><input type="date" id="p-end" value="${sv.endDate || P.SEMESTER_END}"></div>
   <div class="prow"><span>週末不算天數<small>勾選後週六日不增加可打關數（但週末仍可補進度）</small></span><input type="checkbox" id="p-wk" ${sv.noWeekend ? 'checked' : ''}></div>
@@ -11191,6 +11221,7 @@ $('p-close').addEventListener('click', () => {
 $('pbody').addEventListener('change', (ev) => {
   if (parentTab !== 'game' || ev.target.id.startsWith('pv-')) return;
   if (ev.target.id.startsWith('ct-')) { ctPick[ev.target.id.slice(3)] = ev.target.value; return; }
+  if (ev.target.id === 'df-st') { diffSt = Math.max(1, Math.min(P.STAGES, Math.round(+ev.target.value) || 1)); renderParent(); return; }
   if (ev.target.id === 'p-demo-cls') { demoCls = ev.target.value; return; }
   if (ev.target.id === 'p-demo-st') { demoSt = Math.max(1, Math.min(P.STAGES, Math.round(+ev.target.value) || 1)); ev.target.value = demoSt; return; }
   if (ev.target.id === 'p-demo-tier') { demoTier = ev.target.value; return; }
@@ -11212,6 +11243,7 @@ $('pbody').addEventListener('click', (ev) => {
   const b = ev.target.closest('button[data-p]'); if (!b || b.disabled) return;
   const k = b.dataset.p;
   if (k === 'pvOn' || k === 'pvOff' || k === 'pvReset') { previewAction(k); return; }
+  if (k.startsWith('diff')) { diffAction(b); return; }
   if (k === 'ctHost' || k === 'ctJoin') { startCoopTry(k === 'ctHost' ? 'host' : 'guest'); return; }
   if (k === 'cap-') sv.capAdj = (sv.capAdj || 0) - 1;
   if (k === 'cap+') sv.capAdj = (sv.capAdj || 0) + 1;
@@ -11690,7 +11722,7 @@ setWorld(sv ? sv.stage : 1, false);
 loop();
 
 // ================= Service Worker 離線快取與背景預先下載 =================
-const SW_APP_VER = '20261230c';
+const SW_APP_VER = '20261230d';
 const SW_CORE_CACHE = `hero-core-${SW_APP_VER}`;
 const SW_ASSET_CACHE = `hero-assets-${SW_APP_VER}`;
 const SW_META_CACHE = 'hero-meta-v1';
@@ -12924,7 +12956,7 @@ function handleCoopMessage(type, data) {
 async function loadCoopMod() {
   if (coopMod) return coopMod;
   if (!coopModPromise) {
-    coopModPromise = import('./coop.js?v=20261230c').then((m) => {
+    coopModPromise = import('./coop.js?v=20261230d').then((m) => {
       coopMod = m;
       if (!coopMsgWired) {
         coopMsgWired = true;
