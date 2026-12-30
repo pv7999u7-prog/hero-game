@@ -1,31 +1,31 @@
 // DailyStudy · 遊戲主程式
 // 角色／骷髏模型：KayKit (Kay Lousberg) CC0；史萊姆、菇菇、場景為程式生成原創造型
 import * as THREE from 'three';
-import { GLTFLoader } from './lib/GLTFLoader.js?v=20261230b';
+import { GLTFLoader } from './lib/GLTFLoader.js?v=20261230c';
 import * as SkeletonUtils from './lib/SkeletonUtils.js';
-import * as P from './progress.js?v=20261230b';
+import * as P from './progress.js?v=20261230c';
 // 試玩新功能開關（家長專區開啟，只存在這台裝置；孩子的裝置預設關閉）：特殊關卡、星光通行證、營地家園
 // 小遊戲、星光通行證、營地家園：預設開啟，家長可在「家長專區 → 遊戲」對這台裝置關閉
 const BETA = P.preview || /[?&]beta=1/.test(location.search) || (() => { try { return localStorage.getItem('heroFeatOff') !== '1'; } catch (_) { return true; } })();
 const BETA_TOOLS = /[?&]beta=1/.test(location.search);   // 測試工具只有網址加 beta=1 才顯示
 P.setBeta(BETA);
-import { buildWorld as buildStageWorld, STAR_TEX } from './world.js?v=20261230b';
-import { BUILD } from './monsters.js?v=20261230b';
-import * as AU from './audio.js?v=20261230b';
-import * as Study from './study/study.js?v=20261230b';
-import * as NewHero from './newhero.js?v=20261230b';
-import * as WING3D from './wings3d.js?v=20261230b';
-import * as PETS3D from './pets3d.js?v=20261230b';
-import * as BOSS3D from './boss3d.js?v=20261230b';
-import { createSpecialManager, buildMimic } from './special.js?v=20261230b';
+import { buildWorld as buildStageWorld, STAR_TEX } from './world.js?v=20261230c';
+import { BUILD } from './monsters.js?v=20261230c';
+import * as AU from './audio.js?v=20261230c';
+import * as Study from './study/study.js?v=20261230c';
+import * as NewHero from './newhero.js?v=20261230c';
+import * as WING3D from './wings3d.js?v=20261230c';
+import * as PETS3D from './pets3d.js?v=20261230c';
+import * as BOSS3D from './boss3d.js?v=20261230c';
+import { createSpecialManager, buildMimic } from './special.js?v=20261230c';
 BUILD.mimic = buildMimic;
-import * as HOME3D from './home3d.js?v=20261230b';
-import { createHomeWalkManager } from './homewalk.js?v=20261230b';
-import { windFx, precompileWindFx, getWindFxPoolStats } from './windfx.js?v=20261230b';
-import { skillFx, precompileSkillFx, skillFxStats, bossShotMesh, tickBossShots } from './skillfx.js?v=20261230b';
-import { createBossMoves } from './bossmoves.js?v=20261230b';
-import { buildLoot } from './props3d.js?v=20261230b';
-import { SKILL_ICO, GEAR_ICO, ICO } from './icons.js?v=20261230b';
+import * as HOME3D from './home3d.js?v=20261230c';
+import { createHomeWalkManager } from './homewalk.js?v=20261230c';
+import { windFx, precompileWindFx, getWindFxPoolStats } from './windfx.js?v=20261230c';
+import { skillFx, precompileSkillFx, skillFxStats, bossShotMesh, tickBossShots } from './skillfx.js?v=20261230c';
+import { createBossMoves } from './bossmoves.js?v=20261230c';
+import { buildLoot } from './props3d.js?v=20261230c';
+import { SKILL_ICO, GEAR_ICO, ICO } from './icons.js?v=20261230c';
 
 // ================= 平衡數值（之後 100 關都從這裡調） =================
 const CLASSES = {
@@ -236,6 +236,7 @@ const BOSS_PCT = { early: 0.3, main: 0.5, star: 0.58, mob: 0.3 };   // 傷害裡
 const FLOWER_HEAL = 0.18;   // 每波之間的補血花
 /*END*/
 const SOLO_ATK = 1;   // 單人主線全部關卡的攻擊倍率（雙人不套）。模擬：1.12 會讓認真裝勝率從約 72% 掉到約 35%
+const SOLO_BOSS = { 56: 0.97, 72: 0.95, 88: 0.95 };   // 2026-12-30 使用者定：這幾關 Boss 關攻擊降 3～5%；只有單人主線
 const mobEven = (st) => MOB_EVEN[st - 1] / 100;
 const evenSeg = (st) => (st < 8 ? 0 : st < 24 ? 1 : st < 40 ? 2 : st < 64 ? 3 : st < 72 ? 4 : st < 96 ? 5 : 6);
 // 各職業的耐打度校正（受到的傷害倍率）：讓四職業打每一關的勝率接近；順序＝聖騎士、狂戰士、元素大法師、星辰祭司，還沒轉職用同職業兩條路的平均
@@ -3915,7 +3916,7 @@ function tornado(follow, dur, rad = 1, gold = false) {
 const FX_SHEETS = {};
 const FX_N = { tornado_blue: 23, spin_gold: 24, spin_fire: 24, judge: 24, bash: 24, roar: 24, leap: 24, spin_lv1: 24, mage_fire: 24, mage_fire_blue: 24, mage_nova: 24, mage_heal: 24, mage_heal_gold: 24, mage_blink: 24, mage_storm: 24, knight_crush: 24, knight_crush_aw: 24, knight_flame: 24, knight_flame_aw: 24, mage_chain: 24, mage_chain_aw: 24, mage_vortex: 24, mage_vortex_aw: 24, dodge: 24, perfect_dodge: 24, perfect_block: 24, block_shield: 24 };   // 每張序列圖的格數（6×4）
 function fxSheet(name, cols, rows, n) {
-  if (!FX_SHEETS[name]) { const t = new THREE.TextureLoader().load(`assets/fx/${name}.webp?v=20261230b`); t.colorSpace = THREE.SRGBColorSpace; FX_SHEETS[name] = { t, cols, rows, n }; }
+  if (!FX_SHEETS[name]) { const t = new THREE.TextureLoader().load(`assets/fx/${name}.webp?v=20261230c`); t.colorSpace = THREE.SRGBColorSpace; FX_SHEETS[name] = { t, cols, rows, n }; }
   return FX_SHEETS[name];
 }
 // 序列圖：整張一個 sprite（不再拆上下兩層，避免中間一條切線、怪物一半在前一半在後）。
@@ -6719,7 +6720,7 @@ function startStageNow(opts = {}) {
   if (mode === 'main') { stageScale.hp *= MAIN_UP.hp; stageScale.atk *= mainAtk(curStage, boss) * (boss ? BOSS_EVEN[curStage / 8 - 1] / 100 : mobEven(curStage)); }
   if (mode === 'endless') { stageScale.hp *= ENDLESS_UP.hp; stageScale.atk *= ENDLESS_UP.atk; }
   if (coopMode) { stageScale.hp *= COOP.mobHp; stageScale.atk *= coopAtk(); }
-  else if (mode === 'main') stageScale.atk *= SOLO_ATK;
+  else if (mode === 'main') stageScale.atk *= SOLO_ATK * (SOLO_BOSS[curStage] || 1);
   bossMain = boss && mode === 'main' && !isHelper; bossLong = bossMain || (boss && isHelper) || mode === 'challenge';
   if (bossMain && !TEST) { sv.bossTry = sv.day; P.save(sv); }   // 一進 Boss 關就算今天挑戰過了（中途關掉也算）
   if (isHelper && !TEST) { sv.helpDay = sv.day; P.save(sv); }   // 幫手開戰即記錄今天已幫過（不記 bossTry）
@@ -11689,7 +11690,7 @@ setWorld(sv ? sv.stage : 1, false);
 loop();
 
 // ================= Service Worker 離線快取與背景預先下載 =================
-const SW_APP_VER = '20261230b';
+const SW_APP_VER = '20261230c';
 const SW_CORE_CACHE = `hero-core-${SW_APP_VER}`;
 const SW_ASSET_CACHE = `hero-assets-${SW_APP_VER}`;
 const SW_META_CACHE = 'hero-meta-v1';
@@ -12923,7 +12924,7 @@ function handleCoopMessage(type, data) {
 async function loadCoopMod() {
   if (coopMod) return coopMod;
   if (!coopModPromise) {
-    coopModPromise = import('./coop.js?v=20261230b').then((m) => {
+    coopModPromise = import('./coop.js?v=20261230c').then((m) => {
       coopMod = m;
       if (!coopMsgWired) {
         coopMsgWired = true;

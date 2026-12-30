@@ -1,7 +1,7 @@
 // 新版 3D Boss（Hunyuan3D 轉檔＋概念圖投影上色）。改為按需載入（進該關卡或營地雕像台有擺放才抓）；
 // 下載好之前或沒有 3D 檔的 Boss 仍用程式方塊模型，攻擊判定完全不變，只換外觀。
 import * as THREE from 'three';
-import { GLTFLoader } from './lib/GLTFLoader.js?v=20261230b';
+import { GLTFLoader } from './lib/GLTFLoader.js?v=20261230c';
 
 export const BOSS3D_LIST = [
   'iceWolf', 'frostColossus', 'slimeKing', 'grassKing', 'beeCaptain', 'treeGuard', 'queenTree', 'general', 'skMage', 'darkLord',
@@ -35,12 +35,39 @@ export function onBoss3dReady(fn) {
   return () => listeners.delete(fn);
 }
 
+// 冰晶狼：原模型的臉朝旁邊偏，貼圖又只有一側畫得清楚，另一側的眼睛和嘴巴是硬拉過去的。
+// 先把臉轉正（轉動量從脖子往臉慢慢增加，接縫不裂），再沿鼻子中線切開，用畫得好的半邊鏡射到另一邊。
+function fixWolfFace(scene) {
+  const head = scene.getObjectByName('head'); if (!head || !head.geometry) return;
+  const G = head.geometry.index ? head.geometry.toNonIndexed() : head.geometry, P = G.attributes.position, N = G.attributes.normal, U = G.attributes.uv; if (!N || !U) return;
+  const CX = -0.03, MID = -0.21, TURN = -0.38, SHIFT = -0.05 - MID, V = [];
+  for (let i = 0; i < P.count; i++) {
+    const x = P.getX(i) - CX, z = P.getZ(i), k = Math.max(0, Math.min(1, (z + 0.12) / 0.47)), a = TURN * k * k * (3 - 2 * k), c = Math.cos(a), q = Math.sin(a), nx = N.getX(i), nz = N.getZ(i);
+    V.push([CX + x * c + z * q, P.getY(i), -x * q + z * c, nx * c + nz * q, N.getY(i), -nx * q + nz * c, U.getX(i), U.getY(i)]);
+  }
+  const half = [], cut = (a, b) => { const t = (MID - a[0]) / (b[0] - a[0]), r = a.map((v, i) => v + (b[i] - v) * t); r[0] = MID; return r; };
+  for (let i = 0; i < V.length; i += 3) {
+    const poly = [];
+    for (let k = 0; k < 3; k++) { const a = V[i + k], b = V[i + (k + 1) % 3], ia = a[0] >= MID, ib = b[0] >= MID; if (ia) poly.push(a); if (ia !== ib) poly.push(cut(a, b)); }
+    for (let k = 1; k + 1 < poly.length; k++) half.push(poly[0], poly[k], poly[k + 1]);
+  }
+  const mir = (v) => [2 * MID - v[0], v[1], v[2], -v[3], v[4], v[5], v[6], v[7]], all = half.slice();
+  for (let i = 0; i < half.length; i += 3) all.push(mir(half[i]), mir(half[i + 2]), mir(half[i + 1]));
+  const g = new THREE.BufferGeometry();
+  for (const [name, s, n] of [['position', 0, 3], ['normal', 3, 3], ['uv', 6, 2]]) {
+    const a = new Float32Array(all.length * n); all.forEach((v, i) => { for (let j = 0; j < n; j++) a[i * n + j] = v[s + j] + (s + j === 0 ? SHIFT : 0); });
+    g.setAttribute(name, new THREE.BufferAttribute(a, n));
+  }
+  head.geometry = g;
+}
+
 function loadOneBoss(id) {
   if (!BOSS3D_SET.has(id)) return Promise.resolve(null);
   if (cache.get(id)) return Promise.resolve(cache.get(id));
   if (inflight.has(id)) return inflight.get(id);
-  const p = loader.loadAsync(`assets/bosses/boss_${id}.glb?v=20261230b`).then(g => {
+  const p = loader.loadAsync(`assets/bosses/boss_${id}.glb?v=20261230c`).then(g => {
     g.scene.traverse(o => { if (o.isMesh) { o.castShadow = false; o.receiveShadow = false; } });
+    if (id === 'iceWolf') fixWolfFace(g.scene);
     cache.set(id, g.scene);
     inflight.delete(id);
     scheduleNotify();
