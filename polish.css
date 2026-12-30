@@ -421,3 +421,4 @@ body:has(#result.win:not(.hidden)) #fx{display:none}
 .pdiff .prow:last-child{border-bottom:0}.pdiff .prow{flex-wrap:wrap}.pdiff-b{display:flex;gap:6px}.pdiff-b .mini{min-width:58px;min-height:44px}.pdiff-b .mini.gray{color:#6b6080}
 .pdiff #df-st{width:74px;min-height:40px;font:inherit;font-size:16px;text-align:center;border:2px solid #dcd0ee;border-radius:10px;background:#fff;color:inherit;user-select:text;-webkit-user-select:text}
 .pdiff-list{display:flex;flex-wrap:wrap;gap:6px;align-items:center;padding-top:8px}.pdiff-list small{flex-basis:100%;color:#7a6a55}.pdiff-list .mini{min-height:40px}.pdiff-list .mini.gray{color:#6b6080}
+.ppanel .demo-boss-line{flex-wrap:nowrap;justify-content:space-between;padding:4px 0}.demo-boss-nm{flex:1;min-width:0;font-size:13.5px;line-height:1.35;color:#6b5a8c}.ppanel .demo-boss-nm b{min-width:0;color:#4a3b6b;display:inline-block}.demo-boss-act{display:flex;gap:6px;flex-shrink:0}.ppanel .demo-boss-act .mini{min-height:38px}

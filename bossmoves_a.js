@@ -747,8 +747,8 @@ export default function installA(api) {
   };
 
   styles.beeCaptain = {
-    spd: 1.55, strafe: 1.35, keep: [2.5, 5.2], cd: 0.72,
-    combo: [4, 6], gap: 0.16, rest: 1.9, noAdds: true,
+    spd: 1.2, strafe: 1.0, keep: [2.5, 5.2], cd: 0.78,
+    combo: [3, 5], gap: 0.3, rest: 2.0, noAdds: true,
     chase(e) {
       recoverBoss(e);
       if (e.comboN === 0 && e.cd > 0.7 && !e._panted) {
@@ -761,7 +761,7 @@ export default function installA(api) {
   };
 
   moves.a_quickSting = {
-    warn: 0.42, range: [0, 13], w: 4,
+    warn: 0.55, range: [0, 13], w: 4,
     start(e, p) {
       clearList(e);
       const a = api.ang(e.pos, p), d = api.dist(e.pos, p);
@@ -771,50 +771,51 @@ export default function installA(api) {
       e._qsAng = api.ang(e._qsFrom, e._qsTo);
       e._qsLen = Math.max(2.5, api.dist(e._qsFrom, e._qsTo));
       e.root.rotation.y = e._qsAng;
-      e.tele = api.tele(e._qsFrom, 0, 0.42, { rect: [e._qsLen, 1.65], angle: e._qsAng });
+      e._qsHit = new Set();
+      e.tele = api.tele(e._qsFrom, 0, 0.55, { rect: [e._qsLen, 1.65], angle: e._qsAng });
       api.fx(e, 'a_beeWarnLine', e._qsFrom, { L: e._qsLen, ang: e._qsAng });
     },
     update(e, dt, p, dist, big, enr) {
       if (e.sub === 0) {
-        e.lean = -0.35 * Math.min(1, e.st / 0.42);
-        if (e.st >= 0.42) {
+        e.lean = -0.35 * Math.min(1, e.st / 0.55);
+        if (e.st >= 0.55) {
           e.sub = 1; clearList(e); api.sfx('swing3'); api.shake(0.12);
           api.fx(e, 'a_beeDash', e._qsFrom, { L: e._qsLen, ang: e._qsAng });
-          api.hitRect(e, e._qsFrom, e._qsAng, e._qsLen, 1.6, 0.42);
         }
       } else {
-        const k = api.clamp((e.st - 0.42) / 0.2, 0, 1);
+        const k = api.clamp((e.st - 0.55) / 0.36, 0, 1);   // 衝刺放慢，衝到哪裡打到哪裡
+        if (k < 1) api.hitRect(e, e._qsFrom, e._qsAng, e._qsLen * k + 0.8, 1.6, 0.42, { once: e._qsHit });
         e.pos.lerpVectors(e._qsFrom, e._qsTo, k);
         e.lean = k < 1 ? 0.4 : 0;
-        if (e.st >= 0.68) { e.pos.copy(e._qsTo); e.lean = 0; api.done(e, api.rand(1.2, 1.7) * enr); }
+        if (e.st >= 1.0) { e.pos.copy(e._qsTo); e.lean = 0; api.done(e, api.rand(1.2, 1.7) * enr); }
       }
     },
   };
 
   moves.a_flankJab = {
-    warn: 0.44, range: [0, 12], w: 4,
+    warn: 0.6, range: [0, 12], w: 4,
     start(e, p) {
       clearList(e);
       const a0 = api.ang(p, e.pos), side = Math.random() < 0.5 ? 1 : -1;
       e._fjFrom = e.pos.clone();
       e._fjTo = clampIn(api.at(p, a0 + side * 0.95, 3.4), 1.5);
       e._fjAng = api.ang(e._fjTo, p);
-      e.tele = api.tele(e._fjTo, 5.2, 0.44, { arc: 1.3, angle: e._fjAng });
+      e.tele = api.tele(e._fjTo, 5.2, 0.6, { arc: 1.3, angle: e._fjAng });
       api.fx(e, 'a_beeWarnCone', e._fjTo, { ang: e._fjAng });
     },
     update(e, dt, p, dist, big, enr) {
       if (e.sub === 0) {
-        const k = api.clamp(e.st / 0.24, 0, 1);
+        const k = api.clamp(e.st / 0.4, 0, 1);
         e.pos.lerpVectors(e._fjFrom, e._fjTo, k);
         e.root.rotation.y = api.ang(e.pos, p);
         e.lean = -0.25;
-        if (e.st >= 0.44) {
+        if (e.st >= 0.6) {
           e.sub = 1; e.pos.copy(e._fjTo); e.lean = 0.35;
           clearList(e); api.sfx('swing'); api.shake(0.12);
           api.fx(e, 'a_beeJabHit', e._fjTo, { ang: e._fjAng });
           api.hitArc(e, e._fjTo, 5.1, e._fjAng, 1.3, 0.35);
         }
-      } else if (e.st >= 0.72) {
+      } else if (e.st >= 0.9) {
         e.lean = 0; api.done(e, api.rand(1.2, 1.7) * enr);
       }
     },
@@ -833,7 +834,7 @@ export default function installA(api) {
     update(e, dt, p, dist, big, enr) {
       // 施法時高速橫向飄移
       const mAng = e._dbAng + e._dbSide;
-      e.pos.x += Math.sin(mAng) * 5.2 * dt; e.pos.z += Math.cos(mAng) * 5.2 * dt;
+      e.pos.x += Math.sin(mAng) * 3.6 * dt; e.pos.z += Math.cos(mAng) * 3.6 * dt;
       api.clampArena(e.pos);
       e.root.rotation.y = api.ang(e.pos, p);
       if (e.sub === 0 && e.st >= 0.46) {
@@ -893,7 +894,7 @@ export default function installA(api) {
           api.fx(e, 'a_beeDash', e._ssFrom, { L: api.dist(e._ssFrom, e._ssEyes[1]), ang: api.ang(e._ssFrom, e._ssEyes[1]) });
         }
       } else if (e.sub === 1) {
-        const k = api.clamp((e.st - 1.85) / 0.35, 0, 1);
+        const k = api.clamp((e.st - 1.85) / 0.6, 0, 1);
         e.pos.lerpVectors(e._ssFrom, e._ssEyes[1], k);
         e.lift = 0.5 + Math.sin(e.st * 18) * 0.2;
         if (e.st >= 3.0) {
@@ -903,7 +904,7 @@ export default function installA(api) {
           api.fx(e, 'a_beeDash', e._ssFrom, { L: api.dist(e._ssFrom, e._ssEyes[2]), ang: api.ang(e._ssFrom, e._ssEyes[2]) });
         }
       } else if (e.sub === 2) {
-        const k = api.clamp((e.st - 3.0) / 0.35, 0, 1);
+        const k = api.clamp((e.st - 3.0) / 0.6, 0, 1);
         e.pos.lerpVectors(e._ssFrom, e._ssEyes[2], k);
         e.lift = 0.5 + Math.sin(e.st * 18) * 0.2;
         if (e.st >= 4.15) {
@@ -1338,7 +1339,10 @@ export default function installA(api) {
     api.emit(at, { shape: 'star', col: '#8cfaff', edge: '#1a2b6b', path: 'fountain', n: 20, R: R * 0.92, H: 4.4, life: 0.78, size: 0.96 });
   };
 
+  // 2026-12-30 使用者：瞬移太頻繁 → 兩次瞬移之間至少隔幾秒，出招後只有被貼身才拉開
+  const blinkDue = (e, sec) => (e.age || 0) - (e._bkAt ?? -99) >= sec;
   const blinkMage = (e, p, distToP, angShift) => {
+    e._bkAt = e.age || 0;
     const old = e.pos.clone();
     const curA = api.ang(p, e.pos);
     const targetA = curA + (angShift ?? (Math.random() < 0.5 ? 1 : -1) * api.rand(1.3, 2.5));
@@ -1354,9 +1358,8 @@ export default function installA(api) {
     spd: 0.78, cd: 1.38, keep: [7.5, 13.0], noAdds: true,
     chase(e, dt, p, dist) {
       recoverBoss(e);
-      e._bkT = (e._bkT || 0) + dt;
-      if (e._bkT >= 4.2 || (dist < 3.4 && e._bkT >= 2.2)) {
-        e._bkT = 0;
+      if (e._bkAt === undefined) e._bkAt = e.age || 0;
+      if (blinkDue(e, 9) || (dist < 3.4 && blinkDue(e, 5))) {
         blinkMage(e, p, api.rand(7.5, 12.0));
       }
       return false;
@@ -1369,7 +1372,7 @@ export default function installA(api) {
       clearList(e);
       // 出招前瞬移到玩家側面或背後，並在另外兩側留下假身幻影
       const side = Math.random() < 0.5 ? 1 : -1;
-      blinkMage(e, p, 7.6, side * 1.85);
+      if (blinkDue(e, 5)) blinkMage(e, p, 7.6, side * 1.85);
       const aReal = api.ang(p, e.pos);
       api.fx(e, 'a_mageDecoy', clampIn(api.at(p, aReal + 2.1, 7.6), 2.0), { life: 1.2 });
       api.fx(e, 'a_mageDecoy', clampIn(api.at(p, aReal - 2.1, 7.6), 2.0), { life: 1.2 });
@@ -1390,9 +1393,8 @@ export default function installA(api) {
           }
         }
       } else if (e.sub === 1 && e.st >= 1.25) {
-        // 出招後立刻瞬移拉遠
         e.sub = 2;
-        blinkMage(e, p, 11.2, (Math.random() < 0.5 ? 1 : -1) * 2.2);
+        if (dist < 4 && blinkDue(e, 4)) blinkMage(e, p, 11.2, (Math.random() < 0.5 ? 1 : -1) * 2.2);
       } else if (e.st >= 1.55) {
         clearList(e); api.done(e, api.rand(1.4, 2.0) * enr);
       }
@@ -1406,7 +1408,7 @@ export default function installA(api) {
       const base = api.rand(0, api.TAU);
       const pts = [0, 1, 2].map(i => clampIn(api.at(p, base + i * api.TAU / 3, 7.8), 2.2));
       api.fx(e, 'a_mageVanish', e.pos.clone(), {});
-      api.blink(e, pts[0].x, pts[0].z, 4.0);
+      api.blink(e, pts[0].x, pts[0].z, 4.0); e._bkAt = e.age || 0;
       api.fx(e, 'a_mageAppear', e.pos, {});
       api.sfx('cast_blink');
       // 另外兩角放上逼真假身混淆視聽，真身會有亮青星紋光束蓄力
@@ -1430,7 +1432,7 @@ export default function installA(api) {
         }
       } else if (e.sub === 1 && e.st >= 1.35) {
         e.sub = 2;
-        blinkMage(e, p, 10.5, Math.PI * 0.85);
+        if (dist < 4 && blinkDue(e, 4)) blinkMage(e, p, 10.5, Math.PI * 0.85);
       } else if (e.st >= 1.65) {
         clearList(e); api.done(e, api.rand(1.5, 2.1) * enr);
       }
@@ -1441,7 +1443,7 @@ export default function installA(api) {
     warn: 0.85, range: [0, 26], w: 3,
     start(e, p) {
       clearList(e);
-      blinkMage(e, p, 6.0, (Math.random() < 0.5 ? 1 : -1) * 1.4);
+      if (blinkDue(e, 5)) blinkMage(e, p, 6.0, (Math.random() < 0.5 ? 1 : -1) * 1.4);
       const a0 = api.ang(e.pos, p), p0 = clampIn(p.clone(), 1.8);
       e._bcPts = [
         p0,
@@ -1464,7 +1466,7 @@ export default function installA(api) {
         }
       } else if (e.sub === 1 && e.st >= 1.28) {
         e.sub = 2;
-        blinkMage(e, p, 12.2, Math.PI);
+        if (dist < 4 && blinkDue(e, 4)) blinkMage(e, p, 12.2, Math.PI);
       } else if (e.st >= 1.58) {
         clearList(e); api.done(e, api.rand(1.4, 2.0) * enr);
       }
@@ -1523,13 +1525,11 @@ export default function installA(api) {
         if (e.st >= e._bhPullT + 0.55) { e._bhPullT = e.st; api.fx(e, 'a_bhPull', e._bhCenter, {}); }
         if (e.st >= 1.95) {
           e.sub = 1; boomTiles(e._bhEven);
-          blinkMage(e, p, 9.5, 2.0);
           for (const pt of e._bhOdd) addTele(e, pt, e._bhR, 0.9);
         }
       } else if (e.sub === 1) {
         if (e.st >= 2.85) {
           e.sub = 2; boomTiles(e._bhOdd);
-          blinkMage(e, p, 9.5, -2.0);
           for (const pt of e._bhEven) addTele(e, pt, e._bhR, 0.9);
         }
       } else if (e.sub === 2) {

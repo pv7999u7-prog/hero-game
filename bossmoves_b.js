@@ -155,27 +155,27 @@ export default function installB(api) {
     api.emit(at, { shape: 'smoke', col: '#d49434', edge: '#4d2b08', path: 'swirl', n: 22, R0: 0.8, R: R * 0.9, H: 2.6, turn: 1.6, life: 1.05, size: 1.25, op: 0.82 });
     api.skFx('bNova', at, { R: R * 0.9, th: 'sand' });
   };
-  moves.b_slowField = {
-    warn: 0.95, range: [0, 18], w: 3,
+  moves.b_slowField = {   // 2026-12-30 使用者：流沙範圍加大（4.1→5.4），預警也加長一點
+    warn: 1.15, range: [0, 18], w: 3,
     start(e, p) {
       clearAllTele(e);
       e._vPos = clampIn(p.clone(), 2.8);
-      e.tele = trackTele(e, api.tele(e._vPos, 4.1, 0.95));
+      e.tele = trackTele(e, api.tele(e._vPos, 5.4, 1.15));
       api.anim(e, 'cast', { loop: false });
-      api.fx(e, 'b_sandCharge', e.pos, { dur: 0.9, R: 3.0 });
-      api.fx(e, 'b_slowFieldWarn', e._vPos, { dur: 0.95, R: 4.1 });
+      api.fx(e, 'b_sandCharge', e.pos, { dur: 1.1, R: 3.0 });
+      api.fx(e, 'b_slowFieldWarn', e._vPos, { dur: 1.15, R: 5.4 });
     },
     update(e, dt, p, dist, big, enr) {
       e.root.rotation.y = e.ang;
-      if (e.st < 0.95) { e.lift = 0.38 * (e.st / 0.95); return; }
+      if (e.st < 1.15) { e.lift = 0.38 * (e.st / 1.15); return; }
       if (!e.hitDone) {
         e.hitDone = true; e.lift = 0; clearAllTele(e);
         api.sfx('boom'); api.shake(0.28);
-        api.fx(e, 'b_sandVortex', e._vPos, { R: 4.1 });
-        api.hitCircle(e, e._vPos, 4.1, 0.64, { pull: 1.0, slow: 0.9 });
-        api.hazard(e, e._vPos.x, e._vPos.z, 3.2, 1.8, 'sand');
+        api.fx(e, 'b_sandVortex', e._vPos, { R: 5.4 });
+        api.hitCircle(e, e._vPos, 5.4, 0.64, { pull: 1.0, slow: 0.9 });
+        api.hazard(e, e._vPos.x, e._vPos.z, 4.3, 1.8, 'sand');
       }
-      if (e.st > 1.7) api.done(e, api.rand(2.5, 3.2) * enr);
+      if (e.st > 1.9) api.done(e, api.rand(2.5, 3.2) * enr);
     },
   };
 
@@ -246,7 +246,7 @@ export default function installB(api) {
   // 2. 冰晶狼 iceWolf (80) — 極速獵手：折返衝刺、突襲撕咬後撤、側奔冰刃、大絕「月夜狼嚎」
   // =========================================================================
   styles.iceWolf = {
-    spd: 2.0, cd: 0.95, keep: [4.5, 9.5], strafe: 1.65, combo: [2, 3], gap: 0.24, rest: 2.55, noAdds: true,
+    spd: 1.6, cd: 0.95, keep: [4.5, 9.5], strafe: 1.25, combo: [2, 3], gap: 0.4, rest: 2.55, noAdds: true,
     chase(e) {
       if (e.hidden) api.hide(e, false);
       return false;
@@ -305,12 +305,12 @@ export default function installB(api) {
         return;
       }
       if (e._zhPhase === 1) {
-        const dashDur = 0.48;
+        const dashDur = 0.64;
         const k = Math.min(1, segT / dashDur);
         const cur = clampIn(api.at(e._zhFrom, e._zhAng, e._zhLen * k), 1.3);
         e.pos.x = cur.x; e.pos.z = cur.z;
         e.lean = 0.42; e.sq = -0.15;
-        api.hitRect(e, e._zhFrom, e._zhAng, e._zhLen, 2.5, 0.36, { once: e._zhHit, slow: 0.8, push: 0.4 });
+        api.hitRect(e, e._zhFrom, e._zhAng, e._zhLen * k + 1.0, 2.5, 0.36, { once: e._zhHit, slow: 0.8, push: 0.4 });
         if (k >= 1) {
           e._zhSeg++;
           if (e._zhSeg < 3) {
@@ -918,7 +918,7 @@ export default function installB(api) {
   // 5. 暗影騎士長 darkLord (104) — 瞬移刺客連段：背刺瞬步四連斬、影分身合擊、瞬閃十字斬、大絕「千劍墜落」
   // =========================================================================
   styles.darkLord = {
-    spd: 1.38, cd: 0.78, keep: [1.5, 4.5], strafe: 0.75, combo: [2, 3], gap: 0.22, rest: 1.85, noAdds: true,
+    spd: 1.2, cd: 0.85, keep: [1.5, 4.5], strafe: 0.65, combo: [2, 2], gap: 0.5, rest: 2.1, noAdds: true,
     chase(e) {
       if (e.hidden) api.hide(e, false);
       return false;
@@ -981,13 +981,14 @@ export default function installB(api) {
       }
       if (!e._bcSwapped && e.st >= 1.16) {
         e._bcSwapped = true;
-        // 連段中途瞬移換到玩家另一側！
-        api.fx(e, 'b_shadowBlink', e.pos, {});
-        const opp = api.ang(p, e.pos) + Math.PI;
-        const dst2 = api.at(p, opp, 3.1);
-        api.blink(e, dst2.x, dst2.z, 2.3);
-        api.sfx('cast_blink');
-        api.fx(e, 'b_shadowBlink', e.pos, {});
+        // 玩家已經退開才瞬移追上去；還在旁邊就原地轉身接第 3 斬
+        if (dist > 5) {
+          api.fx(e, 'b_shadowBlink', e.pos, {});
+          const dst2 = api.at(p, api.ang(p, e.pos), 3.1);
+          api.blink(e, dst2.x, dst2.z, 2.3);
+          api.sfx('cast_blink');
+          api.fx(e, 'b_shadowBlink', e.pos, {});
+        }
         e._bcAng = api.ang(e.pos, p);
         trackTele(e, api.tele(e.pos, 5.8, 0.48, { arc: 1.95, angle: e._bcAng }));
         api.anim(e, 'swing', { loop: false, speed: 1.3 });
@@ -1024,12 +1025,14 @@ export default function installB(api) {
     warn: 0.90, range: [0, 18], w: 4,
     start(e, p) {
       clearAllTele(e);
-      api.fx(e, 'b_shadowBlink', e.pos, {});
-      const awayA = api.ang(p, e.pos) + api.rand(-0.8, 0.8);
-      const bDst = api.at(p, awayA, 6.5);
-      api.blink(e, bDst.x, bDst.z, 3.0);
-      api.sfx('cast_blink');
-      api.fx(e, 'b_shadowBlink', e.pos, {});
+      if (api.dist(e.pos, p) < 3.5) {   // 貼身時才瞬移拉開
+        api.fx(e, 'b_shadowBlink', e.pos, {});
+        const awayA = api.ang(p, e.pos) + api.rand(-0.8, 0.8);
+        const bDst = api.at(p, awayA, 6.5);
+        api.blink(e, bDst.x, bDst.z, 3.0);
+        api.sfx('cast_blink');
+        api.fx(e, 'b_shadowBlink', e.pos, {});
+      }
       const c = clampIn(p.clone(), 2.8), a0 = api.ang(e.pos, p);
       e._triLanes = [];
       for (let i = 0; i < 3; i++) {
@@ -1098,13 +1101,8 @@ export default function installB(api) {
         api.fx(e, 'b_crossBeam', e.pos, { base: e._crBase, L: e._crLen });
         const once = new Set();
         for (let i = 0; i < 4; i++) api.hitRect(e, e.pos, e._crBase + i * (Math.PI / 2), e._crLen, 2.2, 0.85, { once });
-        // 瞬移到另一側再釋放 45° X 十字斬
-        api.fx(e, 'b_shadowBlink', e.pos, {});
-        const opp = api.ang(p, e.pos) + Math.PI;
-        const dst2 = api.at(p, opp, 4.6);
-        api.blink(e, dst2.x, dst2.z, 2.6);
-        api.fx(e, 'b_shadowBlink', e.pos, {});
-        e._crBase2 = api.ang(e.pos, p) + Math.PI / 4;
+        // 原地轉 45° 再放一次 X 十字斬（原本會再瞬移一次）
+        e._crBase2 = e._crBase + Math.PI / 4;
         for (let i = 0; i < 4; i++) {
           const a = e._crBase2 + i * (Math.PI / 2);
           trackTele(e, api.tele(e.pos, 0, 0.85, { rect: [e._crLen, 2.2], angle: a }));
@@ -1250,7 +1248,7 @@ export default function installB(api) {
     },
   };
   styles.twinMoon = {
-    spd: 1.48, cd: 0.78, keep: [1.5, 4.2], strafe: 0.85, combo: [2, 2], gap: 0.25, rest: 1.65, noAdds: true,
+    spd: 1.25, cd: 0.85, keep: [1.5, 4.2], strafe: 0.7, combo: [2, 2], gap: 0.5, rest: 1.85, noAdds: true,
     chase(e, dt, p, dist, v) {
       syncTwins(e, dt);
       if (!e.solo) return false;
@@ -1518,12 +1516,15 @@ export default function installB(api) {
     warn: 0.86, range: [0, 20], w: 3,
     start(e, p) {
       clearAllTele(e);
-      api.fx(e, 'b_twinSwap', e.pos, { sun: false });
-      const flankA = api.ang(p, e.pos) + Math.PI / 2 * (api.rand(0, 1) < 0.5 ? 1 : -1);
-      const dst = api.at(p, flankA, 5.6);
-      api.blink(e, dst.x, dst.z, 2.8);
-      api.sfx('cast_blink');
-      api.fx(e, 'b_twinSwap', e.pos, { sun: false });
+      const d0 = api.dist(e.pos, p);
+      if (d0 < 3 || d0 > 9) {   // 太近或太遠才瞬移
+        api.fx(e, 'b_twinSwap', e.pos, { sun: false });
+        const flankA = api.ang(p, e.pos) + Math.PI / 2 * (api.rand(0, 1) < 0.5 ? 1 : -1);
+        const dst = api.at(p, flankA, 5.6);
+        api.blink(e, dst.x, dst.z, 2.8);
+        api.sfx('cast_blink');
+        api.fx(e, 'b_twinSwap', e.pos, { sun: false });
+      }
       e._mbAng = api.ang(e.pos, p);
       e._mbFrom = e.pos.clone();
       e._mbLen = 13.5;
