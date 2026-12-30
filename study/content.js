@@ -1,7 +1,7 @@
 // 內容載入器：依年級、學期、各科版本組出題庫、背誦卡和重點（內建題庫＋上學期複習＋家長自己加的）
 import PACKS from './packs/index.js';
 
-export const GRADES = { 4: '小四', 5: '小五', 6: '小六', 7: '國一', 8: '國二', 9: '國三' };
+export const GRADES = { 3: '小三', 4: '小四', 5: '小五', 6: '小六', 7: '國一', 8: '國二', 9: '國三' };
 export const PUBS = { kx: '康軒', hl: '翰林', ny: '南一' };
 export const ICONS = { chi: '📖', mat: '📐', soc: '🌏', sci: '🔬', eng: '🔤' };
 const NAMES = { chi: '國語', mat: '數學', soc: '社會', sci: '自然', eng: '英文' };

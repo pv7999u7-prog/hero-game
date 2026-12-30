@@ -1,5 +1,5 @@
 // 星光勇者 · Service Worker（離線快取與增量更新；改版只重抓有變動的資產）
-const SW_VER = '20261230a';
+const SW_VER = '20261230b';
 const CORE_CACHE = `hero-core-${SW_VER}`;
 const ASSET_CACHE = `hero-assets-${SW_VER}`;
 const META_CACHE = 'hero-meta-v1';
@@ -154,12 +154,15 @@ self.addEventListener('fetch', (event) => {
 
   // 程式碼與學習題庫（js / css / lib / study）：快取優先（同版號零延遲，離線可用）
   if (rel.endsWith('.js') || rel.endsWith('.css') || rel.endsWith('.png') || rel.startsWith('lib/') || rel.startsWith('study/')) {
+    // 指定了別的版本號就直接上網拿，絕不能用這一版的快取頂替（否則更新後會一直跑舊程式）
+    const want = url.searchParams.get('v');
+    if (want && want !== SW_VER) { event.respondWith(fetch(req).catch(() => caches.match(canonicalAssetUrl(rel)).then(h => h || Response.error()))); return; }
     event.respondWith((async () => {
       const core = await caches.open(CORE_CACHE);
       const canon = canonicalAssetUrl(rel);
-      const hit = (await core.match(req)) || (await core.match(canon));
+      const hit = await core.match(canon);
       if (hit) return hit;
-      const res = await fetch(req);
+      const res = await fetch(new Request(req, { cache: 'no-cache' }));   // 存進快取前一定跟伺服器確認是最新的
       if (res && res.ok && res.status === 200) {
         core.put(canon, res.clone()).catch(() => {});
       }

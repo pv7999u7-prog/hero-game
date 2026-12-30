@@ -1,9 +1,10 @@
 // Boss 專屬招式框架：每隻 Boss 的招式寫在 bossmoves_a.js（第 1～3 章）與 bossmoves_b.js（第 3～5 章）
 // 這裡提供共用工具：預警圈、命中判定、粒子發射器、合作同步。招式檔只透過 api 做事，不直接碰 game.js。
 import * as THREE from 'three';
-import installA from './bossmoves_a.js?v=20261230a';
-import installB from './bossmoves_b.js?v=20261230a';
-import installC from './bossmoves_c.js?v=20261230a';
+import installA from './bossmoves_a.js?v=20261230b';
+import installB from './bossmoves_b.js?v=20261230b';
+import installC from './bossmoves_c.js?v=20261230b';
+import installMob from './mobfx.js?v=20261230b';
 
 const TAU = Math.PI * 2;
 // ---------- 粒子貼圖：實色＋描邊，亮地面也看得清楚 ----------
@@ -183,14 +184,15 @@ export function createBossMoves(core) {
     /** 召喚一群弱小手下 adds(e,{n,type,hp,atk,cap,R,at,angs})；瞬移 blink(e,x,z,離玩家最近幾公尺) */
     swarm, defSwarm, softTex, BL, mood: (d, a) => core.mood(d, a), keep: (m) => { keepList.push(m); }, addFx: (o, life, f) => { if (core.canFx()) core.addFx(o, life, f); }, adds: core.adds, blink: core.blink, reach: core.reach,
   };
-  for (const inst of [installA, installB, installC]) {
-    const r = inst(api) || {};
+  let mob = null;
+  for (const inst of [installA, installB, installC, installMob]) {
+    const r = inst(api) || {}; if (r.mob) mob = r.mob;
     for (const [k, v] of Object.entries(r.moves || {})) { if (moves[k]) console.error('Boss 招式名稱重複', k); moves[k] = v; }
     for (const [k, v] of Object.entries(r.fx || {})) { if (fxs[k]) console.error('Boss 特效名稱重複', k); fxs[k] = v; }
     Object.assign(sets, r.sets || {}); Object.assign(ults, r.ults || {}); Object.assign(styles, r.styles || {});
   }
   return {
-    moves, sets, ults, styles, playFx, api, fxNames: () => Object.keys(fxs),
+    moves, sets, ults, styles, playFx, api, mob, fxNames: () => Object.keys(fxs),
     precompile(renderer, camera, scene) {
       if (keepMat) return; keepMat = newMat(); keepMat.uniforms.uTex.value = ptTex('dot', '#ffffff', '#ffffff');
       const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(3), 3)); g.setAttribute('aS', new THREE.BufferAttribute(new Float32Array(4), 4)); g.setAttribute('aB', new THREE.BufferAttribute(new Float32Array(2), 2));

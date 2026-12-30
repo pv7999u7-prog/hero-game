@@ -1,5 +1,5 @@
 // 每日學習核心引擎：時間預算、整學期模式、交錯出題、新題型、計分、存檔、錯題本、教學進度、段考分段複習（純資料邏輯，不碰 DOM）
-import { today, SLOT, SEMESTER_START, SEMESTER_END } from '../progress.js?v=20261230a';
+import { today, SLOT, SEMESTER_START, SEMESTER_END } from '../progress.js?v=20261230b';
 import { DEFAULT_EXAMS } from './data/exams.js';
 import * as C from './content.js';
 export { C as Content };
@@ -88,7 +88,7 @@ export function daysSince(dayStr, refStr = currentDay()) {
 function freshState() {
   return {
     v: 1,
-    grade: null, // 4～9 | null
+    grade: null, // 3～9 | null
     pin: '',          // 還沒建立角色時先記住家長密碼，建立角色後以遊戲存檔為準
     pubs: {},         // '5' -> { chi:'ny', … }；'' 表示不用這一科
     engExtra: {},     // '5' -> 是否加入單字文法總複習
