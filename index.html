@@ -10,7 +10,7 @@
 <script>
 // 舊版的離線程式還在控制這一頁時，它會拿舊檔案頂替新檔案：清掉舊的程式快取、換掉它，再重新載入一次（圖片音效的快取保留，不必重抓）
 (function () {
-  var V = '20261230e', c = navigator.serviceWorker && navigator.serviceWorker.controller;
+  var V = '20261231a', c = navigator.serviceWorker && navigator.serviceWorker.controller;
   if (!c || c.scriptURL.indexOf('v=' + V) >= 0) return;
   try { if (sessionStorage.getItem('hero-sw') === V) return; sessionStorage.setItem('hero-sw', V); } catch (e) { return; }
   fetch('version.txt?t=' + Date.now(), { cache: 'no-store' }).then(function (r) { if (!r.ok) throw 0; return caches.keys(); }).then(function (ks) {
@@ -19,9 +19,9 @@
     .then(function () { location.replace(location.pathname + '?r=' + Date.now()); }).catch(function () {});
 })();
 </script>
-<link rel="stylesheet" href="style.css?v=20261230e">
-<link rel="stylesheet" href="study/study.css?v=20261230e">
-<link rel="stylesheet" href="polish.css?v=20261230e">
+<link rel="stylesheet" href="style.css?v=20261231a">
+<link rel="stylesheet" href="study/study.css?v=20261231a">
+<link rel="stylesheet" href="polish.css?v=20261231a">
 <script type="importmap">{"imports":{"three":"./lib/three.module.min.js"}}</script>
 </head>
 <body>
@@ -31,7 +31,7 @@
 <div id="res-fx" class="hidden"><div class="res-ring"></div><div class="res-text">✨ 星光共鳴 ✨<small>雙人大招交織閃耀！</small></div></div>
 
 <!-- 讀取中 -->
-<div id="loading" class="screen"><div class="logo">DailyStudy</div><div class="bar"><i id="loadbar"></i></div><div id="loadtxt">準備冒險中…</div><div id="loadinfo" style="margin-top:10px;font-size:13px;opacity:.7">網頁版本 20261230e</div></div>
+<div id="loading" class="screen"><div class="logo">DailyStudy</div><div class="bar"><i id="loadbar"></i></div><div id="loadtxt">準備冒險中…</div><div id="loadinfo" style="margin-top:10px;font-size:13px;opacity:.7">網頁版本 20261231a</div></div>
 
 <!-- 選職業 -->
 <div id="title" class="screen hidden">
@@ -337,7 +337,7 @@
 (function () {
   function fresh() { location.replace(location.pathname + '?r=' + Date.now()); }
   // 自動更新：問伺服器最新版本，手上是舊版（被 Safari／主畫面暫存）就重新載入一次
-  var PAGE_V = '20261230e';
+  var PAGE_V = '20261231a';
   try {
     fetch('version.txt?t=' + Date.now(), { cache: 'no-store' }).then(function (r) { return r.ok ? r.text() : ''; }).then(function (v) {
       v = (v || '').trim();
@@ -356,6 +356,6 @@
   window.addEventListener('error', function (e) { window.__bootFail('載入出錯：' + (e && e.message ? e.message : '') ); });
 })();
 </script>
-<script type="module" src="game.js?v=20261230e" onerror="window.__bootFail('遊戲檔案下載失敗')"></script>
+<script type="module" src="game.js?v=20261231a" onerror="window.__bootFail('遊戲檔案下載失敗')"></script>
 </body>
 </html>
