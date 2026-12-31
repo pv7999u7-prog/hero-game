@@ -16,6 +16,7 @@ const OBSTACLE_R = {
   flag: 0.85,
 };
 
+const TRAIN_POS = [3.1, 6.8];   // 訓練場木樁的位置（home3d.js 也用同一組座標）
 const INTERACT_R = {
   tent: 4.15,
   campfire: 3.35,
@@ -403,7 +404,9 @@ export function createHomeWalkManager(ctx) {
     const P = ctx.P;
     const slot = slotId ? P.HOME_SLOT_MAP[slotId] : null;
 
-    if (act === 'statue') {
+    if (act === 'train') {
+      ctx.startTraining();
+    } else if (act === 'statue') {
       showBossStatueInfo();
     } else if (act === 'trophy') {
       showTrophyRackInfo();
@@ -543,6 +546,7 @@ export function createHomeWalkManager(ctx) {
       if (d <= r) hits.push({ id: s.id, d });
     }
     hits.sort((a, b) => a.d - b.d);
+    if (Math.hypot(pl.pos.x - TRAIN_POS[0], pl.pos.z - TRAIN_POS[1]) < 2.7) return [{ act: 'train', slot: '', label: '🥋 進入訓練場' }];
     const out = [];
     const top = hits.slice(0, 2);
     for (const h of top) {
@@ -614,6 +618,10 @@ export function createHomeWalkManager(ctx) {
           pos.z = s.pos[2] + (dz / d) * minD;
         }
       }
+    }
+    {   // 訓練場木樁
+      const dx = pos.x - TRAIN_POS[0], dz = pos.z - TRAIN_POS[1], d = Math.hypot(dx, dz);
+      if (d < 1.2 && d > 0.001) { pos.x = TRAIN_POS[0] + dx / d * 1.2; pos.z = TRAIN_POS[1] + dz / d * 1.2; }
     }
     // 固定景觀小樹 [-2.9, -7.2]
     {

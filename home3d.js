@@ -1,12 +1,13 @@
 // 星光勇者 · BETA 空中浮島 3D 營地家園場景（對齊概念圖 home_overview / home_edit / home_styles_* / home_night_day）
+import { buildDummy } from './training.js?v=20261231c';
 import * as THREE from 'three';
-import { GLTFLoader } from './lib/GLTFLoader.js?v=20261231b';
-import * as P from './progress.js?v=20261231b';
-import { BUILD } from './monsters.js?v=20261231b';
-import * as BOSS3D from './boss3d.js?v=20261231b';
-import { STAR_TEX } from './world.js?v=20261231b';
-import { buildHomeProp, HOME_PROPS } from './props3d.js?v=20261231b';
-import { getSpriteTex, makeHomeSprite, onSpriteReady } from './sprites3d.js?v=20261231b';
+import { GLTFLoader } from './lib/GLTFLoader.js?v=20261231c';
+import * as P from './progress.js?v=20261231c';
+import { BUILD } from './monsters.js?v=20261231c';
+import * as BOSS3D from './boss3d.js?v=20261231c';
+import { STAR_TEX } from './world.js?v=20261231c';
+import { buildHomeProp, HOME_PROPS } from './props3d.js?v=20261231c';
+import { getSpriteTex, makeHomeSprite, onSpriteReady } from './sprites3d.js?v=20261231c';
 
 // 營地家園 3D 模型快取（GLB 載入前或載入失敗一律自動退回程式生成造型，不可黑畫面）
 const HOME_GLB_KEYS = [
@@ -40,7 +41,7 @@ function notifyHomeGlbReady() {
 function requestHomeGlb(key) {
   if (!HOME_GLB_KEY_SET.has(key) || homeGlbCache.has(key)) return;
   homeGlbCache.set(key, null);
-  homeGlbLoader.loadAsync(`assets/home/${key}.glb?v=20261231b`).then(g => {
+  homeGlbLoader.loadAsync(`assets/home/${key}.glb?v=20261231c`).then(g => {
     g.scene.traverse(o => {
       if (o.isMesh) {
         o.castShadow = false;
@@ -1137,6 +1138,8 @@ export function buildHomeWorld(scene, homeData, bossIds = []) {
   // 2. 建立所有擺放位裝飾
   const decoRoot = new THREE.Group();
   root.add(decoRoot);
+  // 訓練場入口：兩個練習木樁（大廳近景時藏起來，不擋主角）
+  const trainRoot = new THREE.Group(); { const d1 = buildDummy(THREE), d2 = buildDummy(THREE); d1.scale.setScalar(0.92); d2.scale.setScalar(0.7); d2.position.set(1.25, 0, -0.35); d1.rotation.y = Math.PI - 0.4; d2.rotation.y = Math.PI - 0.8; trainRoot.add(d1, d2); trainRoot.position.set(3.1, 0, 6.8); root.add(trainRoot); }
 
   function applySkyTheme(isDay) {
     curIsDay = isDay;
@@ -1261,6 +1264,7 @@ export function buildHomeWorld(scene, homeData, bossIds = []) {
       curLobbyView = !!isLobby;
       // 近景大廳視角時隱藏正前方的 Boss 雕像台，避免擋在鏡頭與勇者中間；家園俯視完整顯示
       if (slotGroups.statue) slotGroups.statue.visible = !curLobbyView;
+      trainRoot.visible = !curLobbyView;
     },
     getSlotAnchorPos,
     islandRadius: R,

@@ -268,10 +268,11 @@ export default function installA(api) {
     chase(e, dt, p, dist) {
       recoverBoss(e, true);
       const hpRatio = e.hp / Math.max(1, e.maxHp);
-      const waitT = 0.28 + 0.44 * hpRatio;
       const airT = 0.34 + 0.16 * hpRatio;
-      if (!e._hop) e._hop = { phase: 'wait', t: 0, dur: airT };
-      const h = e._hop;
+      // 2026-12-31 使用者：跳的次數少約 3 成、間隔忽長忽短，但每一跳落地都會震傷人
+      const nextWait = () => (0.72 + 0.6 * hpRatio) * api.rand(0.5, 1.5);
+      if (!e._hop) e._hop = { phase: 'wait', t: 0, dur: airT, wait: nextWait() };
+      const h = e._hop, waitT = h.wait;
       h.t += dt;
       if (h.phase === 'wait') {
         e.styMove = false;
@@ -294,8 +295,9 @@ export default function installA(api) {
         e.sq = -0.25 * Math.sin(k * Math.PI);
         if (k >= 1) {
           e.pos.copy(h.to); e.root.position.y = 0; e.sq = 0.5;
-          h.phase = 'wait'; h.t = 0;
+          h.phase = 'wait'; h.t = 0; h.wait = nextWait();
           api.fx(e, 'a_slimeHopLand', e.pos, { R: 2.3 });
+          api.hitCircle(e, e.pos, 2.1, 0.26, { push: 0.9 });
           api.sfx('boom');
         }
       }
@@ -311,7 +313,7 @@ export default function installA(api) {
       const hpRatio = e.hp / Math.max(1, e.maxHp);
       const pace = 0.72 + 0.28 * hpRatio;
       e._hopR = [2.6, 3.1, 3.7];
-      e._hopT = [0.85 * pace, 1.65 * pace, 2.52 * pace];
+      { let t = 0; e._hopT = [0.85, 0.8, 0.87].map((g, i) => (t += g * pace * (i ? 1.43 * api.rand(0.62, 1.38) : api.rand(1.0, 1.6)))); }   // 三連跳的節奏每次都不同
       e._hopStart = 0;
       e._from = e.pos.clone();
       e._to = clampIn(p.clone(), 1.5);
@@ -322,7 +324,9 @@ export default function installA(api) {
     update(e, dt, p, dist, big, enr) {
       const idx = e.sub;
       if (idx < 3) {
-        const t0 = e._hopStart, tEnd = e._hopT[idx], dur = tEnd - t0, wind = idx === 0 ? 0.28 : 0.2;
+        const t0 = e._hopStart, tEnd = e._hopT[idx], dur = tEnd - t0, wind = Math.max(0.2, dur - 0.6);   // 蹲得久一點才跳，看牠起跳再閃
+        if (idx === 0 && e.warnMove) e.warnDur = tEnd;
+       
         const u = e.st - t0;
         if (u < wind) {
           e.sq = 0.56 * (u / wind);
@@ -337,7 +341,7 @@ export default function installA(api) {
             clearList(e); api.sfx(idx === 2 ? 'bigBoom' : 'boom'); api.shake(0.22 + idx * 0.08);
             const R = e._hopR[idx];
             api.fx(e, 'a_slimeSplash', e._to, { R, n: 32 + idx * 10 });
-            api.hitCircle(e, e._to, R - 0.1, [0.36, 0.44, 0.56][idx], { push: idx === 2 ? 1.4 : 0.6 });
+            api.hitCircle(e, e._to, R - 0.1, [0.48, 0.58, 0.76][idx], { push: idx === 2 ? 1.8 : 1.0 });
             if (idx === 2) {
               // 最後一跳落地分裂出 2 隻脆弱小史萊姆
               api.adds(e, { n: 2, type: 'slime', hp: 0.16, atk: 0.34, cap: 4, R: 2.6, at: e._to });
@@ -388,7 +392,7 @@ export default function installA(api) {
           e.sub = 1; e.pos.copy(e._ssTo); e.root.position.y = 0; e.sq = 0.6;
           clearList(e); api.sfx('bigBoom'); api.shake(0.36);
           api.fx(e, 'a_slimeSplash', e._ssTo, { R: 4.3, n: 48 });
-          api.hitCircle(e, e._ssTo, 4.2, 0.84, { push: 1.8 });
+          api.hitCircle(e, e._ssTo, 4.2, 1.1, { push: 2.2 });
           api.adds(e, { n: 2, type: 'slime', hp: 0.16, atk: 0.34, cap: 4, R: 3.0, at: e._ssTo });
           for (let i = 0; i < 5; i++) api.shot(e, i * api.TAU / 5 + 0.3, 6.6, 0.38, { x: e._ssTo.x, z: e._ssTo.z, th: 'slime', size: 1.15, life: 2.2 });
         }

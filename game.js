@@ -1,31 +1,32 @@
 // DailyStudy · 遊戲主程式
 // 角色／骷髏模型：KayKit (Kay Lousberg) CC0；史萊姆、菇菇、場景為程式生成原創造型
 import * as THREE from 'three';
-import { GLTFLoader } from './lib/GLTFLoader.js?v=20261231b';
+import { GLTFLoader } from './lib/GLTFLoader.js?v=20261231c';
 import * as SkeletonUtils from './lib/SkeletonUtils.js';
-import * as P from './progress.js?v=20261231b';
+import * as P from './progress.js?v=20261231c';
 // 試玩新功能開關（家長專區開啟，只存在這台裝置；孩子的裝置預設關閉）：特殊關卡、星光通行證、營地家園
 // 小遊戲、星光通行證、營地家園：預設開啟，家長可在「家長專區 → 遊戲」對這台裝置關閉
 const BETA = P.preview || /[?&]beta=1/.test(location.search) || (() => { try { return localStorage.getItem('heroFeatOff') !== '1'; } catch (_) { return true; } })();
 const BETA_TOOLS = /[?&]beta=1/.test(location.search);   // 測試工具只有網址加 beta=1 才顯示
 P.setBeta(BETA);
-import { buildWorld as buildStageWorld, STAR_TEX } from './world.js?v=20261231b';
-import { BUILD } from './monsters.js?v=20261231b';
-import * as AU from './audio.js?v=20261231b';
-import * as Study from './study/study.js?v=20261231b';
-import * as NewHero from './newhero.js?v=20261231b';
-import * as WING3D from './wings3d.js?v=20261231b';
-import * as PETS3D from './pets3d.js?v=20261231b';
-import * as BOSS3D from './boss3d.js?v=20261231b';
-import { createSpecialManager, buildMimic } from './special.js?v=20261231b';
+import { buildWorld as buildStageWorld, STAR_TEX } from './world.js?v=20261231c';
+import { BUILD } from './monsters.js?v=20261231c';
+import * as AU from './audio.js?v=20261231c';
+import * as Study from './study/study.js?v=20261231c';
+import * as NewHero from './newhero.js?v=20261231c';
+import * as WING3D from './wings3d.js?v=20261231c';
+import * as PETS3D from './pets3d.js?v=20261231c';
+import * as BOSS3D from './boss3d.js?v=20261231c';
+import { createSpecialManager, buildMimic } from './special.js?v=20261231c';
 BUILD.mimic = buildMimic;
-import * as HOME3D from './home3d.js?v=20261231b';
-import { createHomeWalkManager } from './homewalk.js?v=20261231b';
-import { windFx, precompileWindFx, getWindFxPoolStats } from './windfx.js?v=20261231b';
-import { skillFx, precompileSkillFx, skillFxStats, bossShotMesh, tickBossShots } from './skillfx.js?v=20261231b';
-import { createBossMoves } from './bossmoves.js?v=20261231b';
-import { buildLoot } from './props3d.js?v=20261231b';
-import { SKILL_ICO, GEAR_ICO, ICO } from './icons.js?v=20261231b';
+import * as HOME3D from './home3d.js?v=20261231c';
+import { createHomeWalkManager } from './homewalk.js?v=20261231c';
+import { windFx, precompileWindFx, getWindFxPoolStats } from './windfx.js?v=20261231c';
+import { skillFx, precompileSkillFx, skillFxStats, bossShotMesh, tickBossShots } from './skillfx.js?v=20261231c';
+import { createBossMoves } from './bossmoves.js?v=20261231c';
+import createTraining, { buildDummy } from './training.js?v=20261231c';
+import { buildLoot } from './props3d.js?v=20261231c';
+import { SKILL_ICO, GEAR_ICO, ICO } from './icons.js?v=20261231c';
 
 // ================= 平衡數值（之後 100 關都從這裡調） =================
 const CLASSES = {
@@ -231,13 +232,12 @@ const CHAL_STAR = [0, 1.617, 1.565, 1.384];
 const CHAL_EVEN = [100.4, 91.9, 88.3, 124.8, 116.7, 85.9, 104.5, 95.8, 117.9, 114.1, 97.8, 98.6, 101.2, 77.0];
 const CHAL_CLS = [96, 98, 99, 109];
 // 雙人合作 Boss 關傷害倍率（第 8、16…120 關）：目標約 80%，單人不套；第 16 關改由大絕招單獨調弱
-const COOP_EVEN = [139.3, 100, 147.8, 143.7, 130.9, 113.7, 162.6, 146.6, 145.4, 136.5, 137.3, 114.7, 129.0, 138.4, 114.8];
 const BOSS_PCT = { early: 0.3, main: 0.5, star: 0.58, mob: 0.3 };   // 傷害裡按最大生命比例算的部分（mob＝一般怪，第 25 關起）
 const FLOWER_HEAL = 0.18;   // 每波之間的補血花
 /*END*/
 const SOLO_ATK = 1;   // 單人主線全部關卡的攻擊倍率（雙人不套）。模擬：1.12 會讓認真裝勝率從約 72% 掉到約 35%
 const SOLO_BOSS_CLS = [[102, 102, 99, 99], [98, 98, 102, 102], [99, 99, 101, 101], [107, 107, 94, 94], [101, 97, 102, 101], [101, 101, 101, 96], [100, 102, 103, 95], [101, 97, 101, 100], [94, 99, 104, 103], [107, 106, 94, 94], [104, 98, 98, 100], [100, 99, 100, 101], [100, 100, 100, 101], [106, 95, 101, 99], [100, 101, 102, 97]];   // 單人主線 Boss 關各職業再校正（順序同 BOSS_CLS；雙人不套）
-const SOLO_BOSS = { 8: 0.899, 16: 0.92, 24: 0.879, 32: 1.12, 40: 0.923, 48: 0.911, 56: 0.873, 64: 0.888, 72: 0.885, 80: 1.055, 88: 0.938, 96: 0.86, 104: 0.919, 112: 0.936, 120: 0.899 };   // 單人主線 Boss 關的攻擊倍率（雙人不套）；2026-12-31 以使用者的操作水準校正：認真裝約 80～88%
+const SOLO_BOSS = { 8: 0.899, 16: 0.825, 24: 0.879, 32: 1.12, 40: 0.923, 48: 0.911, 56: 0.873, 64: 0.955, 72: 0.885, 80: 1.134, 88: 0.938, 96: 0.925, 104: 0.988, 112: 0.936, 120: 0.899 };   // 單人主線 Boss 關的攻擊倍率（雙人不套）；2026-12-31 以使用者的操作水準校正：認真裝約 80～88%
 // 家長專區的難度：[名稱, 怪物攻擊力倍率, 出招頻率倍率]。普通＝基準，血量、打法不變；只套單人主線。存在這台裝置，重新開始也保留
 const DIFF_LV = { easy: ['簡單', 0.9, 1], normal: ['普通', 1, 1], hard: ['困難', 1.1, 1.08] };
 let diffRate = 1;   // 這一場的出招頻率倍率
@@ -257,13 +257,14 @@ function clsEven(key, adv) {
   const row = mode === 'challenge' && curStage === P.STAGES ? DRAGON_CLS[chalStar - 1] : mode === 'challenge' ? CHAL_CLS : mode !== 'main' ? null : P.isBossStage(curStage) ? BOSS_CLS[curStage / 8 - 1] : MOB_CLS[evenSeg(curStage)];
   if (!row) return 1;
   const k = ['paladin', 'berserker', 'elem', 'star'].indexOf(adv), pick = (r) => (k >= 0 ? r[k] : key === 'knight' ? (r[0] + r[1]) / 2 : (r[2] + r[3]) / 2) / 100;
-  return pick(row) * (mode === 'main' && !coopMode && P.isBossStage(curStage) ? pick(SOLO_BOSS_CLS[curStage / 8 - 1]) : 1);
+  return pick(row) * (mode === 'main' && P.isBossStage(curStage) ? pick(SOLO_BOSS_CLS[curStage / 8 - 1]) : 1);
 }
 const MAIN_CD = { boss: 0.8, half: 0.7, elite: 0.88, mob: 0.88 };   // 主線怪物出招空檔縮短（預警時間不變）；Boss 剩一半血以下更快
 const ENDLESS_UP = { hp: 1.1, atk: 1.2 };   // 無盡練功：所有怪血量 +10%、傷害 +20%
-const COOP = { mobHp: 1.45, hp: 1.9, atk: 1.0, cdMul: 0.9, summon: 3 };   // 合作模式難度係數（小怪/精英 1.45×、Boss 本體 1.9×；只在 coopMode 套用）
+// 2026-12-31 使用者定案：雙人＝單人普通難度的數值 × 下面的倍率，血量主要靠強的多出力
+const COOP = { mobHp: 1.5, hp: 2.0, atk: 1.2, cdMul: 1, summon: 3 };   // Boss 血量 2 倍、小怪 1.5 倍、傷害 1.2 倍、出招和單人一樣；模擬：弱的單打 25%，和普通隊友一起 85%，兩個普通玩家 97%
 const REVIVE = { dist: 1.5, time: 3.0, hpPct: 0.30, iframe: 3.0 };   // 合作倒地救援參數
-const coopAtk = () => COOP.atk * (mode === 'main' && P.isBossStage(curStage) ? COOP_EVEN[curStage / 8 - 1] / 100 : 1);
+const coopAtk = () => COOP.atk;
 const TIME_LIMIT = 600;          // 10 分鐘
 const ARENA = 20;                // 場地半徑
 let curArena = ARENA;            // 目前場地半徑（BETA 救援關卡放大用，一般永遠＝ARENA）
@@ -596,7 +597,8 @@ const ULT_WIND = 1.45;   // 大絕招預備動作加快倍率（約 2 秒 → 1.
 const bmKey = (e) => (e.star ? 'dragon' + e.star : e.type);   // 三隻星龍各有自己的招式
 const isUlt = (e) => { const u = e && e.boss && BM.ults[bmKey(e)]; return !!u && (u.move === e.state || !!(u.list && u.list.includes(e.state))); };
 function telegraph(pos, radius, dur, opts = {}) {
-  const quiet = !!teleOwner && teleOwner.boss && mode === 'main' && !isUlt(teleOwner);
+  const quiet = !!teleOwner && teleOwner.boss && ((mode === 'main' && !isUlt(teleOwner)) || (mode === 'train' && TR.hideTele));
+  if (mode === 'train') dur /= TR.speed;
   if (teleOwner && isUlt(teleOwner)) { const rem = Math.max(0, (BOSS_WARN_MOVES[teleOwner.state] || 0) - (teleOwner.ultT || 0)); dur = dur <= rem ? dur / ULT_WIND : rem / ULT_WIND + dur - rem; }
   const g = new THREE.Group();
   const arc = opts.arc || Math.PI * 2;
@@ -3234,6 +3236,8 @@ const FLAME = { fire: ['#ff3a0a', '#ffa030', ['#fff0a0', '#ffb04d', '#ff6a2a', '
 const DRAGON_HP = [0, 1, 1.22, 0.82];    // 最終龍各星級血量係數（實際 ×1.2／×1.83／×1.64）
 const BOSS_SIZE = 2.4, BOSS_RAD = 1.25;   // 碰撞半徑 1.6→1.25（2026-12-19 Boss 外觀縮小後配合）
 const BOSS_H = 5.4;   // 2026-12-19 使用者：Boss 約主角（高 2.7）的 2 倍；最終星龍（dragon，第 120 關與星級挑戰）不縮   // Boss 外觀放大 2.4 倍才有魄力；碰撞半徑只放大 1.6 倍，攻擊範圍不會跟著暴增
+// 2026-12-31 使用者：每章最終 Boss（第 24／48／72／96／120 關）體型 1.5 倍；碰撞半徑只放大 1.25 倍，招式範圍不變
+const CH_BOSS_BIG = { grassKing: 1.5, queenTree: 1.5, hourglassLord: 1.5, frostColossus: 1.5, dragon: 1.5 }, CH_BOSS_RAD = 1.25;
 function kayRef() { const g = new THREE.Group(), m = new THREE.Mesh(new THREE.BoxGeometry(0.8, 1.75, 0.8)); m.position.y = 0.875; g.add(m); return g; }   // 骨架角色的身高參考（Q 版 3D 模型較壯，取原身高 7 成）
 function spawnEnemy(type, pos, elite = false, bossBig = false) {
   const d = ENEMY[type], sc = stageScale, eh = elite ? 6 : 1, hpBump = bossBig ? 1 : DIFF_BUMP;
@@ -3241,10 +3245,12 @@ function spawnEnemy(type, pos, elite = false, bossBig = false) {
     moves: elite ? [...new Set([...d.moves.filter(m => m !== 'summonOnly'), 'slam', 'charge'])] : d.moves,   // 菁英多會重擊、衝撞
     state: 'spawn', st: 0, cd: rand(0.5, 1.5), stun: 0, slow: 0, alive: true, tele: null, sq: 0, lean: 0, lift: 0 };
   const size = (d.scale || 1) * (elite ? 1.35 : 1) * (bossBig ? BOSS_SIZE : 1);
+  const bigK = (bossBig && !(type === 'dragon' && mode === 'challenge') && CH_BOSS_BIG[type]) || 1;   // 星級挑戰的星龍本來就更大，不再放大
+  if (bigK > 1) e.radius *= CH_BOSS_RAD;
   const kay3d = !d.build && BOSS3D.boss3dReady(type);   // 骷髏將軍／骷髏法師／暗影騎士長：有上色好的 3D 模型就不用骨架角色
   if (d.build || kay3d) {
     const dStar = bossBig && type === 'dragon' && mode === 'challenge' ? DRAGON_STAR[chalStar] : null;
-    let model = d.build ? BUILD[d.build]() : kayRef(); model.scale.multiplyScalar(size * (dStar ? dStar.size : 1));
+    let model = d.build ? BUILD[d.build]() : kayRef(); model.scale.multiplyScalar(size * (dStar ? dStar.size : 1) * (bigK > 1 && type === 'dragon' ? bigK : 1));
     const m3 = BOSS3D.buildBoss3d(type, model) || (d.build ? BOSS3D.buildBoss3d(d.build, model) : null);
     if (m3) { model = m3; e.m3d = m3; }   // 有上色好的 3D Boss 就換外觀（含三頭炎龍與星級挑戰龍）
     if (dStar) { recolorDragon(model, chalStar); e.star = chalStar; e.flame = dStar.flame; e.dispName = dStar.name; e.moves = BM.sets[bmKey(e)] || [...d.moves, ...dStar.extra]; e.radius *= dStar.size; }
@@ -3254,7 +3260,7 @@ function spawnEnemy(type, pos, elite = false, bossBig = false) {
     if (elite) e.mats.forEach(m => m.color.lerp(new THREE.Color('#ff7a6a'), 0.35));
     e.root.updateMatrixWorld(true);
     let box = new THREE.Box3().setFromObject(model);
-    if (bossBig && type !== 'dragon' && box.max.y - box.min.y > 0.1) { const k = BOSS_H / (box.max.y - box.min.y); model.scale.multiplyScalar(k); model.position.y *= k; e.root.updateMatrixWorld(true); box = new THREE.Box3().setFromObject(model); e.shrink = k; }
+    if (bossBig && type !== 'dragon' && box.max.y - box.min.y > 0.1) { const k = BOSS_H * bigK / (box.max.y - box.min.y); model.scale.multiplyScalar(k); model.position.y *= k; e.root.updateMatrixWorld(true); box = new THREE.Box3().setFromObject(model); e.shrink = k; }
     e.height = box.max.y + 0.45; e.fly = !!d.fly;
     e.root.add(blobShadow(Math.max(1.4, d.radius * 1.9 * (elite ? 1.3 : 1) * (bossBig ? BOSS_SIZE * 0.8 * Math.min(1, e.shrink || 1) : 1))));
     e.root.scale.setScalar(0.01);
@@ -3438,7 +3444,7 @@ function damageEnemy(e, mult, opts = {}, pl = null) {
   if (sid && (ADV_SK[att.adv] || []).includes(sid)) am *= ADV_SK_MUL[att.adv] || 1.25;
   const atk = am * att.atk * (att.buff > 0 ? att.buffMul || 1.28 : 1) * (opts.skill ? 1 + att.skillBonus / 100 : 1);
   const { d, crit } = calcDmg(atk, mult, e.def, att.crit + (opts.critAdd || 0));
-  e.hp -= d;
+  e.hp -= d; if (mode === 'train') { TR.onDamage(d); e.hp = e.maxHp; }
   if (att && att.cStat) { att.cStat.totalDmg += d; if (e.boss) att.cStat.bossDmg += d; }
   if (e.boss && players.length > 1) { e.dmgHist = e.dmgHist || []; e.dmgHist.push({ pl: att, d, t: e.age || 0 }); }
   floatText(d, e.pos, (crit ? 'crit' : '') + (opts.skill ? ' skill' : ''), clamp(0.82 + 0.2 * Math.log2(1 + d / Math.max(1, att.atk)), 0.85, 1.5)); AU.sfx(guarded ? 'block' : crit ? 'crit' : att.key === 'mage' ? 'hitm' : 'hitk');
@@ -3526,6 +3532,7 @@ function killEnemy(e, killer = null) {
 // 玩家倒下：單人直接結束；多人進入倒地狀態等隊友救，全倒才輸
 function handlePlayerDown(p) {
   if (!p || p.state === 'dead' || p.state === 'down') return;
+  if (mode === 'train') { p.hp = p.maxHp; floatText('恢復！', p.pos, 'heal'); return; }
   if (BETA && SP.onPlayerDown(p)) return;
   p.hp = 0;
   p.a.root.position.y = 0;
@@ -3590,6 +3597,7 @@ function hurtPlayer(src, mult, target = player) {
     d = softenHit(p, d);
     d = mageAbsorb(p, sigAbsorb(p, d)); p.hp -= d; floatText(d || '護盾', p.pos, d ? 'hurt' : 'info'); AU.sfx('block');
     if (BETA) SP.onPlayerHurt(p);
+    if (mode === 'train') TR.onHurt();
     if (d) noteHurt(p);   // 護盾全部擋下不算受傷
     p.a.play(p.c.anim.blockHit, { loop: false, speed: 1.4 });
     later(0.3, () => p && !p.disposed && p.state === 'block' && p.a.play(p.c.anim.block));
@@ -3612,6 +3620,7 @@ function hurtPlayer(src, mult, target = player) {
     }
     d = mageAbsorb(p, sigAbsorb(p, d)); p.hp -= d; floatText(d || '護盾', p.pos, d ? 'hurt' : 'info'); AU.sfx(d ? 'hurt' : 'block');
     if (BETA) SP.onPlayerHurt(p);
+    if (mode === 'train') TR.onHurt();
     if (d) noteHurt(p);   // 護盾全部擋下不算受傷
     if (isLocal(p) && window.__dmgLog) { const k = (src ? src.type : '?') + (mult > 1.5 ? '-slam' : ''); window.__dmgLog[k] = (window.__dmgLog[k] || 0) + d; }
     p.a.flash('#ff4060', 0.15);
@@ -3929,7 +3938,7 @@ function tornado(follow, dur, rad = 1, gold = false) {
 const FX_SHEETS = {};
 const FX_N = { tornado_blue: 23, spin_gold: 24, spin_fire: 24, judge: 24, bash: 24, roar: 24, leap: 24, spin_lv1: 24, mage_fire: 24, mage_fire_blue: 24, mage_nova: 24, mage_heal: 24, mage_heal_gold: 24, mage_blink: 24, mage_storm: 24, knight_crush: 24, knight_crush_aw: 24, knight_flame: 24, knight_flame_aw: 24, mage_chain: 24, mage_chain_aw: 24, mage_vortex: 24, mage_vortex_aw: 24, dodge: 24, perfect_dodge: 24, perfect_block: 24, block_shield: 24 };   // 每張序列圖的格數（6×4）
 function fxSheet(name, cols, rows, n) {
-  if (!FX_SHEETS[name]) { const t = new THREE.TextureLoader().load(`assets/fx/${name}.webp?v=20261231b`); t.colorSpace = THREE.SRGBColorSpace; FX_SHEETS[name] = { t, cols, rows, n }; }
+  if (!FX_SHEETS[name]) { const t = new THREE.TextureLoader().load(`assets/fx/${name}.webp?v=20261231c`); t.colorSpace = THREE.SRGBColorSpace; FX_SHEETS[name] = { t, cols, rows, n }; }
   return FX_SHEETS[name];
 }
 // 序列圖：整張一個 sprite（不再拆上下兩層，避免中間一條切線、怪物一半在前一半在後）。
@@ -4895,6 +4904,7 @@ function updateEnemy(e, dt) {
   teleOwner = e;
   if (isUlt(e) && e.stun > 0) { e.stun = 0; if (e.frozen) { e.frozen = false; restoreEm(e.mats); } }   // 大絕招不會被暈眩、冰凍打斷
   if (isUlt(e)) { const w = BOSS_WARN_MOVES[e.state] || 0; if ((e.ultT || 0) < w) { e.st += dt * (ULT_WIND - 1); e.ultT = (e.ultT || 0) + dt * ULT_WIND; } }
+  if (mode === 'train' && e.boss && e.state !== 'chase' && e.state !== 'spawn') e.st += dt * (TR.speed - 1);   // 閃避練習的快慢
   if (!e.boss) BM.mob.snap(e);
   try { updateEnemyCore(e, dt); } finally { teleOwner = null; }
   if (!e.boss) BM.mob.tick(e, dt);   // 小怪與菁英的招式粒子
@@ -4978,6 +4988,11 @@ function updateEnemyCore(e, dt) {
   }
   switch (e.state) {
     case 'chase': {
+      if (mode === 'train') {   // 訓練場：木樁站著不動；練習閃避的怪物只會走近，出招由訓練場安排
+        enemyFace(e, p.x, p.z); const hx = e.homeX - e.pos.x, hz = e.homeZ - e.pos.z, far = e.boss ? dist > 4.6 : Math.hypot(hx, hz) > 0.15;
+        if (far) { if (e.boss) moveToward(e, p.x, p.z, sp, dt); else { e.pos.x += hx * Math.min(1, dt * 3); e.pos.z += hz * Math.min(1, dt * 3); } }
+        eAnim(e, far && e.boss ? 'walk' : 'idle'); break;
+      }
       if (e.flinchT > 0) { e.flinchT = Math.max(0, e.flinchT - dt); eAnim(e, 'idle'); break; }
       if (e.disguise) {   // 杯子蛋糕怪：假裝是甜點，靠近、被打或偽裝滿 2 秒自動現形追擊
         if (e.age > 2.0 || alivePlayers().some(pl => Math.hypot(pl.pos.x - e.pos.x, pl.pos.z - e.pos.z) < 3.6) || e.hp < e.maxHp) { e.disguise = false; e.cd = 0; floatText('是怪物！', e.pos, 'info'); }
@@ -5665,7 +5680,7 @@ function bossMood(dur, amt) {
 }
 function clearMood() { moodN++; if (moodBase) { sun.intensity = moodBase[0]; hemi.intensity = moodBase[1]; moodBase = null; } }
 const BM = createBossMoves({
-  mood: bossMood, isCoop: () => coopMode, key: bmKey, owner: () => teleOwner,
+  mood: bossMood, isCoop: () => coopMode, key: bmKey, owner: () => teleOwner, ultWind: ULT_WIND, onHit: (e) => { if (mode === 'train') TR.onBossHit(e); },
   rand, clamp, addFx, skFx, ring, burst, telegraph, clearTele, done, later, moveToward,
   lowGfx: () => !!gfx.lv, canFx: inBattleFx, playing: () => state === 'play',
   pix: () => (renderer.domElement.clientHeight || innerHeight) * renderer.getPixelRatio() / (2 * Math.tan((camera.fov || 40) * Math.PI / 360)),
@@ -5680,7 +5695,8 @@ const BM = createBossMoves({
     const x = o.x ?? e.pos.x + Math.sin(ang) * (e.radius + 0.3), z = o.z ?? e.pos.z + Math.cos(ang) * (e.radius + 0.3), th = o.th || bossTh(e), size = o.size || 1.25, life = o.life || 2.8;
     const m = bossShotMesh(th, size); m.rotation.y = ang; m.position.set(x, 1.4, z); scene.add(m);
     projectiles.push({ m, friendly: false, v: new THREE.Vector3(Math.sin(ang) * speed, 0, Math.cos(ang) * speed), life, src: e, mult, th, color: (SHOT[e.d.shot] || SHOT.spore)[1], slowHit: o.slow || 0, homing: !!o.homing, homeTarget: e.target || player });
-    if (isNetHost()) netEmit('eproj', { kind: 'bm', x: +x.toFixed(2), z: +z.toFixed(2), vx: +(Math.sin(ang) * speed).toFixed(2), vz: +(Math.cos(ang) * speed).toFixed(2), life, th, size, hm: o.homing ? 1 : 0 });
+    if (isNetHost()) netEmit('eproj', { kind: 'bm', x: +x.toFixed(2), z: +z.toFixed(2), vx: +(Math.sin(ang) * speed).toFixed(2), vz: +(Math.cos(ang) * speed).toFixed(2), life, th, size, hm: o.homing ? 1 : 0, k: bmKey(e) });
+    return m;
   },
 });
 for (const [k, m] of Object.entries(BM.moves)) { if (XM[k]) console.error('招式名稱和原本的重複', k); XM[k] = m; if (m.warn) BOSS_WARN_MOVES[k] = m.warn; }
@@ -5698,7 +5714,7 @@ function disposeEnemy(e) {
 }
 // Boss 召喚一群弱小手下（o：n 隻數、type、hp 血量倍率、atk、cap 場上上限、R 出現半徑、at 中心、angs 指定角度）。Boss 倒下時一起消失，不算擊殺任務
 function bossAdds(boss, o = {}) {
-  if (isNetGuest()) return 0;
+  if (isNetGuest() || mode === 'train') return 0;
   const on = enemies.filter(x => x.alive && !x.boss).length, n = Math.max(0, Math.min(o.n || 3, Math.min(8, o.cap || 8) - on)), c = o.at || boss.pos, type = o.type || boss.d.summon || CHAPTER_MON[P.chapterOf(curStage)].a, out = [];
   for (let i = 0; i < n; i++) {
     const a = o.angs ? o.angs[i % o.angs.length] : i / n * Math.PI * 2 + rand(-0.2, 0.2), R = o.R ?? 3.5, sp = new THREE.Vector3(c.x + Math.sin(a) * R, 0, c.z + Math.cos(a) * R), L = Math.hypot(sp.x, sp.z);
@@ -6106,6 +6122,7 @@ function updateHUD() {
     if (isHelper) { $('today').textContent = `🤝 幫手模式（不扣時間・本週幫忙獎勵剩 ${P.helpRewardsLeft(sv)} 次）`; $('today').classList.remove('warn'); }
     else { const L = graceLeft >= 0 ? graceLeft : P.battleLeft(sv); $('today').textContent = `${graceLeft >= 0 ? '⏰ 加時' : '今日'} ${Math.floor(L / 60)}:${String(Math.floor(L % 60)).padStart(2, '0')}`; $('today').classList.toggle('warn', graceLeft >= 0 || L < 60); }
   }
+  if (mode === 'train') { $('timer').textContent = mmss(TEST ? P.DAY.camp : P.campLeft(sv)); $('today').textContent = ''; }
   const boss = enemies.find(e => e.boss && e.alive);
   if (boss) window.__bossHp = Math.round(boss.hp / boss.maxHp * 100);
   const setCd = (id, v, max) => { $(id).querySelector('.cd').style.setProperty('--p', max ? Math.max(0, v / max) : 0); };
@@ -6136,7 +6153,7 @@ function updateHUD() {
     pb.querySelector('.pot-cd').textContent = p.potionCd > 0 ? Math.ceil(p.potionCd) : '';
   }
   const bossList = enemies.filter(e => e.alive && e.boss && e.bar);   // Boss 戰：最上面一排，左邊主角、右邊 Boss（兩隻就上下兩條），不擋戰場
-  if (hudBossN !== bossList.length) { hudBossN = bossList.length; $('hud').classList.toggle('bossfight', hudBossN > 0); }
+  if (hudBossN !== bossList.length) { hudBossN = bossList.length; $('hud').classList.toggle('bossfight', hudBossN > 0); $('hud').style.setProperty('--bn', Math.max(1, hudBossN)); }
   for (const e of enemies) {
     if (!e.bar) continue;
     const bi = e.boss ? bossList.indexOf(e) : -1;
@@ -6299,7 +6316,7 @@ const HW = createHomeWalkManager({
   getHomeWorld: () => (world && world.isHome ? world : null),
   getInput: () => input,
   getCampLeft: () => (!sv ? 0 : (TEST && !sv.__forceCampTimer) ? P.DAY.camp : P.campLeft(sv)),
-  toast, burst, ring, lightFlash,
+  toast, burst, ring, lightFlash, startTraining: () => startTraining(),
   onEnter: () => {
     closeShopDetail(true); clearDyePreview(true);
     camp2PanelOpen = false; camp2ShopOpen = false; camp2PassOpen = false; campHomeEdit = false; campBossShelfOpen = false;
@@ -6377,7 +6394,10 @@ function loop() {
         if (net.stateAcc >= 0.05) { net.stateAcc = 0; sendGuestState(); }
         checkNetHeartbeat();
       } else {
-        if (!inSlow && (!isNetHost() || net.battleStarted)) {
+        if (mode === 'train') {
+          TR.update(simDt);
+          if (!TEST) { sv.campUsed += simDt; if (P.campLeft(sv) <= 0 && TR.active) { TR.end(); setTimeout(() => { endDemo(); toast('⏰ 今天的營地時間用完了，明天再來練習！', 3000); }, 0); } }
+        } else if (!inSlow && (!isNetHost() || net.battleStarted)) {
           timeLeft -= simDt;
           if (mode === 'endless') {      // 無盡：用每天剩下的時間；剩 30 秒宣告最後一波（換波空檔時就是下一波），打完就結束（最多再給 2 分鐘）
             if (!endlessFinal && timeLeft <= P.ENDLESS.warn) { endlessFinal = true; curWaves.length = Math.max(1, waveIdx + (enemies.some(e => e.alive) ? 1 : 2)); banner('⏰ 時間快到了！這是最後一波', 2.5); }
@@ -6543,7 +6563,7 @@ function loop() {
     const spType = (BETA && state === 'play') ? SP.isActive() : null;
     const camCfg = (BETA && spType && SP.getCameraConfig) ? SP.getCameraConfig() : null;
     const spZoom = camCfg && camCfg.zoom ? camCfg.zoom : (spType === 'crystal' ? 1.24 : (spType ? 1.18 : 1));
-    const wantZoom = bossOn ? (bossOn.type === 'dragon' ? BOSS_CAM_DRAGON : BOSS_CAM) : spZoom;
+    const wantZoom = bossOn ? (bossOn.type === 'dragon' ? BOSS_CAM_DRAGON : BOSS_CAM) * (!CH_BOSS_BIG[bossOn.type] || bossOn.star ? 1 : bossOn.type === 'dragon' ? 1.27 : 1.12) : spZoom;
     camZoom += (wantZoom - camZoom) * Math.min(1, (dt || 0.016) * 1.5);
     if (bossOn) { target.x += (bossOn.pos.x - target.x) * 0.25; target.z += (bossOn.pos.z - target.z) * 0.25; }
     else if (camCfg && camCfg.centerBias != null) { const b = camCfg.centerBias; target.x *= b; target.z = target.z * b + (camCfg.zOff || 0) * (1 - b); }
@@ -6649,6 +6669,7 @@ async function startStage(opts = {}) {
     }
   }
   const bossP = bossPreloadIds.length ? BOSS3D.preloadBoss3d(bossPreloadIds) : null;
+  if (opts.train) { need.push(ENEMY.general.kay); await Promise.race([BOSS3D.preloadBoss3d(['general']), new Promise(r => setTimeout(r, 2500))]); }
   const wantCoop = Boolean(COOP_BOT || opts.coop || opts.peer);
   const altCls = sv.cls === 'knight' ? 'mage' : 'knight';
   if (P.canSummon(sv)) need.push(CLASSES[altCls].model);
@@ -6723,7 +6744,7 @@ function startStageNow(opts = {}) {
   coopHelpMode = opts.coop && opts.coopModeType === 'help' ? 'help' : 'normal';
   coopHelperRole = opts.coop ? (opts.coopHelper || null) : null;
   isHelper = startAsHelper;
-  mode = opts.endless ? 'endless' : opts.challenge ? 'challenge' : (BETA && opts.special ? 'special' : 'main'); chalStar = opts.star || 1; graceLeft = -1;
+  mode = opts.train ? 'train' : opts.endless ? 'endless' : opts.challenge ? 'challenge' : (BETA && opts.special ? 'special' : 'main'); chalStar = opts.star || 1; graceLeft = -1;
   const key = sv.cls; cls = key; curStage = mode === 'endless' ? P.endlessStage(sv) : mode === 'special' ? (opts.stage || P.dailySpecialStage(sv)) : (opts.stage || sv.stage);
   stageScale = P.stageScaleFor(sv, mode === 'challenge' ? P.STAGES : curStage, mode !== 'main');
   if (mode === 'challenge') { const k = P.CHALLENGE[chalStar - 1]; stageScale.hp *= k.hp * (curStage === P.STAGES ? DRAGON_HP[chalStar] : 1); stageScale.atk *= curStage === P.STAGES ? DRAGON_ATK[chalStar] / 100 : k.atk * CHAL_STAR[chalStar] * CHAL_EVEN[curStage / 8 - 1] / 100; }   // 全破後 Boss 挑戰：用最終關強度×星級
@@ -6734,7 +6755,7 @@ function startStageNow(opts = {}) {
   if (mode === 'endless') { stageScale.hp *= ENDLESS_UP.hp; stageScale.atk *= ENDLESS_UP.atk; }
   if (coopMode) { stageScale.hp *= COOP.mobHp; stageScale.atk *= coopAtk(); }
   diffRate = !coopMode && mode === 'main' ? DIFF_LV[diffOf(curStage)][2] : 1;
-  if (coopMode) { /* 雙人不套難度 */ } else if (mode === 'main') stageScale.atk *= SOLO_ATK * (SOLO_BOSS[curStage] || 1) * DIFF_LV[diffOf(curStage)][1];
+  if (mode === 'main') stageScale.atk *= SOLO_ATK * (SOLO_BOSS[curStage] || 1) * (coopMode ? 1 : DIFF_LV[diffOf(curStage)][1]);   // 雙人固定用普通難度
   bossMain = boss && mode === 'main' && !isHelper; bossLong = bossMain || (boss && isHelper) || mode === 'challenge';
   if (bossMain && !TEST) { sv.bossTry = sv.day; P.save(sv); }   // 一進 Boss 關就算今天挑戰過了（中途關掉也算）
   if (isHelper && !TEST) { sv.helpDay = sv.day; P.save(sv); }   // 幫手開戰即記錄今天已幫過（不記 bossTry）
@@ -6788,6 +6809,7 @@ function startStageNow(opts = {}) {
   state = 'play';
   waveIdx = -1; waveDelay = 0;
   const ch = P.chapterOf(curStage);
+  if (opts.train) { timeLeft = stageTime = 9999; $('wave').textContent = '🥋 訓練場'; $('today').textContent = ''; AU.music('battle', ch - 1); return true; }
   if (isNetCoop) {
     if (net.role === 'host') {
       if (coopPreReady) {
@@ -6817,6 +6839,7 @@ function startStageNow(opts = {}) {
 function cleanup() { clearMood();
   curArena = ARENA; endBossIntro(); resultPose = false; $('boss-plate').classList.remove('show');
   if (BETA) HW.exit();
+  TR.end();
   if (BETA) SP.cleanup();
   $('daily-sp-modal')?.classList.add('hidden');
   closeGearTip();
@@ -7424,7 +7447,7 @@ function openCampNow() {
   $('title').classList.add('hidden'); $('result').classList.add('hidden'); $('hud').classList.add('hidden'); $('pet-pick').classList.add('hidden'); closeConfirmModal(false); closeGearTip(); closeSkillTip();
   camp2PanelOpen = false; camp2ShopOpen = false; camp2ShopDetail = null; camp2InspectId = null; camp2ShopTab = 'all'; dyePreview = null;
   camp2PassOpen = false; campHomeEdit = false; campHomeSlot = null; campBossShelfOpen = false;
-  $('c2-map-modal').classList.add('hidden');
+  $('c2-map-modal').classList.add('hidden'); closeGoMap();
   $('camp').classList.remove('dye-previewing', 'detail-3d-open', 'panel-open', 'pass-open', 'home-editing');
   $('camp').classList.toggle('beta-on', BETA); $('camp').classList.toggle('pv-on', P.preview);
   $('c2-pass-btn')?.classList.toggle('hidden', !BETA);
@@ -8212,6 +8235,7 @@ function buildSkillTipHtml(id) {
         <div class="stip-adv-list">${advHtml}</div>
       </div>
     </div>
+    ${demoBak || sbxBak ? '' : `<div class="stip-train">🥋 光看不懂？可以到家園的訓練場，邊看說明邊試<button class="btn gtip-btn" data-train="${id}">去訓練場試這招</button></div>`}
     <div class="gtip-acts">${upBtn}<button class="btn ghost gtip-btn" data-stip-close="1">👍 知道了</button></div>`;
 }
 
@@ -8670,7 +8694,8 @@ function renderCamp2SkillHtml() {
     </div>`;
   };
 
-  let h = `<div class="c2-sk-sec"><span>✦ 普通攻擊 ✦</span><small>詳細數字、下一級和轉職變化都在「說明」</small></div>`;
+  let h = demoBak || sbxBak ? '' : `<div class="c2-sk-train"><span>🥋 不會用元素爆發、護盾？到訓練場邊看說明邊試，也能練習閃避</span><button type="button" data-train="">去訓練場</button></div>`;
+  h += `<div class="c2-sk-sec"><span>✦ 普通攻擊 ✦</span><small>詳細數字、下一級和轉職變化都在「說明」</small></div>`;
   h += `<div class="c2-sk-basic" data-skill-tip="basic" style="--skc:${basic.color}">
     <div class="c2-sk-ico sm">${basic.icon}<em class="c2-sk-lv-tag">普攻</em></div>
     <div class="c2-sk-fix-body">
@@ -10360,7 +10385,7 @@ $('skill-tip-modal').addEventListener('click', (ev) => {
   if (b && !b.disabled) campAction(b.dataset.stipAct, b.dataset.k);
 });
 $('ctabs').addEventListener('click', (ev) => { const b = ev.target.closest('button'); if (b) { campTab = b.dataset.t; renderCamp(); } });
-$('b-go').addEventListener('click', () => { if (sv && studyMainLocked()) { Study.openStudy(); return; } startStage(); });
+$('b-go').addEventListener('click', () => { if (sv && studyMainLocked()) { Study.openStudy(); return; } if (sv && CAMP2 && state === 'camp' && !demoBak && !sbxBak && (TEST || (P.battleLeft(sv) > 0 && P.mainStatus(sv).ok))) { openGoMap(); return; } startStage(); });
 
 // ---- 新版營地（CAMP2）互動：底部大按鈕、面板彈窗、商城與商品詳情、人物拖曳旋轉、背包拖拉換裝 ----
 // 取名字（角色、寵物共用）：存在存檔裡，合作時會傳給隊友
@@ -10843,8 +10868,43 @@ function startCoopTry(role) {
   openCoopModal();
   if (role === 'host') startCoopHost(); else { coopView = 'keypad'; renderCoopModal(); }
 }
+// ================= 家園訓練場：用存檔分身練習，不存進度；時間算營地時間 =================
+ENEMY.dummy = { name: '練習木樁', hp: 9999, atk: 24, def: 2, speed: 0.01, radius: 0.75, build: 'dummy', moves: [], burst: '#e2b659' }; BUILD.dummy = () => buildDummy(THREE);
+let trainHome = false;
+const TR = createTraining({
+  P, cls: () => sv.cls, sv: () => sv, player: () => player, detail: (id) => buildSkillDetail(id), stats: () => stats, now: () => performance.now() / 1000,
+  skillName: (id) => (SKILL_DEFS[id] ? SKILL_DEFS[id].name : id).replace(/<br\s*\/?>/gi, ''), hasMageShield: () => !!player && mshPct(player) > 0,
+  clearMobs: () => { enemies.forEach(e => { clearTele(e); disposeEnemy(e); e.bar && e.bar.remove(); }); enemies.length = 0; projectiles.forEach(b => scene.remove(b.m)); projectiles.length = 0; teles.forEach(t => { t.dead = true; }); clearHazards(); timers.length = 0; },
+  center: () => { if (player) { player.pos.set(0, 0, 0); player.facing = Math.PI; } },
+  spawnDummy: (x, z) => { const e = spawnEnemy('dummy', new THREE.Vector3(x, 0, z)); e.hp = e.maxHp = 1e6; e.homeX = x; e.homeZ = z; return e; },
+  spawnFoe: (x, z) => { const e = spawnEnemy('general', new THREE.Vector3(x, 0, z), false, true); makeBoss(e); e.hp = e.maxHp = 1e6; e.homeX = x; e.homeZ = z; return e; },
+  warn: (m) => { if (!player) return; telegraph(player.pos.clone(), 1.7, 0.8); later(0.8, () => { if (mode === 'train' && player && m.alive) { skFx('bPop', player.pos.clone(), { R: 1.5, th: '#ff8a5c' }); hurtPlayer(m, 1.4); } }); },
+  move: (e, m) => { teleOwner = e; try { startMove(e, m); } finally { teleOwner = null; } },
+  swapSkill: (id) => { sv.skSlots = [id, P.skSlotsOf(sv.cls, sv.level, sv.sl, sv.skSlots).find(x => x !== id)]; if (startStageNow({ stage: curStage, demo: true, train: true })) TR.begin(id); },
+  quit: () => endDemo(),
+  saveTime: () => { if (TEST || !demoBak || demoBak === NO_SAVE) return; demoBak.campUsed = Math.max(demoBak.campUsed || 0, sv.campUsed || 0); P.setSaveLock(false); P.save(demoBak); P.setSaveLock(true); },
+});
+async function startTraining(skill = '') {
+  if (demoBak || sbxBak || !sv || state !== 'camp') return;
+  if (!TEST && P.campLeft(sv) <= 0) { toast('⏰ 今天的營地時間用完了，明天再來練習！'); return; }
+  trainHome = BETA && HW.isActive(); closeSkillTip();
+  demoBak = sv; P.setSaveLock(true); sv = JSON.parse(JSON.stringify(demoBak)); sv.potions = 3;
+  if (skill && P.SKILL_POOL[sv.cls].includes(skill) && P.skLv(sv, skill) > 0) { const cur = P.skSlotsOf(sv.cls, sv.level, sv.sl, sv.skSlots); if (!cur.includes(skill)) sv.skSlots = [skill, cur[0]]; }
+  let st = Math.min(P.STAGES, Math.max(1, sv.stage || 1)); if (P.isBossStage(st)) st--;
+  let ok = false; try { ok = await startStage({ stage: st, demo: true, train: true }); } catch (e) { console.error(e); }
+  if (!ok || state !== 'play') { endTraining(); return; }
+  TR.begin(skill);
+}
+async function endTraining() {
+  const used = sv && sv.campUsed || 0; cleanup(); player = null;
+  sv = demoBak; demoBak = null; P.setSaveLock(false); if (!TEST) { sv.campUsed = Math.max(sv.campUsed || 0, used); P.save(sv); }
+  $('hud').classList.add('hidden'); $('pause').classList.add('hidden');
+  await openCamp(); if (trainHome && state === 'camp') HW.enter(); trainHome = false;
+}
+document.addEventListener('click', (ev) => { const b = ev.target.closest('[data-train]'); if (b) { ev.stopPropagation(); startTraining(b.dataset.train); } }, true);
 function endDemo() {
   if (!demoBak) return;
+  if (mode === 'train' && !coopTry) { mode = 'main'; endTraining(); return; }
   coopTry = null;
   cleanup(); player = null;
   if (coopMod && coopMod.getState().code && $('coop-modal').classList.contains('hidden')) {
@@ -11643,7 +11703,7 @@ document.addEventListener('visibilitychange', () => {
 });
 
 // 測試用：網址加 ?test 可用 window.__game 查狀態
-window.__game = { BM, fx: { burst, ring, flash, flare, shockwave, rays, spiral, pillar, magicCircle, rise, scorch, afterimage, perfectBlockFx }, P, NewHero, BETA, renderer, scene, camera, fxs, sheetFx, sheetOnce, skFx, bossShotMesh, tickBossShots, bossFx, skillFxStats, windFx: (o) => windFx({ addFx, camera, renderer, ...o }), precompileWindFx: () => precompileWindFx(renderer, camera, scene), getWindFxPoolStats, castSkill, get special() { return SP; }, get homeWalk() { return HW; }, get stageScale() { return stageScale; }, renderParent, CAMP2, openDailySpecialModal, closeDailySpecialModal, maybeAutoDailySpecialPopup, openGearTip, closeGearTip, openSkillTip, closeSkillTip, buildSkillDetail, sbxStart: () => sbxStart(), sbxEnd: () => sbxEnd(), COOP, spawnEnemy: (t, x, z, el, bb) => spawnEnemy(t, new THREE.Vector3(x, 0, z), el, bb), forceMove: (e, m) => startMove(e, m), stageMon, CHAPTER_POOL, get hazards() { return hazards; }, setSave: (x) => { sv = x; }, get sv() { return sv; }, openCamp, openPetPick, selectPickPet, spawnPet, openWingCmpModal, chooseWingPending, get pet() { return petObj; }, get peerPet() { return peerPetObj; }, startStage, tab: (t) => { if (CAMP2) { if (!t) { camp2PanelOpen = false; } else { camp2Tab = t === 'char' ? 'stat' : t; camp2PanelOpen = true; camp2ShopOpen = false; } renderCamp(); } else { campTab = t; renderCamp(); } }, closeCamp2Panel: () => { camp2PanelOpen = false; camp2InspectId = null; if (CAMP2) renderCamp(); }, setCamp2Shop: (v) => { if (!v) { clearDyePreview(true); closeShopDetail(true); } else { camp2PanelOpen = false; } camp2ShopOpen = !!v; if (CAMP2) renderCamp(); }, openPassModal, closePassModal, openHomeEdit, closeHomeEdit, selectHomeSlot, openBossShelf, closeBossShelf, recordPassQuest: recordPassAndToast, get homeWorld() { return world && world.isHome ? world : null; }, get campHomeEdit() { return campHomeEdit; }, get camp2PassOpen() { return camp2PassOpen; }, openShopDetail, closeShopDetail, startDyePreview, clearDyePreview, get dyePreview() { return dyePreview; }, setCamp2Inspect: (id) => { camp2InspectId = id; if (CAMP2) renderCamp(); }, campAction, refreshCampPlayer, renderClassInfo, showTitle, updateTitlePreview, inheritHintText, teles, get projectiles() { return projectiles; }, get player() { return player; }, get players() { return players; }, get coopMode() { return coopMode; }, get isHelper() { return isHelper; }, get net() { return net; }, get coop() { return coopMod; }, openCoopModal, checkCoopStartEligible, updateCoopBot, addPeer, removePeer, makeCoopBotProfile, get ally() { return ally; }, castSummon, usePotion, startUltStorm, SUMMON_DUR, SUMMON_CD, get enemies() { return enemies; }, get lootDrops() { return lootDrops; }, get lootCollected() { return lootCollected; }, get timeLeft() { return timeLeft; }, get stageTime() { return stageTime; }, get curStage() { return curStage; }, get waveIdx() { return waveIdx; }, get graceLeft() { return graceLeft; }, setGraceLeft: (v) => { graceLeft = v; }, collectAllLoot, get state() { return state; }, get stats() { return stats; }, get lastRating() { return lastBattleRating; }, get lastCoopCards() { return lastCoopCards; }, get coopMatch() { return coopMatch; }, triggerStarResonance, get hitstop() { return hitstop; }, get bossSlow() { return bossSlow; }, get localHitstop() { return localHitstop; }, get localBossSlow() { return localBossSlow; }, triggerBossWarnFlash: () => bossParryFlash(player), triggerPerfectDodge: () => triggerPerfectDodge(player), triggerSkillReady, hurtPlayer, input, startGame, get wave() { return waveIdx; }, jump: (i) => { enemies.forEach(e => { disposeEnemy(e); e.bar && e.bar.remove(); }); enemies.length = 0; startWave(i); }, ENEMY, stageWaves, endGame, renderDaily };
+window.__game = { TR, startTraining, BM, fx: { burst, ring, flash, flare, shockwave, rays, spiral, pillar, magicCircle, rise, scorch, afterimage, perfectBlockFx }, P, NewHero, BETA, renderer, scene, camera, fxs, sheetFx, sheetOnce, skFx, bossShotMesh, tickBossShots, bossFx, skillFxStats, windFx: (o) => windFx({ addFx, camera, renderer, ...o }), precompileWindFx: () => precompileWindFx(renderer, camera, scene), getWindFxPoolStats, castSkill, get special() { return SP; }, get homeWalk() { return HW; }, get stageScale() { return stageScale; }, renderParent, CAMP2, openDailySpecialModal, closeDailySpecialModal, maybeAutoDailySpecialPopup, openGearTip, closeGearTip, openSkillTip, closeSkillTip, buildSkillDetail, sbxStart: () => sbxStart(), sbxEnd: () => sbxEnd(), COOP, spawnEnemy: (t, x, z, el, bb) => spawnEnemy(t, new THREE.Vector3(x, 0, z), el, bb), forceMove: (e, m) => startMove(e, m), stageMon, CHAPTER_POOL, get hazards() { return hazards; }, setSave: (x) => { sv = x; }, get sv() { return sv; }, openCamp, openPetPick, selectPickPet, spawnPet, openWingCmpModal, chooseWingPending, get pet() { return petObj; }, get peerPet() { return peerPetObj; }, startStage, tab: (t) => { if (CAMP2) { if (!t) { camp2PanelOpen = false; } else { camp2Tab = t === 'char' ? 'stat' : t; camp2PanelOpen = true; camp2ShopOpen = false; } renderCamp(); } else { campTab = t; renderCamp(); } }, closeCamp2Panel: () => { camp2PanelOpen = false; camp2InspectId = null; if (CAMP2) renderCamp(); }, setCamp2Shop: (v) => { if (!v) { clearDyePreview(true); closeShopDetail(true); } else { camp2PanelOpen = false; } camp2ShopOpen = !!v; if (CAMP2) renderCamp(); }, openPassModal, closePassModal, openHomeEdit, closeHomeEdit, selectHomeSlot, openBossShelf, closeBossShelf, recordPassQuest: recordPassAndToast, get homeWorld() { return world && world.isHome ? world : null; }, get campHomeEdit() { return campHomeEdit; }, get camp2PassOpen() { return camp2PassOpen; }, openShopDetail, closeShopDetail, startDyePreview, clearDyePreview, get dyePreview() { return dyePreview; }, setCamp2Inspect: (id) => { camp2InspectId = id; if (CAMP2) renderCamp(); }, campAction, refreshCampPlayer, renderClassInfo, showTitle, updateTitlePreview, inheritHintText, teles, get projectiles() { return projectiles; }, get player() { return player; }, get players() { return players; }, get coopMode() { return coopMode; }, get isHelper() { return isHelper; }, get net() { return net; }, get coop() { return coopMod; }, openCoopModal, checkCoopStartEligible, updateCoopBot, addPeer, removePeer, makeCoopBotProfile, get ally() { return ally; }, castSummon, usePotion, startUltStorm, SUMMON_DUR, SUMMON_CD, get enemies() { return enemies; }, get lootDrops() { return lootDrops; }, get lootCollected() { return lootCollected; }, get timeLeft() { return timeLeft; }, get stageTime() { return stageTime; }, get curStage() { return curStage; }, get waveIdx() { return waveIdx; }, get graceLeft() { return graceLeft; }, setGraceLeft: (v) => { graceLeft = v; }, collectAllLoot, get state() { return state; }, get stats() { return stats; }, get lastRating() { return lastBattleRating; }, get lastCoopCards() { return lastCoopCards; }, get coopMatch() { return coopMatch; }, triggerStarResonance, get hitstop() { return hitstop; }, get bossSlow() { return bossSlow; }, get localHitstop() { return localHitstop; }, get localBossSlow() { return localBossSlow; }, triggerBossWarnFlash: () => bossParryFlash(player), triggerPerfectDodge: () => triggerPerfectDodge(player), triggerSkillReady, hurtPlayer, input, startGame, get wave() { return waveIdx; }, jump: (i) => { enemies.forEach(e => { disposeEnemy(e); e.bar && e.bar.remove(); }); enemies.length = 0; startWave(i); }, ENEMY, stageWaves, endGame, renderDaily };
 
 function syncStudyReview() {
   if (!sv) return;
@@ -11717,7 +11777,7 @@ setWorld(sv ? sv.stage : 1, false);
 loop();
 
 // ================= Service Worker 離線快取與背景預先下載 =================
-const SW_APP_VER = '20261231b';
+const SW_APP_VER = '20261231c';
 const SW_CORE_CACHE = `hero-core-${SW_APP_VER}`;
 const SW_ASSET_CACHE = `hero-assets-${SW_APP_VER}`;
 const SW_META_CACHE = 'hero-meta-v1';
@@ -12516,7 +12576,7 @@ function spawnRemoteEnemyProj(d) {
     projectiles.push({ m, friendly: false, noHit: true, v: new THREE.Vector3(d.vx, 0, d.vz), life: d.life || 3.2, src: net.enemyMap.get(d.eid) || null, color: '#ffb04d', boomer: true, rad: 0.8 });
   } else if (d.kind === 'bm') {
     const m = bossShotMesh(d.th || 'dark', d.size || 1.25); m.rotation.y = Math.atan2(d.vx, d.vz); m.position.set(d.x, 1.4, d.z); scene.add(m);
-    projectiles.push({ m, friendly: false, noHit: true, v: new THREE.Vector3(d.vx, 0, d.vz), life: d.life || 2.8, th: d.th || 'dark', color: '#ffffff', homing: !!d.hm, homeTarget: player });
+    projectiles.push({ m, friendly: false, noHit: true, v: new THREE.Vector3(d.vx, 0, d.vz), life: d.life || 2.8, th: d.th || 'dark', color: '#ffffff', homing: !!d.hm, homeTarget: player }); BM.trail(d.k, m, d.life);
   } else if (d.kind === 'snow') {
     const m = new THREE.Mesh(ENEMY_BITS.snow, ENEMY_BITS.sm);
     m.position.set(d.x, d.y || 0.5, d.z);
@@ -12951,7 +13011,7 @@ function handleCoopMessage(type, data) {
 async function loadCoopMod() {
   if (coopMod) return coopMod;
   if (!coopModPromise) {
-    coopModPromise = import('./coop.js?v=20261231b').then((m) => {
+    coopModPromise = import('./coop.js?v=20261231c').then((m) => {
       coopMod = m;
       if (!coopMsgWired) {
         coopMsgWired = true;
@@ -13780,21 +13840,42 @@ function openStageMap() {
   if (!sv || state !== 'camp') return;
   mapCh = P.chapterOf(sv.stage); renderStageMap(); $('c2-map-modal').classList.remove('hidden');
 }
+// 每章一張插畫地圖（assets/map/ch1～5.webp，3:2），24 關由左下走到右上角的章末 Boss；座標是圖上的百分比
+const MAP_PTS = (() => {
+  const L = []; const row = (n, y, x0, x1, amp) => { for (let i = 0; i < n; i++) L.push([x0 + (x1 - x0) * i / (n - 1), y + (i % 2 ? amp : -amp)]); };
+  row(8, 78, 24, 77, 2.4); row(8, 59, 83, 18, 2.4); row(7, 40, 22, 70, 2.4); L.push([81, 27]); return L;
+})();
+const mapUrl = (ch) => `assets/map/ch${ch}.webp?v=${SW_APP_VER}`;
+function stageMapHtml(ch, walk = false) {
+  const base = (ch - 1) * P.CH_LEN, line = (n) => MAP_PTS.slice(0, n).map((p, i) => `${i ? 'L' : 'M'}${p[0].toFixed(1)} ${p[1].toFixed(1)}`).join('');
+  const doneN = clamp(sv.cleared - base, 0, P.CH_LEN), ci = sv.stage - base - 1, here = ci >= 0 && ci < P.CH_LEN && sv.stage > sv.cleared, from = MAP_PTS[walk && ci > 0 ? ci - 1 : ci];
+  return `<div class="cm-stage ch${ch}" style="background-image:url('${mapUrl(ch)}')"><svg viewBox="0 0 100 100" preserveAspectRatio="none"><path d="${line(P.CH_LEN)}" class="bg"/>${doneN > 0 ? `<path d="${line(Math.min(P.CH_LEN, doneN + (here && !walk ? 1 : 0)))}" class="fg"/>` : ''}</svg>` + MAP_PTS.map(([x, y], i) => {
+    const st = base + i + 1, boss = P.isBossStage(st), done = st <= sv.cleared, cur = here && i === ci, rec = sv.stageBest && sv.stageBest[String(st)];
+    return `<div class="mp ${boss ? 'boss' : ''} ${done ? 'done' : ''} ${cur ? 'now' : ''} ${i === P.CH_LEN - 1 ? 'last' : ''}" style="left:${x}%;top:${y}%"><i>${boss ? ICO.crown : st}</i><small>${boss ? `${st} ${escHtml(bossTitle(st).replace(/・日.*$/, ""))}` : rec ? rec.grade : ''}</small></div>`;
+  }).join('') + (here ? `<div class="mp cur" style="left:${from[0]}%;top:${from[1]}%" data-to="${MAP_PTS[ci].join(',')}"><i>${c2HeroAvatarSvg(sv.cls, sv.hairColor || P.defaultHairColor(sv.cls))}</i><small>第 ${sv.stage} 關</small></div>` : '') + '</div>';
+}
 function renderStageMap() {
-  const port = innerHeight > innerWidth, cols = port ? 4 : 8, rows = P.CH_LEN / cols, base = (mapCh - 1) * P.CH_LEN, pts = [];
-  for (let i = 0; i < P.CH_LEN; i++) {
-    const row = Math.floor(i / cols), k = i % cols, c = row % 2 ? cols - 1 - k : k;
-    pts.push([(c + 0.5) / cols * 100, (row + 0.5 + (c % 2 ? 0.11 : -0.11)) / rows * 100]);
-  }
-  const line = (n) => pts.slice(0, n).map((p, i) => `${i ? 'L' : 'M'}${p[0].toFixed(1)} ${p[1].toFixed(1)}`).join('');
-  const doneN = clamp(sv.cleared - base, 0, P.CH_LEN), next = [...Array(P.STAGES - sv.cleared).keys()].map(i => sv.cleared + 1 + i).find(x => P.isBossStage(x));
+  const next = [...Array(P.STAGES - sv.cleared).keys()].map(i => sv.cleared + 1 + i).find(x => P.isBossStage(x));
   $('c2-map-tabs').innerHTML = P.CHAPTER_NAMES.map((n, i) => `<button data-mapch="${i + 1}" class="${mapCh === i + 1 ? 'on' : ''}">${i + 1}<span>${n}</span></button>`).join('');
   $('c2-map-info').innerHTML = `已通關 <b>${sv.cleared}</b> / ${P.STAGES} 關${next ? `　下一個 Boss：<b>第 ${next} 關 ${escHtml(bossTitle(next))}</b>` : ''}`;
-  const el = $('c2-map-path'); el.className = `ch${mapCh}`;
-  el.innerHTML = `<svg viewBox="0 0 100 100" preserveAspectRatio="none"><path d="${line(P.CH_LEN)}" class="bg"/>${doneN > 0 ? `<path d="${line(Math.min(P.CH_LEN, doneN + 1))}" class="fg"/>` : ''}</svg>` + pts.map(([x, y], i) => {
-    const st = base + i + 1, boss = P.isBossStage(st), done = st <= sv.cleared, cur = st === sv.stage && !done, rec = sv.stageBest && sv.stageBest[String(st)];
-    return `<div class="mp ${boss ? 'boss' : ''} ${done ? 'done' : ''} ${cur ? 'cur' : ''}" style="left:${x}%;top:${y}%"><i>${cur ? c2HeroAvatarSvg(sv.cls, sv.hairColor || P.defaultHairColor(sv.cls)) : boss ? ICO.crown : st}</i><small>${cur ? `第 ${st} 關` : boss ? `${st} ${escHtml(bossTitle(st))}` : rec ? rec.grade : ''}</small></div>`;
-  }).join('');
+  $('c2-map-path').innerHTML = stageMapHtml(mapCh);
+}
+// 按「出發」先看章節地圖：哪一章、今天打第幾關，主角走到那一格再進去
+let goMapT = 0;
+function closeGoMap() { clearTimeout(goMapT); $('go-map')?.classList.add('hidden'); }
+function openGoMap() {
+  const ch = P.chapterOf(sv.stage), boss = P.isBossStage(sv.stage), rel = sv.stage - (ch - 1) * P.CH_LEN;
+  let el = $('go-map');
+  if (!el) {
+    el = document.createElement('div'); el.id = 'go-map'; document.body.appendChild(el);
+    el.addEventListener('click', (ev) => { const b = ev.target.closest('button[data-gm]'); if (!b) return; closeGoMap(); if (b.dataset.gm === 'go' && state === 'camp') startStage(); });
+  }
+  el.innerHTML = `<div class="gm-bg" style="background-image:url('${mapUrl(ch)}')"></div>
+    <div class="gm-hd"><button class="btn ghost" data-gm="back">← 回營地</button><div><b>第 ${ch} 章　${P.CHAPTER_NAMES[ch - 1]}</b><span>${rel === 1 ? '🎉 新章節開始！　' : ''}${boss ? `👑 第 ${sv.stage} 關　${escHtml(bossTitle(sv.stage))}` : `今天挑戰第 ${sv.stage} 關`}（本章 ${rel} / ${P.CH_LEN}）</span></div></div>
+    <div class="gm-mid">${stageMapHtml(ch, true)}</div>
+    <div class="gm-ft"><button class="btn" data-gm="go">${boss ? '⚔️ 挑戰 Boss！' : '⚔️ 進入第 ' + sv.stage + ' 關！'}</button></div>`;
+  el.classList.remove('hidden');
+  goMapT = setTimeout(() => { const c = el.querySelector('.mp.cur'); if (c) { const [x, y] = c.dataset.to.split(','); c.style.left = x + '%'; c.style.top = y + '%'; } }, 500);
 }
 $('cstage').addEventListener('click', () => { if (CAMP2) openStageMap(); });
 $('c2-map-modal').addEventListener('click', (ev) => {

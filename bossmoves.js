@@ -1,11 +1,11 @@
 // Boss 專屬招式框架：每隻 Boss 的招式寫在 bossmoves_a.js（第 1～3 章）與 bossmoves_b.js（第 3～5 章）
 // 這裡提供共用工具：預警圈、命中判定、粒子發射器、合作同步。招式檔只透過 api 做事，不直接碰 game.js。
 import * as THREE from 'three';
-import installA from './bossmoves_a.js?v=20261231b';
-import installB from './bossmoves_b.js?v=20261231b';
-import installC from './bossmoves_c.js?v=20261231b';
-import installMob from './mobfx.js?v=20261231b';
-import installPlus from './bossplus.js?v=20261231b';
+import installA from './bossmoves_a.js?v=20261231c';
+import installB from './bossmoves_b.js?v=20261231c';
+import installC from './bossmoves_c.js?v=20261231c';
+import installMob from './mobfx.js?v=20261231c';
+import installPlus from './bossplus.js?v=20261231c';
 
 const TAU = Math.PI * 2;
 // ---------- 粒子貼圖：實色＋描邊，亮地面也看得清楚 ----------
@@ -174,6 +174,7 @@ export function createBossMoves(core) {
     fx(e, 'plusWarn', a[0], o.rect ? { k, sh: 'l', L: o.rect[0], W: o.rect[1], ang: r2(o.angle), T: r2(T) } : o.arc && o.arc < TAU ? { k, sh: 'a', R: a[1], arc: r2(o.arc), ang: r2(o.angle), T: r2(T) } : { k, sh: 'c', R: a[1], rIn: o.rIn || 0, T: r2(T) });
   }
   function plusHit(e, p, o) {
+    if (e && e.boss && core.onHit) core.onHit(e);
     const k = e && e.boss && core.key(e); if (!k || !plus.has(k)) return;
     const t = now(), H = e._ph ||= [], sz = o.R || o.W; let same = null;   // 衝刺、光束、持續地板會每格判定：同一處、同形狀連續呼叫只算一次，之後每 0.5 秒補一次
     for (let i = H.length - 1; i >= 0; i--) { if (t - H[i].last > 0.6) H.splice(i, 1); else if (H[i].sh === o.sh && Math.abs(H[i].sz - sz) < 0.6 && Math.hypot(H[i].x - p.x, H[i].z - p.z) < Math.max(1.2, sz * 0.8)) same = H[i]; }
@@ -182,6 +183,8 @@ export function createBossMoves(core) {
     if (same) { same.shown = t; same.x = p.x; same.z = p.z; } else H.push({ sh: o.sh, sz, x: p.x, z: p.z, last: t, shown: t });
     fx(e, 'plusHit', p, { k, ...o });
   }
+  let trails = 0;
+  function plusTrail(k, m, life) { if (!m || !plus.has(k) || trails >= (low() ? 5 : 14) || !core.canFx()) return; trails++; setTimeout(() => { trails--; }, Math.min(3, life || 2.8) * 1000); plus.trail(k, () => (m.parent ? m.position : null), { life: life || 2.8 }); }
   const each = (f) => { let n = 0; for (const pl of core.players()) if (f(pl)) n++; return n; };
   const api = {
     THREE, TAU, rand: core.rand, clamp: core.clamp, emit, fx, skFx: (n, at, o = {}) => (softs2[n] ? softs2[n](at, o) : core.skFx(n, at, o)), softMap: (m) => Object.assign(softs2, m), ring: core.ring, burst: core.burst,
@@ -199,12 +202,12 @@ export function createBossMoves(core) {
     hitArc: (e, p, R, ang, arc, mult, o = {}) => (plusHit(e, p, { sh: 'a', R, ang: r2(ang), arc: r2(arc) }), each(pl => { const dx = pl.pos.x - p.x, dz = pl.pos.z - p.z, q = Math.atan2(dx, dz) - ang; return Math.hypot(dx, dz) < R && Math.abs(Math.atan2(Math.sin(q), Math.cos(q))) < arc / 2 && strike(e, pl, mult, p.x, p.z, o); })),
     hitRect: (e, p, ang, len, wid, mult, o = {}) => (plusHit(e, p, { sh: 'l', L: len, W: wid, ang: r2(ang) }), each(pl => { const dx = pl.pos.x - p.x, dz = pl.pos.z - p.z, a = dx * Math.sin(ang) + dz * Math.cos(ang), w = dx * Math.cos(ang) - dz * Math.sin(ang); return a > -0.3 && a < len && Math.abs(w) < wid / 2 && strike(e, pl, mult, p.x, p.z, o); })),
     /** 子彈：th＝skillfx 的 BOSS_TH 配色或 '#rrggbb'；homing 會慢慢追人；slow＝減速秒數 */
-    shot: (e, ang, speed, mult, o = {}) => { plusHit(e, { x: o.x ?? e.pos.x, z: o.z ?? e.pos.z }, { sh: 'c', R: 1.7 }); return core.shot(e, ang, speed, mult, o); },
+    shot: (e, ang, speed, mult, o = {}) => { plusHit(e, { x: o.x ?? e.pos.x, z: o.z ?? e.pos.z }, { sh: 'c', R: 1.7 }); const m = core.shot(e, ang, speed, mult, o); if (e.boss) plusTrail(core.key(e), m, o.life); return m; },
     hide: core.hide,
     /** 召喚一群弱小手下 adds(e,{n,type,hp,atk,cap,R,at,angs})；瞬移 blink(e,x,z,離玩家最近幾公尺) */
     swarm, defSwarm, softTex, BL, mood: (d, a) => core.mood(d, a), keep: (m) => { keepList.push(m); }, addFx: (o, life, f) => { if (core.canFx()) core.addFx(o, life, f); }, adds: core.adds, blink: core.blink, reach: core.reach,
   };
-  plus = installPlus(api); fxs.plusWarn = (at, o) => plus.warn(o.k, at, o); fxs.plusHit = (at, o) => plus.hit(o.k, at, o);
+  plus = installPlus(api); fxs.plusWarn = (at, o) => plus.warn(o.k, at, o); fxs.plusHit = (at, o) => plus.hit(o.k, at, o); fxs.plusUlt = (at, o) => plus.ult(o.k, at, o);
   let mob = null;
   for (const inst of [installA, installB, installC, installMob]) {
     const r = inst(api) || {}; if (r.mob) mob = r.mob;
@@ -212,8 +215,12 @@ export function createBossMoves(core) {
     for (const [k, v] of Object.entries(r.fx || {})) { if (fxs[k]) console.error('Boss 特效名稱重複', k); fxs[k] = v; }
     Object.assign(sets, r.sets || {}); Object.assign(ults, r.ults || {}); Object.assign(styles, r.styles || {});
   }
+  for (const [k, u] of Object.entries(ults)) if (plus.has(k)) for (const n of u.list || [u.move]) {   // 大絕招開始蓄力：腳下展開專屬法陣
+    const M = moves[n], st = M && M.start; if (!st || M._pu) continue; M._pu = true;
+    M.start = (e, ...a) => { const r = st(e, ...a); if (!e.hidden) fx(e, 'plusUlt', e.pos, { k: core.key(e), T: r2(Math.max(0.9, (M.warn || 2) / core.ultWind)) }); return r; };
+  }
   return {
-    moves, sets, ults, styles, playFx, api, mob, fxNames: () => Object.keys(fxs),
+    moves, sets, ults, styles, playFx, api, mob, trail: plusTrail, fxNames: () => Object.keys(fxs),
     precompile(renderer, camera, scene) {
       if (keepMat) return; keepMat = newMat(); keepMat.uniforms.uTex.value = ptTex('dot', '#ffffff', '#ffffff');
       const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(3), 3)); g.setAttribute('aS', new THREE.BufferAttribute(new Float32Array(4), 4)); g.setAttribute('aB', new THREE.BufferAttribute(new Float32Array(2), 2));
