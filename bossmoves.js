@@ -1,10 +1,11 @@
 // Boss 專屬招式框架：每隻 Boss 的招式寫在 bossmoves_a.js（第 1～3 章）與 bossmoves_b.js（第 3～5 章）
 // 這裡提供共用工具：預警圈、命中判定、粒子發射器、合作同步。招式檔只透過 api 做事，不直接碰 game.js。
 import * as THREE from 'three';
-import installA from './bossmoves_a.js?v=20261231a';
-import installB from './bossmoves_b.js?v=20261231a';
-import installC from './bossmoves_c.js?v=20261231a';
-import installMob from './mobfx.js?v=20261231a';
+import installA from './bossmoves_a.js?v=20261231b';
+import installB from './bossmoves_b.js?v=20261231b';
+import installC from './bossmoves_c.js?v=20261231b';
+import installMob from './mobfx.js?v=20261231b';
+import installPlus from './bossplus.js?v=20261231b';
 
 const TAU = Math.PI * 2;
 // ---------- 粒子貼圖：實色＋描邊，亮地面也看得清楚 ----------
@@ -162,6 +163,25 @@ export function createBossMoves(core) {
     if (o.root) pl.rootT = Math.max(pl.rootT || 0, Math.min(1.2, o.root));
     return true;
   }
+  // ---------- 加強粒子（bossplus.js）：每一招的蓄力與命中自動加上該 Boss 的專屬特效；只有畫面，不影響傷害 ----------
+  let plus = null, cur = null;
+  const now = () => performance.now() / 1000;
+  const plusLim = (e, kind, gap, max) => { const L = e._pl ||= {}, t = now(), q = (L[kind] || []).filter(x => t - x < gap); if (q.length >= max) { L[kind] = q; return false; } q.push(t); L[kind] = q; return true; };
+  function plusWarn(e, a, t) {
+    const k = e && e.boss && core.key(e), o = a[3] || {}, T = a[2]; if (!k || !plus.has(k) || o.safe || !(T >= 0.3) || e.hidden) return;
+    if (t.quiet) { if (plusLim(e, 'w', 0.6, 1)) fx(e, 'plusWarn', e.pos, { k, sh: 'c', R: r2(e.radius + 1.3), T: Math.min(1.6, r2(T)) }); return; }   // 主線一般招式不顯示範圍：只在 Boss 身上集氣，不洩漏攻擊範圍
+    if (!plusLim(e, 'w', 0.35, 3)) return;
+    fx(e, 'plusWarn', a[0], o.rect ? { k, sh: 'l', L: o.rect[0], W: o.rect[1], ang: r2(o.angle), T: r2(T) } : o.arc && o.arc < TAU ? { k, sh: 'a', R: a[1], arc: r2(o.arc), ang: r2(o.angle), T: r2(T) } : { k, sh: 'c', R: a[1], rIn: o.rIn || 0, T: r2(T) });
+  }
+  function plusHit(e, p, o) {
+    const k = e && e.boss && core.key(e); if (!k || !plus.has(k)) return;
+    const t = now(), H = e._ph ||= [], sz = o.R || o.W; let same = null;   // 衝刺、光束、持續地板會每格判定：同一處、同形狀連續呼叫只算一次，之後每 0.5 秒補一次
+    for (let i = H.length - 1; i >= 0; i--) { if (t - H[i].last > 0.6) H.splice(i, 1); else if (H[i].sh === o.sh && Math.abs(H[i].sz - sz) < 0.6 && Math.hypot(H[i].x - p.x, H[i].z - p.z) < Math.max(1.2, sz * 0.8)) same = H[i]; }
+    if (same) { same.last = t; if (t - same.shown < 0.5) return; }
+    if (!plusLim(e, 'h', 0.3, 4)) return;
+    if (same) { same.shown = t; same.x = p.x; same.z = p.z; } else H.push({ sh: o.sh, sz, x: p.x, z: p.z, last: t, shown: t });
+    fx(e, 'plusHit', p, { k, ...o });
+  }
   const each = (f) => { let n = 0; for (const pl of core.players()) if (f(pl)) n++; return n; };
   const api = {
     THREE, TAU, rand: core.rand, clamp: core.clamp, emit, fx, skFx: (n, at, o = {}) => (softs2[n] ? softs2[n](at, o) : core.skFx(n, at, o)), softMap: (m) => Object.assign(softs2, m), ring: core.ring, burst: core.burst,
@@ -169,21 +189,22 @@ export function createBossMoves(core) {
     ang: (a, b) => Math.atan2(b.x - a.x, b.z - a.z), dist: (a, b) => Math.hypot(a.x - b.x, a.z - b.z),
     at: (p, ang, d) => new THREE.Vector3(p.x + Math.sin(ang) * d, 0, p.z + Math.cos(ang) * d),
     /** 延後執行；Boss 死了或戰鬥結束就不執行 */
-    later: (e, sec, fn) => core.later(sec, () => { if (e.alive && core.playing()) fn(); }),
+    later: (e, sec, fn) => core.later(sec, () => { if (!e.alive || !core.playing()) return; const c = cur; cur = e; try { fn(); } finally { cur = c; } }),
     /** 紅色預警。圓 tele(pos,R,秒)；扇形 {arc,angle}；直線 {rect:[長,寬],angle}（從 pos 往 angle 延伸）；甜甜圈 {rIn}（內圈安全） */
-    tele: core.telegraph,
+    tele: (...a) => { const t = core.telegraph(...a); plusWarn(core.owner() || cur, a, t); return t; },
     /** 綠色安全區（配合 hitOutside）；大絕招「全場攻擊、只有這裡安全」用 */
     safe: (p, R, dur) => core.telegraph(p, R, dur, { color: '#2fd67a', safe: true, op: 0.34, fillOp: 0.3 }),
-    hitOutside: (e, safes, R, mult, o = {}) => each(pl => !safes.some(s => Math.hypot(pl.pos.x - s.x, pl.pos.z - s.z) < R) && strike(e, pl, mult, e.pos.x, e.pos.z, o)),
-    hitCircle: (e, p, R, mult, o = {}) => each(pl => { const d = Math.hypot(pl.pos.x - p.x, pl.pos.z - p.z); return d < R && d >= (o.rIn || 0) && strike(e, pl, mult, p.x, p.z, o); }),
-    hitArc: (e, p, R, ang, arc, mult, o = {}) => each(pl => { const dx = pl.pos.x - p.x, dz = pl.pos.z - p.z, q = Math.atan2(dx, dz) - ang; return Math.hypot(dx, dz) < R && Math.abs(Math.atan2(Math.sin(q), Math.cos(q))) < arc / 2 && strike(e, pl, mult, p.x, p.z, o); }),
-    hitRect: (e, p, ang, len, wid, mult, o = {}) => each(pl => { const dx = pl.pos.x - p.x, dz = pl.pos.z - p.z, a = dx * Math.sin(ang) + dz * Math.cos(ang), w = dx * Math.cos(ang) - dz * Math.sin(ang); return a > -0.3 && a < len && Math.abs(w) < wid / 2 && strike(e, pl, mult, p.x, p.z, o); }),
+    hitOutside: (e, safes, R, mult, o = {}) => { const M = core.arena() * 0.6, a0 = Math.random() * TAU; for (let i = 0; i < 6; i++) { const p = { x: Math.sin(a0 + i * TAU / 6) * M, z: Math.cos(a0 + i * TAU / 6) * M }; if (!o.tick && safes.every(s => Math.hypot(p.x - s.x, p.z - s.z) > R + 3.6)) plusHit(e, p, { sh: 'c', R: 3.4 }); } return each(pl => !safes.some(s => Math.hypot(pl.pos.x - s.x, pl.pos.z - s.z) < R) && strike(e, pl, mult, e.pos.x, e.pos.z, o)); },
+    hitCircle: (e, p, R, mult, o = {}) => (plusHit(e, p, { sh: 'c', R, rIn: o.rIn || 0 }), each(pl => { const d = Math.hypot(pl.pos.x - p.x, pl.pos.z - p.z); return d < R && d >= (o.rIn || 0) && strike(e, pl, mult, p.x, p.z, o); })),
+    hitArc: (e, p, R, ang, arc, mult, o = {}) => (plusHit(e, p, { sh: 'a', R, ang: r2(ang), arc: r2(arc) }), each(pl => { const dx = pl.pos.x - p.x, dz = pl.pos.z - p.z, q = Math.atan2(dx, dz) - ang; return Math.hypot(dx, dz) < R && Math.abs(Math.atan2(Math.sin(q), Math.cos(q))) < arc / 2 && strike(e, pl, mult, p.x, p.z, o); })),
+    hitRect: (e, p, ang, len, wid, mult, o = {}) => (plusHit(e, p, { sh: 'l', L: len, W: wid, ang: r2(ang) }), each(pl => { const dx = pl.pos.x - p.x, dz = pl.pos.z - p.z, a = dx * Math.sin(ang) + dz * Math.cos(ang), w = dx * Math.cos(ang) - dz * Math.sin(ang); return a > -0.3 && a < len && Math.abs(w) < wid / 2 && strike(e, pl, mult, p.x, p.z, o); })),
     /** 子彈：th＝skillfx 的 BOSS_TH 配色或 '#rrggbb'；homing 會慢慢追人；slow＝減速秒數 */
-    shot: core.shot,
+    shot: (e, ang, speed, mult, o = {}) => { plusHit(e, { x: o.x ?? e.pos.x, z: o.z ?? e.pos.z }, { sh: 'c', R: 1.7 }); return core.shot(e, ang, speed, mult, o); },
     hide: core.hide,
     /** 召喚一群弱小手下 adds(e,{n,type,hp,atk,cap,R,at,angs})；瞬移 blink(e,x,z,離玩家最近幾公尺) */
     swarm, defSwarm, softTex, BL, mood: (d, a) => core.mood(d, a), keep: (m) => { keepList.push(m); }, addFx: (o, life, f) => { if (core.canFx()) core.addFx(o, life, f); }, adds: core.adds, blink: core.blink, reach: core.reach,
   };
+  plus = installPlus(api); fxs.plusWarn = (at, o) => plus.warn(o.k, at, o); fxs.plusHit = (at, o) => plus.hit(o.k, at, o);
   let mob = null;
   for (const inst of [installA, installB, installC, installMob]) {
     const r = inst(api) || {}; if (r.mob) mob = r.mob;

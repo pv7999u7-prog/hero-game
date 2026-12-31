@@ -422,3 +422,24 @@ body:has(#result.win:not(.hidden)) #fx{display:none}
 .pdiff #df-st{width:74px;min-height:40px;font:inherit;font-size:16px;text-align:center;border:2px solid #dcd0ee;border-radius:10px;background:#fff;color:inherit;user-select:text;-webkit-user-select:text}
 .pdiff-list{display:flex;flex-wrap:wrap;gap:6px;align-items:center;padding-top:8px}.pdiff-list small{flex-basis:100%;color:#7a6a55}.pdiff-list .mini{min-height:40px}.pdiff-list .mini.gray{color:#6b6080}
 .ppanel .demo-boss-line{flex-wrap:nowrap;justify-content:space-between;padding:4px 0}.demo-boss-nm{flex:1;min-width:0;font-size:13.5px;line-height:1.35;color:#6b5a8c}.ppanel .demo-boss-nm b{min-width:0;color:#4a3b6b;display:inline-block}.demo-boss-act{display:flex;gap:6px;flex-shrink:0}.ppanel .demo-boss-act .mini{min-height:38px}
+
+/* Boss 戰血條：最上面一排，左邊主角、右邊 Boss（雙子上下兩條），名字放進血條裡，不擋戰場 */
+#hud.bossfight{--bw:min(340px,calc(50vw - 150px))}
+#hud.bossfight #ptop{left:auto;right:calc(50% + 7px);transform:none;width:var(--bw)}
+.ebar.elite.boss.boss-pin{--bw:min(340px,calc(50vw - 150px));left:calc(50% + 7px);top:calc(4px + env(safe-area-inset-top) + var(--bi,0) * 29px);width:var(--bw);margin:0;padding:0;background:none;box-shadow:none;visibility:visible!important;transform:none}
+.ebar.elite.boss.boss-pin div{height:24px;border-width:2.5px;border-radius:12px;box-sizing:border-box;box-shadow:0 3px 8px rgba(40,10,70,.3)}
+.ebar.elite.boss.boss-pin b{position:absolute;inset:0;z-index:2;margin:0;padding:0 8px;line-height:24px;font-size:14px;color:#fff;text-shadow:0 1px 2px rgba(70,0,20,.95),0 0 4px rgba(70,0,20,.8);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ebar.elite.boss.boss-pin b svg{width:15px;height:15px;vertical-align:-2px}
+@media (max-width:700px) and (orientation:portrait){
+  #hud.bossfight #ptop{left:calc(8px + env(safe-area-inset-left));right:auto;width:calc(50vw - 41px)}
+  .ebar.elite.boss.boss-pin{left:calc(50vw - 25px);width:calc(50vw - 41px)}
+  .ebar.elite.boss.boss-pin b{font-size:12.5px;padding:0 5px}
+  #hud.bossfight #timer{top:calc(56px + env(safe-area-inset-top))}
+  #hud.bossfight #wave{top:calc(92px + env(safe-area-inset-top))}
+  #hud.bossfight #today{top:calc(122px + env(safe-area-inset-top))}
+}
+@media (max-height:500px){
+  .ebar.elite.boss.boss-pin{top:calc(4px + env(safe-area-inset-top) + var(--bi,0) * 24px)}
+  .ebar.elite.boss.boss-pin div{height:20px}
+  .ebar.elite.boss.boss-pin b{line-height:20px;font-size:12px}
+}
