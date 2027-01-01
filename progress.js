@@ -1478,7 +1478,7 @@ export function previewCfg() {
 export function setPreviewCfg(c) {
   try { if (c) localStorage.setItem(PV_CFG, JSON.stringify(c)); else localStorage.removeItem(PV_CFG); return true; } catch { return false; }
 }
-export function previewLive() { const c = previewCfg(), t = today(); return Boolean(c && c.from <= t && t <= c.to); }
+export const previewLive = () => false;   // 2027-01-01 起停用，改用 winter.js 的寒假搶先玩；開放中的裝置會直接回到正式存檔
 export const preview = previewLive();   // 開頁時決定；開始或到期要重新載入才會換存檔
 function saveKey() { return preview ? PV_KEY : KEY; }
 export const previewNeedsPick = (sv) => preview && !(sv && sv.pv && sv.pv.day >= today());   // 每天第一次進遊戲先選職業

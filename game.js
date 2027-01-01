@@ -1,33 +1,33 @@
 // DailyStudy · 遊戲主程式
 // 角色／骷髏模型：KayKit (Kay Lousberg) CC0；史萊姆、菇菇、場景為程式生成原創造型
 import * as THREE from 'three';
-import { GLTFLoader } from './lib/GLTFLoader.js?v=20270101f';
+import { GLTFLoader } from './lib/GLTFLoader.js?v=20270101g';
 import * as SkeletonUtils from './lib/SkeletonUtils.js';
-import * as P from './progress.js?v=20270101f';
-import * as WT from './winter.js?v=20270101f';
+import * as P from './progress.js?v=20270101g';
+import * as WT from './winter.js?v=20270101g';
 // 試玩新功能開關（家長專區開啟，只存在這台裝置；孩子的裝置預設關閉）：特殊關卡、星光通行證、營地家園
 // 小遊戲、星光通行證、營地家園：預設開啟，家長可在「家長專區 → 遊戲」對這台裝置關閉
 const BETA = P.preview || WT.wantGo() || /[?&]beta=1/.test(location.search) || (() => { try { return localStorage.getItem('heroFeatOff') !== '1'; } catch (_) { return true; } })();
 const BETA_TOOLS = /[?&]beta=1/.test(location.search);   // 測試工具只有網址加 beta=1 才顯示
 P.setBeta(BETA);
-import { buildWorld as buildStageWorld, STAR_TEX } from './world.js?v=20270101f';
-import { BUILD } from './monsters.js?v=20270101f';
-import * as AU from './audio.js?v=20270101f';
-import * as Study from './study/study.js?v=20270101f';
-import * as NewHero from './newhero.js?v=20270101f';
-import * as WING3D from './wings3d.js?v=20270101f';
-import * as PETS3D from './pets3d.js?v=20270101f';
-import * as BOSS3D from './boss3d.js?v=20270101f';
-import { createSpecialManager, buildMimic } from './special.js?v=20270101f';
+import { buildWorld as buildStageWorld, STAR_TEX } from './world.js?v=20270101g';
+import { BUILD } from './monsters.js?v=20270101g';
+import * as AU from './audio.js?v=20270101g';
+import * as Study from './study/study.js?v=20270101g';
+import * as NewHero from './newhero.js?v=20270101g';
+import * as WING3D from './wings3d.js?v=20270101g';
+import * as PETS3D from './pets3d.js?v=20270101g';
+import * as BOSS3D from './boss3d.js?v=20270101g';
+import { createSpecialManager, buildMimic } from './special.js?v=20270101g';
 BUILD.mimic = buildMimic;
-import * as HOME3D from './home3d.js?v=20270101f';
-import { createHomeWalkManager } from './homewalk.js?v=20270101f';
-import { windFx, precompileWindFx, getWindFxPoolStats } from './windfx.js?v=20270101f';
-import { skillFx, precompileSkillFx, skillFxStats, bossShotMesh, tickBossShots } from './skillfx.js?v=20270101f';
-import { createBossMoves } from './bossmoves.js?v=20270101f';
-import createTraining, { buildDummy } from './training.js?v=20270101f';
-import { buildLoot } from './props3d.js?v=20270101f';
-import { SKILL_ICO, GEAR_ICO, ICO } from './icons.js?v=20270101f';
+import * as HOME3D from './home3d.js?v=20270101g';
+import { createHomeWalkManager } from './homewalk.js?v=20270101g';
+import { windFx, precompileWindFx, getWindFxPoolStats } from './windfx.js?v=20270101g';
+import { skillFx, precompileSkillFx, skillFxStats, bossShotMesh, tickBossShots } from './skillfx.js?v=20270101g';
+import { createBossMoves } from './bossmoves.js?v=20270101g';
+import createTraining, { buildDummy } from './training.js?v=20270101g';
+import { buildLoot } from './props3d.js?v=20270101g';
+import { SKILL_ICO, GEAR_ICO, ICO } from './icons.js?v=20270101g';
 
 // ================= 平衡數值（之後 100 關都從這裡調） =================
 const CLASSES = {
@@ -3939,7 +3939,7 @@ function tornado(follow, dur, rad = 1, gold = false) {
 const FX_SHEETS = {};
 const FX_N = { tornado_blue: 23, spin_gold: 24, spin_fire: 24, judge: 24, bash: 24, roar: 24, leap: 24, spin_lv1: 24, mage_fire: 24, mage_fire_blue: 24, mage_nova: 24, mage_heal: 24, mage_heal_gold: 24, mage_blink: 24, mage_storm: 24, knight_crush: 24, knight_crush_aw: 24, knight_flame: 24, knight_flame_aw: 24, mage_chain: 24, mage_chain_aw: 24, mage_vortex: 24, mage_vortex_aw: 24, dodge: 24, perfect_dodge: 24, perfect_block: 24, block_shield: 24 };   // 每張序列圖的格數（6×4）
 function fxSheet(name, cols, rows, n) {
-  if (!FX_SHEETS[name]) { const t = new THREE.TextureLoader().load(`assets/fx/${name}.webp?v=20270101f`); t.colorSpace = THREE.SRGBColorSpace; FX_SHEETS[name] = { t, cols, rows, n }; }
+  if (!FX_SHEETS[name]) { const t = new THREE.TextureLoader().load(`assets/fx/${name}.webp?v=20270101g`); t.colorSpace = THREE.SRGBColorSpace; FX_SHEETS[name] = { t, cols, rows, n }; }
   return FX_SHEETS[name];
 }
 // 序列圖：整張一個 sprite（不再拆上下兩層，避免中間一條切線、怪物一半在前一半在後）。
@@ -11278,33 +11278,6 @@ $('ptabs').addEventListener('click', (ev) => {
   parentTab = b.dataset.ptab; gmOpen = false;
   renderParent();
 });
-function previewCardHtml() {
-  const c = P.previewCfg(), t = P.today(), d = new Date(); d.setDate(d.getDate() + 6);
-  const pad = (n) => String(n).padStart(2, '0'), wk = `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
-  const st = !c ? '未開放' : t < c.from ? `${c.from} 開始` : t > c.to ? '已結束' : `開放中，到 ${c.to}`, on = c && t <= c.to;
-  return `<div class="pv-card" id="pv-card">
-  <div class="prow"><span><b>🎮 假期搶先玩</b>：<b id="pv-st">${st}</b><small>從第 2 章第 ${P.PREVIEW.from} 關開始，附認真玩的裝備，還沒有翅膀。孩子每天自選劍士或法師。主線、小遊戲、無盡練功合計每天 15 分鐘，營地 5 分鐘。第 4 個遊玩日打 Boss。進度分開存，不影響下學期。</small></span></div>
-  <div class="prow"><span>開始日期</span><input type="date" id="pv-from" value="${on ? c.from : t}"></div>
-  <div class="prow"><span>結束日期<small>這天玩完就自動關閉</small></span><input type="date" id="pv-to" value="${on ? c.to : wk}"></div>
-  <div class="prow"><span>要先完成當天學習才能玩</span><input type="checkbox" id="pv-study" ${c && c.study ? 'checked' : ''}></div>
-  <div class="prow"><span><small>再次開放時會接著上次的進度</small></span><span><button class="mini" data-p="pvOn">${on ? '儲存' : '開放'}</button>${on ? ' <button class="mini alt" data-p="pvOff">現在關閉</button>' : ''} <button class="mini gray" data-p="pvReset">從頭重來</button></span></div></div>`;
-}
-function previewAction(k) {
-  if (k === 'pvOn') {
-    const from = $('pv-from').value, to = $('pv-to').value, start = Study.getSemesterDates().startDate, t = P.today();
-    if (!from || !to || from > to || to < t) { alert('請檢查日期：結束日期不能早於開始日期或今天'); return; }
-    if (t < start && to >= start) { alert(`結束日期要在開學日（${start}）之前`); return; }
-    if (!P.setPreviewCfg({ from, to, study: $('pv-study').checked })) { alert('儲存失敗，請檢查 iPad 空間'); return; }
-  } else if (k === 'pvOff') {
-    if (!confirm('現在關閉假期搶先玩？進度會留著，下次開放可以接著玩。')) return;
-    P.setPreviewCfg(null);
-  } else {
-    if (!confirm('把假期搶先玩的進度清掉，下次從第 25 關重新開始？（正式進度不受影響）')) return;
-    P.wipePreview(); if (P.preview) { sv = null; pvReloading = true; location.reload(); return; }
-    toast('假期搶先玩已重設');
-  }
-  if (!pvStale()) { toast('已儲存'); renderParent(); }
-}
 let diffSt = 0;   // 單關設定目前選的關卡
 function diffHtml() {
   const d = readDiff(), st = diffSt || (diffSt = Math.max(1, Math.min(P.STAGES, (sv && sv.stage) || 1))), one = Object.entries(d.one), sp = P.isBossStage(st) ? null : P.specialStageOf(st);
@@ -11328,7 +11301,7 @@ function renderParent() {
   $('ptabs').querySelector('.on')?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
   if (parentTab !== 'game') { Study.renderParentStudy($('pbody'), parentTab); return; }
   Study.cancelParentStudy();
-  if (!sv) { $('pbody').innerHTML = gmOpen ? gmHeadHtml() + coopTryHtml() + gmPinHtml() : WT.cardHtml(P.today()) + previewCardHtml() + diffHtml() + gmEntryHtml() + '<div class="pstat">還沒有建立遊戲角色。孩子選好角色後，這裡會出現遊戲設定。</div>'; return; }
+  if (!sv) { $('pbody').innerHTML = gmOpen ? gmHeadHtml() + coopTryHtml() + gmPinHtml() : WT.cardHtml(P.today()) + diffHtml() + gmEntryHtml() + '<div class="pstat">還沒有建立遊戲角色。孩子選好角色後，這裡會出現遊戲設定。</div>'; return; }
   P.rollDay(sv);
   const cap = P.progressCap(sv), lag = P.behind(sv), bonus = sv.bonus && sv.bonus.day === sv.day;
   const ms = P.mainStatus(sv), wk = ['日', '一', '二', '三', '四', '五', '六'];
@@ -11347,7 +11320,7 @@ function renderParent() {
   ${gmPinHtml()}`;
     return;
   }
-  $('pbody').innerHTML = `${WT.cardHtml(P.today())}${previewCardHtml()}<div class="pstat">
+  $('pbody').innerHTML = `${WT.cardHtml(P.today())}<div class="pstat">
     ${P.preview ? '<b>以下是假期搶先玩的角色</b><br>' : ''}已通關 <b>${sv.cleared}</b> / ${P.STAGES} 關　可打到第 <b>${cap}</b> 關${lag > 1 ? `　<b style="color:#e0335a">落後 ${lag - 1} 關</b>` : lag ? '　今天的關卡還沒打完' : ''}<br>
     Lv.${sv.level} ${P.advName(sv)}　🪙${sv.coins}　💎${sv.stones}${BETA ? `　✨${sv.starCoins || 0}` : ''}　無盡最高 ${sv.bestWave || 0} 波<br>
     今天（${sv.day}）戰鬥剩 ${mmss(P.battleLeft(sv))}、營地剩 ${mmss(P.campLeft(sv))}${sv.bossTry === sv.day ? '　Boss 今天挑戰過了' : ''}
@@ -11395,7 +11368,6 @@ $('pbody').addEventListener('click', (ev) => {
   if (parentTab !== 'game') return;
   const b = ev.target.closest('button[data-p]'); if (!b || b.disabled) return;
   const k = b.dataset.p;
-  if (k === 'pvOn' || k === 'pvOff' || k === 'pvReset') { previewAction(k); return; }
   if (k === 'wtOn' || k === 'wtOff' || k === 'wtGo') { winterAction(k); return; }
   if (k.startsWith('diff')) { diffAction(b); return; }
   if (k === 'ctHost' || k === 'ctJoin') { startCoopTry(k === 'ctHost' ? 'host' : 'guest'); return; }
@@ -11880,7 +11852,7 @@ setWorld(sv ? sv.stage : 1, false);
 loop();
 
 // ================= Service Worker 離線快取與背景預先下載 =================
-const SW_APP_VER = '20270101f';
+const SW_APP_VER = '20270101g';
 const SW_CORE_CACHE = `hero-core-${SW_APP_VER}`;
 const SW_ASSET_CACHE = `hero-assets-${SW_APP_VER}`;
 const SW_META_CACHE = 'hero-meta-v1';
@@ -13133,7 +13105,7 @@ function handleCoopMessage(type, data) {
 async function loadCoopMod() {
   if (coopMod) return coopMod;
   if (!coopModPromise) {
-    coopModPromise = import('./coop.js?v=20270101f').then((m) => {
+    coopModPromise = import('./coop.js?v=20270101g').then((m) => {
       coopMod = m;
       if (!coopMsgWired) {
         coopMsgWired = true;
