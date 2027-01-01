@@ -165,14 +165,14 @@ void main(){
     tot = cellWall * (0.48 + 0.52 * venom) + dart * 0.80;
     acc = venom * cellWall * 0.95;
   } else if (st < 4.5) {
-    // 4. 古樹守衛：年輪樹根裂地紋
+    // 4. 糖晶猩猩：年輪樹根裂地紋
     float rings = smoothstep(0.48, 0.85, sin(rad * 22.0 + n1 * 4.5));
     float root = smoothstep(0.66, 0.92, abs(sin(ang * 7.0 + n1 * 2.8))) * smoothstep(0.24, 0.94, rad);
     float crack = smoothstep(0.55, 0.82, fbm(vec2(ang * 3.5, rad * 4.5)));
     tot = rings * 0.42 + root * 0.92 + crack * 0.45;
     acc = root * 0.60;
   } else if (st < 5.5) {
-    // 5. 蜂后巨樹：流蜜蜂巢花瓣灘
+    // 5. 蜂后女皇：流蜜蜂巢花瓣灘
     float petalR = 0.64 + 0.22 * cos(ang * 5.0 + kc * 0.8);
     float petal = ln(rad - petalR, 0.052);
     float hd = smoothstep(0.40, 0.47, hexD(hexCell(tile * 1.55)));
@@ -196,7 +196,7 @@ void main(){
     tot = dune * 0.52 + plate * 0.78 + claw * 0.84;
     acc = claw * 0.70;
   } else if (st < 8.5) {
-    // 8. 砂漏領主：雙向砂漏刻度盤
+    // 8. 時之法老：雙向砂漏刻度盤
     float ticks = smoothstep(0.76, 0.95, cos(ang * 12.0)) * ln(rad - 0.86, 0.09);
     float dial = ln(rad - 0.90, 0.024) + ln(rad - 0.62, 0.022);
     vec2 rp = rot2(kc * 0.35) * q;
@@ -366,13 +366,13 @@ void main(){
       float stg = smoothstep(0.76, 0.95, cos(a1 * 12.0)) * smoothstep(0.55, 0.92, r);
       g += hx * 0.72 + s6 + stg * 0.82; acc = hx * 0.95;
     } else if (st < 4.5) {
-      // 4. 古樹守衛：古樹年輪盤根陣
+      // 4. 糖晶猩猩：古樹年輪盤根陣
       float yr = smoothstep(0.64, 0.92, sin(r * 26.0 + fbm(rp1 * 3.0) * 3.0)) * step(r, 0.78);
       float rt = smoothstep(0.72, 0.95, abs(sin(a2 * 8.0 + r * 4.0))) * step(0.20, r) * step(r, 0.86);
       float sq = ln(starD(rp1, 4.0, 0.48), 0.016);
       g += yr * 0.52 + rt * 0.88 + sq * 0.75; acc = rt * 0.65;
     } else if (st < 5.5) {
-      // 5. 蜂后巨樹：五瓣花冠流蜜陣
+      // 5. 蜂后女皇：五瓣花冠流蜜陣
       float p1 = ln(r - (0.56 + 0.22 * cos(a1 * 5.0)), 0.020);
       float p2 = ln(r - (0.36 + 0.14 * cos(a2 * 5.0 + 0.628)), 0.016);
       float hx = smoothstep(0.42, 0.47, hexD(hexCell(rp2 * 3.6))) * step(r, 0.72);
@@ -390,7 +390,7 @@ void main(){
       float sc = ln(starD(rp2, 4.0, 0.44), 0.016);
       g += ar + sd * 0.56 + sc * 0.85; acc = sd * 0.7;
     } else if (st < 8.5) {
-      // 8. 砂漏領主：十二時辰砂漏星盤
+      // 8. 時之法老：十二時辰砂漏星盤
       float tk = smoothstep(0.84, 0.96, cos(a1 * 12.0)) * smoothstep(0.68, 0.95, r);
       float hg = smoothstep(0.04, 0.01, abs(abs(rp2.x) - abs(rp2.y) * 0.68)) * step(abs(rp2.y), 0.66) + ln(abs(rp2.y) - 0.66, 0.018) * step(abs(rp2.x), 0.48);
       float cr = ln(r - 0.66, 0.014) + ln(r - 0.34, 0.012);
@@ -1456,26 +1456,26 @@ const THEMES = {
     },
   },
 
-  // 5. 古樹守衛：年輪樹根裂地紋
+  // 5. 糖晶猩猩：年輪樹根裂地紋
   treeGuard: {
     id: 4,
-    ult: { col: '#a85e20', hot: '#f0be5e', cool: '#2e1606', acc: '#5ec42e', mist: '#4a2c12', icon: 'leaf', iconCol: '#5ec42e', spin: 3.0, H: 5.8, streamShape: 'smoke' },
-    trail: { col: '#9e5a22', hot: '#f0c060', cool: '#2e1606', size: 0.60, add: 0.12, rise: 0.18 },
+    ult: { col: '#f0445a', hot: '#ffc0a0', cool: '#4a0a1c', acc: '#ff8a4a', mist: '#7a1c34', icon: 'shard', iconCol: '#ff8a4a', spin: 3.0, H: 5.8, streamShape: 'smoke' },
+    trail: { col: '#f04c58', hot: '#ffc8a8', cool: '#4a0a1c', size: 0.60, add: 0.12, rise: 0.18 },
     warn(b) {
-      b.sw('p_simmer', 54, [0.72, 1.2, 0.45, 1.0], { shape: 'chip', col: '#9e5a22', hot: '#ffd27a', cool: '#331906', size: 0.56, add: 0.0, op: 0.62 });
-      b.sw('p_inflow', 46, [0.50, 1.4, 0.15, 0.0], { shape: 'smoke', col: '#7c5028', hot: '#d8a662', cool: '#2e1a08', size: 0.85, add: 0.0, op: 0.46 });
+      b.sw('p_simmer', 54, [0.72, 1.2, 0.45, 1.0], { shape: 'chip', col: '#f04c58', hot: '#ffd0b0', cool: '#520c1c', size: 0.56, add: 0.0, op: 0.62 });
+      b.sw('p_inflow', 46, [0.50, 1.4, 0.15, 0.0], { shape: 'smoke', col: '#d8607a', hot: '#ffb8b8', cool: '#501024', size: 0.85, add: 0.0, op: 0.46 });
     },
     hit(b, s) {
-      b.gnd(4, '#a85e20', '#f0be5a', '#2e1606', '#62c42e', 1.38, 0.78, 0.08);
-      b.sw('p_spikes', 86, [2.4, Math.min(10, 5 + s.p1 * 0.45), 0.14, 0.68], { shape: 'rock', col: '#8c4e1c', hot: '#e8a852', cool: '#2b1405', size: 0.88, dur: 0.88, add: 0.0, order: 3 });
-      b.sw('p_bounce', 72, [2.3, 1.8, 0.90, 1.30], { shape: 'chip', col: '#7a4418', hot: '#f0b860', cool: '#291304', size: 0.60, dur: 0.94, add: 0.0, order: 4 });
-      b.sw('p_linger', 88, [1.1, 1.2, 0.52, 2.0], { shape: 'smoke', col: '#8d6436', hot: '#ddb470', cool: '#331f0c', size: 1.06, dur: 1.38, add: 0.0, op: 0.62, order: 2 });
-      b.sw('p_rim', 74, [1.8, 1.1, 0.92, 1.0], { shape: 'rock', col: '#84481a', hot: '#eab054', cool: '#2b1405', size: 0.62, dur: 0.94, add: 0.0, order: 4 });
-      b.em(36, { shape: 'leaf', col: '#5ec42e', edge: '#183c0e', H: 2.7, g: 2.2, life: 0.92, stag: 0.08, size: 0.48, hard: true });
+      b.gnd(4, '#f0445a', '#ffc0a0', '#4a0a1c', '#ff8a4a', 1.38, 0.78, 0.08);
+      b.sw('p_spikes', 86, [2.4, Math.min(10, 5 + s.p1 * 0.45), 0.14, 0.68], { shape: 'chip', col: '#e03c50', hot: '#ffb090', cool: '#480a1a', size: 0.88, dur: 0.88, add: 0.0, order: 3 });
+      b.sw('p_bounce', 72, [2.3, 1.8, 0.90, 1.30], { shape: 'chip', col: '#d83450', hot: '#ffb898', cool: '#480a1a', size: 0.60, dur: 0.94, add: 0.0, order: 4 });
+      b.sw('p_linger', 88, [1.1, 1.2, 0.52, 2.0], { shape: 'smoke', col: '#e88090', hot: '#ffc8c8', cool: '#521226', size: 1.06, dur: 1.38, add: 0.0, op: 0.62, order: 2 });
+      b.sw('p_rim', 74, [1.8, 1.1, 0.92, 1.0], { shape: 'chip', col: '#dc3c4c', hot: '#ffb48c', cool: '#480a1a', size: 0.62, dur: 0.94, add: 0.0, order: 4 });
+      b.em(36, { shape: 'shard', col: '#ff8a4a', edge: '#5c1410', H: 2.7, g: 2.2, life: 0.92, stag: 0.08, size: 0.48, hard: true });
     },
   },
 
-  // 6. 蜂后巨樹：流蜜蜂巢花瓣灘
+  // 6. 蜂后女皇：流蜜蜂巢花瓣灘
   queenTree: {
     id: 5,
     ult: { col: '#f59c0a', hot: '#ffe478', cool: '#662b04', acc: '#ff5298', mist: '#8a3210', icon: 'petal', iconCol: '#ff5ea2', spin: 3.8, H: 6.2 },
@@ -1532,7 +1532,7 @@ const THEMES = {
     },
   },
 
-  // 9. 砂漏領主：雙向砂漏刻度盤
+  // 9. 時之法老：雙向砂漏刻度盤
   hourglassLord: {
     id: 8,
     ult: { col: '#f2b01e', hot: '#ffe878', cool: '#542c04', acc: '#30d8cc', mist: '#6e4208', icon: 'star', iconCol: '#ffcb38', spin: 3.6, H: 6.4 },

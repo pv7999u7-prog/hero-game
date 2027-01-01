@@ -1,4 +1,4 @@
-// Boss 專屬招式 A：迷途骷髏將軍、史萊姆國王、草冠王、毒刺蜂隊長、古樹守衛、蜂后巨樹、骷髏法師、岩甲蠍王
+// Boss 專屬招式 A：迷途骷髏將軍、史萊姆國王、草冠王、毒刺蜂隊長、糖晶猩猩、蜂后女皇、骷髏法師、岩甲蠍王
 export default function installA(api) {
   const moves = {}, fx = {}, sets = {}, ults = {}, styles = {};
   const V3 = (x, y, z) => new api.THREE.Vector3(x, y, z);
@@ -923,51 +923,83 @@ export default function installA(api) {
   sets.beeCaptain = ['a_quickSting', 'a_flankJab', 'a_dartBurst'];
   ults.beeCaptain = { move: 'a_swarmStorm', name: '蜂群風暴', at: [0.75, 0.5, 0.25] };
 
-  // ==================== 5. treeGuard 古樹守衛（超大範圍重擊：慢走、少出手、蓋住半個場地） ====================
+  const KS_R = 7;   // 雙手槌地的範圍
+  // ==================== 5. treeGuard 糖晶猩猩（超大範圍重擊：慢走、少出手、蓋住半個場地） ====================
   fx.a_treeGather = (at, o) => {
-    api.emit(at, { shape: 'leaf', col: '#4fd644', edge: '#113815', path: 'swirl', n: 28, R0: 4.5, R: 1.0, H: 3.4, life: o.life || 1.0, turn: 1.4, size: 1.0 });
-    api.emit(at, { shape: 'rock', col: '#9c6632', edge: '#2b1606', path: 'converge', n: 18, R: 5.2, R0: 0.8, H: 2.2, life: o.life || 1.0, size: 0.92 });
+    api.emit(at, { shape: 'shard', col: '#ff5a4c', edge: '#5a0c18', path: 'swirl', n: 28, R0: 4.5, R: 1.0, H: 3.4, life: o.life || 1.0, turn: 1.4, size: 1.0 });
+    api.emit(at, { shape: 'rock', col: '#e0485a', edge: '#4a0a1c', path: 'converge', n: 18, R: 5.2, R0: 0.8, H: 2.2, life: o.life || 1.0, size: 0.92 });
   };
   fx.a_treeSweepWarn = (at, o) => {
     const ang = o.ang || 0, R = o.R || 14.5;
     for (const off of [-1.05, -0.52, 0, 0.52, 1.05]) {
-      api.emit(at, { shape: 'leaf', col: '#7cf260', edge: '#154218', path: 'line', n: 12, L: R, W: 2.2, H: 1.3, rot: ang + off, life: 0.98, stag: 0.1, size: 0.96, op: 0.88 });
+      api.emit(at, { shape: 'shard', col: '#ff8a6a', edge: '#6a1018', path: 'line', n: 12, L: R, W: 2.2, H: 1.3, rot: ang + off, life: 0.98, stag: 0.1, size: 0.96, op: 0.88 });
     }
   };
   fx.a_treeSweepHit = (at, o) => {
     const ang = o.ang || 0, R = o.R || 14.5;
     for (const off of [-0.95, -0.32, 0.32, 0.95]) {
-      api.emit(at, { shape: 'rock', col: '#8f5928', edge: '#241204', path: 'line', n: 18, L: R, W: 3.4, H: 1.9, rot: ang + off, life: 0.62, stag: 0.14, size: 1.24 });
-      api.emit(at, { shape: 'leaf', col: '#4ed442', edge: '#123a16', path: 'line', n: 18, L: R, W: 3.8, H: 2.4, rot: ang + off, life: 0.68, stag: 0.14, size: 1.15 });
+      api.emit(at, { shape: 'rock', col: '#d83a4a', edge: '#450816', path: 'line', n: 18, L: R, W: 3.4, H: 1.9, rot: ang + off, life: 0.62, stag: 0.14, size: 1.24 });
+      api.emit(at, { shape: 'shard', col: '#ff6a50', edge: '#5c0c18', path: 'line', n: 18, L: R, W: 3.8, H: 2.4, rot: ang + off, life: 0.68, stag: 0.14, size: 1.15 });
     }
-    api.skFx('bSwing', at, { R, rot: ang, arc: 2.65, th: 'leaf' });
+    api.skFx('bSwing', at, { R, rot: ang, arc: 2.65, th: 'candy' });
   };
   fx.a_treeQuakeWarn = (at, o) => {
     const R = o.R || 12.0;
-    api.emit(at, { shape: 'rock', col: '#a87038', edge: '#291506', path: 'ring', n: 32, R0: R * 0.82, R: R * 0.98, H: 0.8, life: 1.02, size: 1.02, op: 0.9 });
-    api.emit(at, { shape: 'smoke', col: '#c4a46c', edge: '#422e12', path: 'converge', n: 24, R, R0: 1.0, H: 2.2, life: 1.02, size: 1.3, op: 0.8 });
+    api.emit(at, { shape: 'rock', col: '#f07a6a', edge: '#4a0a1a', path: 'ring', n: 32, R0: R * 0.82, R: R * 0.98, H: 0.8, life: 1.02, size: 1.02, op: 0.9 });
+    api.emit(at, { shape: 'smoke', col: '#f0a8b0', edge: '#5a1a2c', path: 'converge', n: 24, R, R0: 1.0, H: 2.2, life: 1.02, size: 1.3, op: 0.8 });
   };
   fx.a_treeQuakeHit = (at, o) => {
     const R = o.R || 12.0;
-    api.emit(at, { shape: 'rock', col: '#946130', edge: '#291506', path: 'ring', n: 54, R0: 1.0, R, H: 3.4, life: 0.78, size: 1.25 });
-    api.emit(at, { shape: 'leaf', col: '#54d948', edge: '#144018', path: 'ring', n: 50, R0: 1.2, R, H: 4.0, life: 0.82, size: 1.15 });
-    api.emit(at, { shape: 'smoke', col: '#b89a68', edge: '#422e12', path: 'ring', n: 30, R0: 0.8, R, H: 1.6, life: 0.84, size: 1.45, op: 0.82 });
-    api.skFx('bWave', at, { R, th: 'leaf' });
+    api.emit(at, { shape: 'rock', col: '#dc4454', edge: '#4a0a1a', path: 'ring', n: 54, R0: 1.0, R, H: 3.4, life: 0.78, size: 1.25 });
+    api.emit(at, { shape: 'shard', col: '#ff7058', edge: '#5c0c18', path: 'ring', n: 50, R0: 1.2, R, H: 4.0, life: 0.82, size: 1.15 });
+    api.emit(at, { shape: 'smoke', col: '#eaa0ac', edge: '#5a1a2c', path: 'ring', n: 30, R0: 0.8, R, H: 1.6, life: 0.84, size: 1.45, op: 0.82 });
+    api.skFx('bWave', at, { R, th: 'candy' });
+    crack(at, R * 1.02);
+  };
+  // 槌地後地板裂開：裂縫從落點往外竄，裡面透紅光，停一下再慢慢消失
+  const crackMat = () => new api.THREE.ShaderMaterial({ ...api.BL, uniforms: { uT: { value: 0 }, uS: { value: 0 } }, vertexShader: 'varying vec2 vP; void main(){ vP = uv * 2.0 - 1.0; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }', fragmentShader: `
+varying vec2 vP; uniform float uT, uS;
+float h1(float n){ return fract(sin(n * 127.1 + uS) * 43758.5453); }
+vec2 h2(vec2 p){ return fract(sin(vec2(dot(p, vec2(127.1, 311.7)), dot(p, vec2(269.5, 183.3))) + uS) * 43758.5453); }
+float edge(vec2 p){ vec2 n = floor(p), f = fract(p), mg, mr; float md = 8.0;
+  for (int j = -1; j <= 1; j++) for (int i = -1; i <= 1; i++) { vec2 g = vec2(float(i), float(j)), q = g + h2(n + g) - f; float d = dot(q, q); if (d < md) { md = d; mr = q; mg = g; } }
+  md = 8.0; for (int j = -2; j <= 2; j++) for (int i = -2; i <= 2; i++) { vec2 g = mg + vec2(float(i), float(j)), q = g + h2(n + g) - f; if (dot(mr - q, mr - q) > 0.0001) md = min(md, dot(0.5 * (mr + q), normalize(q - mr))); }
+  return md; }
+void main(){
+  float r = length(vP); if (r > 1.0) discard;
+  float a = atan(vP.y, vP.x), grow = smoothstep(0.0, 0.16, uT), line = 0.0, rim = 0.0;
+  for (int i = 0; i < 11; i++) {   // 放射狀大裂縫：彎彎曲曲、越外面越細
+    float k = float(i), c = (k + 0.7 * h1(k)) * 0.5712 + 0.16 * sin(r * 9.0 + k * 2.3) + 0.09 * sin(r * 23.0 + k * 5.1), L = (0.62 + 0.38 * h1(k + 20.0)) * grow;
+    float d = abs(mod(a - c + 3.14159, 6.28318) - 3.14159) * r, w = 0.042 * (1.0 - r / L) * (0.6 + 0.8 * h1(floor(r * 14.0) + k)) + 0.004;
+    if (r < L) { line = max(line, smoothstep(w, w * 0.45, d)); rim = max(rim, smoothstep(w * 2.6, w, d)); }
+  }
+  float e = edge(vP * 7.0), near = smoothstep(0.62 * grow, 0.22, r);   // 中間碎成一塊一塊
+  line = max(line, smoothstep(0.055, 0.02, e) * near); rim = max(rim, smoothstep(0.12, 0.05, e) * near);
+  float fade = 1.0 - smoothstep(1.7, 2.6, uT), glow = (1.0 - smoothstep(0.15, 1.0, uT)) * (1.0 - r * 0.6), dent = smoothstep(0.42, 0.0, r) * 0.42;
+  vec3 col = mix(vec3(0.30, 0.10, 0.12), vec3(0.09, 0.02, 0.04), line); col = mix(col, vec3(1.0, 0.36, 0.24), line * glow * 0.7);
+  float al = max(max(line * 0.96, rim * 0.42), dent) * fade;
+  if (al < 0.01) discard; gl_FragColor = vec4(col, 1.0);
+  #include <colorspace_fragment>
+  gl_FragColor = vec4(gl_FragColor.rgb * al, al); }` });
+  api.keep(crackMat());
+  const crack = (at, R) => {
+    const g = new api.THREE.PlaneGeometry(R * 2, R * 2).rotateX(-Math.PI / 2), m = new api.THREE.Mesh(g, crackMat()); m.position.set(at.x, 0.035, at.z); m.rotation.y = Math.random() * 6.28; m.renderOrder = 1; m.material.uniforms.uS.value = Math.random() * 9;
+    api.addFx(m, 2.6, (o, k) => { m.material.uniforms.uT.value = k * 2.6; });
   };
   fx.a_treeFissureWarn = (at, o) => {
     const L = o.L || 19, ang = o.ang || 0;
-    api.emit(at, { shape: 'rock', col: '#a66d34', edge: '#261405', path: 'line', n: 26, L, W: 4.8, H: 1.0, rot: ang, life: 0.96, stag: 0.1, size: 1.05, op: 0.88 });
+    api.emit(at, { shape: 'rock', col: '#ee6e62', edge: '#480a18', path: 'line', n: 26, L, W: 4.8, H: 1.0, rot: ang, life: 0.96, stag: 0.1, size: 1.05, op: 0.88 });
   };
   fx.a_treeFissureHit = (at, o) => {
     const L = o.L || 19, ang = o.ang || 0;
-    api.emit(at, { shape: 'rock', col: '#8f5a28', edge: '#261305', path: 'line', n: 42, L, W: 5.2, H: 2.5, rot: ang, life: 0.65, stag: 0.16, size: 1.32 });
-    api.emit(at, { shape: 'shard', col: '#cfa048', edge: '#361f0a', path: 'line', n: 32, L, W: 4.8, H: 2.2, rot: ang, life: 0.6, stag: 0.16, size: 1.18 });
-    api.emit(at, { shape: 'leaf', col: '#52cf46', edge: '#164218', path: 'line', n: 26, L, W: 5.4, H: 2.8, rot: ang, life: 0.72, stag: 0.16, size: 1.1 });
+    api.emit(at, { shape: 'rock', col: '#d63c4c', edge: '#480a18', path: 'line', n: 42, L, W: 5.2, H: 2.5, rot: ang, life: 0.65, stag: 0.16, size: 1.32 });
+    api.emit(at, { shape: 'shard', col: '#ffb478', edge: '#6a2010', path: 'line', n: 32, L, W: 4.8, H: 2.2, rot: ang, life: 0.6, stag: 0.16, size: 1.18 });
+    api.emit(at, { shape: 'shard', col: '#ff6a54', edge: '#5c0c18', path: 'line', n: 26, L, W: 5.4, H: 2.8, rot: ang, life: 0.72, stag: 0.16, size: 1.1 });
   };
   fx.a_wrathHalf = (at, o) => {
     const ang = o.ang || 0, L = o.L || 42, W = o.W || 24;
-    api.emit(at, { shape: 'rock', col: '#8f5a28', edge: '#241204', path: 'line', n: 56, L, W: W * 0.82, H: 3.0, rot: ang, life: 0.72, stag: 0.22, size: 1.4 });
-    api.emit(at, { shape: 'leaf', col: '#4fd644', edge: '#123a16', path: 'line', n: 54, L, W: W * 0.88, H: 3.6, rot: ang, life: 0.78, stag: 0.22, size: 1.32 });
+    api.emit(at, { shape: 'rock', col: '#d63c4c', edge: '#450816', path: 'line', n: 56, L, W: W * 0.82, H: 3.0, rot: ang, life: 0.72, stag: 0.22, size: 1.4 });
+    api.emit(at, { shape: 'shard', col: '#ff5a4c', edge: '#5c0c18', path: 'line', n: 54, L, W: W * 0.88, H: 3.6, rot: ang, life: 0.78, stag: 0.22, size: 1.32 });
     api.emit(at, { shape: 'smoke', col: '#bfa06b', edge: '#3d2a10', path: 'line', n: 34, L, W: W * 0.85, H: 1.6, rot: ang, life: 0.8, stag: 0.22, size: 1.55, op: 0.82 });
   };
 
@@ -999,23 +1031,32 @@ export default function installA(api) {
     },
   };
 
-  moves.a_quakeWave12 = {
-    warn: 1.25, range: [0, 18], w: 4,
-    start(e) {
+  // 蹲下蓄力 → 高高跳起、雙手舉過頭 → 雙拳槌地（落地處＋往外擴散一圈）
+  moves.a_kongSlam = {
+    warn: 1.45, range: [0, 18], w: 4,
+    start(e, p) {
       clearList(e);
-      e._qwOrig = e.pos.clone();
-      e.tele = api.tele(e._qwOrig, 12.0, 1.25);
-      api.fx(e, 'a_treeGather', e.pos, { life: 1.15 });
-      api.fx(e, 'a_treeQuakeWarn', e._qwOrig, { R: 12.0 });
+      const ang = api.ang(e.pos, p), d = Math.min(9, Math.max(0, Math.hypot(p.x - e.pos.x, p.z - e.pos.z) - 1.6));
+      e._ksFrom = e.pos.clone(); e._ksTo = clampIn(V3(e.pos.x + Math.sin(ang) * d, 0, e.pos.z + Math.cos(ang) * d), 2.2); e._ksAng = ang;
+      e.root.rotation.y = ang;
+      e.tele = api.tele(e._ksTo, KS_R, 1.45);
+      api.fx(e, 'a_treeGather', e.pos, { life: 0.6 });
+      api.fx(e, 'a_treeQuakeWarn', e._ksTo, { R: KS_R });
     },
     update(e, dt, p, dist, big, enr) {
-      if (e.st < 1.25) { e.sq = 0.42 * (e.st / 1.25); return; }
-      if (!e.hitDone) {
-        e.hitDone = true; e.sq = -0.25; clearList(e); api.sfx('bigBoom'); api.shake(0.45);
-        api.fx(e, 'a_treeQuakeHit', e._qwOrig, { R: 12.0 });
-        api.hitCircle(e, e._qwOrig, 11.8, 0.9, { push: 2.2 });
+      e.root.rotation.y = e._ksAng;
+      if (e.st < 0.6) { e.sq = 0.95 * Math.min(1, e.st / 0.42); e.lean = 0; e.root.position.y = 0; return; }   // 蹲下
+      if (e.st < 1.45) {   // 跳起，到最高點稍微停一下再重重落下
+        const k = (e.st - 0.6) / 0.85, h = k < 0.55 ? Math.sin(k / 0.55 * Math.PI / 2) : 1 - ((k - 0.55) / 0.45) ** 2;
+        e.pos.lerpVectors(e._ksFrom, e._ksTo, Math.min(1, k / 0.8)); e.root.position.y = Math.max(0.06, 3.2 * h); e.sq = -0.3; e.lean = k < 0.55 ? -0.28 : 0.1; return;
       }
-      if (e.st >= 2.1) { e.sq = 0; clearList(e); api.done(e, api.rand(2.5, 3.2) * enr); }
+      if (!e.hitDone) {
+        e.hitDone = true; e.pos.copy(e._ksTo); e.root.position.y = 0; clearList(e); api.sfx('bigBoom'); api.shake(0.5);
+        api.fx(e, 'a_treeQuakeHit', e._ksTo, { R: KS_R });
+        api.hitCircle(e, e._ksTo, KS_R - 0.2, 0.8, { push: 2.4 });
+      }
+      const q = Math.max(0, 1 - Math.max(0, e.st - 1.75) / 0.4); e.sq = 0.55 * q; e.lean = 0.5 * q;   // 雙拳停在地上一下再站起來
+      if (e.st >= 2.25) { e.sq = 0; e.lean = 0; e.root.position.y = 0; clearList(e); api.done(e, api.rand(2.4, 3.1) * enr); }
     },
   };
 
@@ -1042,7 +1083,7 @@ export default function installA(api) {
     },
   };
 
-  // 大絕「世界樹震怒」：依玩家位置切出超大左右半場，連續 3 波左右交替橫掃（跨線換邊躲避，全場 100% 覆蓋）
+  // 大絕「糖晶狂怒」：依玩家位置切出超大左右半場，連續 3 波左右交替橫掃（跨線換邊躲避，全場 100% 覆蓋）
   moves.a_ancientWrath = {
     warn: 1.95, range: [0, 26], w: 1,
     start(e, p) {
@@ -1086,10 +1127,10 @@ export default function installA(api) {
     },
   };
 
-  sets.treeGuard = ['a_halfSweep', 'a_quakeWave12', 'a_colossusSmash'];
-  ults.treeGuard = { move: 'a_ancientWrath', name: '世界樹震怒', at: [0.75, 0.5, 0.25] };
+  sets.treeGuard = ['a_kongSlam', 'a_halfSweep', 'a_colossusSmash'];
+  ults.treeGuard = { move: 'a_ancientWrath', name: '糖晶狂怒', at: [0.75, 0.5, 0.25] };
 
-  // ==================== 6. queenTree 蜂后巨樹（不動＋召喚大量脆弱小蜂 6~8 隻＋螺旋毒針彈幕） ====================
+  // ==================== 6. queenTree 蜂后女皇（不動＋召喚大量脆弱小蜂 6~8 隻＋螺旋毒針彈幕） ====================
   fx.a_queenGather = (at, o) => {
     api.emit(at, { shape: 'shard', col: '#ffca2b', edge: '#422002', path: 'orbit', n: 24, R: 3.0, H: 2.8, life: o.life || 0.85, turn: 1.8, size: 0.96 });
     api.emit(at, { shape: 'petal', col: '#ffe875', edge: '#6e4a08', path: 'converge', n: 18, R: 5.2, R0: 0.8, H: 2.6, life: o.life || 0.85, size: 0.88 });

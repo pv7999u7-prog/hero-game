@@ -1,4 +1,4 @@
-// Boss 專屬招式 B：砂漏領主、冰晶狼、雪人大叔、霜角巨像、暗影騎士長、雙子護法・日／月、三頭炎龍
+// Boss 專屬招式 B：時之法老、冰晶狼、雪人大叔、霜角巨像、暗影騎士長、雙子護法・日／月、三頭炎龍
 export default function installB(api) {
   const moves = {}, fx = {}, sets = {}, ults = {}, styles = {};
   const clampIn = (p, pad = 1.6) => {
@@ -13,7 +13,7 @@ export default function installB(api) {
   const trackTele = (e, t) => { if (!e._teles) e._teles = []; e._teles.push(t); return t; };
 
   // =========================================================================
-  // 1. 砂漏領主 hourglassLord (72) — 時間操控：殘影重播、時停彈幕、慢速力場、大絕「沙漏倒數」
+  // 1. 時之法老 hourglassLord (72) — 時間操控：殘影重播、時停彈幕、慢速力場、大絕「流沙審判」
   // =========================================================================
   styles.hourglassLord = {
     spd: 0.72, cd: 1.12, keep: [6.5, 11.0], strafe: 0.42, noAdds: true,
@@ -84,6 +84,7 @@ export default function installB(api) {
         const i = e._ecHit++;
         api.sfx('thunder'); api.shake(0.2);
         api.fx(e, 'b_echoPop', e._ecPts[i], { R: 2.8 });
+        api.fx(e, 'b_sandJet1', e._ecPts[i], { R: 2.6, n: 4, H: 4.2 });
         api.hitCircle(e, e._ecPts[i], 2.8, 0.68, { once: e._ecOnce, slow: 0.8 });
       }
       if (e.st > 2.25) { clearAllTele(e); api.done(e, api.rand(2.4, 3.1) * enr); }
@@ -172,6 +173,7 @@ export default function installB(api) {
         e.hitDone = true; e.lift = 0; clearAllTele(e);
         api.sfx('boom'); api.shake(0.28);
         api.fx(e, 'b_sandVortex', e._vPos, { R: 5.4 });
+        api.fx(e, 'b_sandJet1', e._vPos, { R: 5.0, n: 7, H: 5.2 });
         api.hitCircle(e, e._vPos, 5.4, 0.64, { pull: 1.0, slow: 0.9 });
         api.hazard(e, e._vPos.x, e._vPos.z, 4.3, 1.8, 'sand');
       }
@@ -184,6 +186,32 @@ export default function installB(api) {
     api.emit(at, { shape: 'dot', col: '#ffd248', edge: '#4a2403', path: 'converge', n: 34, R: 6.2, R0: 0.6, H: 3.8, life: dur * 0.82, stag: dur * 0.18, size: 0.76 });
     api.emit(at, { shape: 'star', col: '#4cf5ea', edge: '#083444', path: 'orbit', n: 18, R: 3.0, H: 3.4, turn: 2.6, life: dur, size: 0.82 });
   };
+  // 沙柱噴射：一根根沙柱從地底衝上來（同一招只畫一次）
+  const jetMat = () => { const m = new api.THREE.ShaderMaterial({ ...api.BL, side: api.THREE.DoubleSide, uniforms: { uT: { value: 0 } }, vertexShader: `
+attribute float aD; uniform float uT; varying vec2 vU; varying float vK, vN; void main(){ vU = uv; float t = uT - aD, up = smoothstep(0.0, 0.17, t), dn = smoothstep(0.42, 0.95, t); vK = step(0.0, t) * (1.0 - dn);
+  vec3 p = position; float y = uv.y, sw = sin(y * 9.0 - t * 16.0 + aD * 40.0) * 0.10 * y; p.xz *= (0.62 + 0.55 * y * y) * (0.75 + 0.45 * dn); p.x += sw; p.y = y * up * (1.0 - 0.45 * dn);
+  vN = abs(normalize(normalMatrix * mat3(instanceMatrix) * normal).z); gl_Position = projectionMatrix * modelViewMatrix * instanceMatrix * vec4(p, 1.0); }`, fragmentShader: `
+varying vec2 vU; varying float vK, vN; uniform float uT; float h(vec2 p){ return fract(sin(dot(p, vec2(41.3, 289.1))) * 43758.5); }
+float n(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(h(i), h(i + vec2(1, 0)), f.x), mix(h(i + vec2(0, 1)), h(i + vec2(1, 1)), f.x), f.y); }
+void main(){ float q = n(vec2(vU.x * 14.0, vU.y * 3.0 - uT * 9.0)) * 0.6 + n(vec2(vU.x * 30.0, vU.y * 8.0 - uT * 15.0)) * 0.4;
+  float a = smoothstep(0.16, 0.62, q + 0.42 * (1.0 - vU.y)) * smoothstep(1.0, 0.72, vU.y + 0.25 * q) * smoothstep(0.05, 0.45, vN) * vK; if (a < 0.01) discard;
+  vec3 c = mix(vec3(0.50, 0.30, 0.10), vec3(0.99, 0.80, 0.42), q * 0.9 + 0.25 * vU.y); gl_FragColor = vec4(c, 1.0);
+  #include <colorspace_fragment>
+  a *= 0.94; gl_FragColor = vec4(gl_FragColor.rgb * a, a); }` }); m.userData.inst = true; return m; };
+  api.keep(jetMat());
+  const jets = (list, dur = 1.25) => {   // list：[x, z, 半徑, 高度, 延遲]
+    const T = api.THREE, g = new T.CylinderGeometry(1, 1, 1, 14, 6, true).translate(0, 0.5, 0), d = new Float32Array(list.length), m = new T.InstancedMesh(g, jetMat(), list.length), M = new T.Matrix4();
+    list.forEach(([x, z, r, h, t], i) => { M.makeScale(r, h, r); M.setPosition(x, 0, z); m.setMatrixAt(i, M); d[i] = t; }); g.setAttribute('aD', new T.InstancedBufferAttribute(d, 1)); m.frustumCulled = false; m.renderOrder = 4;
+    api.addFx(m, dur, (o, k) => { m.material.uniforms.uT.value = k * dur; });
+  };
+  fx.b_sandJets = (at, o) => {   // 整個扇形噴沙柱，從法老腳邊一路往外衝
+    const L = Math.min(o.L || 20, 21), arc = o.arc || 1.3, a0 = o.ang || 0, out = [];
+    for (let r = 3.2, k = 0; r < L; r += 3.1, k++) { const n = Math.max(1, Math.round(r * arc / 3.3)); for (let i = 0; i < n; i++) { const a = a0 + ((i + 0.5) / n - 0.5) * arc + (Math.random() - 0.5) * 0.1; out.push([at.x + Math.sin(a) * r, at.z + Math.cos(a) * r, 0.95 + Math.random() * 0.4, 3.4 + Math.random() * 1.9, k * 0.035 + Math.random() * 0.05]); } }
+    jets(out);
+    for (const off of [-0.3, 0, 0.3]) api.emit(at, { shape: 'smoke', col: '#e2b25c', edge: '#6a4212', path: 'line', n: 20, L, W: 4.6, H: 2.6, rot: a0 + off * arc, life: 0.95, stag: 0.14, size: 1.5, op: 0.72 });
+    api.emit(at, { shape: 'rock', col: '#d99a34', edge: '#4a2806', path: 'line', n: 26, L, W: 7, H: 4.2, rot: a0, life: 0.8, stag: 0.14, size: 0.62 });
+  };
+  fx.b_sandJet1 = (at, o) => { const R = o.R || 2.8, n = o.n || 4, out = [[at.x, at.z, R * 0.42, o.H || 4.4, 0]]; for (let i = 0; i < n; i++) { const a = i * 6.283 / n + 0.4; out.push([at.x + Math.sin(a) * R * 0.68, at.z + Math.cos(a) * R * 0.68, R * 0.24, (o.H || 4.4) * 0.66, 0.05 + i * 0.025]); } jets(out); };
   fx.b_clockHand = (at, o) => {
     const ang = o.ang || 0, L = o.L || 20.0;
     for (const off of [-0.36, 0, 0.36]) {
@@ -192,6 +220,7 @@ export default function installB(api) {
     }
     api.skFx('bSwing', at, { R: L * 0.68, rot: ang, arc: 1.05, th: 'sand' });
   };
+  const SAND = { color: '#e8a53a', op: 0.5, fillOp: 0.42 };   // 預警用流沙色，不用紅光
   moves.b_hourglassSweep = {
     warn: 1.95, range: [0, 22], w: 0,
     start(e, p) {
@@ -206,8 +235,8 @@ export default function installB(api) {
       e._cR = api.arena() + 0.5;
       e._cTele = 1;
       e._cHit = 0;
-      e.tele = trackTele(e, api.tele(e._cC, e._cR, 1.95, { arc: e._cArc, angle: e._cBase }));
-      trackTele(e, api.tele(e._cC, e._cR, 1.95, { arc: e._cArc, angle: e._cBase + Math.PI }));
+      e.tele = trackTele(e, api.tele(e._cC, e._cR, 1.95, { ...SAND, arc: e._cArc, angle: e._cBase }));
+      trackTele(e, api.tele(e._cC, e._cR, 1.95, { ...SAND, arc: e._cArc, angle: e._cBase + Math.PI }));
       api.anim(e, 'cast', { loop: false });
       api.fx(e, 'b_clockCharge', e._cC, { dur: 1.95 });
     },
@@ -222,16 +251,16 @@ export default function installB(api) {
       while (e._cTele < 5 && e.st >= 1.95 + e._cTele * gap - 0.78) {
         const i = e._cTele++;
         const a = e._cBase + i * e._cStep;
-        trackTele(e, api.tele(e._cC, e._cR, 0.78, { arc: e._cArc, angle: a }));
-        trackTele(e, api.tele(e._cC, e._cR, 0.78, { arc: e._cArc, angle: a + Math.PI }));
+        trackTele(e, api.tele(e._cC, e._cR, 0.78, { ...SAND, arc: e._cArc, angle: a }));
+        trackTele(e, api.tele(e._cC, e._cR, 0.78, { ...SAND, arc: e._cArc, angle: a + Math.PI }));
       }
       while (e._cHit < 5 && e.st >= 1.95 + e._cHit * gap) {
         const i = e._cHit++;
         const a = e._cBase + i * e._cStep;
         e.root.rotation.y = a;
         api.sfx(i % 2 === 0 ? 'bigBoom' : 'swing3'); api.shake(0.28);
-        api.fx(e, 'b_clockHand', e._cC, { ang: a, L: e._cR });
-        api.fx(e, 'b_clockHand', e._cC, { ang: a + Math.PI, L: e._cR });
+        api.fx(e, 'b_sandJets', e._cC, { ang: a, L: e._cR, arc: e._cArc });
+        api.fx(e, 'b_sandJets', e._cC, { ang: a + Math.PI, L: e._cR, arc: e._cArc });
         const once = new Set();
         api.hitArc(e, e._cC, e._cR, a, e._cArc, 1.12, { once, slow: 0.8 });
         api.hitArc(e, e._cC, e._cR, a + Math.PI, e._cArc, 1.12, { once, slow: 0.8 });
@@ -240,7 +269,7 @@ export default function installB(api) {
     },
   };
   sets.hourglassLord = ['b_echoReplay', 'b_chronoFreeze', 'b_slowField'];
-  ults.hourglassLord = { move: 'b_hourglassSweep', name: '沙漏倒數', at: [0.75, 0.5, 0.25] };
+  ults.hourglassLord = { move: 'b_hourglassSweep', name: '流沙審判', at: [0.75, 0.5, 0.25] };
 
   // =========================================================================
   // 2. 冰晶狼 iceWolf (80) — 極速獵手：折返衝刺、突襲撕咬後撤、側奔冰刃、大絕「月夜狼嚎」
@@ -723,8 +752,8 @@ export default function installB(api) {
   // =========================================================================
   // 4. 霜角巨像 frostColossus (96) — 全場震撼：擴散冰環、冰柱縮場、巨型踩踏、大絕「絕對零度」
   // =========================================================================
-  styles.frostColossus = {
-    still: true, cd: 1.02, noAdds: true,
+  styles.frostColossus = {   // 慢慢走過來，離玩家太遠會跟上（2027-01-01 前是站著不動）
+    spd: 0.55, keep: [0, 9], cd: 1.02, noAdds: true,
     chase(e) {
       if (e.hidden) api.hide(e, false);
       return false;

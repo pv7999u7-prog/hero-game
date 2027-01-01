@@ -1390,11 +1390,18 @@ export function daysBetween(a, b, noWeekend = false) {
 }
 // 開學前是「試玩期」：從建立存檔那天開始算（開學那天請家長在家長專區重新開始）
 export const trial = (sv) => (sv.day || today()) < (sv.startDate || SEMESTER_START);
+// 週末不算天數時，上課日比關卡少：把 120 關平均分到「休業式前兩週」為止，有些天會開 2 關。最後兩週留給放假、請假補進度
+export const weekdayPlan = (sv) => {
+  const end = parse(sv.endDate || SEMESTER_END); end.setDate(end.getDate() - 14);
+  const days = Math.max(1, daysBetween(sv.startDate || SEMESTER_START, `${end.getFullYear()}-${String(end.getMonth() + 1).padStart(2, '0')}-${String(end.getDate()).padStart(2, '0')}`, true));
+  return { days, rate: Math.max(1, Math.min(2, STAGES / days)) };
+};
+const stagesByDay = (sv, n) => (sv.noWeekend ? Math.ceil(n * weekdayPlan(sv).rate - 1e-6) : n);
 export function progressCap(sv) {
   if (preview) return previewCap(previewDay(sv));
   const d = sv.day || today();
   const from = trial(sv) ? (sv.born || d) : (sv.startDate || SEMESTER_START);
-  const n = daysBetween(from, d, sv.noWeekend);
+  const n = stagesByDay(sv, daysBetween(from, d, sv.noWeekend));
   return Math.max(0, Math.min(STAGES, (d >= from ? Math.max(1, n) : n) + (sv.capAdj || 0)));   // 從週末開始又不算週末時，第一天也要有第 1 關
 }
 export const behind = (sv) => preview ? 0 : Math.max(0, progressCap(sv) - sv.cleared);   // 還有幾關可以補（含今天這關）
@@ -2361,11 +2368,11 @@ export const HOME_BOSS_STATUES = [
   { id: 'slimeKing',     name: '史萊姆國王',   stage: 16,  ch: 1, icon: '👑', color: '#7cc8ff', label: '第 1 章・中 Boss' },
   { id: 'grassKing',     name: '草冠王',       stage: 24,  ch: 1, icon: '🍄', color: '#ff7a5c', label: '第 1 章・章 Boss' },
   { id: 'beeCaptain',    name: '毒刺蜂隊長',   stage: 32,  ch: 2, icon: '🐝', color: '#ffd84d', label: '第 2 章・中 Boss' },
-  { id: 'treeGuard',     name: '古樹守衛',     stage: 40,  ch: 2, icon: '🌳', color: '#6fd47e', label: '第 2 章・中 Boss' },
-  { id: 'queenTree',     name: '蜂后巨樹',     stage: 48,  ch: 2, icon: '🌺', color: '#ff8ac8', label: '第 2 章・章 Boss' },
+  { id: 'treeGuard',     name: '糖晶猩猩',     stage: 40,  ch: 2, icon: '🦍', color: '#ff6a5a', label: '第 2 章・中 Boss' },
+  { id: 'queenTree',     name: '蜂后女皇',     stage: 48,  ch: 2, icon: '🐝', color: '#ffb52e', label: '第 2 章・章 Boss' },
   { id: 'skMage',        name: '骷髏法師',     stage: 56,  ch: 3, icon: '🔮', color: '#c88eff', label: '第 3 章・中 Boss' },
   { id: 'rockScorpion',  name: '岩甲蠍王',     stage: 64,  ch: 3, icon: '🦂', color: '#d89b52', label: '第 3 章・中 Boss' },
-  { id: 'hourglassLord', name: '砂漏領主',     stage: 72,  ch: 3, icon: '⏳', color: '#f0c060', label: '第 3 章・章 Boss' },
+  { id: 'hourglassLord', name: '時之法老',     stage: 72,  ch: 3, icon: '👑', color: '#f0c060', label: '第 3 章・章 Boss' },
   { id: 'iceWolf',       name: '冰晶狼',       stage: 80,  ch: 4, icon: '🐺', color: '#8fd8ff', label: '第 4 章・中 Boss' },
   { id: 'snowman',       name: '雪人大叔',     stage: 88,  ch: 4, icon: '⛄', color: '#d8f0ff', label: '第 4 章・中 Boss' },
   { id: 'frostColossus', name: '霜角巨像',     stage: 96,  ch: 4, icon: '❄️', color: '#a8d8ff', label: '第 4 章・章 Boss' },

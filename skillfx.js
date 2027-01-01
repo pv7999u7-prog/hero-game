@@ -683,7 +683,7 @@ DEFS.roar = {
 attribute vec4 aA; varying vec2 vUv; varying float vA; void main(){ vUv = position.xy; float t = uT - aA.z * 0.10, g = 1.0 - pow(1.0 - clamp(t / 0.22, 0.0, 1.0), 3.0); vA = g * (1.0 - smoothstep(0.40, 0.95, t)); float r = uR * (0.42 + 0.22 * smoothstep(0.1, 0.9, t)); vec4 w = modelMatrix * vec4(cos(aA.x) * r, 0.05, sin(aA.x) * r, 1.0); vec2 c = normalize(cameraPosition.xz - w.xz);
   w.xyz += vec3(c.y, 0.0, -c.x) * position.x * 0.46 * (1.0 - position.y * 0.85) + normalize(vec3(cos(aA.x) * 0.45, 1.0, sin(aA.x) * 0.45)) * position.y * 2.9 * aA.y * g; gl_Position = projectionMatrix * viewMatrix * w; }`, /* glsl */ `
 varying vec2 vUv; varying float vA; void main(){ float x = abs(vUv.x), a = smoothstep(1.0, 0.5, x) * (1.0 - vUv.y) * vA; if (a < 0.01) discard; gl_FragColor = vec4(mix(pCol, pHi, smoothstep(0.7, 0.1, x)), a);${OUT}}`)), 2);
-    const tex = new THREE.TextureLoader().load('assets/fx/roar.webp?v=20261231c'); tex.colorSpace = THREE.SRGBColorSpace;
+    const tex = new THREE.TextureLoader().load('assets/fx/roar.webp?v=20270101a'); tex.colorSpace = THREE.SRGBColorSpace;
     const m = mat(rig.U, au('pCol', 'pHi'), /* glsl */ `
 varying vec2 vUv; varying float vA; void main(){ vUv = position.xy; float t = uT - 0.22, g = clamp(t / 0.24, 0.0, 1.0) - 1.0, s = 1.0 + 2.6 * g * g * g + 1.6 * g * g; vA = step(0.0, t) * smoothstep(0.0, 0.10, t) * (1.0 - smoothstep(0.95, 1.45, t)); vec4 w = modelMatrix * vec4(0.0, 1.95 + 0.30 * smoothstep(0.0, 1.4, t), 0.0, 1.0); vec2 c = normalize(cameraPosition.xz - w.xz); vec3 up = normalize(vec3(-c.x * 0.6, 1.0, -c.y * 0.6));
   w.xyz += vec3(c.y, 0.0, -c.x) * position.x * 1.15 * s + up * position.y * 3.04 * s; gl_Position = t <= 0.0 ? vec4(2.0, 2.0, 2.0, 1.0) : projectionMatrix * viewMatrix * w; }`, /* glsl */ `
@@ -751,6 +751,7 @@ export const BOSS_TH = {
   soul:  BT('#2b2150', '#8b6cf0', '#f1eaff', ['#4a4258', '#a79bb8', '#f0eadf'], ['#4a4468', '#9d94c4'], 1, 0),
   slime: BT('#0f5f86', '#29b6e8', '#eafaff', ['#1377a8', '#4cc9f2', '#e2f8ff'], ['#7cc8e6', '#dff5ff'], 0, 7),
   leaf:  BT('#1f4a1e', '#58b83a', '#f4ffd8', ['#2c5a22', '#6fae3c', '#d3ec8e'], ['#8a7a58', '#d8cba4'], 1, 2),
+  candy: BT('#6a1024', '#ef4a58', '#fff0ea', ['#9a1c34', '#f0606a', '#ffc4b4'], ['#b06a7a', '#f2c4cc'], 1, 1),
   honey: BT('#6a3c06', '#f2a516', '#fff6cf', ['#8a4d08', '#f0a51e', '#ffe9a0'], ['#b08a4a', '#f0d9a2'], 1, 3),
   sand:  BT('#5f4216', '#dba63a', '#fff3cc', ['#7a5a2c', '#c79a55', '#f2dca8'], ['#b59463', '#ecd9ae'], 1, 8),
   ice:   BT('#13507f', '#38aee8', '#f2fcff', ['#0b62bb', '#46bff2', '#e2f9ff'], ['#8fc4dc', '#eaf8ff'], 1, 1),

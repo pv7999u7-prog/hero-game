@@ -1,6 +1,6 @@
 // 星光勇者 · 全部怪物造型（原創，程式生成；骷髏／騎士類用 KayKit CC0 模型上色）
 import * as THREE from 'three';
-import { polishAll } from './mobs2.js?v=20261231c';
+import { polishAll } from './mobs2.js?v=20270101a';
 
 const M = (color, o = {}) => new THREE.MeshStandardMaterial({ color, roughness: o.r ?? 0.6, metalness: 0, flatShading: o.flat ?? false, transparent: o.op !== undefined, opacity: o.op ?? 1, emissive: o.em ?? '#000000', emissiveIntensity: o.ei ?? 0.6 });
 const mesh = (geo, mat, x = 0, y = 0, z = 0, parent) => { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); parent && parent.add(m); return m; };
@@ -2247,14 +2247,14 @@ export const ROSTER = [
   { ch: 2, name: '蜜蜂兵', kind: '小怪', make: () => bee() },
   { ch: 2, name: '糖果蝸牛', kind: '小怪', make: snail },
   { ch: 2, name: '毒刺蜂隊長', kind: '中Boss・第27關', make: () => bee(1.5, true) },
-  { ch: 2, name: '古樹守衛', kind: '中Boss・第34關', make: treeGuard },
-  { ch: 2, name: '蜂后巨樹', kind: '章Boss・第40關', make: queenTree },
+  { ch: 2, name: '糖晶猩猩', kind: '中Boss・第34關', make: treeGuard },
+  { ch: 2, name: '蜂后女皇', kind: '章Boss・第40關', make: queenTree },
   { ch: 3, name: '仙人掌拳手', kind: '小怪', make: cactus },
   { ch: 3, name: '骷髏弓手', kind: '小怪', kay: 'Skeleton_Rogue', tint: { color: '#ffe0a8', mix: 0.2 } },
   { ch: 3, name: '沙蠍', kind: '小怪', make: () => scorpion() },
   { ch: 3, name: '骷髏法師', kind: '中Boss・第47關', kay: 'Skeleton_Mage', tint: { color: '#b98cff', mix: 0.3, scale: 1.3 } },
   { ch: 3, name: '岩甲蠍王', kind: '中Boss・第54關', make: () => scorpion(1.6, true, '#9a8a7a') },
-  { ch: 3, name: '砂漏領主', kind: '章Boss・第60關', make: hourglassLord },
+  { ch: 3, name: '時之法老', kind: '章Boss・第60關', make: hourglassLord },
   { ch: 4, name: '雪球怪', kind: '小怪', make: snowball },
   { ch: 4, name: '冰靈', kind: '小怪', make: iceSpirit },
   { ch: 4, name: '企鵝兵', kind: '小怪', make: penguin },

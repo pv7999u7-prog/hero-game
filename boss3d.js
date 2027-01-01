@@ -1,7 +1,7 @@
 // 新版 3D Boss（Hunyuan3D 轉檔＋概念圖投影上色）。改為按需載入（進該關卡或營地雕像台有擺放才抓）；
 // 下載好之前或沒有 3D 檔的 Boss 仍用程式方塊模型，攻擊判定完全不變，只換外觀。
 import * as THREE from 'three';
-import { GLTFLoader } from './lib/GLTFLoader.js?v=20261231c';
+import { GLTFLoader } from './lib/GLTFLoader.js?v=20270101a';
 
 export const BOSS3D_LIST = [
   'iceWolf', 'frostColossus', 'slimeKing', 'grassKing', 'beeCaptain', 'treeGuard', 'queenTree', 'general', 'skMage', 'darkLord',
@@ -61,13 +61,52 @@ function fixWolfFace(scene) {
   head.geometry = g;
 }
 
+// 炎龍：左右兩顆頭原本是側臉、貼圖又糊，眼睛一高一低。整顆換成畫得好的中間頭（縮小、朝外轉），脖子收細接上。
+// hd 屬性記下每個點屬於哪顆頭（1 左、2 中、3 右），骨架靠它分辨，避免靠太近時互相拉扯。
+function fixDragonHeads(scene) {
+  const body = scene.getObjectByName('body'); if (!body || !body.geometry) return;
+  const G = body.geometry.index ? body.geometry.toNonIndexed() : body.geometry, P = G.attributes.position, N = G.attributes.normal, U = G.attributes.uv; if (!N || !U) return;
+  const NX = 0.61, NZ = 1.15, MY = 2.2, SIZE = 0.87, YAW = 0.3, PITCH = 0.06;
+  const sm = (a, b, x) => { const t = Math.max(0, Math.min(1, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
+  const edge = (y) => 0.31 + 0.06 * sm(2.4, 2.55, y) + 0.1 * sm(2.8, 2.88, y);   // 中間頭和左右頭的分界（照實際切面量的）
+  const bend = (y) => 0.13 * sm(1.85, 2.3, y);   // 左右脖子往外彎一點，三顆頭才不會擠在一起
+  const clip = (poly, f) => {   // 只留 f(v) >= 0 的那一側
+    const r = [];
+    for (let i = 0; i < poly.length; i++) { const a = poly[i], b = poly[(i + 1) % poly.length], x = f(a), y = f(b); if (x >= 0) r.push(a); if ((x >= 0) !== (y >= 0)) r.push(a.map((v, k) => v + (b[k] - v) * x / (x - y))); }
+    return r;
+  };
+  const out = [], head = [], put = (list, poly, id) => { for (let k = 1; k + 1 < poly.length; k++) for (const v of [poly[0], poly[k], poly[k + 1]]) list.push([...v.slice(0, 8), id]); };
+  const neck = (v) => v[1] + 0.35 * (v[2] - 1.1) - 2.24;   // 斜切面：前面低（切掉下巴）、後面高
+  for (let i = 0; i < P.count; i += 3) {
+    const T = [0, 1, 2].map(k => { const j = i + k; return [P.getX(j), P.getY(j), P.getZ(j), N.getX(j), N.getY(j), N.getZ(j), U.getX(j), U.getY(j)]; });
+    if (Math.max(T[0][1], T[1][1], T[2][1]) < 1.8 || Math.max(T[0][2], T[1][2], T[2][2]) < 0.35) { put(out, T, 0); continue; }
+    const mid = clip(clip(T, v => v[0] + edge(v[1])), v => edge(v[1]) - v[0]);
+    put(out, mid, 2); put(head, clip(mid, v => v[1] - 2.04), 2);
+    put(out, clip(clip(T, v => -edge(v[1]) - v[0]), v => -neck(v)), 1);
+    put(out, clip(clip(T, v => v[0] - edge(v[1])), v => -neck(v)), 3);
+  }
+  for (const v of out) {
+    if ((v[8] === 1 || v[8] === 3) && v[2] > 0.74) v[0] += (v[8] === 1 ? -1 : 1) * bend(v[1]);
+    if (v[1] < 1.98) v[8] = 0;
+  }
+  for (const s of [-1, 1]) {
+    const c = Math.cos(s * YAW), q = Math.sin(s * YAW), cp = Math.cos(PITCH), sp = Math.sin(PITCH);
+    const rot = (x, y, z) => { const y1 = y * cp - z * sp, z1 = y * sp + z * cp; return [x * c + z1 * q, y1, -x * q + z1 * c]; };
+    for (const v of head) { const w = SIZE * (0.84 + 0.16 * sm(2.08, 2.34, v[1])), a = rot(v[0] * w, (v[1] - MY) * SIZE, (v[2] - NZ) * w), n = rot(v[3], v[4], v[5]); out.push([a[0] + s * (NX + 0.01 + 0.26 * Math.min(1, Math.max(0, (v[1] - 2.04) / 0.42))), a[1] + MY, a[2] + NZ, ...n, v[6], v[7], s < 0 ? 1 : 3]); }
+  }
+  const g = new THREE.BufferGeometry();
+  for (const [name, s, n] of [['position', 0, 3], ['normal', 3, 3], ['uv', 6, 2], ['hd', 8, 1]]) { const a = new Float32Array(out.length * n); out.forEach((v, i) => { for (let j = 0; j < n; j++) a[i * n + j] = v[s + j]; }); g.setAttribute(name, new THREE.BufferAttribute(a, n)); }
+  body.geometry = g;
+}
+
 function loadOneBoss(id) {
   if (!BOSS3D_SET.has(id)) return Promise.resolve(null);
   if (cache.get(id)) return Promise.resolve(cache.get(id));
   if (inflight.has(id)) return inflight.get(id);
-  const p = loader.loadAsync(`assets/bosses/boss_${id}.glb?v=20261231c`).then(g => {
+  const p = loader.loadAsync(`assets/bosses/boss_${id}.glb?v=20270101a`).then(g => {
     g.scene.traverse(o => { if (o.isMesh) { o.castShadow = false; o.receiveShadow = false; } });
-    if (id === 'iceWolf') fixWolfFace(g.scene);
+    if (id === 'iceWolf' && g.scene.getObjectByName('head')) fixWolfFace(g.scene);
+    if (id === 'dragon') fixDragonHeads(g.scene);
     cache.set(id, g.scene);
     inflight.delete(id);
     scheduleNotify();
@@ -150,8 +189,9 @@ function skinDragonParts(inner, nodes) {
       // 頸部在 y=1.70..2.28、z=0.45..0.88 從 body 平滑過渡到對應的頭骨（絕不沾染左右翅膀）
       const wingGuard = 1 - smoothstep(1.16, 1.36, Math.abs(x)) * (1 - smoothstep(2.04, 2.22, y));
       const vy = smoothstep(1.70, 2.28, y) * smoothstep(0.45, 0.88, z) * wingGuard;
-      const hl = 1 - smoothstep(-0.62, -0.42, x);
-      const hr = smoothstep(0.42, 0.62, x);
+      const hd = g.attributes.hd ? g.attributes.hd.getX(i) : 0;
+      const hl = hd ? (hd === 1 ? 1 : 0) : 1 - smoothstep(-0.38, -0.24, x);
+      const hr = hd ? (hd === 3 ? 1 : 0) : smoothstep(0.24, 0.38, x);
       const hc = Math.max(0, Math.min(1, 1 - hl - hr));
       const wHL = vy * hl;
       const wHC = vy * hc;
@@ -235,6 +275,58 @@ function skinDragonParts(inner, nodes) {
   nodes.dragon_skin = skinned;
 }
 
+// 整隻是一張連續的皮：模型檔記著骨頭（部位名稱＋關節位置）和每個點跟哪幾根骨頭走，揮手、甩尾都不會裂開
+// 舊格式（_part）：手臂、頭、翅膀三個數字，正負號＝左右；新格式（_bi／_bw）：骨頭編號＋比重
+const SKIN_PIVOT = {
+  treeGuard: { arm: [0.38, 1.34, 0], head: [0, 1.3, 0.05] },
+  queenTree: { arm: [0.27, 1.06, 0], head: [0, 1.16, 0.05], wing: [0.1, 1.05, -0.16] },
+  hourglassLord: { arm: [0.35, 1.32, 0], head: [0, 1.28, 0] },
+};
+function skinParts(inner, nodes, id) {
+  const mesh = nodes.body, g = mesh && mesh.geometry, pv = SKIN_PIVOT[id]; if (!g) return false;
+  let bones = mesh.userData.bones;
+  if (!bones && g.attributes._part && pv) { const w = pv.wing || [0, 1, 0]; bones = [['arm_l', ...pv.arm], ['arm_r', -pv.arm[0], pv.arm[1], pv.arm[2]], ['head', ...pv.head], ['wing_l', ...w], ['wing_r', -w[0], w[1], w[2]]]; }
+  if (!bones) return false;
+  if (!g.attributes.skinIndex) {
+    const W = g.attributes._part, I = g.attributes._bi, B = g.attributes._bw, n = g.attributes.position.count, si = new Uint16Array(n * 4), sw = new Float32Array(n * 4);
+    for (let i = 0; i < n; i++) {
+      if (W) { const a = W.getX(i), h = W.getY(i), w = W.getZ(i), A = Math.abs(a), C = Math.abs(w), q = Math.max(1, A + h + C); si.set([0, a >= 0 ? 1 : 2, 3, w >= 0 ? 4 : 5], i * 4); sw.set([Math.max(0, 1 - (A + h + C) / q), A / q, h / q, C / q], i * 4); }
+      else { si.set([I.getX(i), I.getY(i), I.getZ(i), I.getW(i)], i * 4); sw.set([B.getX(i), B.getY(i), B.getZ(i), B.getW(i)], i * 4); }
+    }
+    g.setAttribute('skinIndex', new THREE.Uint16BufferAttribute(si, 4)); g.setAttribute('skinWeight', new THREE.Float32BufferAttribute(sw, 4));
+  }
+  const root = new THREE.Bone(), list = [root]; root.name = 'body';
+  for (const [name, x, y, z] of bones) { const b = new THREE.Bone(); b.name = name; b.position.set(x, y, z); root.add(b); list.push(b); nodes[name] = b; }
+  const sk = new THREE.SkinnedMesh(g, mesh.material), par = mesh.parent; sk.name = 'boss_skin'; sk.castShadow = sk.receiveShadow = false; sk.frustumCulled = false; sk.add(root);
+  par.remove(mesh); par.add(sk); inner.updateMatrixWorld(true); sk.bind(new THREE.Skeleton(list)); nodes.body = root;
+  return true;
+}
+// 手臂照招式階段揮動：跳在空中＝高舉、蓄力＝往後或往上舉、打中＝往前揮下。cast＝施法型（雙手輪流揮）、melee＝揮擊型、smash＝重擊型
+const ARM_STYLE = { treeGuard: 'smash', frostColossus: 'smash', slimeKing: 'smash', general: 'melee', darkLord: 'melee', beeCaptain: 'melee' };
+function swingArms(u, t, moving, attacking, mo) {
+  const N = u.nodes, R = u.rest, c = u.armCur || (u.armCur = { l: 0, r: 0, ly: 0, ry: 0, lz: 0, rz: 0, t }), dt = Math.max(0, Math.min(0.1, t - c.t)); c.t = t;
+  const { y = 0, sq = 0, lean = 0, st = '' } = mo || {}, kind = ARM_STYLE[u.id] || 'cast'; let l, r, ly = 0, ry = 0, lz = 0, rz = 0, sp = 14;
+  const k = Math.sin(t * 4.6);
+  if (!attacking) { const w = Math.sin(t * (moving ? 7 : 2.2)), a = moving ? (kind === 'smash' ? 0.6 : 0.42) : 0.1; l = w * a; r = -w * a * (kind === 'melee' || u.id === 'skMage' || u.id === 'grassKing' ? 0.5 : 1); sp = 30; }
+  else if (kind === 'smash') {
+    if (st === 'a_halfSweep') { if (lean <= 0) { l = 0.3; r = -1.35; ry = -1.0 * Math.min(1, -lean / 0.3); } else { l = 0.4; r = -1.4; ry = 1.25; sp = 11; } }
+    else if (y > 0.05) { l = r = u.id === 'treeGuard' ? -2.75 : -2.1; lz = -0.25; rz = 0.25; sp = 20; }
+    else if (lean > 0.05) { l = r = -0.75; lz = -0.3; rz = 0.3; sp = 32; }
+    else if (sq > 0.01) { l = r = 0.85 * Math.min(1, sq / 0.45); }
+    else if (u.id === 'treeGuard') l = r = -2.5 * Math.min(1, 0.25 - lean * 3);
+    else { l = -1.0 + 0.6 * k; r = -1.0 - 0.6 * k; }
+  } else if (kind === 'melee') {   // 武器手：蓄力往後拉高，打中往前劈
+    if (lean > 0.05) { r = -1.35; ry = 0.5; l = 0.35; sp = 26; }
+    else if (lean < -0.02 || sq > 0.05) { r = -2.0 * Math.min(1, 0.35 + Math.max(-lean, sq * 0.6) * 3); ry = -0.35; l = 0.25; }
+    else { r = -1.0 + 0.55 * Math.sin(t * 7); ry = 0.35 * Math.sin(t * 7 + 1); l = 0.2; }
+  } else if (lean > 0.05) { l = r = -1.25; sp = 24; }
+  else if (u.id === 'skMage' || u.id === 'grassKing') { r = -0.55 + 0.35 * k; l = -1.3 - 0.8 * k; lz = -0.2; }   // 拿法杖的手小幅舉起，空手大幅揮
+  else { l = -1.55 + 1.05 * k; r = -1.55 - 1.05 * k; lz = -0.3; rz = 0.3; }
+  const f = 1 - Math.exp(-sp * dt), go = (q, v) => { c[q] += (v - c[q]) * f; return c[q]; };
+  if (N.arm_l) N.arm_l.rotation.set(R.arm_l.x + go('l', l), R.arm_l.y + go('ly', ly), R.arm_l.z + go('lz', lz));
+  if (N.arm_r) N.arm_r.rotation.set(R.arm_r.x + go('r', r), R.arm_r.y + go('ry', ry), R.arm_r.z + go('rz', rz));
+}
+
 // 三頭炎龍專屬程式火焰／鼻煙特效（疊在 3D 翅膀邊緣、尾尖、中口火苗、左右頭鼻煙）＋噴火口掛點
 function attachDragonExtras(inner, nodes) {
   const fx = [];
@@ -274,9 +366,9 @@ function attachDragonExtras(inner, nodes) {
     return bone.worldToLocal(v);
   };
   const headAnchors = [
-    ['head_l', 'mouthL', 'smoke', -0.85, 2.42, 1.86],
+    ['head_l', 'mouthL', 'smoke', -1.10, 2.43, 1.74],
     ['head_c', 'mouthM', 'flame', -0.04, 2.50, 1.88],
-    ['head_r', 'mouthR', 'smoke',  0.84, 2.34, 1.86],
+    ['head_r', 'mouthR', 'smoke',  1.10, 2.43, 1.74],
   ];
   for (let i = 0; i < headAnchors.length; i++) {
     const [hk, mk, fxKind, mx, my, mz] = headAnchors[i];
@@ -331,13 +423,14 @@ export function buildBoss3d(id, refModel) {
   const nb = new THREE.Box3().setFromObject(g); inner.position.y -= nb.min.y;
   const nodes = {}; inner.traverse(o => { if (o.name && o !== inner) nodes[o.name] = o; });
   if (id === 'dragon') skinDragonParts(inner, nodes);
+  const skinned = id !== 'dragon' && skinParts(inner, nodes, id);
   const dragonFx = id === 'dragon' ? attachDragonExtras(inner, nodes) : null;
-  g.userData.boss3d = { id, nodes, breathGrp, rest: Object.fromEntries(Object.entries(nodes).map(([k, o]) => [k, o.rotation.clone()])), dragonFx };
+  g.userData.boss3d = { id, nodes, breathGrp, skinned, rest: Object.fromEntries(Object.entries(nodes).map(([k, o]) => [k, o.rotation.clone()])), dragonFx };
   return g;
 }
 
 // 部位動作：依節點名稱通用處理（四腳、雙臂、頭／三頭星龍、尾、翅膀、雙鉗、法杖、身體）；攻擊時加大
-export function animBoss3d(model, t, moving, attacking, lockHeadYaw = false) {
+export function animBoss3d(model, t, moving, attacking, lockHeadYaw = false, mo = null) {
   const u = model && model.userData.boss3d; if (!u) return;
   const N = u.nodes, R = u.rest, w = moving ? 9 : 2.2, a = moving ? 1 : 0.25;
   const isDragon = u.id === 'dragon';
@@ -351,6 +444,7 @@ export function animBoss3d(model, t, moving, attacking, lockHeadYaw = false) {
   // 雙臂：走路前後擺，攻擊時舉起
   const arm = attacking ? -1.1 : sw * 0.35 * a;
   set('arm_l', 'x', arm); set('arm_r', 'x', attacking ? arm : -arm);
+  if (u.skinned) swingArms(u, t, moving, attacking, mo);
   // 雙鉗（岩甲蠍王）
   const snap = attacking ? 0.38 * Math.sin(t * 14) : 0.14 * Math.sin(t * 3.5);
   set('pincer_l', 'y', snap); set('pincer_r', 'y', -snap);

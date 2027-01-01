@@ -6,7 +6,7 @@ const PAL = {
   blue: { c: '#2f9bff', d: '#0f2f8a', l: '#eafcff', m: '#6fd6ff', smoke: '#44588c' },
   dark: { c: '#a63cff', d: '#1c0c3a', l: '#ffd6ff', m: '#ff4a8a', smoke: '#2c2140' },
   // 主線 Boss 主題色
-  soul: { c: '#8b6cf0', d: '#2b2150', l: '#f1eaff', m: '#b9a4ff', smoke: '#4a4468' }, slime: { c: '#29b6e8', d: '#0f4f86', l: '#eafaff', m: '#7fe0ff', smoke: '#5a9cc0' }, leaf: { c: '#58b83a', d: '#1f4a1e', l: '#f4ffd8', m: '#b4e85a', smoke: '#7a6a48' }, honey: { c: '#f2a516', d: '#7a4606', l: '#fff6cf', m: '#ffd04a', smoke: '#a07c40' },
+  soul: { c: '#8b6cf0', d: '#2b2150', l: '#f1eaff', m: '#b9a4ff', smoke: '#4a4468' }, candy: { c: '#ef4a58', d: '#6a1024', l: '#fff0ea', m: '#ffa48c', smoke: '#b06a7a' }, slime: { c: '#29b6e8', d: '#0f4f86', l: '#eafaff', m: '#7fe0ff', smoke: '#5a9cc0' }, leaf: { c: '#58b83a', d: '#1f4a1e', l: '#f4ffd8', m: '#b4e85a', smoke: '#7a6a48' }, honey: { c: '#f2a516', d: '#7a4606', l: '#fff6cf', m: '#ffd04a', smoke: '#a07c40' },
   sand: { c: '#dba63a', d: '#6a4816', l: '#fff3cc', m: '#ffd77a', smoke: '#a58656' }, ice: { c: '#38aee8', d: '#13508f', l: '#f2fcff', m: '#9fe4ff', smoke: '#8fbcd8' }, shadow: { c: '#d0307e', d: '#2a0a2c', l: '#ffe4f2', m: '#ff7ab8', smoke: '#4a2a4c' }, sun: { c: '#ff8a1e', d: '#7a2a06', l: '#fff6cc', m: '#ffc04a', smoke: '#8a5a3e' }, moon: { c: '#5a7cf2', d: '#141f56', l: '#eef3ff', m: '#a8bcff', smoke: '#5a68a0' }, hell: { c: '#a63cff', d: '#1c0c3a', l: '#ffd6ff', m: '#ff4a8a', smoke: '#2c2140' },
 };
 const LAVA = { fire: PAL.fire, blue: PAL.blue, dark: { c: '#ff5a14', d: '#24081c', l: '#ffb84a', m: '#ff8a2a' } };   // 暗黑龍的地面是真的岩漿色
