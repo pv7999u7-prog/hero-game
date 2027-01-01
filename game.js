@@ -1,32 +1,32 @@
 // DailyStudy · 遊戲主程式
 // 角色／骷髏模型：KayKit (Kay Lousberg) CC0；史萊姆、菇菇、場景為程式生成原創造型
 import * as THREE from 'three';
-import { GLTFLoader } from './lib/GLTFLoader.js?v=20270101d';
+import { GLTFLoader } from './lib/GLTFLoader.js?v=20270101e';
 import * as SkeletonUtils from './lib/SkeletonUtils.js';
-import * as P from './progress.js?v=20270101d';
+import * as P from './progress.js?v=20270101e';
 // 試玩新功能開關（家長專區開啟，只存在這台裝置；孩子的裝置預設關閉）：特殊關卡、星光通行證、營地家園
 // 小遊戲、星光通行證、營地家園：預設開啟，家長可在「家長專區 → 遊戲」對這台裝置關閉
 const BETA = P.preview || /[?&]beta=1/.test(location.search) || (() => { try { return localStorage.getItem('heroFeatOff') !== '1'; } catch (_) { return true; } })();
 const BETA_TOOLS = /[?&]beta=1/.test(location.search);   // 測試工具只有網址加 beta=1 才顯示
 P.setBeta(BETA);
-import { buildWorld as buildStageWorld, STAR_TEX } from './world.js?v=20270101d';
-import { BUILD } from './monsters.js?v=20270101d';
-import * as AU from './audio.js?v=20270101d';
-import * as Study from './study/study.js?v=20270101d';
-import * as NewHero from './newhero.js?v=20270101d';
-import * as WING3D from './wings3d.js?v=20270101d';
-import * as PETS3D from './pets3d.js?v=20270101d';
-import * as BOSS3D from './boss3d.js?v=20270101d';
-import { createSpecialManager, buildMimic } from './special.js?v=20270101d';
+import { buildWorld as buildStageWorld, STAR_TEX } from './world.js?v=20270101e';
+import { BUILD } from './monsters.js?v=20270101e';
+import * as AU from './audio.js?v=20270101e';
+import * as Study from './study/study.js?v=20270101e';
+import * as NewHero from './newhero.js?v=20270101e';
+import * as WING3D from './wings3d.js?v=20270101e';
+import * as PETS3D from './pets3d.js?v=20270101e';
+import * as BOSS3D from './boss3d.js?v=20270101e';
+import { createSpecialManager, buildMimic } from './special.js?v=20270101e';
 BUILD.mimic = buildMimic;
-import * as HOME3D from './home3d.js?v=20270101d';
-import { createHomeWalkManager } from './homewalk.js?v=20270101d';
-import { windFx, precompileWindFx, getWindFxPoolStats } from './windfx.js?v=20270101d';
-import { skillFx, precompileSkillFx, skillFxStats, bossShotMesh, tickBossShots } from './skillfx.js?v=20270101d';
-import { createBossMoves } from './bossmoves.js?v=20270101d';
-import createTraining, { buildDummy } from './training.js?v=20270101d';
-import { buildLoot } from './props3d.js?v=20270101d';
-import { SKILL_ICO, GEAR_ICO, ICO } from './icons.js?v=20270101d';
+import * as HOME3D from './home3d.js?v=20270101e';
+import { createHomeWalkManager } from './homewalk.js?v=20270101e';
+import { windFx, precompileWindFx, getWindFxPoolStats } from './windfx.js?v=20270101e';
+import { skillFx, precompileSkillFx, skillFxStats, bossShotMesh, tickBossShots } from './skillfx.js?v=20270101e';
+import { createBossMoves } from './bossmoves.js?v=20270101e';
+import createTraining, { buildDummy } from './training.js?v=20270101e';
+import { buildLoot } from './props3d.js?v=20270101e';
+import { SKILL_ICO, GEAR_ICO, ICO } from './icons.js?v=20270101e';
 
 // ================= 平衡數值（之後 100 關都從這裡調） =================
 const CLASSES = {
@@ -3938,7 +3938,7 @@ function tornado(follow, dur, rad = 1, gold = false) {
 const FX_SHEETS = {};
 const FX_N = { tornado_blue: 23, spin_gold: 24, spin_fire: 24, judge: 24, bash: 24, roar: 24, leap: 24, spin_lv1: 24, mage_fire: 24, mage_fire_blue: 24, mage_nova: 24, mage_heal: 24, mage_heal_gold: 24, mage_blink: 24, mage_storm: 24, knight_crush: 24, knight_crush_aw: 24, knight_flame: 24, knight_flame_aw: 24, mage_chain: 24, mage_chain_aw: 24, mage_vortex: 24, mage_vortex_aw: 24, dodge: 24, perfect_dodge: 24, perfect_block: 24, block_shield: 24 };   // 每張序列圖的格數（6×4）
 function fxSheet(name, cols, rows, n) {
-  if (!FX_SHEETS[name]) { const t = new THREE.TextureLoader().load(`assets/fx/${name}.webp?v=20270101d`); t.colorSpace = THREE.SRGBColorSpace; FX_SHEETS[name] = { t, cols, rows, n }; }
+  if (!FX_SHEETS[name]) { const t = new THREE.TextureLoader().load(`assets/fx/${name}.webp?v=20270101e`); t.colorSpace = THREE.SRGBColorSpace; FX_SHEETS[name] = { t, cols, rows, n }; }
   return FX_SHEETS[name];
 }
 // 序列圖：整張一個 sprite（不再拆上下兩層，避免中間一條切線、怪物一半在前一半在後）。
@@ -11174,10 +11174,28 @@ function parentLogin() {
   if (a === MASTER_PIN) { setParentPin(''); alert('萬用碼正確，請重新設定密碼'); if (parentLogin()) return true; setParentPin(cur); return false; }
   alert('密碼不對'); return false;
 }
+// GM 專區：試打、測試工具等進階項目，另外一組密碼（預設 0000，只記在這台裝置）
+let gmOpen = false;
+const gmPin = () => { try { return localStorage.getItem('heroGmPin') || '0000'; } catch (_) { return '0000'; } };
+function gmLogin() {
+  const a = prompt('請輸入 GM 專區密碼'); if (a === null) return false;
+  if (a === gmPin()) return true;
+  if (a === MASTER_PIN) { try { localStorage.removeItem('heroGmPin'); } catch (_) {} alert('萬用碼正確，GM 專區密碼已改回 0000'); return true; }
+  alert('密碼不對'); return false;
+}
+function gmChangePin() {
+  const a = prompt('請輸入新的 GM 專區密碼（4 位數字）'); if (a === null) return;
+  if (!/^\d{4}$/.test(a)) { alert('請輸入 4 位數字'); return; }
+  if (prompt('再輸入一次確認') !== a) { alert('兩次不一樣，請重來'); return; }
+  try { localStorage.setItem('heroGmPin', a); toast('GM 專區密碼已更改'); } catch (_) { alert('這台裝置無法儲存密碼'); }
+}
+const gmEntryHtml = () => '<div class="prow"><span>GM 專區<small>主角外型、離線下載、試打與測試工具</small></span><button class="mini" data-p="gmOpen">GM 專區</button></div>';
+const gmHeadHtml = () => '<div class="prow"><span><b>GM 專區</b></span><button class="mini gray" data-p="gmBack">← 回遊戲設定</button></div>';
+const gmPinHtml = () => '<div class="prow"><span>更改 GM 專區密碼<small>只影響這台裝置；忘記時輸入家長萬用碼會改回 0000</small></span><button class="mini" data-p="gmPin">更改</button></div>';
 let parentFromStudy = false;
 function openParentPanel(tab, fromStudy) {
   if (!parentLogin()) return;
-  parentTab = tab; parentFromStudy = fromStudy;
+  parentTab = tab; parentFromStudy = fromStudy; gmOpen = false;
   if (fromStudy) Study.closeStudy();
   renderParent(); swRefreshStatus(); $('parent').classList.remove('hidden');
 }
@@ -11185,7 +11203,7 @@ let parentTab = 'overview';
 $('ptabs').addEventListener('click', (ev) => {
   const b = ev.target.closest('button[data-ptab]');
   if (!b) return;
-  parentTab = b.dataset.ptab;
+  parentTab = b.dataset.ptab; gmOpen = false;
   renderParent();
 });
 function previewCardHtml() {
@@ -11238,13 +11256,25 @@ function renderParent() {
   $('ptabs').querySelector('.on')?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
   if (parentTab !== 'game') { Study.renderParentStudy($('pbody'), parentTab); return; }
   Study.cancelParentStudy();
-  if (!sv) { $('pbody').innerHTML = previewCardHtml() + diffHtml() + coopTryHtml() + '<div class="pstat">還沒有建立遊戲角色。孩子選好角色後，這裡會出現遊戲設定。</div>'; return; }
+  if (!sv) { $('pbody').innerHTML = gmOpen ? gmHeadHtml() + coopTryHtml() + gmPinHtml() : previewCardHtml() + diffHtml() + gmEntryHtml() + '<div class="pstat">還沒有建立遊戲角色。孩子選好角色後，這裡會出現遊戲設定。</div>'; return; }
   P.rollDay(sv);
   const cap = P.progressCap(sv), lag = P.behind(sv), bonus = sv.bonus && sv.bonus.day === sv.day;
   const ms = P.mainStatus(sv), wk = ['日', '一', '二', '三', '四', '五', '六'];
   const addSpSt = BETA ? P.canParentAddDailySpecial(sv) : { ok: false };
   const spPwr = BETA ? P.specialPowerScale(sv, P.dailySpecialStage(sv)) : null;
   const addSpRowHtml = (BETA && addSpSt.ok) ? `<div class="prow" id="p-add-sp-row"><span>🎮 今天加一場特殊關卡<small>今天沒有排定特殊關卡，可幫孩子挑一場今天玩（一天仍只領一次獎勵）</small></span><span style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;justify-content:flex-end"><select id="p-add-sp-sel">${P.SPECIAL_LIST.filter(sp => P.isSpecialLoaded(sp.id)).map(sp => `<option value="${sp.id}">${sp.icon} ${sp.name}</option>`).join('')}</select><button class="mini" data-p="parentAddSp">確認</button></span></div>` : '';
+  if (gmOpen) {
+    $('pbody').innerHTML = `${gmHeadHtml()}
+  ${NewHero.FEMALE_HERO_READY ? `<div class="prow"><span>🎭 主角外型（免費切換，數值完全相同）：<b>${sv.gender === 'female' ? '👧 女生' : '👦 男生'}</b></span><span><button class="mini ${sv.gender !== 'female' ? '' : 'gray'}" data-p="genderMale">👦 男生</button> <button class="mini ${sv.gender === 'female' ? '' : 'gray'}" data-p="genderFemale">👧 女生</button></span></div>` : ''}
+  <div class="prow" style="flex-wrap:wrap;gap:6px"><span style="flex:1 1 220px">離線快取資源<small id="p-cache-info">${swCacheSummary()}</small><div style="height:6px;border-radius:4px;background:rgba(120,130,170,0.22);margin-top:4px;overflow:hidden"><div id="p-cache-bar" style="height:100%;width:${swState.pct}%;background:linear-gradient(90deg,#5bd4ff,#9a7aff);transition:width .2s"></div></div></span><button class="mini" data-p="cacheAll" id="p-cache-btn" ${swState.running ? 'disabled' : ''}>${swState.running ? `下載中 ${swState.pct}%` : '📦 下載全部遊戲資源（建議 Wi-Fi）'}</button></div>
+  ${P.preview ? '' : `<div class="prow"><span>🎪 小遊戲、星光通行證、家園佈置：<b>${BETA ? '開啟中' : '已關閉'}</b><small>只影響這台裝置；關閉不會刪除進度</small></span><button class="mini" data-p="beta">${BETA ? '關閉' : '開啟'}</button></div>`}
+  ${addSpRowHtml}
+  ${BETA_TOOLS && !P.preview ? `<div class="prow"><span>🌟 BETA 測試工具<small>僅改星彩幣、今日特殊關、通行證與家園進度，不動孩子等級、裝備與主線關卡<br><b id="p-sp-power-mul">打怪特殊關動態倍率：×${spPwr.mul.toFixed(2)}（第 ${spPwr.stage} 關基準，戰力比 ${Math.round(spPwr.ratio * 100)}%）</b></small></span><span style="display:flex;flex-wrap:wrap;gap:6px;justify-content:flex-end"><button class="mini" data-p="betaStar100">＋100 星彩幣</button><button class="mini alt" data-p="betaResetDailySp">重置今日特殊關卡</button><button class="mini" data-p="betaPass10">通行證 +10 階（測試）</button><button class="mini alt" data-p="betaHomeAll">解鎖全部家園裝飾（測試）</button><button class="mini gray" data-p="betaReset">重置通行證／家園（測試）</button></span></div>` : ''}
+  ${coopTryHtml()}
+  ${demoHtml()}
+  ${gmPinHtml()}`;
+    return;
+  }
   $('pbody').innerHTML = `${previewCardHtml()}<div class="pstat">
     ${P.preview ? '<b>以下是假期搶先玩的角色</b><br>' : ''}已通關 <b>${sv.cleared}</b> / ${P.STAGES} 關　可打到第 <b>${cap}</b> 關${lag > 1 ? `　<b style="color:#e0335a">落後 ${lag - 1} 關</b>` : lag ? '　今天的關卡還沒打完' : ''}<br>
     Lv.${sv.level} ${P.advName(sv)}　🪙${sv.coins}　💎${sv.stones}${BETA ? `　✨${sv.starCoins || 0}` : ''}　無盡最高 ${sv.bestWave || 0} 波<br>
@@ -11261,13 +11291,7 @@ function renderParent() {
   ${sv.dateWarn ? '<div class="prow"><span>日期改回來了，用現在的日期繼續</span><button class="mini" data-p="date">確認</button></div>' : ''}
   <div class="prow"><span>今天學習複習：<b>${P.reviewInfo(sv) ? P.reviewInfo(sv).score + ' 分（小瑪莉 ' + P.reviewInfo(sv).used + '/' + P.reviewInfo(sv).spins + ' 次）' : '尚未完成'}</b><small>每日學習全科完成自動發放 1 次，達 ${P.SLOT.pass} 分發放 2 次</small></span></div>
   <div class="prow"><span>更改家長密碼</span><button class="mini" data-p="pin">更改</button></div>
-  ${NewHero.FEMALE_HERO_READY ? `<div class="prow"><span>🎭 主角外型（免費切換，數值完全相同）：<b>${sv.gender === 'female' ? '👧 女生' : '👦 男生'}</b></span><span><button class="mini ${sv.gender !== 'female' ? '' : 'gray'}" data-p="genderMale">👦 男生</button> <button class="mini ${sv.gender === 'female' ? '' : 'gray'}" data-p="genderFemale">👧 女生</button></span></div>` : ''}
-  <div class="prow" style="flex-wrap:wrap;gap:6px"><span style="flex:1 1 220px">離線快取資源<small id="p-cache-info">${swCacheSummary()}</small><div style="height:6px;border-radius:4px;background:rgba(120,130,170,0.22);margin-top:4px;overflow:hidden"><div id="p-cache-bar" style="height:100%;width:${swState.pct}%;background:linear-gradient(90deg,#5bd4ff,#9a7aff);transition:width .2s"></div></div></span><button class="mini" data-p="cacheAll" id="p-cache-btn" ${swState.running ? 'disabled' : ''}>${swState.running ? `下載中 ${swState.pct}%` : '📦 下載全部遊戲資源（建議 Wi-Fi）'}</button></div>
-  ${P.preview ? '' : `<div class="prow"><span>🎪 小遊戲、星光通行證、家園佈置：<b>${BETA ? '開啟中' : '已關閉'}</b><small>只影響這台裝置；關閉不會刪除進度</small></span><button class="mini" data-p="beta">${BETA ? '關閉' : '開啟'}</button></div>`}
-  ${addSpRowHtml}
-  ${BETA_TOOLS && !P.preview ? `<div class="prow"><span>🌟 BETA 測試工具<small>僅改星彩幣、今日特殊關、通行證與家園進度，不動孩子等級、裝備與主線關卡<br><b id="p-sp-power-mul">打怪特殊關動態倍率：×${spPwr.mul.toFixed(2)}（第 ${spPwr.stage} 關基準，戰力比 ${Math.round(spPwr.ratio * 100)}%）</b></small></span><span style="display:flex;flex-wrap:wrap;gap:6px;justify-content:flex-end"><button class="mini" data-p="betaStar100">＋100 星彩幣</button><button class="mini alt" data-p="betaResetDailySp">重置今日特殊關卡</button><button class="mini" data-p="betaPass10">通行證 +10 階（測試）</button><button class="mini alt" data-p="betaHomeAll">解鎖全部家園裝飾（測試）</button><button class="mini gray" data-p="betaReset">重置通行證／家園（測試）</button></span></div>` : ''}
-  ${coopTryHtml()}
-  ${demoHtml()}
+  ${gmEntryHtml()}
   <small>今天是星期${wk[new Date().getDay()]}。主線狀態：${ms.ok ? '可以打' : MAIN_WHY[ms.why]}</small>`;
 }
 $('b-parent').addEventListener('click', () => openParentPanel('overview', false));
@@ -11302,6 +11326,9 @@ $('pbody').addEventListener('click', (ev) => {
   if (k === 'pvOn' || k === 'pvOff' || k === 'pvReset') { previewAction(k); return; }
   if (k.startsWith('diff')) { diffAction(b); return; }
   if (k === 'ctHost' || k === 'ctJoin') { startCoopTry(k === 'ctHost' ? 'host' : 'guest'); return; }
+  if (k === 'gmOpen') { if (!gmLogin()) return; gmOpen = true; renderParent(); $('pbody').scrollTop = 0; $('pbody').parentElement.scrollTop = 0; return; }
+  if (k === 'gmBack') { gmOpen = false; renderParent(); return; }
+  if (k === 'gmPin') { gmChangePin(); return; }
   if (k === 'cap-') sv.capAdj = (sv.capAdj || 0) - 1;
   if (k === 'cap+') sv.capAdj = (sv.capAdj || 0) + 1;
   if (k === 'bonus' && confirm('今天加開一次補課（多 10 分鐘戰鬥＋5 分鐘營地）？')) { sv.battleUsed = Math.min(sv.battleUsed || 0, P.battleBase()); sv.campUsed = Math.min(sv.campUsed || 0, P.DAY.camp); sv.bonus = { day: sv.day, battle: P.DAY.battle, camp: P.DAY.camp }; }
@@ -11706,7 +11733,7 @@ document.addEventListener('visibilitychange', () => {
 });
 
 // 測試用：網址加 ?test 可用 window.__game 查狀態
-window.__game = { TR, startTraining, BM, fx: { burst, ring, flash, flare, shockwave, rays, spiral, pillar, magicCircle, rise, scorch, afterimage, perfectBlockFx }, P, NewHero, BETA, renderer, scene, camera, fxs, sheetFx, sheetOnce, skFx, bossShotMesh, tickBossShots, bossFx, skillFxStats, windFx: (o) => windFx({ addFx, camera, renderer, ...o }), precompileWindFx: () => precompileWindFx(renderer, camera, scene), getWindFxPoolStats, castSkill, get special() { return SP; }, get homeWalk() { return HW; }, get stageScale() { return stageScale; }, renderParent, CAMP2, openDailySpecialModal, closeDailySpecialModal, maybeAutoDailySpecialPopup, openGearTip, closeGearTip, openSkillTip, closeSkillTip, buildSkillDetail, sbxStart: () => sbxStart(), sbxEnd: () => sbxEnd(), COOP, spawnEnemy: (t, x, z, el, bb) => spawnEnemy(t, new THREE.Vector3(x, 0, z), el, bb), forceMove: (e, m) => startMove(e, m), stageMon, CHAPTER_POOL, get hazards() { return hazards; }, setSave: (x) => { sv = x; }, get sv() { return sv; }, openCamp, openPetPick, selectPickPet, spawnPet, openWingCmpModal, chooseWingPending, get pet() { return petObj; }, get peerPet() { return peerPetObj; }, startStage, tab: (t) => { if (CAMP2) { if (!t) { camp2PanelOpen = false; } else { camp2Tab = t === 'char' ? 'stat' : t; camp2PanelOpen = true; camp2ShopOpen = false; } renderCamp(); } else { campTab = t; renderCamp(); } }, closeCamp2Panel: () => { camp2PanelOpen = false; camp2InspectId = null; if (CAMP2) renderCamp(); }, setCamp2Shop: (v) => { if (!v) { clearDyePreview(true); closeShopDetail(true); } else { camp2PanelOpen = false; } camp2ShopOpen = !!v; if (CAMP2) renderCamp(); }, openPassModal, closePassModal, openHomeEdit, closeHomeEdit, selectHomeSlot, openBossShelf, closeBossShelf, recordPassQuest: recordPassAndToast, get homeWorld() { return world && world.isHome ? world : null; }, get campHomeEdit() { return campHomeEdit; }, get camp2PassOpen() { return camp2PassOpen; }, openShopDetail, closeShopDetail, startDyePreview, clearDyePreview, get dyePreview() { return dyePreview; }, setCamp2Inspect: (id) => { camp2InspectId = id; if (CAMP2) renderCamp(); }, campAction, refreshCampPlayer, renderClassInfo, showTitle, updateTitlePreview, inheritHintText, teles, get projectiles() { return projectiles; }, get player() { return player; }, get players() { return players; }, get coopMode() { return coopMode; }, get isHelper() { return isHelper; }, get net() { return net; }, get coop() { return coopMod; }, openCoopModal, checkCoopStartEligible, updateCoopBot, addPeer, removePeer, makeCoopBotProfile, get ally() { return ally; }, castSummon, usePotion, startUltStorm, SUMMON_DUR, SUMMON_CD, get enemies() { return enemies; }, get lootDrops() { return lootDrops; }, get lootCollected() { return lootCollected; }, get timeLeft() { return timeLeft; }, get stageTime() { return stageTime; }, get curStage() { return curStage; }, get waveIdx() { return waveIdx; }, get graceLeft() { return graceLeft; }, setGraceLeft: (v) => { graceLeft = v; }, collectAllLoot, get state() { return state; }, get stats() { return stats; }, get lastRating() { return lastBattleRating; }, get lastCoopCards() { return lastCoopCards; }, get coopMatch() { return coopMatch; }, triggerStarResonance, get hitstop() { return hitstop; }, get bossSlow() { return bossSlow; }, get localHitstop() { return localHitstop; }, get localBossSlow() { return localBossSlow; }, triggerBossWarnFlash: () => bossParryFlash(player), triggerPerfectDodge: () => triggerPerfectDodge(player), triggerSkillReady, hurtPlayer, input, startGame, get wave() { return waveIdx; }, jump: (i) => { enemies.forEach(e => { disposeEnemy(e); e.bar && e.bar.remove(); }); enemies.length = 0; startWave(i); }, ENEMY, stageWaves, endGame, renderDaily };
+window.__game = { gm: (v) => { gmOpen = v; }, TR, startTraining, BM, fx: { burst, ring, flash, flare, shockwave, rays, spiral, pillar, magicCircle, rise, scorch, afterimage, perfectBlockFx }, P, NewHero, BETA, renderer, scene, camera, fxs, sheetFx, sheetOnce, skFx, bossShotMesh, tickBossShots, bossFx, skillFxStats, windFx: (o) => windFx({ addFx, camera, renderer, ...o }), precompileWindFx: () => precompileWindFx(renderer, camera, scene), getWindFxPoolStats, castSkill, get special() { return SP; }, get homeWalk() { return HW; }, get stageScale() { return stageScale; }, renderParent, CAMP2, openDailySpecialModal, closeDailySpecialModal, maybeAutoDailySpecialPopup, openGearTip, closeGearTip, openSkillTip, closeSkillTip, buildSkillDetail, sbxStart: () => sbxStart(), sbxEnd: () => sbxEnd(), COOP, spawnEnemy: (t, x, z, el, bb) => spawnEnemy(t, new THREE.Vector3(x, 0, z), el, bb), forceMove: (e, m) => startMove(e, m), stageMon, CHAPTER_POOL, get hazards() { return hazards; }, setSave: (x) => { sv = x; }, get sv() { return sv; }, openCamp, openPetPick, selectPickPet, spawnPet, openWingCmpModal, chooseWingPending, get pet() { return petObj; }, get peerPet() { return peerPetObj; }, startStage, tab: (t) => { if (CAMP2) { if (!t) { camp2PanelOpen = false; } else { camp2Tab = t === 'char' ? 'stat' : t; camp2PanelOpen = true; camp2ShopOpen = false; } renderCamp(); } else { campTab = t; renderCamp(); } }, closeCamp2Panel: () => { camp2PanelOpen = false; camp2InspectId = null; if (CAMP2) renderCamp(); }, setCamp2Shop: (v) => { if (!v) { clearDyePreview(true); closeShopDetail(true); } else { camp2PanelOpen = false; } camp2ShopOpen = !!v; if (CAMP2) renderCamp(); }, openPassModal, closePassModal, openHomeEdit, closeHomeEdit, selectHomeSlot, openBossShelf, closeBossShelf, recordPassQuest: recordPassAndToast, get homeWorld() { return world && world.isHome ? world : null; }, get campHomeEdit() { return campHomeEdit; }, get camp2PassOpen() { return camp2PassOpen; }, openShopDetail, closeShopDetail, startDyePreview, clearDyePreview, get dyePreview() { return dyePreview; }, setCamp2Inspect: (id) => { camp2InspectId = id; if (CAMP2) renderCamp(); }, campAction, refreshCampPlayer, renderClassInfo, showTitle, updateTitlePreview, inheritHintText, teles, get projectiles() { return projectiles; }, get player() { return player; }, get players() { return players; }, get coopMode() { return coopMode; }, get isHelper() { return isHelper; }, get net() { return net; }, get coop() { return coopMod; }, openCoopModal, checkCoopStartEligible, updateCoopBot, addPeer, removePeer, makeCoopBotProfile, get ally() { return ally; }, castSummon, usePotion, startUltStorm, SUMMON_DUR, SUMMON_CD, get enemies() { return enemies; }, get lootDrops() { return lootDrops; }, get lootCollected() { return lootCollected; }, get timeLeft() { return timeLeft; }, get stageTime() { return stageTime; }, get curStage() { return curStage; }, get waveIdx() { return waveIdx; }, get graceLeft() { return graceLeft; }, setGraceLeft: (v) => { graceLeft = v; }, collectAllLoot, get state() { return state; }, get stats() { return stats; }, get lastRating() { return lastBattleRating; }, get lastCoopCards() { return lastCoopCards; }, get coopMatch() { return coopMatch; }, triggerStarResonance, get hitstop() { return hitstop; }, get bossSlow() { return bossSlow; }, get localHitstop() { return localHitstop; }, get localBossSlow() { return localBossSlow; }, triggerBossWarnFlash: () => bossParryFlash(player), triggerPerfectDodge: () => triggerPerfectDodge(player), triggerSkillReady, hurtPlayer, input, startGame, get wave() { return waveIdx; }, jump: (i) => { enemies.forEach(e => { disposeEnemy(e); e.bar && e.bar.remove(); }); enemies.length = 0; startWave(i); }, ENEMY, stageWaves, endGame, renderDaily };
 
 function syncStudyReview() {
   if (!sv) return;
@@ -11780,7 +11807,7 @@ setWorld(sv ? sv.stage : 1, false);
 loop();
 
 // ================= Service Worker 離線快取與背景預先下載 =================
-const SW_APP_VER = '20270101d';
+const SW_APP_VER = '20270101e';
 const SW_CORE_CACHE = `hero-core-${SW_APP_VER}`;
 const SW_ASSET_CACHE = `hero-assets-${SW_APP_VER}`;
 const SW_META_CACHE = 'hero-meta-v1';
@@ -13032,7 +13059,7 @@ function handleCoopMessage(type, data) {
 async function loadCoopMod() {
   if (coopMod) return coopMod;
   if (!coopModPromise) {
-    coopModPromise = import('./coop.js?v=20270101d').then((m) => {
+    coopModPromise = import('./coop.js?v=20270101e').then((m) => {
       coopMod = m;
       if (!coopMsgWired) {
         coopMsgWired = true;
@@ -13862,18 +13889,23 @@ function openStageMap() {
   mapCh = P.chapterOf(sv.stage); renderStageMap(); $('c2-map-modal').classList.remove('hidden');
 }
 // 每章一張插畫地圖（assets/map/ch1～5.webp，3:2），24 關由左下走到右上角的章末 Boss；座標是圖上的百分比
-const MAP_PTS = (() => {
+const MAP_PTS0 = (() => {
   const L = []; const row = (n, y, x0, x1, amp) => { for (let i = 0; i < n; i++) L.push([x0 + (x1 - x0) * i / (n - 1), y + (i % 2 ? amp : -amp)]); };
-  row(8, 78, 24, 77, 2.4); row(8, 59, 83, 18, 2.4); row(7, 40, 22, 70, 2.4); L.push([81, 27]); return L;
+  row(8, 78, 29, 77, 2.4); row(8, 59, 83, 18, 2.4); row(7, 40, 22, 70, 2.4); L.push([81, 27]); return L;
 })();
 const mapUrl = (ch) => `assets/map/ch${ch}.webp?v=${SW_APP_VER}`;
-function stageMapHtml(ch, walk = false) {
+// 出發前的全螢幕地圖：依螢幕大小把 24 關攤開，避開上面的標題和下面的按鈕
+function fullPts() {
+  const W = innerWidth || 1, H = innerHeight || 1, tall = H > W, low = H <= 500, top = tall ? 190 : low ? 88 : Math.max(130, H * .2), bot = H - (low ? 92 : tall ? 170 : 165), x0 = tall ? 11 : 13, x1 = tall ? 87 : 88;
+  return MAP_PTS0.map(([x, y]) => [x0 + (x - 18) / 65 * (x1 - x0), (top + (y - 27) / 53.4 * (bot - top)) / H * 100]);
+}
+function stageMapHtml(ch, walk = false, MAP_PTS = MAP_PTS0) {
   const base = (ch - 1) * P.CH_LEN, line = (n) => MAP_PTS.slice(0, n).map((p, i) => `${i ? 'L' : 'M'}${p[0].toFixed(1)} ${p[1].toFixed(1)}`).join('');
   const doneN = clamp(sv.cleared - base, 0, P.CH_LEN), ci = sv.stage - base - 1, here = ci >= 0 && ci < P.CH_LEN && sv.stage > sv.cleared, from = MAP_PTS[walk && ci > 0 ? ci - 1 : ci];
   return `<div class="cm-stage ch${ch}" style="background-image:url('${mapUrl(ch)}')"><svg viewBox="0 0 100 100" preserveAspectRatio="none"><path d="${line(P.CH_LEN)}" class="bg"/>${doneN > 0 ? `<path d="${line(Math.min(P.CH_LEN, doneN + (here && !walk ? 1 : 0)))}" class="fg"/>` : ''}</svg>` + MAP_PTS.map(([x, y], i) => {
     const st = base + i + 1, boss = P.isBossStage(st), done = st <= sv.cleared, cur = here && i === ci, rec = sv.stageBest && sv.stageBest[String(st)];
     return `<div class="mp ${boss ? 'boss' : ''} ${done ? 'done' : ''} ${cur ? 'now' : ''} ${i === P.CH_LEN - 1 ? 'last' : ''}" style="left:${x}%;top:${y}%"><i>${boss ? ICO.crown : st}</i><small>${boss ? `${st} ${escHtml(bossTitle(st).replace(/・日.*$/, ""))}` : rec ? rec.grade : ''}</small></div>`;
-  }).join('') + (here ? `<div class="mp cur" style="left:${from[0]}%;top:${from[1]}%" data-to="${MAP_PTS[ci].join(',')}"><i>${c2HeroAvatarSvg(sv.cls, sv.hairColor || P.defaultHairColor(sv.cls))}</i><small>第 ${sv.stage} 關</small></div>` : '') + '</div>';
+  }).join('') + (here ? `<div class="mp cur ${ci === P.CH_LEN - 1 ? 'side' : ''}" style="left:${from[0]}%;top:${from[1]}%" data-to="${MAP_PTS[ci].join(',')}"><i>${c2HeroAvatarSvg(sv.cls, sv.hairColor || P.defaultHairColor(sv.cls))}</i><small>第 ${sv.stage} 關</small></div>` : '') + '</div>';
 }
 function renderStageMap() {
   const next = [...Array(P.STAGES - sv.cleared).keys()].map(i => sv.cleared + 1 + i).find(x => P.isBossStage(x));
@@ -13889,6 +13921,8 @@ function openGoMap() {
   let el = $('go-map');
   if (!el) {
     el = document.createElement('div'); el.id = 'go-map'; document.body.appendChild(el);
+    el.addEventListener('change', (ev) => { if (ev.target.id === 'gm-ch' && peekKind === 'map') { clearTimeout(goMapT); sv.stage = +ev.target.value; sv.cleared = sv.stage - 1; openGoMap(); } });
+    addEventListener('resize', () => { if (!el.classList.contains('hidden')) { clearTimeout(goMapT); openGoMap(); } });
     el.addEventListener('click', (ev) => { const b = ev.target.closest('button[data-gm]'); if (!b) return; if (peekKind === 'map') {   // 家長試玩：換章、看下一關、或直接試打這一關
       const m = b.dataset.gm, to = +b.dataset.st;
       if (m === 'peek') { clearTimeout(goMapT); sv.stage = clamp(to, 1, P.STAGES); sv.cleared = sv.stage - 1; openGoMap(); return; }
@@ -13896,10 +13930,10 @@ function openGoMap() {
     }
     closeGoMap(); if (b.dataset.gm === 'go' && state === 'camp') startStage(); });
   }
-  el.innerHTML = `<div class="gm-bg" style="background-image:url('${mapUrl(ch)}')"></div>
-    <div class="gm-hd"><button class="btn ghost" data-gm="back">${peekKind ? '← 回家長專區' : '← 回營地'}</button><div><b>第 ${ch} 章　${P.CHAPTER_NAMES[ch - 1]}</b><span>${rel === 1 ? '🎉 新章節開始！　' : ''}${boss ? `👑 第 ${sv.stage} 關　${escHtml(bossTitle(sv.stage))}` : `今天挑戰第 ${sv.stage} 關`}（本章 ${rel} / ${P.CH_LEN}）</span></div></div>
-    <div class="gm-mid">${stageMapHtml(ch, true)}</div>
-    <div class="gm-ft"><button class="btn" data-gm="go">${boss ? '⚔️ 挑戰 Boss！' : '⚔️ 進入第 ' + sv.stage + ' 關！'}</button>${peekKind ? `<div class="gm-peek">${P.CHAPTER_NAMES.map((n, i) => `<button data-gm="peek" data-st="${i * P.CH_LEN + 1}" class="${i + 1 === ch ? 'on' : ''}">第 ${i + 1} 章</button>`).join('')}<button data-gm="peek" data-st="${sv.stage - 1}" ${sv.stage <= 1 ? 'disabled' : ''}>◀ 上一關</button><button data-gm="peek" data-st="${sv.stage + 1}" ${sv.stage >= P.STAGES ? 'disabled' : ''}>下一關 ▶</button></div>` : ''}</div>`;
+  const peek = peekKind ? `<div class="gm-peek"><button data-gm="peek" data-st="${sv.stage - 1}" ${sv.stage <= 1 ? 'disabled' : ''} aria-label="上一關">◀</button><select id="gm-ch" aria-label="換章節">${P.CHAPTER_NAMES.map((n, i) => `<option value="${i * P.CH_LEN + 1}" ${i + 1 === ch ? 'selected' : ''}>第 ${i + 1} 章</option>`).join('')}</select><button data-gm="peek" data-st="${sv.stage + 1}" ${sv.stage >= P.STAGES ? 'disabled' : ''} aria-label="下一關">▶</button></div>` : '<i></i>';
+  el.innerHTML = `${stageMapHtml(ch, true, fullPts())}
+    <div class="gm-hd"><button class="btn ghost" data-gm="back">${peekKind ? '← 回家長專區' : '← 回營地'}</button><div><b>第 ${ch} 章　${P.CHAPTER_NAMES[ch - 1]}</b><span>${rel === 1 ? '🎉 新章節開始！　' : ''}${boss ? `👑 第 ${sv.stage} 關　${escHtml(bossTitle(sv.stage))}` : `今天挑戰第 ${sv.stage} 關`}（本章 ${rel} / ${P.CH_LEN}）</span></div>${peek}</div>
+    <div class="gm-ft"><button class="btn" data-gm="go">${boss ? '⚔️ 挑戰 Boss！' : '⚔️ 進入第 ' + sv.stage + ' 關！'}</button></div>`;
   el.classList.toggle('peek', !!peekKind); el.classList.remove('hidden');
   goMapT = setTimeout(() => { const c = el.querySelector('.mp.cur'); if (c) { const [x, y] = c.dataset.to.split(','); c.style.left = x + '%'; c.style.top = y + '%'; } }, 500);
 }
