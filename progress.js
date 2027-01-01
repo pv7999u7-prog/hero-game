@@ -1591,10 +1591,11 @@ export function grantReview(sv, score, maxSpins = 2) {
 export const reviewInfo = (sv) => reviewToday(sv);
 export const spinsLeft = (sv) => { const r = reviewToday(sv); return r ? Math.max(0, r.spins - r.used) : 0; };
 // 抽一次：回傳 { idx: 停在第幾格, kind, text, item }，並直接把獎品放進存檔
-export function rollSlot(sv) {
+export function rollSlot(sv, force = '') {   // force：家長試玩時指定要看的獎項
   const r = reviewToday(sv); if (!r || r.used >= r.spins) return null;
   let x = Math.random() * 100, kind = 'coin';
   for (const [k, v] of Object.entries(SLOT.kinds)) { if ((x -= v.w) < 0) { kind = k; break; } }
+  if (force && SLOT.kinds[force]) kind = force;
   const idxs = SLOT.cells.map((c, i) => (c === kind ? i : -1)).filter(i => i >= 0);
   const idx = idxs[(Math.random() * idxs.length) | 0];
   const ch = chapterOf(sv.stage), base = Math.round(stonePrice(sv.stage) * 0.55);

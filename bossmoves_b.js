@@ -220,7 +220,6 @@ void main(){ float q = n(vec2(vU.x * 14.0, vU.y * 3.0 - uT * 9.0)) * 0.6 + n(vec
     }
     api.skFx('bSwing', at, { R: L * 0.68, rot: ang, arc: 1.05, th: 'sand' });
   };
-  const SAND = { color: '#e8a53a', op: 0.5, fillOp: 0.42 };   // 預警用流沙色，不用紅光
   moves.b_hourglassSweep = {
     warn: 1.95, range: [0, 22], w: 0,
     start(e, p) {
@@ -235,8 +234,8 @@ void main(){ float q = n(vec2(vU.x * 14.0, vU.y * 3.0 - uT * 9.0)) * 0.6 + n(vec
       e._cR = api.arena() + 0.5;
       e._cTele = 1;
       e._cHit = 0;
-      e.tele = trackTele(e, api.tele(e._cC, e._cR, 1.95, { ...SAND, arc: e._cArc, angle: e._cBase }));
-      trackTele(e, api.tele(e._cC, e._cR, 1.95, { ...SAND, arc: e._cArc, angle: e._cBase + Math.PI }));
+      e.tele = trackTele(e, api.tele(e._cC, e._cR, 1.95, { arc: e._cArc, angle: e._cBase }));
+      trackTele(e, api.tele(e._cC, e._cR, 1.95, { arc: e._cArc, angle: e._cBase + Math.PI }));
       api.anim(e, 'cast', { loop: false });
       api.fx(e, 'b_clockCharge', e._cC, { dur: 1.95 });
     },
@@ -251,8 +250,8 @@ void main(){ float q = n(vec2(vU.x * 14.0, vU.y * 3.0 - uT * 9.0)) * 0.6 + n(vec
       while (e._cTele < 5 && e.st >= 1.95 + e._cTele * gap - 0.78) {
         const i = e._cTele++;
         const a = e._cBase + i * e._cStep;
-        trackTele(e, api.tele(e._cC, e._cR, 0.78, { ...SAND, arc: e._cArc, angle: a }));
-        trackTele(e, api.tele(e._cC, e._cR, 0.78, { ...SAND, arc: e._cArc, angle: a + Math.PI }));
+        trackTele(e, api.tele(e._cC, e._cR, 0.78, { arc: e._cArc, angle: a }));
+        trackTele(e, api.tele(e._cC, e._cR, 0.78, { arc: e._cArc, angle: a + Math.PI }));
       }
       while (e._cHit < 5 && e.st >= 1.95 + e._cHit * gap) {
         const i = e._cHit++;

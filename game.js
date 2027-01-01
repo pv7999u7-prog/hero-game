@@ -1,32 +1,32 @@
 // DailyStudy · 遊戲主程式
 // 角色／骷髏模型：KayKit (Kay Lousberg) CC0；史萊姆、菇菇、場景為程式生成原創造型
 import * as THREE from 'three';
-import { GLTFLoader } from './lib/GLTFLoader.js?v=20270101c';
+import { GLTFLoader } from './lib/GLTFLoader.js?v=20270101d';
 import * as SkeletonUtils from './lib/SkeletonUtils.js';
-import * as P from './progress.js?v=20270101c';
+import * as P from './progress.js?v=20270101d';
 // 試玩新功能開關（家長專區開啟，只存在這台裝置；孩子的裝置預設關閉）：特殊關卡、星光通行證、營地家園
 // 小遊戲、星光通行證、營地家園：預設開啟，家長可在「家長專區 → 遊戲」對這台裝置關閉
 const BETA = P.preview || /[?&]beta=1/.test(location.search) || (() => { try { return localStorage.getItem('heroFeatOff') !== '1'; } catch (_) { return true; } })();
 const BETA_TOOLS = /[?&]beta=1/.test(location.search);   // 測試工具只有網址加 beta=1 才顯示
 P.setBeta(BETA);
-import { buildWorld as buildStageWorld, STAR_TEX } from './world.js?v=20270101c';
-import { BUILD } from './monsters.js?v=20270101c';
-import * as AU from './audio.js?v=20270101c';
-import * as Study from './study/study.js?v=20270101c';
-import * as NewHero from './newhero.js?v=20270101c';
-import * as WING3D from './wings3d.js?v=20270101c';
-import * as PETS3D from './pets3d.js?v=20270101c';
-import * as BOSS3D from './boss3d.js?v=20270101c';
-import { createSpecialManager, buildMimic } from './special.js?v=20270101c';
+import { buildWorld as buildStageWorld, STAR_TEX } from './world.js?v=20270101d';
+import { BUILD } from './monsters.js?v=20270101d';
+import * as AU from './audio.js?v=20270101d';
+import * as Study from './study/study.js?v=20270101d';
+import * as NewHero from './newhero.js?v=20270101d';
+import * as WING3D from './wings3d.js?v=20270101d';
+import * as PETS3D from './pets3d.js?v=20270101d';
+import * as BOSS3D from './boss3d.js?v=20270101d';
+import { createSpecialManager, buildMimic } from './special.js?v=20270101d';
 BUILD.mimic = buildMimic;
-import * as HOME3D from './home3d.js?v=20270101c';
-import { createHomeWalkManager } from './homewalk.js?v=20270101c';
-import { windFx, precompileWindFx, getWindFxPoolStats } from './windfx.js?v=20270101c';
-import { skillFx, precompileSkillFx, skillFxStats, bossShotMesh, tickBossShots } from './skillfx.js?v=20270101c';
-import { createBossMoves } from './bossmoves.js?v=20270101c';
-import createTraining, { buildDummy } from './training.js?v=20270101c';
-import { buildLoot } from './props3d.js?v=20270101c';
-import { SKILL_ICO, GEAR_ICO, ICO } from './icons.js?v=20270101c';
+import * as HOME3D from './home3d.js?v=20270101d';
+import { createHomeWalkManager } from './homewalk.js?v=20270101d';
+import { windFx, precompileWindFx, getWindFxPoolStats } from './windfx.js?v=20270101d';
+import { skillFx, precompileSkillFx, skillFxStats, bossShotMesh, tickBossShots } from './skillfx.js?v=20270101d';
+import { createBossMoves } from './bossmoves.js?v=20270101d';
+import createTraining, { buildDummy } from './training.js?v=20270101d';
+import { buildLoot } from './props3d.js?v=20270101d';
+import { SKILL_ICO, GEAR_ICO, ICO } from './icons.js?v=20270101d';
 
 // ================= 平衡數值（之後 100 關都從這裡調） =================
 const CLASSES = {
@@ -3938,7 +3938,7 @@ function tornado(follow, dur, rad = 1, gold = false) {
 const FX_SHEETS = {};
 const FX_N = { tornado_blue: 23, spin_gold: 24, spin_fire: 24, judge: 24, bash: 24, roar: 24, leap: 24, spin_lv1: 24, mage_fire: 24, mage_fire_blue: 24, mage_nova: 24, mage_heal: 24, mage_heal_gold: 24, mage_blink: 24, mage_storm: 24, knight_crush: 24, knight_crush_aw: 24, knight_flame: 24, knight_flame_aw: 24, mage_chain: 24, mage_chain_aw: 24, mage_vortex: 24, mage_vortex_aw: 24, dodge: 24, perfect_dodge: 24, perfect_block: 24, block_shield: 24 };   // 每張序列圖的格數（6×4）
 function fxSheet(name, cols, rows, n) {
-  if (!FX_SHEETS[name]) { const t = new THREE.TextureLoader().load(`assets/fx/${name}.webp?v=20270101c`); t.colorSpace = THREE.SRGBColorSpace; FX_SHEETS[name] = { t, cols, rows, n }; }
+  if (!FX_SHEETS[name]) { const t = new THREE.TextureLoader().load(`assets/fx/${name}.webp?v=20270101d`); t.colorSpace = THREE.SRGBColorSpace; FX_SHEETS[name] = { t, cols, rows, n }; }
   return FX_SHEETS[name];
 }
 // 序列圖：整張一個 sprite（不再拆上下兩層，避免中間一條切線、怪物一半在前一半在後）。
@@ -10804,7 +10804,7 @@ function demoHtml() {
     return `<div class="demo-ch"><div class="demo-row"><b>第 ${i + 1} 章</b><span class="demo-btns"><button class="mini alt" data-p="demo" data-st="${b + 1}">第 ${b + 1} 關（一般關）</button></span></div>${boss}</div>`;
   }).join('') + `<div class="demo-ch"><div class="demo-row"><b>🐉 星級龍</b><span class="demo-btns">${[1, 2, 3].map(k => `<button class="mini" data-p="demoStar" data-star="${k}">${'★'.repeat(k)} ${DRAGON_STAR[k].name}</button>`).join('')}</span></div><div class="demo-row demo-boss-row"><span class="demo-boss-lbl">直打星龍</span><span class="demo-btns">${[1, 2, 3].map(k => `<button class="mini boss-direct" data-p="demoStarBoss" data-star="${k}">⚡ ${'★'.repeat(k)} 直打</button>`).join('')}</span></div></div>`
     + (BETA ? `<div class="demo-ch"><div class="demo-row demo-sp-row"><b>🧪 特殊關卡</b><span class="demo-btns">${P.SPECIAL_LIST.filter(sp => P.isSpecialLoaded(sp.id)).map(sp => `<button class="mini alt" data-p="demoSpecial" data-sp="${sp.id}">${sp.icon} ${sp.name}</button>`).join('')}</span></div></div>` : '');
-  return `<div class="pdemo"><div class="prow"><button class="mini sbx-entry" data-p="sandbox">🧪 自選測試角色（技能／等級／裝備／翅膀／寵物，可看外觀或直接打 Boss）</button></div><div class="prow demo-ctrl"><span>🎮 家長試玩關卡<small>照該關的等級與轉職進度直接開打，不存檔、不影響孩子的進度<br>基準＝全身稀有（後半傳武）｜認真＝每天認真玩、打到那一關時一般會有的裝備｜好運＝同樣認真但運氣好（不一定全滿）｜滿裝＝全身傳說 +12<br>約第 34～40 關起（Lv.${P.ADV_LV[0]}）才會轉職，前面的關卡會用劍士或法師</small></span><span class="demo-sels"><select id="p-demo-tier">${Object.entries(DEMO_TIER).map(([v, t]) => `<option value="${v}" ${demoTier === v ? 'selected' : ''}>${t.name}</option>`).join('')}</select><select id="p-demo-cls">${CT_JOBS.map(([v, t]) => `<option value="${v}" ${demoJobNow() === v ? 'selected' : ''}>${t}</option>`).join('')}</select></span></div><div class="prow demo-ctrl"><span><b>選任何一關</b><small>第 1～120 關都可以，選好按「試玩這一關」</small></span><span class="demo-sels"><select id="p-demo-st">${Array.from({ length: P.STAGES }, (_, i) => `<option value="${i + 1}" ${demoSt === i + 1 ? 'selected' : ''}>第 ${i + 1} 關${P.isBossStage(i + 1) ? '（Boss）' : ''}</option>`).join('')}</select><button class="mini" data-p="demoAny">試玩這一關</button></span></div>${rows}</div>`;
+  return `<div class="pdemo"><div class="prow"><button class="mini sbx-entry" data-p="sandbox">🧪 自選測試角色（技能／等級／裝備／翅膀／寵物，可看外觀或直接打 Boss）</button></div><div class="prow demo-ctrl"><span>🎮 家長試玩關卡<small>照該關的等級與轉職進度直接開打，不存檔、不影響孩子的進度<br>基準＝全身稀有（後半傳武）｜認真＝每天認真玩、打到那一關時一般會有的裝備｜好運＝同樣認真但運氣好（不一定全滿）｜滿裝＝全身傳說 +12<br>約第 34～40 關起（Lv.${P.ADV_LV[0]}）才會轉職，前面的關卡會用劍士或法師</small></span><span class="demo-sels"><select id="p-demo-tier">${Object.entries(DEMO_TIER).map(([v, t]) => `<option value="${v}" ${demoTier === v ? 'selected' : ''}>${t.name}</option>`).join('')}</select><select id="p-demo-cls">${CT_JOBS.map(([v, t]) => `<option value="${v}" ${demoJobNow() === v ? 'selected' : ''}>${t}</option>`).join('')}</select></span></div><div class="prow demo-ctrl"><span><b>選任何一關</b><small>第 1～120 關都可以，選好按「試玩這一關」</small></span><span class="demo-sels"><select id="p-demo-st">${Array.from({ length: P.STAGES }, (_, i) => `<option value="${i + 1}" ${demoSt === i + 1 ? 'selected' : ''}>第 ${i + 1} 關${P.isBossStage(i + 1) ? '（Boss）' : ''}</option>`).join('')}</select><button class="mini" data-p="demoAny">試玩這一關</button><button class="mini alt" data-p="peekMap">🗺️ 看章節地圖</button></span></div><div class="prow demo-ctrl"><span><b>🎰 星光小瑪莉</b><small>學習完成後的抽獎，可以一直玩，也能指定看哪個獎項；不會存檔</small></span><span class="demo-sels"><button class="mini" data-p="peekSlot">試玩小瑪莉</button></span></div>${rows}</div>`;
 }
 async function startDemo(stage, jobId, star = 0, directBoss = false, special = '') {
   if (demoBak || sbxBak) return;   // 測試角色還開著時不能再疊一層，不然會把測試角色存成孩子的
@@ -11336,6 +11336,7 @@ $('pbody').addEventListener('click', (ev) => {
   if (k === 'betaHomeAll' && BETA) { if (confirm('測試用：解鎖全部營地家園裝飾與 Boss 雕像？（不動等級與關卡）')) { P.homeTestUnlockAll(sv); if (!TEST) P.save(sv); toast('🏡 已解鎖全部家園裝飾與 Boss 雕像'); } renderParent(); return; }
   if (k === 'betaReset' && BETA) { if (confirm('測試用：重置星光通行證與營地家園資料？（不動等級、金幣與主線）')) { P.resetPassAndHome(sv); if (!TEST) P.save(sv); toast('🔄 已重置通行證與家園資料'); } renderParent(); return; }
   if (k === 'sandbox') { sbxStart(); return; }
+  if (k === 'peekSlot' || k === 'peekMap') { demoCls = $('p-demo-cls').value; demoTier = $('p-demo-tier').value; demoSt = Math.max(1, Math.min(P.STAGES, Math.round(+$('p-demo-st').value) || 1)); startPeek(k === 'peekSlot' ? 'slot' : 'map', demoSt); return; }
   if (k === 'demoAny') { demoSt = Math.max(1, Math.min(P.STAGES, Math.round(+$('p-demo-st').value) || 1)); startDemo(demoSt, $('p-demo-cls').value); return; }
   if (k === 'demo') { startDemo(+b.dataset.st, $('p-demo-cls').value); return; }
   if (k === 'demoSpecial') { const sp = b.dataset.sp, m = P.SPECIAL_META[sp]; if (m && P.isSpecialLoaded(sp)) startDemo(m.demoStage, $('p-demo-cls').value, 0, false, sp); return; }
@@ -11779,7 +11780,7 @@ setWorld(sv ? sv.stage : 1, false);
 loop();
 
 // ================= Service Worker 離線快取與背景預先下載 =================
-const SW_APP_VER = '20270101c';
+const SW_APP_VER = '20270101d';
 const SW_CORE_CACHE = `hero-core-${SW_APP_VER}`;
 const SW_ASSET_CACHE = `hero-assets-${SW_APP_VER}`;
 const SW_META_CACHE = 'hero-meta-v1';
@@ -11969,7 +11970,7 @@ syncAudioBtns();
 
 // ================= 複習獎勵：星光小瑪莉 =================
 // 分數僅來自每日學習完成全部科目後依答對率算出的今日總分
-let slotBusy = false, slotPos = 0;
+let slotBusy = false, slotPos = 0, peekKind = '', peekPick = '';   // peekKind：家長試玩中（'slot' 小瑪莉、'map' 章節地圖），用假存檔、不影響孩子
 function updateSlotBtn() { const b = $('c2-slot'); if (!b) return; const n = sv ? P.spinsLeft(sv) : 0; b.classList.toggle('hidden', n <= 0); b.textContent = `🎰 小瑪莉 ×${n}`; }
 function buildSlot() {
   const g = $('slot-grid'); if (g.dataset.ok) return; g.dataset.ok = '1';
@@ -11982,8 +11983,9 @@ function buildSlot() {
 }
 function renderSlotInfo() {
   const r = P.reviewInfo(sv), n = P.spinsLeft(sv);
-  $('slot-info').innerHTML = r && r.informal ? '完成今天的學習，可以玩 1 次！' : r ? `今天學習 <b>${r.score}</b> 分${r.score >= P.SLOT.pass ? `　🎉 ${P.SLOT.pass} 分以上，可以玩 2 次！` : `　（${P.SLOT.pass} 分以上可以玩 2 次）`}` : '完成今日 5 科學習就能玩喔！';
-  $('slot-go').disabled = slotBusy || n <= 0; $('slot-go').textContent = n > 0 ? `開始！（還有 ${n} 次）` : '今天玩完了';
+  $('slot-close').textContent = peekKind ? '回家長專區' : '去營地';
+  $('slot-info').innerHTML = peekKind ? `家長試玩：不會存檔，可以一直玩<br><select id="slot-pick" ${slotBusy ? 'disabled' : ''}><option value="">照真正機率抽</option>${Object.entries(P.SLOT.kinds).map(([k, v]) => `<option value="${k}" ${peekPick === k ? 'selected' : ''}>指定看「${v.name}」</option>`).join('')}</select>` : r && r.informal ? '完成今天的學習，可以玩 1 次！' : r ? `今天學習 <b>${r.score}</b> 分${r.score >= P.SLOT.pass ? `　🎉 ${P.SLOT.pass} 分以上，可以玩 2 次！` : `　（${P.SLOT.pass} 分以上可以玩 2 次）`}` : '完成今日 5 科學習就能玩喔！';
+  $('slot-go').disabled = slotBusy || n <= 0; $('slot-go').textContent = peekKind ? '開始！' : n > 0 ? `開始！（還有 ${n} 次）` : '今天玩完了';
   $('slot-close').disabled = slotBusy; updateSlotBtn();
 }
 function openSlot() {
@@ -11992,10 +11994,11 @@ function openSlot() {
   $('slot-res').innerHTML = ''; document.querySelectorAll('#slot-grid .sc').forEach(c => c.classList.remove('win'));
   renderSlotInfo(); $('slot').classList.remove('hidden');
 }
-function closeSlot() { if (slotBusy) return; $('slot').classList.add('hidden'); if (state === 'slot') { state = 'camp'; renderCamp(); } updateSlotBtn(); }
+function closeSlot() { if (slotBusy) return; if (peekKind) { endPeek(); return; } $('slot').classList.add('hidden'); if (state === 'slot') { state = 'camp'; renderCamp(); } updateSlotBtn(); }
 function spinSlot() {
   if (slotBusy || !sv) return;
-  const res = P.rollSlot(sv); if (!res) return;
+  if (peekKind) { const r = P.reviewInfo(sv); if (r) r.used = 0; }
+  const res = P.rollSlot(sv, peekKind ? peekPick : ''); if (!res) return;
   slotBusy = true; if (!TEST) P.save(sv); renderSlotInfo(); $('slot-res').innerHTML = '';
   const cells = [...document.querySelectorAll('#slot-grid .sc')], N = cells.length;
   const total = N * 3 + ((res.idx - slotPos + N) % N || N); let step = 0;
@@ -12011,11 +12014,27 @@ function spinSlot() {
     cells[slotPos].classList.add('win'); slotBusy = false;
     const k = res.kind, it = res.item;
     AU.sfx(k === 'jackpot' ? 'bossKill' : k === 'gear3' ? 'loot3' : k === 'gear2' ? 'loot2' : k === 'gear1' ? 'loot1' : 'buy');
-    const itemTxt = it ? `<span class="item ${P.RARITY_CLS[it.rarity]}">${P.RARITY_NAME[it.rarity]}・${P.itemName(it, sv.cls)}</span>（已放進背包）` : '';
+    const itemTxt = it ? `<span class="item ${P.RARITY_CLS[it.rarity]}">${P.RARITY_NAME[it.rarity]}・${P.itemName(it, sv.cls)}</span>${peekKind ? '' : '（已放進背包）'}` : '';
     $('slot-res').innerHTML = `🎉 ${k === 'jackpot' ? res.text + '<br>' + itemTxt : it ? itemTxt : res.text}`;
     if (!TEST) P.save(sv); renderSlotInfo();
   }
 }
+// 家長試玩小瑪莉／章節地圖：換上假存檔打開，關掉就換回孩子的存檔
+function startPeek(kind, stage = 1) {
+  if (demoBak || sbxBak || !sv) return;
+  const job = ctJob(demoJobNow());
+  demoBak = sv; P.setSaveLock(true); peekKind = kind; peekPick = '';
+  sv = P.refProfile(stage, job[2], DEMO_TIER[demoTier] ? demoTier : 'base'); if (sv.adv) sv.adv = job[0];
+  sv.pin = demoBak.pin; sv.gender = P.normalizeGender(demoBak.gender); sv.stage = stage; sv.cleared = stage - 1;
+  if (kind === 'slot') { P.grantReview(sv, 100); openSlot(); } else openGoMap();
+  $('parent').classList.add('hidden');
+}
+function endPeek() {
+  if (!peekKind) return; peekKind = ''; closeGoMap(); $('slot').classList.add('hidden');
+  sv = demoBak; demoBak = null; if (!sbxBak) P.setSaveLock(false);
+  renderParent(); $('parent').classList.remove('hidden');
+}
+$('slot-info').addEventListener('change', (ev) => { if (ev.target.id === 'slot-pick') peekPick = ev.target.value; });
 $('slot-go').addEventListener('click', spinSlot);
 $('slot-close').addEventListener('click', closeSlot);
 $('c2-slot').addEventListener('click', () => { if (state === 'camp') openSlot(); });
@@ -13013,7 +13032,7 @@ function handleCoopMessage(type, data) {
 async function loadCoopMod() {
   if (coopMod) return coopMod;
   if (!coopModPromise) {
-    coopModPromise = import('./coop.js?v=20270101c').then((m) => {
+    coopModPromise = import('./coop.js?v=20270101d').then((m) => {
       coopMod = m;
       if (!coopMsgWired) {
         coopMsgWired = true;
@@ -13870,13 +13889,18 @@ function openGoMap() {
   let el = $('go-map');
   if (!el) {
     el = document.createElement('div'); el.id = 'go-map'; document.body.appendChild(el);
-    el.addEventListener('click', (ev) => { const b = ev.target.closest('button[data-gm]'); if (!b) return; closeGoMap(); if (b.dataset.gm === 'go' && state === 'camp') startStage(); });
+    el.addEventListener('click', (ev) => { const b = ev.target.closest('button[data-gm]'); if (!b) return; if (peekKind === 'map') {   // 家長試玩：換章、看下一關、或直接試打這一關
+      const m = b.dataset.gm, to = +b.dataset.st;
+      if (m === 'peek') { clearTimeout(goMapT); sv.stage = clamp(to, 1, P.STAGES); sv.cleared = sv.stage - 1; openGoMap(); return; }
+      const st = sv.stage; endPeek(); if (m === 'go') startDemo(st, demoJobNow()); return;
+    }
+    closeGoMap(); if (b.dataset.gm === 'go' && state === 'camp') startStage(); });
   }
   el.innerHTML = `<div class="gm-bg" style="background-image:url('${mapUrl(ch)}')"></div>
-    <div class="gm-hd"><button class="btn ghost" data-gm="back">← 回營地</button><div><b>第 ${ch} 章　${P.CHAPTER_NAMES[ch - 1]}</b><span>${rel === 1 ? '🎉 新章節開始！　' : ''}${boss ? `👑 第 ${sv.stage} 關　${escHtml(bossTitle(sv.stage))}` : `今天挑戰第 ${sv.stage} 關`}（本章 ${rel} / ${P.CH_LEN}）</span></div></div>
+    <div class="gm-hd"><button class="btn ghost" data-gm="back">${peekKind ? '← 回家長專區' : '← 回營地'}</button><div><b>第 ${ch} 章　${P.CHAPTER_NAMES[ch - 1]}</b><span>${rel === 1 ? '🎉 新章節開始！　' : ''}${boss ? `👑 第 ${sv.stage} 關　${escHtml(bossTitle(sv.stage))}` : `今天挑戰第 ${sv.stage} 關`}（本章 ${rel} / ${P.CH_LEN}）</span></div></div>
     <div class="gm-mid">${stageMapHtml(ch, true)}</div>
-    <div class="gm-ft"><button class="btn" data-gm="go">${boss ? '⚔️ 挑戰 Boss！' : '⚔️ 進入第 ' + sv.stage + ' 關！'}</button></div>`;
-  el.classList.remove('hidden');
+    <div class="gm-ft"><button class="btn" data-gm="go">${boss ? '⚔️ 挑戰 Boss！' : '⚔️ 進入第 ' + sv.stage + ' 關！'}</button>${peekKind ? `<div class="gm-peek">${P.CHAPTER_NAMES.map((n, i) => `<button data-gm="peek" data-st="${i * P.CH_LEN + 1}" class="${i + 1 === ch ? 'on' : ''}">第 ${i + 1} 章</button>`).join('')}<button data-gm="peek" data-st="${sv.stage - 1}" ${sv.stage <= 1 ? 'disabled' : ''}>◀ 上一關</button><button data-gm="peek" data-st="${sv.stage + 1}" ${sv.stage >= P.STAGES ? 'disabled' : ''}>下一關 ▶</button></div>` : ''}</div>`;
+  el.classList.toggle('peek', !!peekKind); el.classList.remove('hidden');
   goMapT = setTimeout(() => { const c = el.querySelector('.mp.cur'); if (c) { const [x, y] = c.dataset.to.split(','); c.style.left = x + '%'; c.style.top = y + '%'; } }, 500);
 }
 $('cstage').addEventListener('click', () => { if (CAMP2) openStageMap(); });

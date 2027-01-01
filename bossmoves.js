@@ -1,11 +1,12 @@
 // Boss 專屬招式框架：每隻 Boss 的招式寫在 bossmoves_a.js（第 1～3 章）與 bossmoves_b.js（第 3～5 章）
 // 這裡提供共用工具：預警圈、命中判定、粒子發射器、合作同步。招式檔只透過 api 做事，不直接碰 game.js。
 import * as THREE from 'three';
-import installA from './bossmoves_a.js?v=20270101c';
-import installB from './bossmoves_b.js?v=20270101c';
-import installC from './bossmoves_c.js?v=20270101c';
-import installMob from './mobfx.js?v=20270101c';
-import installPlus from './bossplus.js?v=20270101c';
+import installA from './bossmoves_a.js?v=20270101d';
+import installB from './bossmoves_b.js?v=20270101d';
+import installC from './bossmoves_c.js?v=20270101d';
+import installMob from './mobfx.js?v=20270101d';
+import installPlus from './bossplus.js?v=20270101d';
+import installLuxe from './bossluxe.js?v=20270101d';
 
 const TAU = Math.PI * 2;
 // ---------- 粒子貼圖：實色＋描邊，亮地面也看得清楚 ----------
@@ -164,11 +165,13 @@ export function createBossMoves(core) {
     return true;
   }
   // ---------- 加強粒子（bossplus.js）：每一招的蓄力與命中自動加上該 Boss 的專屬特效；只有畫面，不影響傷害 ----------
-  let plus = null, cur = null;
+  let plus = null, luxe = null, cur = null;
+  const AURA_T = 7;   // 氣場每 7 秒續一次
+  function auraOn(e) { const k = core.key(e), t = now(); if (e.hidden || !luxe.has(k) || t < (e._aurT || 0)) return; e._aurT = t + AURA_T - 0.6; fx(e, 'plusAura', e.pos, { k }); }
   const now = () => performance.now() / 1000;
   const plusLim = (e, kind, gap, max) => { const L = e._pl ||= {}, t = now(), q = (L[kind] || []).filter(x => t - x < gap); if (q.length >= max) { L[kind] = q; return false; } q.push(t); L[kind] = q; return true; };
   function plusWarn(e, a, t) {
-    const k = e && e.boss && core.key(e), o = a[3] || {}, T = a[2]; if (!k || !plus.has(k) || o.safe || !(T >= 0.3) || e.hidden) return;
+    const k = e && e.boss && core.key(e), o = a[3] || {}, T = a[2]; if (k) auraOn(e); if (!k || !plus.has(k) || o.safe || !(T >= 0.3) || e.hidden) return;
     if (t.quiet) { if (plusLim(e, 'w', 0.6, 1)) fx(e, 'plusWarn', e.pos, { k, sh: 'c', R: r2(e.radius + 1.3), T: Math.min(1.6, r2(T)) }); return; }   // 主線一般招式不顯示範圍：只在 Boss 身上集氣，不洩漏攻擊範圍
     if (!plusLim(e, 'w', 0.35, 3)) return;
     fx(e, 'plusWarn', a[0], o.rect ? { k, sh: 'l', L: o.rect[0], W: o.rect[1], ang: r2(o.angle), T: r2(T) } : o.arc && o.arc < TAU ? { k, sh: 'a', R: a[1], arc: r2(o.arc), ang: r2(o.angle), T: r2(T) } : { k, sh: 'c', R: a[1], rIn: o.rIn || 0, T: r2(T) });
@@ -203,11 +206,12 @@ export function createBossMoves(core) {
     hitRect: (e, p, ang, len, wid, mult, o = {}) => (plusHit(e, p, { sh: 'l', L: len, W: wid, ang: r2(ang) }), each(pl => { const dx = pl.pos.x - p.x, dz = pl.pos.z - p.z, a = dx * Math.sin(ang) + dz * Math.cos(ang), w = dx * Math.cos(ang) - dz * Math.sin(ang); return a > -0.3 && a < len && Math.abs(w) < wid / 2 && strike(e, pl, mult, p.x, p.z, o); })),
     /** 子彈：th＝skillfx 的 BOSS_TH 配色或 '#rrggbb'；homing 會慢慢追人；slow＝減速秒數 */
     shot: (e, ang, speed, mult, o = {}) => { plusHit(e, { x: o.x ?? e.pos.x, z: o.z ?? e.pos.z }, { sh: 'c', R: 1.7 }); const m = core.shot(e, ang, speed, mult, o); if (e.boss) plusTrail(core.key(e), m, o.life); return m; },
-    hide: core.hide,
+    hide: core.hide, pix: () => core.pix(),
     /** 召喚一群弱小手下 adds(e,{n,type,hp,atk,cap,R,at,angs})；瞬移 blink(e,x,z,離玩家最近幾公尺) */
     swarm, defSwarm, softTex, BL, mood: (d, a) => core.mood(d, a), keep: (m) => { keepList.push(m); }, addFx: (o, life, f) => { if (core.canFx()) core.addFx(o, life, f); }, adds: core.adds, blink: core.blink, reach: core.reach,
   };
   plus = installPlus(api); fxs.plusWarn = (at, o) => plus.warn(o.k, at, o); fxs.plusHit = (at, o) => plus.hit(o.k, at, o); fxs.plusUlt = (at, o) => plus.ult(o.k, at, o);
+  luxe = installLuxe(api, low); plus.useLuxe(luxe); fxs.plusAura = (at, o, e) => luxe.aura(o.k, e, AURA_T);
   let mob = null;
   for (const inst of [installA, installB, installC, installMob]) {
     const r = inst(api) || {}; if (r.mob) mob = r.mob;

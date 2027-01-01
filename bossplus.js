@@ -1245,7 +1245,7 @@ function runUlt(api, th, at, o) {
 }
 
 // 飛行彈拖尾：單一 Points（最多 26 顆環狀緩衝重複使用，絕不每幀 new 或重建 geometry）
-const TRAIL_MAX = 26;
+const TRAIL_MAX = 44;
 function runTrail(api, th, getPos, o) {
   const maxLife = num(o && o.life, 4.0, 0.25, 16.0);
   const fadeDur = num(o && o.fade, 0.36, 0.14, 0.85);
@@ -1695,6 +1695,7 @@ export default function installPlus(api) {
   api.keep(ultMat(api.BL));
   api.keep(trailMat(api.BL, api.softTex('glow')));
 
+  let luxe = null;   // 立體特效（bossluxe.js）
   const has = (key) => Object.prototype.hasOwnProperty.call(THEMES, key);
 
   const warn = (key, at, o) => {
@@ -1708,13 +1709,13 @@ export default function installPlus(api) {
     const th = THEMES[key];
     if (!th || !at) return;
     const s = parseShape(at, o || {}, tau);
-    th.hit(makeBudget(api, s, false), s);
+    th.hit(makeBudget(api, s, false), s); if (luxe) luxe.hit(key, s);
   };
 
   const ult = (key, at, o) => {
     const th = THEMES[key];
     if (!th || !at) return;
-    runUlt(api, th, at, o || {});
+    runUlt(api, th, at, o || {}); if (luxe) luxe.ult(key, num(at.x, 0, -200, 200), num(at.z, 0, -200, 200), num(o && o.T, 2.0, 0.6, 5.0), num(o && o.R, 5.5, 2.8, 10.0));
   };
 
   const trail = (key, getPos, o) => {
@@ -1723,5 +1724,5 @@ export default function installPlus(api) {
     runTrail(api, th, getPos, o || {});
   };
 
-  return { warn, hit, ult, trail, has };
+  return { warn, hit, ult, trail, has, useLuxe: (l) => { luxe = l; } };
 }
