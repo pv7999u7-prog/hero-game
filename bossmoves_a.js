@@ -1004,7 +1004,7 @@ void main(){
   };
 
   styles.treeGuard = {
-    spd: 0.48, cd: 1.85, keep: [0, 6.2], noAdds: true,
+    spd: 0.64, cd: 1.85, keep: [0, 6.2], noAdds: true,
     chase(e) { recoverBoss(e); return false; },
   };
 
@@ -1165,8 +1165,19 @@ void main(){
 
   styles.queenTree = {
     still: true, cd: 0.92, noAdds: true,
-    chase(e, dt) {
+    chase(e, dt, p, dist) {
       recoverBoss(e);
+      // 主角離太遠（超過 10 公尺）就飛過去，到 5.5 公尺附近落地；飛行中不出招，落地後至少停 2.5 秒才會再飛
+      e._soarCd = Math.max(0, (e._soarCd || 0) - dt);
+      if (!e.soar && dist > 10 && e._soarCd <= 0) { e.soar = true; e._soarT = 0; api.fx(e, 'a_hiveSpawn', e.pos, {}); api.sfx('wave'); }
+      if (e.soar) {
+        e._soarT += dt; e.cd = Math.max(e.cd, 0.35);
+        const v = 8.5 * Math.min(1, e._soarT / 0.35), s = Math.min(v * dt, Math.max(0, dist - 5.5)), a = api.ang(e.pos, p);
+        e.pos.x += Math.sin(a) * s; e.pos.z += Math.cos(a) * s;
+        if (dist <= 5.9 || e._soarT > 3) { e.soar = false; e._soarCd = 2.5; }
+      }
+      e._soarH = Math.max(0, Math.min(1, (e._soarH || 0) + (e.soar ? dt * 3.5 : -dt * 3)));
+      e.lift = 1.3 * e._soarH * (2 - e._soarH); e.lean = 0.2 * (e.soar ? e._soarH : 0);
       e._beeT = (e._beeT || 0) + dt;
       if (e._beeT >= 2.8) {
         e._beeT = 0;

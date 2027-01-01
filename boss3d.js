@@ -1,7 +1,7 @@
 // 新版 3D Boss（Hunyuan3D 轉檔＋概念圖投影上色）。改為按需載入（進該關卡或營地雕像台有擺放才抓）；
 // 下載好之前或沒有 3D 檔的 Boss 仍用程式方塊模型，攻擊判定完全不變，只換外觀。
 import * as THREE from 'three';
-import { GLTFLoader } from './lib/GLTFLoader.js?v=20270101a';
+import { GLTFLoader } from './lib/GLTFLoader.js?v=20270101b';
 
 export const BOSS3D_LIST = [
   'iceWolf', 'frostColossus', 'slimeKing', 'grassKing', 'beeCaptain', 'treeGuard', 'queenTree', 'general', 'skMage', 'darkLord',
@@ -103,7 +103,7 @@ function loadOneBoss(id) {
   if (!BOSS3D_SET.has(id)) return Promise.resolve(null);
   if (cache.get(id)) return Promise.resolve(cache.get(id));
   if (inflight.has(id)) return inflight.get(id);
-  const p = loader.loadAsync(`assets/bosses/boss_${id}.glb?v=20270101a`).then(g => {
+  const p = loader.loadAsync(`assets/bosses/boss_${id}.glb?v=20270101b`).then(g => {
     g.scene.traverse(o => { if (o.isMesh) { o.castShadow = false; o.receiveShadow = false; } });
     if (id === 'iceWolf' && g.scene.getObjectByName('head')) fixWolfFace(g.scene);
     if (id === 'dragon') fixDragonHeads(g.scene);
@@ -303,11 +303,12 @@ function skinParts(inner, nodes, id) {
 }
 // 手臂照招式階段揮動：跳在空中＝高舉、蓄力＝往後或往上舉、打中＝往前揮下。cast＝施法型（雙手輪流揮）、melee＝揮擊型、smash＝重擊型
 const ARM_STYLE = { treeGuard: 'smash', frostColossus: 'smash', slimeKing: 'smash', general: 'melee', darkLord: 'melee', beeCaptain: 'melee' };
+const STRIDE = { treeGuard: 2.3, hourglassLord: 2.3 };   // 走路時手擺動跟著實際走的距離：每公尺轉多少（走快擺快、走慢擺慢）
 function swingArms(u, t, moving, attacking, mo) {
   const N = u.nodes, R = u.rest, c = u.armCur || (u.armCur = { l: 0, r: 0, ly: 0, ry: 0, lz: 0, rz: 0, t }), dt = Math.max(0, Math.min(0.1, t - c.t)); c.t = t;
   const { y = 0, sq = 0, lean = 0, st = '' } = mo || {}, kind = ARM_STYLE[u.id] || 'cast'; let l, r, ly = 0, ry = 0, lz = 0, rz = 0, sp = 14;
   const k = Math.sin(t * 4.6);
-  if (!attacking) { const w = Math.sin(t * (moving ? 7 : 2.2)), a = moving ? (kind === 'smash' ? 0.6 : 0.42) : 0.1; l = w * a; r = -w * a * (kind === 'melee' || u.id === 'skMage' || u.id === 'grassKing' ? 0.5 : 1); sp = 30; }
+  if (!attacking) { const w = Math.sin(moving && STRIDE[u.id] && mo && mo.go != null ? mo.go * STRIDE[u.id] : t * (moving ? 7 : 2.2)), a = moving ? (kind === 'smash' ? 0.6 : 0.42) : 0.1; l = w * a; r = -w * a * (kind === 'melee' || u.id === 'skMage' || u.id === 'grassKing' ? 0.5 : 1); sp = 30; }
   else if (kind === 'smash') {
     if (st === 'a_halfSweep') { if (lean <= 0) { l = 0.3; r = -1.35; ry = -1.0 * Math.min(1, -lean / 0.3); } else { l = 0.4; r = -1.4; ry = 1.25; sp = 11; } }
     else if (y > 0.05) { l = r = u.id === 'treeGuard' ? -2.75 : -2.1; lz = -0.25; rz = 0.25; sp = 20; }
@@ -430,6 +431,7 @@ export function buildBoss3d(id, refModel) {
 }
 
 // 部位動作：依節點名稱通用處理（四腳、雙臂、頭／三頭星龍、尾、翅膀、雙鉗、法杖、身體）；攻擊時加大
+export const strideOf = id => STRIDE[id] || 0;
 export function animBoss3d(model, t, moving, attacking, lockHeadYaw = false, mo = null) {
   const u = model && model.userData.boss3d; if (!u) return;
   const N = u.nodes, R = u.rest, w = moving ? 9 : 2.2, a = moving ? 1 : 0.25;

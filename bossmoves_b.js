@@ -16,7 +16,7 @@ export default function installB(api) {
   // 1. 時之法老 hourglassLord (72) — 時間操控：殘影重播、時停彈幕、慢速力場、大絕「流沙審判」
   // =========================================================================
   styles.hourglassLord = {
-    spd: 0.72, cd: 1.12, keep: [6.5, 11.0], strafe: 0.42, noAdds: true,
+    spd: 0.92, cd: 1.12, keep: [6.5, 11.0], strafe: 0.42, noAdds: true,
     chase(e, dt, p) {
       if (e.hidden) api.hide(e, false);
       if (!e._hist) e._hist = [];
